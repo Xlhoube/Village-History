@@ -1,0 +1,460 @@
+// Mapa 2D de Valadares (Vila Nova de Gaia), locais, estradas e pathfinding BFS
+
+import type { GridPoint, Location, PathEdge } from '../types/simulation'
+
+/** Locais iniciais de Valadares distribuídos pela costa (oeste) até ao interior (este) */
+export function createInitialLocations(): { locations: Location[]; edges: PathEdge[] } {
+  const locations: Location[] = [
+    // Zona balnear e piscatória (Oeste / Atlântico)
+    {
+      id: 'praia',
+      name: 'Praia de Valadares',
+      type: 'praia',
+      x: 4,
+      y: 13,
+      w: 8,
+      h: 18,
+      doorX: 12,
+      doorY: 22,
+      capacity: 30,
+      isOutdoor: true,
+      description: 'Areal extenso e passeio marítimo batido pela brisa atlântica.',
+    },
+    {
+      id: 'pesca',
+      name: 'Cais do Zé Manel',
+      type: 'pesca',
+      x: 7,
+      y: 33,
+      w: 6,
+      h: 5,
+      doorX: 13,
+      doorY: 34,
+      capacity: 6,
+      serviceId: 'srv_pesca',
+      isOutdoor: true,
+      description: 'Pequeno abrigo de barcos e redes onde chega o peixe fresco.',
+    },
+
+    // Centro cívico e praça (Meio)
+    {
+      id: 'praca',
+      name: 'Praça da Aldeia',
+      type: 'praca',
+      x: 26,
+      y: 18,
+      w: 9,
+      h: 7,
+      doorX: 30,
+      doorY: 21,
+      capacity: 35,
+      isOutdoor: true,
+      description: 'Jardim central com coreto, bancos de madeira e candeeiros antigos.',
+    },
+    {
+      id: 'cafe',
+      name: 'Café Atlântico',
+      type: 'cafe',
+      x: 18,
+      y: 19,
+      w: 5,
+      h: 4,
+      doorX: 20,
+      doorY: 23,
+      capacity: 16,
+      serviceId: 'srv_cafe',
+      facadeColor: '#e8dec8',
+      accentColor: '#2563a6',
+      isOutdoor: false,
+      description: 'Esplanada soalheira, café de balcão e o ponto quente das notícias da aldeia.',
+    },
+    {
+      id: 'padaria',
+      name: 'Padaria do Largo',
+      type: 'padaria',
+      x: 25,
+      y: 10,
+      w: 5,
+      h: 4,
+      doorX: 27,
+      doorY: 14,
+      capacity: 10,
+      serviceId: 'srv_padaria',
+      facadeColor: '#f6efe2',
+      accentColor: '#c96f3a',
+      isOutdoor: false,
+      description: 'Pão quente ao raiar do dia, broa de milho e pastéis de nata.',
+    },
+    {
+      id: 'mercado',
+      name: 'Mercado da Maré',
+      type: 'mercado',
+      x: 33,
+      y: 10,
+      w: 6,
+      h: 4,
+      doorX: 36,
+      doorY: 14,
+      capacity: 14,
+      serviceId: 'srv_mercado',
+      facadeColor: '#efe7d6',
+      accentColor: '#2f6f55',
+      isOutdoor: false,
+      description: 'Mercearia e bancas de frescos abastecidas pela terra e pelo mar.',
+    },
+    {
+      id: 'igreja',
+      name: 'Igreja Matriz',
+      type: 'igreja',
+      x: 28,
+      y: 28,
+      w: 6,
+      h: 6,
+      doorX: 31,
+      doorY: 28,
+      capacity: 30,
+      serviceId: 'srv_igreja',
+      facadeColor: '#faf7f2',
+      accentColor: '#22558f',
+      isOutdoor: false,
+      description: 'Igreja branca com azulejos azuis e sino que marca as festas e despedidas.',
+    },
+    {
+      id: 'cemiterio',
+      name: 'Cemitério Paroquial',
+      type: 'cemiterio',
+      x: 37,
+      y: 31,
+      w: 6,
+      h: 6,
+      doorX: 37,
+      doorY: 33,
+      capacity: 18,
+      isOutdoor: true,
+      description: 'Espaço sereno de ciprestes onde a aldeia recorda os seus antepassados.',
+    },
+
+    // Serviços públicos e indústria local (Norte / Este)
+    {
+      id: 'escola',
+      name: 'Escola Básica',
+      type: 'escola',
+      x: 42,
+      y: 8,
+      w: 7,
+      h: 5,
+      doorX: 45,
+      doorY: 13,
+      capacity: 18,
+      serviceId: 'srv_escola',
+      facadeColor: '#f5efe6',
+      accentColor: '#b54c3b',
+      isOutdoor: false,
+      description: 'Salas cheias de luz onde crescem as novas gerações de Valadares.',
+    },
+    {
+      id: 'centro_saude',
+      name: 'Centro de Saúde',
+      type: 'centro_saude',
+      x: 44,
+      y: 19,
+      w: 6,
+      h: 5,
+      doorX: 44,
+      doorY: 21,
+      capacity: 12,
+      serviceId: 'srv_saude',
+      facadeColor: '#f7fafc',
+      accentColor: '#2b7a78',
+      isOutdoor: false,
+      description: 'Posto médico comunitário para consultas, receitas e emergências.',
+    },
+    {
+      id: 'oficina_grafica',
+      name: 'Oficina Gráfica Gaia',
+      type: 'oficina_grafica',
+      x: 52,
+      y: 18,
+      w: 7,
+      h: 5,
+      doorX: 52,
+      doorY: 21,
+      capacity: 12,
+      serviceId: 'srv_grafica',
+      facadeColor: '#dfd8cd',
+      accentColor: '#3f536e',
+      isOutdoor: false,
+      description: 'Tipografia e impressão tradicional com encomendas de todo o concelho.',
+    },
+    {
+      id: 'paragem_autocarro',
+      name: 'Paragem para Gaia',
+      type: 'paragem_autocarro',
+      x: 53,
+      y: 28,
+      w: 5,
+      h: 3,
+      doorX: 53,
+      doorY: 29,
+      capacity: 12,
+      serviceId: 'srv_autocarro',
+      isOutdoor: true,
+      description: 'Ligação horária de autocarro ao centro de Vila Nova de Gaia e Porto.',
+    },
+
+    // Casas residenciais típicas (paredes caiadas, barra de cor, telhado terracota)
+    {
+      id: 'casa_1',
+      name: 'Casa do Pescador',
+      type: 'casa',
+      x: 16,
+      y: 28,
+      w: 4,
+      h: 4,
+      doorX: 18,
+      doorY: 28,
+      capacity: 4,
+      residentIds: [],
+      facadeColor: '#f3eee4',
+      accentColor: '#2b6cb0',
+      builtYear: 1968,
+      isOutdoor: false,
+      description: 'Moradia junto ao caminho do mar com cheiro a sal e redes na varanda.',
+    },
+    {
+      id: 'casa_2',
+      name: 'Casa das Camélias',
+      type: 'casa',
+      x: 17,
+      y: 9,
+      w: 4,
+      h: 4,
+      doorX: 19,
+      doorY: 13,
+      capacity: 5,
+      residentIds: [],
+      facadeColor: '#faf3e0',
+      accentColor: '#c05621',
+      builtYear: 1974,
+      isOutdoor: false,
+      description: 'Casa acolhedora rodeada de camélias cor-de-rosa e quintal de horta.',
+    },
+    {
+      id: 'casa_3',
+      name: 'Casa do Moinho',
+      type: 'casa',
+      x: 24,
+      y: 3,
+      w: 4,
+      h: 4,
+      doorX: 26,
+      doorY: 7,
+      capacity: 5,
+      residentIds: [],
+      facadeColor: '#f7f2ea',
+      accentColor: '#2f855a',
+      builtYear: 1982,
+      isOutdoor: false,
+      description: 'Vivenda familiar próxima da padaria.',
+    },
+    {
+      id: 'casa_4',
+      name: 'Casa da Azinheira',
+      type: 'casa',
+      x: 33,
+      y: 3,
+      w: 4,
+      h: 4,
+      doorX: 35,
+      doorY: 7,
+      capacity: 5,
+      residentIds: [],
+      facadeColor: '#f2e8dc',
+      accentColor: '#b83227',
+      builtYear: 1988,
+      isOutdoor: false,
+      description: 'Casa de varandim pintada em tom ocre claro.',
+    },
+    {
+      id: 'casa_5',
+      name: 'Casa dos Azulejos',
+      type: 'casa',
+      x: 21,
+      y: 34,
+      w: 4,
+      h: 4,
+      doorX: 23,
+      doorY: 34,
+      capacity: 5,
+      residentIds: [],
+      facadeColor: '#eef4f8',
+      accentColor: '#1e4e8c',
+      builtYear: 1962,
+      isOutdoor: false,
+      description: 'Fachada forrada a azulejos azuis e brancos típicos de Gaia.',
+    },
+    {
+      id: 'casa_6',
+      name: 'Casa do Pinhal',
+      type: 'casa',
+      x: 45,
+      y: 30,
+      w: 4,
+      h: 4,
+      doorX: 47,
+      doorY: 30,
+      capacity: 5,
+      residentIds: [],
+      facadeColor: '#f5f0e6',
+      accentColor: '#8c5a32',
+      builtYear: 1996,
+      isOutdoor: false,
+      description: 'Moradia tranquila perto da saída para a estrada de Gaia.',
+    },
+    {
+      id: 'casa_7',
+      name: 'Casa da Fonte',
+      type: 'casa',
+      x: 52,
+      y: 9,
+      w: 4,
+      h: 4,
+      doorX: 52,
+      doorY: 11,
+      capacity: 4,
+      residentIds: [],
+      facadeColor: '#f9f3e7',
+      accentColor: '#3b6ea5',
+      builtYear: 2004,
+      isOutdoor: false,
+      description: 'Casa moderna de traça tradicional junto à escola e à gráfica.',
+    },
+  ]
+
+  const locMap = new Map(locations.map((l) => [l.id, l]))
+  const edges: PathEdge[] = []
+
+  const connect = (from: string, to: string, mids: GridPoint[] = []) => {
+    const a = locMap.get(from)
+    const b = locMap.get(to)
+    if (!a || !b) return
+    const waypoints: GridPoint[] = [
+      { x: a.doorX, y: a.doorY },
+      ...mids,
+      { x: b.doorX, y: b.doorY },
+    ]
+    let distance = 0
+    for (let i = 1; i < waypoints.length; i++) {
+      distance += Math.hypot(
+        waypoints[i].x - waypoints[i - 1].x,
+        waypoints[i].y - waypoints[i - 1].y
+      )
+    }
+    edges.push({ from, to, waypoints, distance })
+  }
+
+  // Malha de ruas e caminhos pedonais de Valadares
+  connect('praia', 'cafe', [{ x: 16, y: 22 }, { x: 16, y: 23 }])
+  connect('praia', 'pesca', [{ x: 13, y: 28 }])
+  connect('pesca', 'casa_1', [{ x: 16, y: 34 }, { x: 16, y: 28 }])
+  connect('casa_1', 'cafe', [{ x: 18, y: 25 }])
+  connect('casa_1', 'casa_5', [{ x: 20, y: 32 }])
+  connect('casa_5', 'igreja', [{ x: 27, y: 32 }])
+  connect('cafe', 'praca', [{ x: 25, y: 23 }])
+  connect('praca', 'padaria', [{ x: 28, y: 16 }])
+  connect('praca', 'mercado', [{ x: 34, y: 17 }])
+  connect('praca', 'igreja', [{ x: 31, y: 26 }])
+  connect('praca', 'centro_saude', [{ x: 39, y: 21 }])
+  connect('padaria', 'mercado', [{ x: 31, y: 14 }])
+  connect('padaria', 'casa_2', [{ x: 22, y: 14 }])
+  connect('padaria', 'casa_3', [{ x: 26, y: 10 }])
+  connect('mercado', 'casa_4', [{ x: 35, y: 10 }])
+  connect('mercado', 'escola', [{ x: 40, y: 14 }])
+  connect('escola', 'casa_7', [{ x: 49, y: 13 }])
+  connect('escola', 'centro_saude', [{ x: 45, y: 17 }])
+  connect('centro_saude', 'oficina_grafica', [{ x: 49, y: 21 }])
+  connect('oficina_grafica', 'casa_7', [{ x: 52, y: 16 }])
+  connect('oficina_grafica', 'paragem_autocarro', [{ x: 52, y: 26 }])
+  connect('paragem_autocarro', 'casa_6', [{ x: 50, y: 29 }])
+  connect('casa_6', 'cemiterio', [{ x: 42, y: 30 }, { x: 42, y: 33 }])
+  connect('igreja', 'cemiterio', [{ x: 34, y: 30 }, { x: 34, y: 33 }])
+  connect('casa_6', 'centro_saude', [{ x: 47, y: 25 }])
+  connect('casa_2', 'praia', [{ x: 14, y: 14 }, { x: 14, y: 22 }])
+
+  return { locations, edges }
+}
+
+/** Constrói lista de adjacência bidirecional */
+function buildAdjacency(edges: PathEdge[]): Map<string, { to: string; waypoints: GridPoint[] }[]> {
+  const adj = new Map<string, { to: string; waypoints: GridPoint[] }[]>()
+  for (const edge of edges) {
+    if (!adj.has(edge.from)) adj.set(edge.from, [])
+    if (!adj.has(edge.to)) adj.set(edge.to, [])
+    adj.get(edge.from)!.push({ to: edge.to, waypoints: edge.waypoints })
+    adj.get(edge.to)!.push({ to: edge.from, waypoints: [...edge.waypoints].reverse() })
+  }
+  return adj
+}
+
+/** Encontra caminho mais curto entre dois locais (BFS ponderado simples) e devolve waypoints */
+export function findPath(
+  locations: Location[],
+  edges: PathEdge[],
+  fromId: string,
+  toId: string
+): GridPoint[] {
+  const dest = locations.find((l) => l.id === toId)
+  if (!dest) return []
+  if (fromId === toId) return [{ x: dest.doorX, y: dest.doorY }]
+
+  const adj = buildAdjacency(edges)
+  const visited = new Set<string>([fromId])
+  const queue: { id: string; path: GridPoint[] }[] = [{ id: fromId, path: [] }]
+
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    const neighbors = adj.get(current.id) ?? []
+    for (const n of neighbors) {
+      if (visited.has(n.to)) continue
+      const nextPoints = [...current.path, ...n.waypoints]
+      if (n.to === toId) {
+        return nextPoints
+      }
+      visited.add(n.to)
+      queue.push({ id: n.to, path: nextPoints })
+    }
+  }
+
+  // Fallback direto caso um local recém-criado não tenha aresta
+  return [{ x: dest.doorX, y: dest.doorY }]
+}
+
+/** Espaço reservado para novas casas construídas pela evolução da aldeia */
+const NEW_HOUSE_SLOTS: { x: number; y: number; doorX: number; doorY: number; connectTo: string }[] = [
+  { x: 16, y: 3, doorX: 18, doorY: 7, connectTo: 'casa_2' },
+  { x: 40, y: 3, doorX: 42, doorY: 7, connectTo: 'casa_4' },
+  { x: 38, y: 24, doorX: 39, doorY: 24, connectTo: 'praca' },
+  { x: 56, y: 3, doorX: 56, doorY: 7, connectTo: 'casa_7' },
+  { x: 15, y: 36, doorX: 18, doorY: 36, connectTo: 'casa_1' },
+  { x: 56, y: 35, doorX: 56, doorY: 35, connectTo: 'paragem_autocarro' },
+  { x: 58, y: 11, doorX: 58, doorY: 14, connectTo: 'casa_7' },
+  { x: 28, y: 36, doorX: 30, doorY: 36, connectTo: 'igreja' },
+]
+
+/** Encontra um terreno livre para construir uma nova moradia */
+export function findAvailableHouseSlot(
+  locations: Location[]
+): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
+  for (const slot of NEW_HOUSE_SLOTS) {
+    const occupied = locations.some(
+      (l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4
+    )
+    if (!occupied) return slot
+  }
+  return null
+}
+
+/** Obtém um local pelo ID */
+export function getLocation(locations: Location[], id: string): Location | undefined {
+  return locations.find((l) => l.id === id)
+}

@@ -1,0 +1,152 @@
+import { X } from 'lucide-react'
+import type { Location, WorldState } from '../types/simulation'
+
+interface ServiceInspectorProps {
+  location: Location
+  world: WorldState
+  onClose: () => void
+  onSelectResident: (id: string) => void
+}
+
+export function ServiceInspector({ location, world, onClose, onSelectResident }: ServiceInspectorProps) {
+  const service = location.serviceId ? world.services.find((s) => s.id === location.serviceId) : undefined
+  const owner = service?.ownerId ? world.residents.find((r) => r.id === service.ownerId) : undefined
+  const staff = (service?.employeeIds ?? [])
+    .map((id) => world.residents.find((r) => r.id === id))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r))
+
+  const residentsHere = world.residents.filter((r) => r.alive && !r.emigrated && r.locationId === location.id)
+  const houseResidents = (location.residentIds ?? [])
+    .map((id) => world.residents.find((r) => r.id === id))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r))
+
+  return (
+    <aside className="side-panel" id="service-inspector">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">{service ? service.name : location.name}</h2>
+          <div className="panel-subtitle">{location.description}</div>
+          {service && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              <span className={`badge ${service.isOpen ? 'open' : 'closed'}`}>
+                {service.isOpen ? 'Aberto agora' : `Fechado${service.closedReason ? `: ${service.closedReason}` : ''}`}
+              </span>
+              <span className="badge mono">
+                {String(service.openHour).padStart(2, '0')}h–{String(service.closeHour).padStart(2, '0')}h
+              </span>
+            </div>
+          )}
+        </div>
+        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar painel">
+          <X size={15} />
+        </button>
+      </div>
+
+      {service && (
+        <>
+          <div className="info-grid">
+            <div className="info-box">
+              <div className="info-label">Caixa atual</div>
+              <div className="info-value">{service.cash.toFixed(0)}€</div>
+            </div>
+            <div className="info-box">
+              <div className="info-label">Clientes hoje</div>
+              <div className="info-value">{service.todayCustomerIds.length}</div>
+            </div>
+            <div className="info-box">
+              <div className="info-label">Receita hoje</div>
+              <div className="info-value" style={{ color: 'var(--pinhal)' }}>
+                +{service.dailyRevenue.toFixed(0)}€
+              </div>
+            </div>
+            <div className="info-box">
+              <div className="info-label">Despesa hoje</div>
+              <div className="info-value" style={{ color: 'var(--terracota)' }}>
+                -{service.dailyExpenses.toFixed(0)}€
+              </div>
+            </div>
+          </div>
+
+          <div className="section-heading">Equipa</div>
+          {owner ? (
+            <div className="list-item clickable" onClick={() => onSelectResident(owner.id)}>
+              <span>
+                <strong>{owner.name}</strong> <span className="badge blue">Responsável</span>
+              </span>
+              {owner.isSick && <span className="badge closed">Doente</span>}
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Sem responsável atribuído.</div>
+          )}
+          {staff.map((emp) => (
+            <div key={emp.id} className="list-item clickable" onClick={() => onSelectResident(emp.id)}>
+              <span>{emp.name}</span>
+              <span className="badge">{emp.isSick ? 'Doente' : `${service.hourlyWage}€/h`}</span>
+            </div>
+          ))}
+
+          {Object.keys(service.stock).length > 0 && (
+            <>
+              <div className="section-heading">Stock e Preços</div>
+              {Object.values(service.stock).map((item) => {
+                const pct = Math.round((item.quantity / Math.max(1, item.maxQuantity)) * 100)
+                return (
+                  <div key={item.id} style={{ marginBottom: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: 3 }}>
+                      <span>{item.name}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>
+                        {item.quantity}/{item.maxQuantity} · {item.unitPrice.toFixed(2)}€
+                      </span>
+                    </div>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${pct}%`,
+                          background: pct < 20 ? '#b8542f' : '#2f6f55',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </>
+          )}
+        </>
+      )}
+
+      {location.type === 'casa' && (
+        <>
+          <div className="section-heading">
+            Moradores ({houseResidents.length}/{location.capacity}) · Construída em {location.builtYear}
+          </div>
+          {houseResidents.length === 0 ? (
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Casa atualmente desabitada.</div>
+          ) : (
+            houseResidents.map((r) => (
+              <div key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
+                <span>{r.name}</span>
+                <span className="badge">{r.age} anos</span>
+              </div>
+            ))
+          )}
+        </>
+      )}
+
+      <div className="section-heading">Presentes agora ({residentsHere.length})</div>
+      {residentsHere.length === 0 ? (
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ninguém neste local neste momento.</div>
+      ) : (
+        residentsHere.map((r) => (
+          <div key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
+            <div>
+              <strong>{r.firstName}</strong>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
+            </div>
+            <span className="badge">{r.age}a</span>
+          </div>
+        ))
+      )}
+    </aside>
+  )
+}
