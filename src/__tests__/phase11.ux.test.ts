@@ -1,29 +1,34 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-
-const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
+import app from '../App.tsx?raw'
+import config from '../components/ConfigModal.tsx?raw'
+import destiny from '../components/DestinyModal.tsx?raw'
+import modal from '../components/Modal.tsx?raw'
+import residentInspector from '../components/ResidentInspector.tsx?raw'
+import residents from '../components/ResidentsList.tsx?raw'
+import serviceInspector from '../components/ServiceInspector.tsx?raw'
+import services from '../components/ServicesPanel.tsx?raw'
+import visitors from '../components/VisitorsPanel.tsx?raw'
+import css from '../index.css?raw'
 
 describe('Fase 11 — UX/acessibilidade', () => {
   it('modal partilhado tem Esc, aria-modal e contenção de foco', () => {
-    const modal = read('src/components/Modal.tsx')
     expect(modal).toContain('aria-modal="true"')
     expect(modal).toContain("e.key === 'Escape'")
     expect(modal).toContain("e.key === 'Tab'")
-    for (const f of ['src/App.tsx', 'src/components/ConfigModal.tsx', 'src/components/DestinyModal.tsx', 'src/components/ResidentsList.tsx']) {
-      expect(read(f)).toContain('<Modal')
-      expect(read(f)).not.toContain('modal-backdrop')
+    for (const src of [app, config, destiny, residents]) {
+      expect(src).toContain('<Modal')
+      expect(src).not.toContain('modal-backdrop')
     }
   })
 
   it('sem divs clicáveis nos cartões/linhas principais', () => {
-    for (const f of ['src/App.tsx', 'src/components/ResidentsList.tsx', 'src/components/ServicesPanel.tsx', 'src/components/VisitorsPanel.tsx', 'src/components/ServiceInspector.tsx', 'src/components/ResidentInspector.tsx']) {
-      expect(read(f)).not.toMatch(/<div[^>]*className="[^"]*clickable/)
-      expect(read(f)).not.toMatch(/<div[^>]*cursor: 'pointer'[^>]*onClick/)
+    for (const src of [app, residents, services, visitors, serviceInspector, residentInspector]) {
+      expect(src).not.toMatch(/<div[^>]*className="[^"]*clickable/)
+      expect(src).not.toMatch(/<div[^>]*cursor: 'pointer'[^>]*onClick/)
     }
   })
 
   it('CSS tem foco visível, movimento reduzido e modo escuro do sistema', () => {
-    const css = read('src/index.css')
     expect(css).toContain(':focus-visible')
     expect(css).toContain('prefers-reduced-motion')
     expect(css).toContain('prefers-color-scheme: dark')

@@ -1,5 +1,5 @@
 import { BarChart3, BookOpen, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ConfigModal } from './components/ConfigModal'
 import { Modal } from './components/Modal'
 import { DestinyModal } from './components/DestinyModal'
@@ -10,7 +10,6 @@ import { ResidentInspector } from './components/ResidentInspector'
 import { ResidentsList } from './components/ResidentsList'
 import { ServiceInspector } from './components/ServiceInspector'
 import { ServicesPanel } from './components/ServicesPanel'
-import { StatsPanel } from './components/StatsPanel'
 import { VisitorsPanel } from './components/VisitorsPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
@@ -34,6 +33,8 @@ import type {
   SimulationConfig,
   WorldState,
 } from './types/simulation'
+
+const StatsPanel = lazy(() => import('./components/StatsPanel').then((m) => ({ default: m.StatsPanel })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -490,7 +491,7 @@ export function App() {
         {activeTab === 'servicos' && <ServicesPanel world={world} onInspectLocation={handleSelectLocation} />}
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
         {activeTab === 'jornal' && <NewspaperPanel world={world} />}
-        {activeTab === 'estatisticas' && <StatsPanel world={world} />}
+        {activeTab === 'estatisticas' && (<Suspense fallback={<div className="card" role="status">A carregar gráficos…</div>}><StatsPanel world={world} /></Suspense>)}
         {activeTab === 'familias' && (
           <>
             <FamilyTreePanel world={world} onSelectResident={handleSelectResidentKeepTab} />
