@@ -202,6 +202,16 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     }
   }
 
+  // 2b. Comer em casa (despensa dos colonos) quando não há onde comer fora
+  if ((100 - n.fome) > 35 && !isServiceAvailable(services, 'srv_padaria') && !isServiceAvailable(services, 'srv_cafe') && !isServiceAvailable(services, 'srv_mercado')) {
+    candidates.push({
+      locationId: resident.homeId,
+      action: 'A cozinhar e comer em casa',
+      icon: 'eating',
+      weight: 30 + (100 - n.fome),
+    })
+  }
+
   // 3. Comer / Padaria / Café
   const hungerUrgency = 100 - n.fome
   if (isServiceAvailable(services, 'srv_cafe') && (isLunch || isDinner || hungerUrgency > 32 || weather.cafeBonus > 15)) {

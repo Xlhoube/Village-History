@@ -1133,6 +1133,14 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 
 /* Menu de configuração antes de jogar */
 .setup-menu{display:flex;flex-direction:column;gap:10px;width:100%}
+.setup-main-nav{position:sticky;top:8px;z-index:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px;border:1px solid var(--border);border-radius:16px;background:var(--bg-elevated);box-shadow:var(--shadow-sm)}
+.setup-main-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:8px 4px;border:2px solid transparent;border-radius:12px;background:transparent;color:var(--text-secondary);font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+.setup-main-tab:hover{background:var(--bg-muted)}
+.setup-main-tab.active{background:var(--azulejo-soft);border-color:var(--azulejo);color:var(--azulejo-dark)}
+.setup-main-tab:focus-visible{outline:3px solid var(--azulejo);outline-offset:2px}
+.setup-main-panel{display:flex;flex-direction:column;gap:10px;width:100%}
+.setup-main-panel .landing-enter,.setup-main-panel .setup-toggle{width:100%;justify-content:center}
+@media (min-width:640px){.setup-main-tab{flex-direction:row;min-height:52px;font-size:.95rem}}
 .setup-toggle{align-self:flex-start}
 .setup-form{display:flex;flex-direction:column;gap:14px;text-align:left}
 .setup-form fieldset{border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:0;display:flex;flex-direction:column;gap:10px;background:var(--bg-surface)}

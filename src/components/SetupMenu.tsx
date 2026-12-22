@@ -1,8 +1,8 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
 // ou fundar uma nova (nome, bioma, habitantes e opções).
-import { useEffect, useState } from 'react'
-import { Bell, Dices, Music, PenLine, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
-import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Bell, Compass, Dices, House, Music, PenLine, Play, Sprout, UserRound, Volume2, VolumeX } from 'lucide-react'
+import { COLONIST_PREVIEW } from '../agents/initialResidents'
 import {
   generateRandomResidents, personalityForTemperament, rerollResident,
 } from '../engine/randomResidents'
@@ -45,6 +45,8 @@ interface Props {
   accountEmail?: string | null
   onAccount?: (identity: CloudIdentity) => Promise<void>
   onLogout?: () => Promise<void>
+  /** Ações da aldeia atual (apagar, instalar) — só no separador da aldeia. */
+  children?: ReactNode
 }
 
 const TEMPERAMENTS: { value: Temperament; label: string }[] = [
@@ -53,8 +55,11 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
   { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
 ]
 
-export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout }: Props) {
+export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout, children }: Props) {
   const [open, setOpen] = useState(initialOpen || !hasSave)
+  // Menu principal em três páginas separadas, uma de cada vez:
+  // a minha aldeia (continuar/fundar), conta (login) e vizinhas.
+  const [section, setSection] = useState<'aldeia' | 'conta' | 'vizinhas'>('aldeia')
   const [name, setName] = useState('Valadares')
   // Gentílico: sugerido do nome até o utilizador o editar à mão.
   const [demonym, setDemonym] = useState(() => suggestDemonym('Valadares'))
@@ -79,12 +84,12 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
   // Primeiros habitantes: gerar aleatório ou escrever nome a nome.
   const [residentMode, setResidentMode] = useState<'aleatorio' | 'manual'>('manual')
   const [residents, setResidents] = useState<Required<ResidentSetupOverride>[]>(() =>
-    INITIAL_RESIDENT_PREVIEW.map((r) => ({
+    COLONIST_PREVIEW.map((r) => ({
       firstName: r.firstName, temperament: r.temperament,
       personality: { ...r.personality },
     })))
   const generateNewResidents = () =>
-    setResidents(generateRandomResidents(INITIAL_RESIDENT_PREVIEW))
+    setResidents(generateRandomResidents(COLONIST_PREVIEW))
   const chooseResidentMode = (mode: 'aleatorio' | 'manual') => {
     setResidentMode(mode)
     // Aleatório gera logo um conjunto novo; manual mantém os nomes atuais
@@ -244,6 +249,24 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
 
   return (
     <div className="setup-menu">
+      <nav className="setup-main-nav" role="tablist" aria-label="Menu principal">
+        {([
+          ['aldeia', 'Minha aldeia', House],
+          ['conta', 'Conta', UserRound],
+          ['vizinhas', 'Vizinhas', Compass],
+        ] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" id={`menu-tab-${id}`}
+            aria-selected={section === id} aria-controls={`menu-panel-${id}`}
+            className={`setup-main-tab ${section === id ? 'active' : ''}`}
+            onClick={() => setSection(id)}>
+            <Icon size={18} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+      {section === 'aldeia' && (
+      <section id="menu-panel-aldeia" role="tabpanel" aria-labelledby="menu-tab-aldeia"
+        className="setup-main-panel">
       {hasSave && (
         <button id="landing-entrar" type="button" className="btn primary landing-enter" onClick={onContinue} autoFocus>
           <Play size={16} /> Continuar {currentVillageName ?? 'a aldeia'}
@@ -305,7 +328,8 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
           </fieldset>
 
           <fieldset>
-            <legend>👥 Primeiros habitantes</legend>
+            <legend>👥 Dois casais de colonos</legend>
+            <p className="setup-note">A aldeia começa só com estes dois casais, uma praça e duas casas — sem serviços. Novos colonos chegam com as semanas e cada edifício nasce quando fizer falta, com autorização da Junta.</p>
             <div className="setup-grid" role="radiogroup" aria-label="Como escolher os primeiros habitantes">
               <button type="button" role="radio" aria-checked={residentMode === 'aleatorio'}
                 className={`setup-card ${residentMode === 'aleatorio' ? 'active' : ''}`}
@@ -334,7 +358,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
               <p className="setup-note">Dá-lhes o nome e o feitio que quiseres; o resto da vida tratam eles.</p>
             )}
             <div className="setup-residents">
-              {INITIAL_RESIDENT_PREVIEW.map((r, i) => (
+              {COLONIST_PREVIEW.map((r, i) => (
                 <div key={i} className="setup-resident">
                   <input value={residents[i].firstName} maxLength={24}
                     aria-label={`Nome do habitante ${i + 1} (${professionForBiome(r.profession, biome)})`}
@@ -420,6 +444,12 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
           </button>
         </form>
       )}
+      {children}
+      </section>
+      )}
+      {section === 'conta' && (
+      <section id="menu-panel-conta" role="tabpanel" aria-labelledby="menu-tab-conta"
+        className="setup-main-panel">
       <fieldset className="setup-neighbors">
         <legend>👤 A tua conta</legend>
         {accountEmail ? (
@@ -542,6 +572,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
           )}
         </details>
       </fieldset>
+      </section>
+      )}
+      {section === 'vizinhas' && (
+      <section id="menu-panel-vizinhas" role="tabpanel" aria-labelledby="menu-tab-vizinhas"
+        className="setup-main-panel">
       <fieldset className="setup-neighbors">
         <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
         {cloudVillages.length > 0 ? (
@@ -580,6 +615,8 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
           </>
         )}
       </fieldset>
+      </section>
+      )}
 
       {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
 

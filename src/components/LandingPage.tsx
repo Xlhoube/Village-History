@@ -244,7 +244,7 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
                 onAccount={onAccount}
                 onLogout={onLogout}
                 currentVillageId={world?.villageProfile?.id}
-              />
+              >
               {notice && <p className="landing-status" role="status">{notice}</p>}
               {world && hasSave && !restarting && onDeleteVillage && (
                 <div className="delete-village">
@@ -289,6 +289,7 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
                   ? 'Gerada ao vivo no teu aparelho — mar, acordes e pássaros conforme a hora e o tempo. Nunca se repete.'
                   : 'Podes ligá-la aqui ou nas Definições, quando quiseres.'}
               </p>
+              </SetupMenu>
             </div>
           </div>
           <HeroScene world={restarting ? null : world} />

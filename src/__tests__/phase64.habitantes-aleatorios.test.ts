@@ -1,7 +1,7 @@
 // Primeiros habitantes: gerar aleatório ou escrever nome a nome.
 import { describe, expect, it } from 'vitest'
 import setup from '../components/SetupMenu.tsx?raw'
-import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
+import { COLONIST_PREVIEW, INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
 import {
   RANDOM_NAMES_F, RANDOM_NAMES_M, RANDOM_TEMPERAMENTS,
   generateRandomResidents, personalityForTemperament, rerollResident,
@@ -56,7 +56,7 @@ describe('phase64 primeiros habitantes aleatórios ou nome a nome', () => {
   })
 
   it('fundar com habitantes gerados aplica nome, temperamento e personalidade', () => {
-    const generated = generateRandomResidents(INITIAL_RESIDENT_PREVIEW, seededRng(2026))
+    const generated = generateRandomResidents(COLONIST_PREVIEW, seededRng(2026))
     const w = createInitialWorld({}, 42, new Date(2026, 11, 22), 'Nova', {
       villageName: 'Nova', biome: 'montanha',
       residentOverrides: generated,
@@ -73,7 +73,7 @@ describe('phase64 primeiros habitantes aleatórios ou nome a nome', () => {
     expect(setup).toContain('Gerar aleatório')
     expect(setup).toContain('Escrever nome a nome')
     expect(setup).toContain('Gerar novos aleatórios')
-    expect(setup).toContain('generateRandomResidents(INITIAL_RESIDENT_PREVIEW)')
+    expect(setup).toContain('generateRandomResidents(COLONIST_PREVIEW)')
     expect(setup).toContain('rerollResident')
     // Nome e personalidade continuam editáveis depois de gerar.
     expect(setup).toContain('aria-label={`Nome do habitante')

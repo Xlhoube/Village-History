@@ -111,6 +111,8 @@ describe('percurso académico completo', () => {
     stepTicks(world, 24 * 400)
     for (const r of world.residents) {
       if (!r.alive || r.emigrated || r.age < 13 || r.age > 18) continue
+      // Aos 18, já formado, pode estar colocado num ofício.
+      if (r.education?.stage === 'concluido') continue
       expect(isStudent(r)).toBe(true)
       expect(r.workplaceServiceId).toBe('srv_escola')
     }

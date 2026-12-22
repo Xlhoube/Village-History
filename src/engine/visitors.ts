@@ -114,6 +114,8 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
 
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
 export function stepVisitors(state: WorldState, _newDay: boolean): void {
+  // Aldeia de colonos ainda pequena: sem turistas, só colonos a chegar.
+  if (state.villageProfile?.founding && state.residents.filter((r) => r.alive && !r.emigrated).length < 10) return
   ensureVisitorLodging(state)
   stepLodgingNight(state)
   const hour = state.clock.hour

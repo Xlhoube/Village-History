@@ -518,3 +518,10 @@ export const INITIAL_RESIDENT_PREVIEW = INITIAL_SEEDS.slice(0, 8).map((s) => ({
   temperament: s.temperament, age: s.age, gender: s.gender,
   personality: { ...s.personality },
 }))
+
+/** Dois casais colonos que fundam uma aldeia nova. */
+export const COLONIST_PREVIEW = [INITIAL_SEEDS[0], INITIAL_SEEDS[1], INITIAL_SEEDS[3], INITIAL_SEEDS[4]].map((s) => ({
+  firstName: s.firstName, lastName: s.lastName, profession: 'Colono', temperament: s.temperament,
+  age: s.id === 'res_1' ? 31 : s.id === 'res_2' ? 29 : s.id === 'res_4' ? 34 : 32,
+  gender: s.gender, personality: { ...s.personality },
+}))

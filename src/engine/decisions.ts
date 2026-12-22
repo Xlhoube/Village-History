@@ -9,12 +9,13 @@ import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
 import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
-import { buildNewHouse, nextBusinessAvailable, openNextBusiness } from './evolution'
+import { buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
 import { demonymOf } from './biomes'
 import { buildOrExpandLodging, lodgingCapacity, lodgingOccupied, lodgingPressure } from './lodging'
 import { detectVillageProblems } from './problems'
+import { foundingNeed } from './founding'
 import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, recordSubsidyOutcome, subsidyEligibility, transferServiceSale, PUBLIC_SERVICES, SUBSIDY_MAX_IN_WINDOW } from './subsidy'
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
@@ -220,6 +221,26 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
           : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${cost}€ do orçamento.`,
         facts: [`Visitantes agora: ${state.visitors?.length ?? 0}; quartos: ${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados.`, problem.detail, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         rejectConsequence: 'Visitantes continuam sem cama: reclamam, gastam menos, partem mais cedo e a pressão volta a gerar pedido.',
+      }
+    }
+  }
+  // 1c) Fundação por colonos: serviço essencial em falta por necessidade
+  if (!card) {
+    const need = foundingNeed(state)
+    if (need) {
+      const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy)
+      if (founder) {
+        const b = NEW_BUSINESSES.find((x) => x.id === need.businessId)
+        if (b) card = {
+          ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name,
+          budgetCost: 400, businessId: b.id,
+          title: `Construir ${b.name}`,
+          body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
+          approveLabel: 'Autorizar a construção', rejectLabel: 'Adiar',
+          facts: [`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`, `Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
+          consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa 400€ do orçamento.`,
+          rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta.`,
+        }
       }
     }
   }

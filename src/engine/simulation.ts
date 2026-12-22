@@ -2,7 +2,7 @@
 // Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Governo Local.
 
 import type { AwaySummary, SimulationConfig, VillageSetup, WorldState } from '../types/simulation'
-import { buildSetupConfig, createVillageProfile, professionForBiome } from './biomes'
+import { buildSetupConfig, createVillageProfile } from './biomes'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
 import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
@@ -39,6 +39,7 @@ import { createInitialWeather, stepWeather } from './weather'
 import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
 import { stepInterVillage } from './interactions'
+import { stepFounding } from './founding'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -65,9 +66,38 @@ export function createInitialWorld(
   const { layoutSeed, fingerprint } = setup
     ? uniqueLayoutSeed(seed ^ (biome.length * 2654435761), biome, known)
     : { layoutSeed: undefined as number | undefined, fingerprint: '' }
-  const { locations, edges } = createInitialLocations(layoutSeed, biome)
-  const residents = createInitialResidents(locations, clock.year, config.initialResidentCount)
-  const services = createInitialServices(residents, biome)
+  const all = createInitialLocations(layoutSeed, biome)
+  // Fundação por colonos (só aldeias novas via setup): praça/centro e
+  // 2 casas, sem serviços — o resto nasce por necessidade. Sem setup
+  // (aldeia clássica/testes/saves) fica tudo como sempre esteve.
+  const foundingIds = ['praca', 'casa_1', 'casa_2']
+  const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations
+  const edges = setup
+    ? [
+        { from: 'casa_1', to: 'praca', waypoints: [{ x: locations.find((l) => l.id === 'casa_1')!.doorX, y: locations.find((l) => l.id === 'casa_1')!.doorY }, { x: locations.find((l) => l.id === 'praca')!.doorX, y: locations.find((l) => l.id === 'praca')!.doorY }], distance: 12 },
+        { from: 'casa_2', to: 'praca', waypoints: [{ x: locations.find((l) => l.id === 'casa_2')!.doorX, y: locations.find((l) => l.id === 'casa_2')!.doorY }, { x: locations.find((l) => l.id === 'praca')!.doorX, y: locations.find((l) => l.id === 'praca')!.doorY }], distance: 12 },
+      ]
+    : all.edges
+  const everyone = createInitialResidents(all.locations, clock.year, 14)
+  const colonistAges: Record<string, number> = { res_1: 31, res_2: 29, res_4: 34, res_5: 32 }
+  const residents = setup
+    ? everyone.filter((r) => r.id in colonistAges).map((r) => {
+        r.age = colonistAges[r.id]; r.birthYear = clock.year - r.age
+        r.homeId = r.id === 'res_1' || r.id === 'res_2' ? 'casa_1' : 'casa_2'
+        r.locationId = r.homeId; r.targetLocationId = r.homeId
+        r.workplaceServiceId = null; r.money = 900
+        r.profession = r.gender === 'F' ? 'Colona' : 'Colono'
+        r.lifeGoal = `Fundar ${villageName} e vê-la crescer`
+        r.childIds = []; r.parentIds = []
+        return r
+      })
+    : createInitialResidents(locations, clock.year, config.initialResidentCount)
+  if (setup) {
+    for (const loc of locations) {
+      if (loc.type === 'casa') loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id)
+    }
+  }
+  const services = setup ? [] : createInitialServices(residents, biome)
   const nowMs = Date.now()
   if (setup) {
     residents.forEach((r, i) => {
@@ -84,7 +114,6 @@ export function createInitialWorld(
           neuroticismo: clamp(o.personality.neuroticismo),
         }
       }
-      r.profession = professionForBiome(r.profession, biome)
     })
   }
 
@@ -141,6 +170,7 @@ export function createInitialWorld(
     villageProfile: {
       ...createVillageProfile(villageName, biome, nowMs, setup?.demonym),
       layoutSeed, layoutFingerprint: fingerprint || layoutFingerprint(locations),
+      ...(setup ? { founding: { nextArrivalTick: clock.totalTicks + 24 * 7, arrivals: 0 } } : {}),
     },
   }
 
@@ -168,7 +198,9 @@ export function createInitialWorld(
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Início da crónica de ${villageName}`,
-    text: `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
+    text: setup
+      ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ''} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Novos colonos hão de chegar, e cada edifício nascerá quando fizer falta.`
+      : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
     locationId: 'praca',
     isMilestone: true,
   })
@@ -180,6 +212,7 @@ export function createInitialWorld(
   ensureReflections(state,24*7) // devida na 1.ª semana
   ensureWallPosts(state)
   ensureGovernment(state)
+  if (setup && state.government) state.government.budget = 2400
   ensureEducation(state)
   ensureBillboards(state,false)
   backfillAchievements(state)
@@ -246,6 +279,7 @@ export function stepTick(state: WorldState): void {
   stepVisitors(state, newDay)
   stepEvents(state, newDay)
   stepLifecycle(state, newDay, newMonth)
+  stepFounding(state, newDay)
   stepEducation(state, newDay)
   stepEconomy(state, newDay)
 

@@ -76,7 +76,7 @@ export function publicOpinionOnSubsidy(state: WorldState, s: Service): PublicOpi
       else if (ownerSkill < 40) { score -= 2; con.push(`gestão fraca — competência do dono ${ownerSkill}/100`) }
       const rel = r.relationships?.[owner.id]
       if (rel && rel.friendship >= 40) { score += 1; pro.push(`confio em ${owner.firstName}`) }
-      if (rel && rel.friendship <= -20 || rel.rivalry >= 50) { score -= 1; con.push(`não confio na gestão de ${owner.firstName}`) }
+      if (rel && (rel.friendship <= -20 || rel.rivalry >= 50)) { score -= 1; con.push(`não confio na gestão de ${owner.firstName}`) }
     } else { score -= 1; con.push('nem dono responsável tem') }
     if (approved >= 1) { score -= approved >= 2 ? 3 : 1; con.push(`já foi subsidiado ${approved}x em 180 dias — não pode ser recorrente`) }
     if (['padaria', 'mercado', 'pesca'].includes(s.type)) { score += 1; pro.push('é um serviço essencial') }

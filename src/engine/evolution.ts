@@ -1,7 +1,7 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
 import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
-import { findAvailableHouseSlot } from '../world/locations'
+import { createInitialLocations, findAvailableHouseSlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
@@ -22,6 +22,17 @@ const ACCENT_COLORS = ['#2b6cb0', '#c05621', '#2f855a', '#b83227', '#8c5a32', '#
 export interface NewBusiness { id: string; name: string; locationId: string; type: Service['type']; fee: number; area: CourseArea; lodgingRooms?: number }
 /** Ofícios novos que um formando pode desbloquear e propor à Junta. */
 export const NEW_BUSINESSES: NewBusiness[] = [
+  // Serviços essenciais de uma aldeia fundada por colonos: nascem um a
+  // um, por necessidade, via pedido à Junta. Em aldeias maduras já
+  // existem, por isso nunca são propostos outra vez.
+  { id: 'srv_mercado', name: 'Mercado da Aldeia', locationId: 'mercado', type: 'mercado', fee: 6.5, area: 'comercio' },
+  { id: 'srv_padaria', name: 'Padaria do Largo', locationId: 'padaria', type: 'padaria', fee: 2.5, area: 'comercio' },
+  { id: 'srv_cafe', name: 'Café da Praça', locationId: 'cafe', type: 'cafe', fee: 5.5, area: 'turismo' },
+  { id: 'srv_saude', name: 'Centro de Saúde', locationId: 'centro_saude', type: 'centro_saude', fee: 6.0, area: 'saude' },
+  { id: 'srv_escola', name: 'Escola Básica', locationId: 'escola', type: 'escola', fee: 0, area: 'educacao' },
+  { id: 'srv_igreja', name: 'Igreja da Aldeia', locationId: 'igreja', type: 'igreja', fee: 0, area: 'educacao' },
+  { id: 'srv_autocarro', name: 'Autocarro para a Cidade', locationId: 'paragem_autocarro', type: 'autocarro', fee: 2.5, area: 'transportes' },
+  { id: 'srv_grafica', name: 'Oficina Gráfica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 18.0, area: 'artes_graficas' },
   { id: 'srv_gelataria', name: 'Gelataria da Praia', locationId: 'praia', type: 'cafe', fee: 3.5, area: 'comercio' },
   { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0, area: 'agricultura' },
   { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0, area: 'artes_graficas' },
@@ -183,6 +194,32 @@ export function nextBusinessAvailable(state: WorldState, area?: CourseArea) {
 export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }, businessId?: string): Service | null {
   const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state)
   if (!nextBiz) return null
+  // Edifício-marco: numa aldeia de colonos o edifício ainda não existe
+  // no mapa — nasce agora, ligado à praça.
+  if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
+    const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? 'costa')
+      .locations.find((l) => l.id === nextBiz.locationId)
+    if (template) {
+      template.name = nextBiz.name
+      template.builtYear = state.clock.year
+      state.locations.push(template)
+      const praca = state.locations.find((l) => l.id === 'praca')
+      if (praca) state.edges.push({
+        from: template.id, to: praca.id,
+        waypoints: [{ x: template.doorX, y: template.doorY }, { x: praca.doorX, y: praca.doorY }],
+        distance: Math.hypot(template.doorX - praca.doorX, template.doorY - praca.doorY),
+      })
+    }
+  }
+  const stockByType: Record<string, Service['stock']> = {
+    padaria: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: 40, maxQuantity: 80, unitPrice: 1.5, restockCost: 1.1 }, pao: { id: 'pao', name: 'Pão & Broa', quantity: 36, maxQuantity: 70, unitPrice: 2.5, restockCost: 0.7 } },
+    cafe: { cafe: { id: 'cafe', name: 'Café & Bebidas', quantity: 60, maxQuantity: 100, unitPrice: 2.0, restockCost: 0.6 }, refeicao: { id: 'refeicao', name: 'Refeições', quantity: 28, maxQuantity: 55, unitPrice: 7.5, restockCost: 3.0 } },
+    mercado: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: 45, maxQuantity: 100, unitPrice: 1.4, restockCost: 0.85 }, mantimentos: { id: 'mantimentos', name: 'Fruta & Mercearia', quantity: 50, maxQuantity: 100, unitPrice: 6.0, restockCost: 3.2 } },
+    centro_saude: { medicamentos: { id: 'medicamentos', name: 'Medicamentos', quantity: 40, maxQuantity: 80, unitPrice: 4.5, restockCost: 2.0 } },
+    escola: { material: { id: 'material', name: 'Material Escolar', quantity: 35, maxQuantity: 60, unitPrice: 0, restockCost: 1.5 } },
+    oficina_grafica: { papel: { id: 'papel', name: 'Papel & Tinta', quantity: 55, maxQuantity: 100, unitPrice: 12.0, restockCost: 3.5 } },
+    igreja: {},
+  }
   const service: Service = {
     id: nextBiz.id,
     name: nextBiz.name,
@@ -195,10 +232,10 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     openDays: [1, 2, 3, 4, 5, 6],
     isOpen: true,
     closedReason: null,
-    stock: {
+    stock: stockByType[nextBiz.type] ?? {
       produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
     },
-    cash: 450,
+    cash: 900,
     hourlyWage: 7,
     serviceFee: nextBiz.fee,
     dailyRevenue: 0,
@@ -211,7 +248,10 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
   }
   state.services.push(service)
   founder.workplaceServiceId = nextBiz.id
-  founder.profession = `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
+  founder.profession = nextBiz.type === 'escola' ? (founder.gender === 'F' ? 'Professora' : 'Professor')
+    : nextBiz.type === 'centro_saude' ? (founder.gender === 'F' ? 'Médica' : 'Médico')
+    : nextBiz.type === 'igreja' ? 'Responsável pela igreja'
+    : `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Novo negócio: abriu ${nextBiz.name}!`,
