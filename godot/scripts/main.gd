@@ -66,6 +66,23 @@ var biome := "costa"
 var poll_acc := 0.0
 var people: Dictionary = {}  # id -> {name,pos,target,tex,phase,facing,status,age}
 
+# Câmara navegável: zoom 1 = aldeia inteira encaixada no ecrã.
+const ZOOM_MIN := 1.0
+const ZOOM_MAX := 4.0
+const CAM_MARGIN := 70.0  # folga (px do mundo) para lá das bordas
+var cam_zoom := 1.0
+var cam_center := Vector2(W / 2.0, H / 2.0)
+var cam_touched := false
+var _touches: Dictionary = {}  # índice -> posição no ecrã
+var _pinch_dist := 0.0
+var _pinch_mid := Vector2.ZERO
+var _press_pos := Vector2.ZERO
+var _press_time := 0.0
+var _press_moved := 0.0
+var _mouse_down := false
+var _last_tap_time := -10.0
+var _last_tap_pos := Vector2.ZERO
+
 func _ready() -> void:
 	rng.seed = 20261222
 	font = ThemeDB.fallback_font
@@ -92,6 +109,11 @@ func _ready() -> void:
 			"speed": rng.randf_range(34.0, 58.0), "phase": rng.randf() * TAU})
 	_poll_js_state()
 	_announce_ready()
+	if "--zoomtest" in OS.get_cmdline_user_args():
+		cam_zoom = 2.2
+		cam_center = PRACA
+		cam_touched = true
+		_clamp_cam()
 	if "--capture" in OS.get_cmdline_user_args():
 		for i in 110:
 			await get_tree().process_frame
@@ -265,26 +287,156 @@ func _process(delta: float) -> void:
 			lf["pos"] = Vector2(-10, rng.randf_range(0, H * 0.7))
 	queue_redraw()
 
+func _fit_scale() -> float:
+	var size := get_viewport_rect().size
+	return minf(size.x / W, size.y / H)
+
 func _view() -> Array:
 	var size := get_viewport_rect().size
-	var s := minf(size.x / W, size.y / H)
-	return [s, (size - Vector2(W, H) * s) / 2.0]
+	var s := _fit_scale() * cam_zoom
+	return [s, size / 2.0 - cam_center * s]
 
-func _unhandled_input(event: InputEvent) -> void:
+func _screen_to_world(at: Vector2) -> Vector2:
+	var v := _view()
+	return (at - v[1]) / v[0]
+
+func _clamp_cam() -> void:
+	cam_zoom = clampf(cam_zoom, ZOOM_MIN, ZOOM_MAX)
+	var size := get_viewport_rect().size
+	var vis := size / (_fit_scale() * cam_zoom)
+	if vis.x >= W + CAM_MARGIN * 2.0:
+		cam_center.x = W / 2.0
+	else:
+		cam_center.x = clampf(cam_center.x, vis.x / 2.0 - CAM_MARGIN,
+			W - vis.x / 2.0 + CAM_MARGIN)
+	if vis.y >= H + CAM_MARGIN * 2.0:
+		cam_center.y = H / 2.0
+	else:
+		cam_center.y = clampf(cam_center.y, vis.y / 2.0 - CAM_MARGIN,
+			H - vis.y / 2.0 + CAM_MARGIN)
+
+func _zoom_at(at: Vector2, factor: float) -> void:
+	var before := _screen_to_world(at)
+	cam_zoom = clampf(cam_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	var size := get_viewport_rect().size
+	var s := _fit_scale() * cam_zoom
+	cam_center = before - (at - size / 2.0) / s
+	_clamp_cam()
+	cam_touched = true
+	queue_redraw()
+
+func _pan_by(screen_delta: Vector2) -> void:
+	var s := _fit_scale() * cam_zoom
+	cam_center -= screen_delta / s
+	_clamp_cam()
+	cam_touched = true
+	queue_redraw()
+
+func _begin_press(at: Vector2) -> void:
+	_press_pos = at
+	_press_time = t
+	_press_moved = 0.0
+
+func _end_press(at: Vector2) -> void:
+	# Toque/clique curto e quase sem mexer = selecionar; arrastar = navegar.
+	if _press_moved > 14.0 or t - _press_time > 0.6:
+		return
+	if t - _last_tap_time < 0.35 and at.distance_to(_last_tap_pos) < 48.0:
+		_last_tap_time = -10.0
+		_zoom_at(at, 2.2 / cam_zoom if cam_zoom < 1.6 else ZOOM_MIN / cam_zoom)
+		return
+	_last_tap_time = t
+	_last_tap_pos = at
+	_select_at(at)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_at(mb.position, pow(1.13, maxf(mb.factor, 1.0)))
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_at(mb.position, pow(1.0 / 1.13, maxf(mb.factor, 1.0)))
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_mouse_down = true
+				_begin_press(mb.position)
+				Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+			elif _mouse_down:
+				_mouse_down = false
+				Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+				_end_press(mb.position)
+	elif event is InputEventMouseMotion and _mouse_down:
+		var mm := event as InputEventMouseMotion
+		_press_moved += mm.relative.length()
+		if _press_moved > 6.0:
+			_pan_by(mm.relative)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+			if _touches.size() == 1:
+				_begin_press(st.position)
+			elif _touches.size() == 2:
+				var pts: Array = _touches.values()
+				_pinch_dist = pts[0].distance_to(pts[1])
+				_pinch_mid = (pts[0] + pts[1]) / 2.0
+				_press_moved = 999.0  # pinça nunca seleciona
+		else:
+			var was_single := _touches.size() == 1
+			_touches.erase(st.index)
+			if was_single:
+				_end_press(st.position)
+			elif _touches.size() == 1:
+				# sobrou um dedo da pinça: recomeça o arrasto sem selecionar
+				_begin_press(_touches.values()[0])
+				_press_moved = 999.0
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _touches.size() == 1:
+			_press_moved += sd.relative.length()
+			if _press_moved > 6.0:
+				_pan_by(sd.relative)
+		elif _touches.size() == 2:
+			var pts: Array = _touches.values()
+			var dist: float = pts[0].distance_to(pts[1])
+			var mid: Vector2 = (pts[0] + pts[1]) / 2.0
+			if _pinch_dist > 1.0:
+				_zoom_at(mid, dist / _pinch_dist)
+			_pan_by(mid - _pinch_mid)
+			_pinch_dist = dist
+			_pinch_mid = mid
+	elif event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		_zoom_at(mg.position, mg.factor)
+	elif event is InputEventPanGesture:
+		var pg := event as InputEventPanGesture
+		_pan_by(-pg.delta)
+	elif event is InputEventKey and event.pressed:
+		var center := get_viewport_rect().size / 2.0
+		match (event as InputEventKey).keycode:
+			KEY_EQUAL, KEY_KP_ADD:
+				_zoom_at(center, 1.25)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				_zoom_at(center, 0.8)
+			KEY_0, KEY_KP_0:
+				cam_zoom = ZOOM_MIN
+				cam_center = Vector2(W / 2.0, H / 2.0)
+				_clamp_cam()
+				queue_redraw()
+			KEY_LEFT:
+				_pan_by(Vector2(60, 0))
+			KEY_RIGHT:
+				_pan_by(Vector2(-60, 0))
+			KEY_UP:
+				_pan_by(Vector2(0, 60))
+			KEY_DOWN:
+				_pan_by(Vector2(0, -60))
+
+func _select_at(at: Vector2) -> void:
 	if not real or not OS.has_feature("web"):
 		return
-	var pressed := false
-	var at := Vector2.ZERO
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pressed = true
-		at = event.position
-	elif event is InputEventScreenTouch and event.pressed:
-		pressed = true
-		at = event.position
-	if not pressed:
-		return
-	var v := _view()
-	var p: Vector2 = (at - v[1]) / v[0]
+	var p := _screen_to_world(at)
 	# residentes primeiro (alvo pequeno), depois edifícios
 	for id in people:
 		if p.distance_to(people[id]["pos"] + Vector2(0, -24)) < 38.0:
@@ -318,28 +470,35 @@ func _draw() -> void:
 	_draw_leaves()
 	_draw_birds()
 	_draw_cloud_shadows()
+	# Véu de luz/chuva/cabeçalho em espaço de ecrã: não escalam com o zoom.
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var vp := get_viewport_rect().size
 	if real and (phase == "noite" or phase == "madrugada"):
-		draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.08, 0.22, 0.42))
+		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.08, 0.22, 0.42))
 	elif real and phase == "por_do_sol":
-		draw_rect(Rect2(0, 0, W, H), Color(0.98, 0.55, 0.25, 0.14))
+		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.98, 0.55, 0.25, 0.14))
 	else:
-		draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.86, 0.62, 0.055))
+		draw_rect(Rect2(Vector2.ZERO, vp), Color(1.0, 0.86, 0.62, 0.055))
 	if real and (weather == "chuva" or weather == "temporal"):
 		for i in 90:
-			var x := fmod(i * 137.0 + t * 260.0, W)
-			var y := fmod(i * 89.0 + t * 420.0, H)
+			var x := fmod(i * 137.0 + t * 260.0, vp.x)
+			var y := fmod(i * 89.0 + t * 420.0, vp.y)
 			draw_line(Vector2(x, y), Vector2(x - 4, y + 14), Color(0.8, 0.9, 1, 0.35), 1.6)
-	for i in 26:
-		var a := 0.16 * (1.0 - i / 26.0)
-		draw_rect(Rect2(0, H - i * 3, W, 3), Color(0.16, 0.2, 0.12, a * 0.5))
-		draw_rect(Rect2(0, i * 2, W, 2), Color(0.16, 0.2, 0.12, a * 0.35))
-	draw_rect(Rect2(0, 0, W, 48), Color(0.10, 0.14, 0.12, 0.55))
+	var bar_h := clampf(vp.y * 0.085, 30.0, 46.0)
+	draw_rect(Rect2(0, 0, vp.x, bar_h), Color(0.10, 0.14, 0.12, 0.55))
 	var head := "%s  ·  %s" % [village_name, generation_label]
 	if real:
 		head += "  ·  %02dh" % hour
-	draw_string(font, Vector2(20, 32), head,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color(1, 0.98, 0.92))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_string(font, Vector2(14, bar_h * 0.68), head,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.46), Color(1, 0.98, 0.92))
+	if not cam_touched:
+		var hint := "Arrasta para navegar · roda ou pinça para zoom"
+		var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var hp := Vector2((vp.x - hw) / 2.0, vp.y - 14.0)
+		draw_rect(Rect2(hp + Vector2(-10, -18), Vector2(hw + 20, 26)),
+			Color(0.10, 0.14, 0.12, 0.55))
+		draw_string(font, hp, hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+			Color(1, 0.98, 0.92, 0.95))
 
 func _draw_real() -> void:
 	# terreno limpo por bioma
