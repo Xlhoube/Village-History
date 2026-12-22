@@ -729,6 +729,108 @@ function buildScene(
     return m
   }
 
+
+  // ---- peças partilhadas dos edifícios: detalhe reconhecível com
+  // geometria simples (caixas/cilindros), leve para o telemóvel
+  const cyl = (rTop: number, rBot: number, h: number, color: string | number,
+    kind?: TexKind, seg = 12) => {
+    const m = new T.Mesh(new T.CylinderGeometry(rTop, rBot, h, seg),
+      kind ? texMat(kind, color, 4, 1) : mat(color))
+    m.castShadow = true; m.receiveShadow = true
+    return m
+  }
+  const ball = (r: number, color: string | number, kind?: TexKind) => {
+    const m = new T.Mesh(new T.IcosahedronGeometry(r, 1),
+      kind ? texMat(kind, color, 2, 2) : mat(color))
+    m.castShadow = true
+    return m
+  }
+  // barra/viga entre dois pontos (cabos de apoio, escoras, baloiço…)
+  const beam = (ax: number, ay: number, az: number, bx: number, by: number, bz: number,
+    r: number, color: string | number) => {
+    const a = new T.Vector3(ax, ay, az), b = new T.Vector3(bx, by, bz)
+    const len = a.distanceTo(b)
+    const m = new T.Mesh(new T.CylinderGeometry(r, r, len, 6), mat(color))
+    m.position.copy(a).add(b).multiplyScalar(0.5)
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
+    m.castShadow = true
+    return m
+  }
+  // cabo elétrico com barriga (catenária simples)
+  const cable = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
+    const mid = new T.Vector3((ax + bx) / 2, Math.min(ay, by) - 0.55, (az + bz) / 2)
+    const curve = new T.CatmullRomCurve3([
+      new T.Vector3(ax, ay, az), mid, new T.Vector3(bx, by, bz)])
+    return new T.Mesh(new T.TubeGeometry(curve, 14, 0.035, 5), mat('#2e3438'))
+  }
+  // isolador de porcelana: pilha de discos, como nos postes reais
+  const insulator = (h = 0.55) => {
+    const g = new T.Group()
+    const stem = cyl(0.05, 0.05, h, '#7a4a3a'); stem.position.y = h / 2; g.add(stem)
+    for (let i = 0; i < 3; i++) {
+      const disc = cyl(0.16, 0.19, 0.09, '#e8e2d4')
+      disc.position.y = 0.12 + i * (h / 3)
+      g.add(disc)
+    }
+    return g
+  }
+  // símbolo do serviço numa placa redonda, legível de longe
+  const symbolSign = (emoji: string, bg: string) => {
+    const sp = textSprite(T, emoji, { size: 44, bg })
+    sp.scale.multiplyScalar(1.15)
+    return sp
+  }
+  // toldo às riscas sobre a montra/porta dos comércios
+  const awning = (w: number, color: string) => {
+    const g = new T.Group()
+    const stripes = Math.max(4, Math.round(w / 0.55))
+    for (let i = 0; i < stripes; i++) {
+      const s = box(w / stripes, 0.07, 1.15, i % 2 ? '#f6efe0' : color)
+      s.position.set(-w / 2 + (i + 0.5) * (w / stripes), 0, 0)
+      g.add(s)
+    }
+    const edge = box(w, 0.34, 0.06, color)
+    edge.position.set(0, -0.24, 0.55)
+    g.add(edge)
+    g.rotation.x = 0.42
+    return g
+  }
+  const chimney = (h = 1.1) => {
+    const g = new T.Group()
+    const stack = box(0.5, h, 0.5, '#b08a72', 'pedra'); stack.position.y = h / 2; g.add(stack)
+    const cap = box(0.72, 0.16, 0.72, '#8a6a55', 'pedra'); cap.position.y = h + 0.08; g.add(cap)
+    const pot = cyl(0.16, 0.2, 0.4, '#a34a38', 'telhas', 8); pot.position.y = h + 0.36; g.add(pot)
+    return g
+  }
+  const crate = (s: number, color = '#b58a5a') => box(s, s, s, color, 'madeira')
+  const barrel = (color = '#8a6544') => {
+    const g = new T.Group()
+    const body = cyl(0.34, 0.34, 0.85, color, 'madeira', 12); body.position.y = 0.43; g.add(body)
+    for (const y of [0.18, 0.68]) {
+      const ring = new T.Mesh(new T.TorusGeometry(0.35, 0.035, 6, 18), mat('#4c565e'))
+      ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring)
+    }
+    return g
+  }
+  // barco de pesca simples: casco, proa, mastro e vela
+  const boat = (hullColor: string, sail = true) => {
+    const g = new T.Group()
+    const hull = box(2.7, 0.62, 1.05, hullColor, 'madeira'); hull.position.y = 0.42; g.add(hull)
+    const bow = new T.Mesh(new T.ConeGeometry(0.52, 1.0, 4), texMat('madeira', hullColor, 2, 1))
+    bow.rotation.z = -Math.PI / 2; bow.rotation.y = Math.PI / 4
+    bow.scale.set(1, 1, 1.45); bow.position.set(1.8, 0.42, 0); bow.castShadow = true; g.add(bow)
+    const rim = box(2.85, 0.14, 1.2, '#f3ead8', 'madeira'); rim.position.y = 0.78; g.add(rim)
+    const mast = cyl(0.05, 0.06, 2.5, '#7d5f3e', 'madeira', 6); mast.position.set(0.25, 1.95, 0); g.add(mast)
+    if (sail) {
+      const shape = new T.Shape()
+      shape.moveTo(0, 0); shape.lineTo(0, 2.0); shape.lineTo(1.45, 0.15); shape.closePath()
+      const cloth = new T.Mesh(new T.ShapeGeometry(shape),
+        new T.MeshStandardMaterial({ color: '#fbf6ea', roughness: 0.9, side: T.DoubleSide }))
+      cloth.position.set(0.33, 1.0, 0); cloth.castShadow = true; g.add(cloth)
+    }
+    return g
+  }
+
   const buildBuildings = (world: WorldState) => {
     const key = world.locations.map((l) =>
       `${l.id}:${l.x},${l.y},${l.w},${l.h},${l.housingKind ?? ''},${l.floors ?? ''}`).join('|')
@@ -781,7 +883,26 @@ function buildScene(
           bench.position.set(Math.cos(a) * 3.1, 0.35, Math.sin(a) * 3.1)
           bench.rotation.y = -a
           g.add(bench)
+          // canteiro florido entre bancos
+          const bed = box(1.7, 0.32, 0.7, '#5d8a4a', 'folha')
+          const ba = a + Math.PI / 4
+          bed.position.set(Math.cos(ba) * 3.4, 0.18, Math.sin(ba) * 3.4)
+          bed.rotation.y = -ba
+          g.add(bed)
+          for (let f = 0; f < 4; f++) {
+            const flower = ball(0.14, ['#e05a47', '#e0a938', '#e87aa0', '#f6efe0'][f])
+            flower.position.set(Math.cos(ba) * 3.4 + (f - 1.5) * 0.38 * Math.cos(ba + Math.PI / 2),
+              0.42, Math.sin(ba) * 3.4 + (f - 1.5) * 0.38 * Math.sin(ba + Math.PI / 2))
+            g.add(flower)
+          }
         }
+        // mastro com a bandeira da aldeia
+        const flagPole = cyl(0.05, 0.07, 5.2, '#d8dde2', undefined, 8)
+        flagPole.position.set(-3.6, 2.6, -2.6); g.add(flagPole)
+        const flag = box(1.35, 0.85, 0.05, '#2f7d4f')
+        flag.position.set(-2.9, 4.65, -2.6); g.add(flag)
+        const flagStripe = box(0.45, 0.85, 0.06, '#e0a938')
+        flagStripe.position.set(-3.35, 4.65, -2.6); g.add(flagStripe)
       } else if (loc.type === 'praia' || loc.type === 'pesca' || loc.type === 'cais') {
         if (loc.type === 'cais') {
           const pier = box(loc.w, 0.35, 1.6, '#9c7a50', 'madeira')
@@ -790,7 +911,31 @@ function buildScene(
             const post = box(0.22, 0.9, 0.22, '#7d5f3e', 'madeira')
             post.position.set(-loc.w / 2 + 0.6 + i * (loc.w - 1.2) / 3, 0.1, 0.6)
             g.add(post)
+            const bollard = cyl(0.14, 0.17, 0.45, '#44515c', undefined, 8)
+            bollard.position.set(-loc.w / 2 + 0.6 + i * (loc.w - 1.2) / 3, 0.72, -0.55)
+            g.add(bollard)
           }
+          const moored = boat('#2563a6')
+          moored.position.set(0.4, -0.12, -2.1); moored.rotation.y = 0.12
+          g.add(moored)
+          const c1 = crate(0.8); c1.position.set(-loc.w / 2 + 0.8, 0.92, 0.25); g.add(c1)
+          const c2 = crate(0.62, '#c09a68'); c2.position.set(-loc.w / 2 + 0.85, 1.62, 0.25); c2.rotation.y = 0.4; g.add(c2)
+          const b1 = barrel(); b1.position.set(loc.w / 2 - 0.8, 0.52, 0.3); g.add(b1)
+          const sign = symbolSign('⚓', 'rgba(37,99,166,0.92)')
+          sign.position.set(loc.w / 2 - 0.4, 2.6, 0); g.add(sign)
+        } else if (loc.type === 'pesca') {
+          // cabana de pescadores + barco varado + caixas de peixe
+          const hut = box(2.6, 1.9, 2.1, '#e8ddc8', 'parede'); hut.position.set(-1.6, 0.95, 0); g.add(hut)
+          const hutRoof = roofPrism(2.6, 0.85, 2.1, '#7a5a40'); hutRoof.position.set(-1.6, 1.9, 0); g.add(hutRoof)
+          const hutDoor = box(0.7, 1.3, 0.09, '#2563a6', 'madeira'); hutDoor.position.set(-1.6, 0.66, 1.08); g.add(hutDoor)
+          const beached = boat('#b84a38', false)
+          beached.position.set(1.9, 0.05, 0.7); beached.rotation.y = -0.5; beached.rotation.z = 0.06
+          g.add(beached)
+          const c1 = crate(0.75); c1.position.set(0.4, 0.38, 1.5); g.add(c1)
+          const c2 = crate(0.6, '#c09a68'); c2.position.set(1.25, 0.3, 1.6); c2.rotation.y = 0.5; g.add(c2)
+          const b1 = barrel('#2563a6'); b1.position.set(-3.2, 0, 1.3); g.add(b1)
+          const sign = symbolSign('🐟', 'rgba(37,99,166,0.92)')
+          sign.position.set(-1.6, 3.6, 0); g.add(sign)
         } else {
           for (let i = 0; i < 3; i++) {
             const umb = new T.Mesh(new T.ConeGeometry(1.15, 0.55, 9),
@@ -801,7 +946,20 @@ function buildScene(
             const pole = box(0.07, 1.3, 0.07, '#f3ead8', 'madeira')
             pole.position.set(umb.position.x, 0.65, umb.position.z)
             g.add(pole)
+            const towel = box(1.5, 0.05, 0.8, ['#e87aa0', '#4fa8a0', '#e8c85a'][i % 3])
+            towel.position.set(umb.position.x + 0.9, 0.05, umb.position.z + 0.5)
+            towel.rotation.y = hash01(i * 13) * 0.9
+            g.add(towel)
           }
+          // posto de nadador-salvador
+          const hut = box(1.5, 1.5, 1.4, '#f6f1e4', 'parede'); hut.position.set(loc.w / 2 - 1.1, 1.55, -loc.h / 2 + 1.1); g.add(hut)
+          const hutRoof = roofPrism(1.5, 0.6, 1.4, '#c0392b'); hutRoof.position.set(loc.w / 2 - 1.1, 2.3, -loc.h / 2 + 1.1); g.add(hutRoof)
+          for (const [dx, dz] of [[-0.6, -0.55], [0.6, -0.55], [-0.6, 0.55], [0.6, 0.55]]) {
+            const leg = box(0.14, 0.85, 0.14, '#8a6544', 'madeira')
+            leg.position.set(loc.w / 2 - 1.1 + dx, 0.42, -loc.h / 2 + 1.1 + dz); g.add(leg)
+          }
+          const crossV = box(0.18, 0.62, 0.07, '#c0392b'); crossV.position.set(loc.w / 2 - 1.1, 1.65, -loc.h / 2 + 1.84); g.add(crossV)
+          const crossH = box(0.62, 0.18, 0.07, '#c0392b'); crossH.position.set(loc.w / 2 - 1.1, 1.65, -loc.h / 2 + 1.84); g.add(crossH)
         }
       } else if (loc.type === 'cemiterio') {
         const lawn = box(loc.w, 0.12, loc.h, '#8cab74', 'relva'); lawn.position.y = 0.06; g.add(lawn)
@@ -814,14 +972,98 @@ function buildScene(
         const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), texMat('folha', '#356b3e', 3, 3))
         cypress.position.set(loc.w / 2 - 0.7, 1.7, -loc.h / 2 + 0.7)
         cypress.castShadow = true; g.add(cypress)
+        const cypress2 = cypress.clone()
+        cypress2.position.set(-loc.w / 2 + 0.7, 1.7, -loc.h / 2 + 0.7); g.add(cypress2)
+        // caminho central + cruzes em algumas campas
+        const path = box(1.1, 0.06, loc.h - 0.6, '#d8cdb6', 'pedra')
+        path.position.set(0, 0.14, 0); g.add(path)
+        for (let i = 0; i < 4; i++) {
+          const cxp = (i % 2 ? 1 : -1) * (loc.w / 4 + 0.5)
+          const czp = -loc.h / 2 + 1.4 + Math.floor(i / 2) * (loc.h - 2.8)
+          const cv = box(0.11, 0.95, 0.11, '#e8e4da', 'pedra'); cv.position.set(cxp, 0.6, czp); g.add(cv)
+          const ch = box(0.55, 0.11, 0.11, '#e8e4da', 'pedra'); ch.position.set(cxp, 0.78, czp); g.add(ch)
+          const flowers = ball(0.2, ['#e87aa0', '#f6efe0'][i % 2])
+          flowers.position.set(cxp + 0.45, 0.22, czp + 0.35); g.add(flowers)
+        }
+        // vedação baixa com portão de ferro e cruz no topo
+        for (let i = 0; i <= 8; i++) {
+          if (i >= 3 && i <= 5) continue
+          const post = box(0.09, 0.95, 0.09, '#44515c')
+          post.position.set(-loc.w / 2 + i * loc.w / 8, 0.48, loc.h / 2 - 0.15); g.add(post)
+        }
+        for (const side of [-1, 1]) {
+          const rail = box(loc.w / 2 - 1.1, 0.07, 0.07, '#44515c')
+          rail.position.set(side * (loc.w / 4 + 0.55), 0.85, loc.h / 2 - 0.15); g.add(rail)
+          const gatePost = box(0.32, 2.1, 0.32, '#c9c2b2', 'pedra')
+          gatePost.position.set(side * 1.0, 1.05, loc.h / 2 - 0.15); g.add(gatePost)
+          const gateBall = ball(0.24, '#b8b0a0', 'pedra')
+          gateBall.position.set(side * 1.0, 2.3, loc.h / 2 - 0.15); g.add(gateBall)
+        }
+        const arch = box(2.5, 0.22, 0.24, '#44515c')
+        arch.position.set(0, 2.25, loc.h / 2 - 0.15); g.add(arch)
+        const archCrossV = box(0.1, 0.8, 0.1, '#e8e4da', 'pedra')
+        archCrossV.position.set(0, 2.75, loc.h / 2 - 0.15); g.add(archCrossV)
+        const archCrossH = box(0.48, 0.1, 0.1, '#e8e4da', 'pedra')
+        archCrossH.position.set(0, 2.85, loc.h / 2 - 0.15); g.add(archCrossH)
       } else if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') {
         const platform = box(loc.w, 0.3, loc.h * 0.7, '#c4bcac', 'pedra')
         platform.position.y = 0.15; g.add(platform)
-        const shelter = box(Math.min(4.5, loc.w * 0.6), 2.0, 1.8, loc.facadeColor ?? '#e8ddc8', 'parede')
-        shelter.position.y = 1.3; g.add(shelter)
-        const roof = roofPrism(Math.min(4.5, loc.w * 0.6), 0.9, 2.0, '#a34a38')
-        roof.position.y = 2.3; g.add(roof)
-        if (loc.type === 'estacao_comboio') {
+        if (loc.type === 'paragem_autocarro') {
+          // abrigo de vidro com banco e sinal de paragem
+          const glass = new T.MeshStandardMaterial({
+            color: '#bfe0ee', roughness: 0.15, transparent: true, opacity: 0.45 })
+          const back = new T.Mesh(new T.BoxGeometry(3.4, 1.9, 0.07), glass)
+          back.position.set(0, 1.25, -0.75); g.add(back)
+          for (const side of [-1, 1]) {
+            const panel = new T.Mesh(new T.BoxGeometry(0.07, 1.9, 1.5), glass)
+            panel.position.set(side * 1.7, 1.25, 0); g.add(panel)
+            const post = box(0.12, 2.3, 0.12, '#2f6f8f')
+            post.position.set(side * 1.7, 1.15, 0.72); g.add(post)
+          }
+          const shelterRoof = box(3.9, 0.14, 2.0, '#2f6f8f')
+          shelterRoof.position.set(0, 2.42, 0); shelterRoof.rotation.x = 0.08; g.add(shelterRoof)
+          const bench = box(2.9, 0.13, 0.45, '#a06a3e', 'madeira')
+          bench.position.set(0, 0.78, -0.35); g.add(bench)
+          const signPole = cyl(0.05, 0.05, 3.1, '#44515c', undefined, 6)
+          signPole.position.set(loc.w / 2 - 0.5, 1.55, loc.h / 2 - 0.4); g.add(signPole)
+          const sign = symbolSign('🚌', 'rgba(47,111,143,0.94)')
+          sign.position.set(loc.w / 2 - 0.5, 3.5, loc.h / 2 - 0.4); g.add(sign)
+        } else {
+          const shelter = box(Math.min(4.5, loc.w * 0.6), 2.0, 1.8, loc.facadeColor ?? '#e8ddc8', 'parede')
+          shelter.position.y = 1.3; g.add(shelter)
+          const roof = roofPrism(Math.min(4.5, loc.w * 0.6), 0.9, 2.0, '#a34a38')
+          roof.position.y = 2.3; g.add(roof)
+          const winMat = new T.MeshStandardMaterial({
+            color: '#9fc6d8', roughness: 0.3, emissive: '#ffca6a', emissiveIntensity: 0 })
+          windowMats.push(winMat)
+          for (const dx of [-1.35, 1.35]) {
+            const win = new T.Mesh(new T.BoxGeometry(0.95, 1.05, 0.08), winMat)
+            win.position.set(dx, 1.45, 0.93); g.add(win)
+            const frame = box(1.1, 1.2, 0.05, '#f6f1e4')
+            frame.position.set(dx, 1.45, 0.9); g.add(frame)
+          }
+          const door = box(0.8, 1.6, 0.09, '#7a4a21', 'madeira')
+          door.position.set(0, 1.1, 0.93); g.add(door)
+          // pala da plataforma sobre postes + relógio da estação
+          const canopy = box(loc.w * 0.92, 0.13, 2.3, '#8a4a3a', 'telhas')
+          canopy.position.set(0, 2.75, 1.55); canopy.rotation.x = 0.14; g.add(canopy)
+          for (const dx of [-loc.w / 2 + 0.7, 0, loc.w / 2 - 0.7]) {
+            const post = box(0.13, 2.6, 0.13, '#5d4a38', 'madeira')
+            post.position.set(dx, 1.3, 2.45); g.add(post)
+          }
+          const clockFace = cyl(0.52, 0.52, 0.14, '#fbf6ea', undefined, 20)
+          clockFace.rotation.x = Math.PI / 2
+          clockFace.position.set(0, 2.15, 2.5); g.add(clockFace)
+          const clockRim = new T.Mesh(new T.TorusGeometry(0.52, 0.07, 8, 24), mat('#33424f'))
+          clockRim.position.set(0, 2.15, 2.58); g.add(clockRim)
+          const hourHand = box(0.07, 0.34, 0.04, '#23401f')
+          hourHand.position.set(0, 2.28, 2.6); g.add(hourHand)
+          const minHand = box(0.05, 0.46, 0.04, '#23401f')
+          minHand.position.set(0.14, 2.15, 2.6); minHand.rotation.z = Math.PI / 2.4; g.add(minHand)
+          const bench = box(2.2, 0.16, 0.5, '#a06a3e', 'madeira')
+          bench.position.set(-loc.w / 2 + 1.6, 0.62, 1.7); g.add(bench)
+          const sign = symbolSign('🚂', 'rgba(122,74,33,0.94)')
+          sign.position.set(loc.w / 2 - 0.6, 3.7, 0.6); g.add(sign)
           for (const dz of [-0.55, 0.55]) {
             const rail = box(loc.w + 14, 0.09, 0.12, '#6b7280')
             rail.position.set(0, 0.1, loc.h * 0.55 + dz)
@@ -834,18 +1076,166 @@ function buildScene(
           }
         }
       } else if (loc.type === 'agua') {
-        const tank = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, 2.6, 16), texMat('parede', '#8dbdd6', 8, 2, 0.5))
+        // depósito elevado: tanque com faixas, guarda-corpos, escada,
+        // tubo de descida com válvula e casa das bombas
+        const tank = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, 2.6, 18), texMat('parede', '#8dbdd6', 8, 2, 0.5))
         tank.position.y = 2.6; tank.castShadow = true; g.add(tank)
+        for (const y of [1.55, 2.6, 3.65]) {
+          const band = new T.Mesh(new T.CylinderGeometry(1.74, 1.74, 0.16, 18), mat('#2471a3', 0.5))
+          band.position.y = y; g.add(band)
+        }
+        const cap = new T.Mesh(new T.ConeGeometry(1.95, 0.9, 18), texMat('telhas', '#5b8daa', 6, 2))
+        cap.position.y = 4.35; cap.castShadow = true; g.add(cap)
+        const finial = ball(0.17, '#2471a3'); finial.position.y = 4.95; g.add(finial)
+        // guarda-corpos no topo do tanque
+        const railRing = new T.Mesh(new T.TorusGeometry(1.82, 0.04, 6, 28), mat('#5d6a72', 0.5))
+        railRing.rotation.x = Math.PI / 2; railRing.position.y = 4.35; g.add(railRing)
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2
+          const post = box(0.06, 0.55, 0.06, '#5d6a72')
+          post.position.set(Math.cos(a) * 1.82, 4.1, Math.sin(a) * 1.82); g.add(post)
+        }
         for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) {
           const leg = box(0.22, 1.6, 0.22, '#5d6a72')
           leg.position.set(dx, 0.8, dz); g.add(leg)
+          const foot = box(0.55, 0.22, 0.55, '#a8a094', 'pedra')
+          foot.position.set(dx, 0.11, dz); g.add(foot)
         }
-        const cap = new T.Mesh(new T.ConeGeometry(1.95, 0.9, 16), texMat('telhas', '#5b8daa', 6, 2))
-        cap.position.y = 4.35; g.add(cap)
+        // escoras cruzadas entre as pernas
+        g.add(beam(-1.2, 0.25, 1.2, 1.2, 1.45, 1.2, 0.05, '#7d8a92'))
+        g.add(beam(1.2, 0.25, 1.2, -1.2, 1.45, 1.2, 0.05, '#7d8a92'))
+        g.add(beam(1.2, 0.25, -1.2, 1.2, 1.45, 1.2, 0.05, '#7d8a92'))
+        // escada de acesso ao tanque
+        for (const dx of [1.78, 2.18]) {
+          const rail = box(0.07, 4.1, 0.07, '#44515c')
+          rail.position.set(dx, 2.05, 0.9); g.add(rail)
+        }
+        for (let i = 0; i < 9; i++) {
+          const rung = box(0.47, 0.06, 0.09, '#6b7a84')
+          rung.position.set(1.98, 0.45 + i * 0.44, 0.9); g.add(rung)
+        }
+        // tubo de descida + válvula de volante vermelha
+        const pipe = cyl(0.17, 0.17, 2.5, '#3f7ea6', undefined, 10)
+        pipe.position.set(0, 1.05, 1.55); g.add(pipe)
+        const elbow = ball(0.22, '#3f7ea6'); elbow.position.set(0, 2.3, 1.55); g.add(elbow)
+        const pipeIn = cyl(0.15, 0.15, 1.1, '#3f7ea6', undefined, 10)
+        pipeIn.rotation.x = Math.PI / 2; pipeIn.position.set(0, 2.3, 1.05); g.add(pipeIn)
+        const valve = new T.Mesh(new T.TorusGeometry(0.3, 0.06, 8, 18), mat('#c0392b', 0.5))
+        valve.position.set(0, 1.15, 1.86); g.add(valve)
+        const valveStem = cyl(0.05, 0.05, 0.3, '#7d8a92', undefined, 6)
+        valveStem.rotation.x = Math.PI / 2; valveStem.position.set(0, 1.15, 1.72); g.add(valveStem)
+        // casa das bombas ao lado, com porta azul e respiradouro
+        const pump = box(1.7, 1.5, 1.5, '#eaf2f8', 'parede'); pump.position.set(-2.15, 0.75, 1.15); g.add(pump)
+        const pumpRoof = roofPrism(1.7, 0.6, 1.5, '#2471a3'); pumpRoof.position.set(-2.15, 1.5, 1.15); g.add(pumpRoof)
+        const pumpDoor = box(0.65, 1.15, 0.09, '#2471a3', 'madeira'); pumpDoor.position.set(-2.15, 0.58, 1.93); g.add(pumpDoor)
+        const sign = symbolSign('💧', 'rgba(36,113,163,0.94)')
+        sign.position.set(0, 5.75, 0); g.add(sign)
       } else if (loc.type === 'luz') {
-        const base = box(2.6, 2.2, 2.2, '#d8d2c2', 'parede'); base.position.y = 1.1; g.add(base)
-        const pole = box(0.18, 4.6, 0.18, '#5d6a72'); pole.position.set(1.8, 2.3, 0); g.add(pole)
-        const cross = box(1.7, 0.14, 0.14, '#5d6a72'); cross.position.set(1.8, 4.3, 0); g.add(cross)
+        // posto de transformação: transformador com alhetas de
+        // arrefecimento, isoladores de porcelana, cabos, vedação de
+        // rede, casinha de comando e sinal de perigo elétrico.
+        // Nada de cubo: lê-se como subestação à primeira vista.
+        const pad = box(loc.w * 0.98, 0.18, loc.h * 0.98, '#b9b2a2', 'pedra')
+        pad.position.y = 0.09; g.add(pad)
+        // transformador (tanque com alhetas + tampa + conservador)
+        const tx = 0.3, tz = -0.5
+        const tankBody = box(2.15, 1.75, 1.55, '#5f7263')
+        tankBody.position.set(tx, 1.12, tz); g.add(tankBody)
+        for (let i = 0; i < 7; i++) {
+          const finF = box(0.13, 1.5, 0.34, '#4e6153')
+          finF.position.set(tx - 0.9 + i * 0.3, 1.08, tz + 0.92); g.add(finF)
+          const finB = box(0.13, 1.5, 0.34, '#4e6153')
+          finB.position.set(tx - 0.9 + i * 0.3, 1.08, tz - 0.92); g.add(finB)
+        }
+        const lid = box(2.35, 0.16, 1.75, '#46584c'); lid.position.set(tx, 2.07, tz); g.add(lid)
+        const conservator = cyl(0.34, 0.34, 1.5, '#5f7263', undefined, 12)
+        conservator.rotation.z = Math.PI / 2
+        conservator.position.set(tx - 0.2, 2.85, tz - 0.55); g.add(conservator)
+        for (const dx of [-0.75, 0.35]) {
+          const support = box(0.12, 0.75, 0.12, '#46584c')
+          support.position.set(tx + dx, 2.45, tz - 0.55); g.add(support)
+        }
+        for (const dx of [-0.85, 0.85]) {
+          const skid = box(0.3, 0.24, 1.9, '#8a8f96', 'pedra')
+          skid.position.set(tx + dx, 0.3, tz); g.add(skid)
+        }
+        // três isoladores de alta tensão na tampa
+        const bushings: [number, number, number][] = []
+        for (let i = 0; i < 3; i++) {
+          const bx = tx - 0.75 + i * 0.75
+          const ins = insulator(0.85)
+          ins.position.set(bx, 2.15, tz + 0.35); g.add(ins)
+          const tip = ball(0.09, '#c9a227'); tip.position.set(bx, 3.08, tz + 0.35); g.add(tip)
+          bushings.push([bx, 3.1, tz + 0.35])
+        }
+        // poste de saída com travessa, isoladores e cabos para o transformador
+        const poleX = loc.w / 2 - 0.75, poleZ = -1.05
+        const pole = cyl(0.11, 0.15, 5.6, '#8a8f96', undefined, 8)
+        pole.position.set(poleX, 2.8, poleZ); g.add(pole)
+        const crossarm = box(2.1, 0.16, 0.16, '#6b7280')
+        crossarm.position.set(poleX, 5.25, poleZ); g.add(crossarm)
+        const crossarm2 = box(1.5, 0.14, 0.14, '#6b7280')
+        crossarm2.position.set(poleX, 4.55, poleZ); g.add(crossarm2)
+        for (let i = 0; i < 3; i++) {
+          const px = poleX - 0.85 + i * 0.85
+          const ins = insulator(0.5)
+          ins.position.set(px, 5.33, poleZ); g.add(ins)
+          g.add(cable(px, 5.9, poleZ, bushings[i][0], bushings[i][1], bushings[i][2]))
+          // cabos a sair da aldeia, a perderem-se ao longe
+          g.add(cable(px, 5.9, poleZ, px + 7.5, 5.35, poleZ - 2.6))
+        }
+        // casinha de comando com telhado, porta, janela acesa e grelhas
+        const hutX = -loc.w / 2 + 0.95, hutZ = loc.h / 2 - 0.95
+        const hut = box(1.7, 1.9, 1.5, loc.facadeColor ?? '#fdf6e3', 'parede')
+        hut.position.set(hutX, 1.13, hutZ); g.add(hut)
+        const hutRoof = roofPrism(1.7, 0.7, 1.5, '#b7950b')
+        hutRoof.position.set(hutX, 2.08, hutZ); g.add(hutRoof)
+        const hutDoor = box(0.68, 1.35, 0.09, '#7d6608', 'madeira')
+        hutDoor.position.set(hutX - 0.38, 0.86, hutZ + 0.78); g.add(hutDoor)
+        const hutWinMat = new T.MeshStandardMaterial({
+          color: '#ffe9a8', roughness: 0.3, emissive: '#ffca6a', emissiveIntensity: 0 })
+        windowMats.push(hutWinMat)
+        const hutWin = new T.Mesh(new T.BoxGeometry(0.62, 0.62, 0.08), hutWinMat)
+        hutWin.position.set(hutX + 0.45, 1.45, hutZ + 0.78); g.add(hutWin)
+        for (let i = 0; i < 3; i++) {
+          const louvre = box(0.7, 0.09, 0.06, '#8a8f96')
+          louvre.position.set(hutX + 0.88, 0.75 + i * 0.24, hutZ + 0.2)
+          louvre.rotation.y = Math.PI / 2; g.add(louvre)
+        }
+        // quadro elétrico exterior com luzinha de estado
+        const cabinet = box(0.85, 1.25, 0.45, '#7d8a92')
+        cabinet.position.set(0.95, 0.8, loc.h / 2 - 0.75); g.add(cabinet)
+        const statusLight = new T.Mesh(new T.SphereGeometry(0.11, 10, 8),
+          new T.MeshStandardMaterial({ color: '#b6f2c0', emissive: '#37d95f', emissiveIntensity: 1.4 }))
+        statusLight.position.set(0.95, 1.28, loc.h / 2 - 0.5); g.add(statusLight)
+        lampLights.push(statusLight)
+        // vedação de rede à volta do recinto, com portão
+        const fenceMat = new T.MeshStandardMaterial({
+          color: '#9aa4ac', roughness: 0.5, transparent: true, opacity: 0.38, side: T.DoubleSide })
+        const fx = loc.w / 2 - 0.12, fz = loc.h / 2 - 0.12
+        const fenceSide = (w: number, x: number, z: number, rotY: number) => {
+          const mesh = new T.Mesh(new T.PlaneGeometry(w, 1.15), fenceMat)
+          mesh.position.set(x, 0.75, z); mesh.rotation.y = rotY; g.add(mesh)
+          const railTop = box(rotY ? 0.06 : w, 0.06, rotY ? w : 0.06, '#7d8a92')
+          railTop.position.set(x, 1.34, z); g.add(railTop)
+        }
+        fenceSide(loc.w - 0.24, 0, -fz, 0)
+        fenceSide(loc.h - 0.24, -fx, 0, Math.PI / 2)
+        fenceSide(loc.h - 0.24, fx, 0, Math.PI / 2)
+        // frente com abertura para o portão
+        fenceSide(loc.w / 2 - 0.75, -(loc.w / 4 + 0.38), fz, 0)
+        fenceSide(loc.w / 2 - 0.75, loc.w / 4 + 0.38, fz, 0)
+        for (const [px, pz] of [[-fx, -fz], [fx, -fz], [-fx, fz], [fx, fz], [-0.72, fz], [0.72, fz]] as [number, number][]) {
+          const post = box(0.1, 1.45, 0.1, '#6b7a84')
+          post.position.set(px, 0.72, pz); g.add(post)
+        }
+        const gate = new T.Mesh(new T.PlaneGeometry(1.35, 1.1), fenceMat)
+        gate.position.set(0, 0.72, fz); g.add(gate)
+        // sinal de perigo elétrico no portão + símbolo ⚡ bem visível
+        const warn = symbolSign('⚡', 'rgba(243,197,23,0.96)')
+        warn.position.set(0, 1.95, fz + 0.15); g.add(warn)
+        const sign = symbolSign('⚡', 'rgba(183,149,11,0.94)')
+        sign.position.set(tx, 4.35, tz); g.add(sign)
       } else {
         // edifício genérico: casas, serviços, igreja, escola…
         const isApartment = loc.housingKind === 'apartamentos'
@@ -859,16 +1249,50 @@ function buildScene(
         bodyMesh.userData.locationId = loc.id
         g.add(bodyMesh)
         pickables.push(bodyMesh)
+        // plinto de pedra, cunhais e cornija: o corpo deixa de ser um cubo liso
+        const plinth = box(bw + 0.22, 0.5, bd + 0.22, '#a89c88', 'pedra')
+        plinth.position.y = 0.25; g.add(plinth)
+        const cornice = box(bw + 0.3, 0.2, bd + 0.3, '#f6f1e4', 'pedra')
+        cornice.position.y = bh - 0.1; g.add(cornice)
+        for (const sx of [-1, 1]) {
+          const quoin = box(0.34, bh - 0.4, 0.34, '#efe6d2', 'pedra')
+          quoin.position.set(sx * (bw / 2 - 0.05), bh / 2, bd / 2 - 0.05); g.add(quoin)
+        }
+        if (isApartment) {
+          for (let r = 1; r < floors; r++) {
+            const band = box(bw + 0.14, 0.14, bd + 0.14, '#e2d6bc', 'pedra')
+            band.position.y = r * 1.55; g.add(band)
+          }
+        }
         const roofColor = loc.accentColor ?? (loc.type === 'igreja' ? '#8a4a3a' : '#b0552f')
         if (isApartment) {
           const slab = box(bw + 0.4, 0.28, bd + 0.4, '#a89c88', 'pedra')
           slab.position.y = bh + 0.14; g.add(slab)
+          const parapet = box(bw + 0.44, 0.34, 0.18, '#c9bda2', 'pedra')
+          parapet.position.set(0, bh + 0.42, bd / 2 + 0.13); g.add(parapet)
+          const roofTank = cyl(0.55, 0.55, 0.95, '#8dbdd6', 'parede', 12)
+          roofTank.position.set(-bw / 2 + 1.0, bh + 0.75, -bd / 2 + 1.0); g.add(roofTank)
+          const antenna = cyl(0.03, 0.03, 1.9, '#44515c', undefined, 6)
+          antenna.position.set(bw / 2 - 0.9, bh + 1.2, -bd / 2 + 0.9); g.add(antenna)
+          for (let i = 0; i < 3; i++) {
+            const bar = box(0.85 - i * 0.18, 0.045, 0.045, '#44515c')
+            bar.position.set(bw / 2 - 0.9, bh + 1.65 + i * 0.3, -bd / 2 + 0.9); g.add(bar)
+          }
         } else {
-          const roof = roofPrism(bw, loc.type === 'igreja' ? 1.7 : 1.25, bd, roofColor)
+          const roofH = loc.type === 'igreja' ? 1.7 : 1.25
+          const roof = roofPrism(bw, roofH, bd, roofColor)
           roof.position.y = bh
           roof.userData.locationId = loc.id
           g.add(roof)
           pickables.push(roof)
+          const ridge = cyl(0.13, 0.13, bw + 0.55, roofColor, 'telhas', 8)
+          ridge.rotation.z = Math.PI / 2
+          ridge.position.y = bh + roofH + 0.02; g.add(ridge)
+          if (['casa', 'cafe', 'padaria'].includes(loc.type)) {
+            const chim = chimney(loc.type === 'padaria' ? 1.5 : 1.05)
+            chim.position.set(bw / 2 - 0.85, bh + roofH * 0.42, 0)
+            g.add(chim)
+          }
         }
         if (loc.type === 'igreja') {
           const tower = box(1.5, 7.2, 1.5, '#f6f1e4', 'parede')
@@ -884,36 +1308,278 @@ function buildScene(
           crossV.position.set(bw / 2 - 0.4, 10.0, 0); g.add(crossV)
           const crossH = box(0.6, 0.09, 0.09, '#e8c85a')
           crossH.position.set(bw / 2 - 0.4, 10.1, 0); g.add(crossH)
+          // abertura do sino na torre, com o sino lá dentro
+          const bellOpening = box(0.85, 1.5, 0.1, '#3a3230')
+          bellOpening.position.set(bw / 2 - 0.4, 6.1, 0.78); g.add(bellOpening)
+          const bell = new T.Mesh(new T.ConeGeometry(0.34, 0.62, 12), mat('#c9a227', 0.35))
+          bell.position.set(bw / 2 - 0.4, 6.05, 0.86); bell.castShadow = true; g.add(bell)
+          const towerClock = cyl(0.42, 0.42, 0.1, '#fbf6ea', undefined, 18)
+          towerClock.rotation.x = Math.PI / 2
+          towerClock.position.set(bw / 2 - 0.4, 4.7, 0.8); g.add(towerClock)
+          // rosácea na fachada + contrafortes laterais
+          const rose = cyl(0.62, 0.62, 0.1, '#7fb2d9', undefined, 20)
+          rose.rotation.x = Math.PI / 2
+          rose.position.set(-bw / 4, bh - 1.15, bd / 2 + 0.04); g.add(rose)
+          const roseRing = new T.Mesh(new T.TorusGeometry(0.62, 0.09, 8, 24), mat('#e8e0cc', 0.8))
+          roseRing.position.set(-bw / 4, bh - 1.15, bd / 2 + 0.1); g.add(roseRing)
+          for (const sx of [-1, 1]) {
+            const buttress = box(0.55, 2.6, 0.8, '#e8e0cc', 'pedra')
+            buttress.position.set(sx * (bw / 2 + 0.12), 1.3, bd / 2 - 0.7); g.add(buttress)
+          }
         }
-        // porta + janelas (acendem à noite)
-        const door = box(0.75, 1.45, 0.1, '#7d5636', 'madeira')
-        door.position.set(clampN(gx(loc.doorX) - cx, -bw / 2 + 0.6, bw / 2 - 0.6), 0.73, bd / 2 + 0.03)
-        g.add(door)
+        // porta com moldura, degrau e puxador; janelas com caixilho,
+        // peitoril, portadas (casas) e floreiras — acendem à noite
+        const accent = loc.accentColor ?? '#2b6cb0'
+        const doorX = clampN(gx(loc.doorX) - cx, -bw / 2 + 0.6, bw / 2 - 0.6)
+        const doorFrame = box(1.0, 1.68, 0.09, '#f6f1e4', 'pedra')
+        doorFrame.position.set(doorX, 0.84, bd / 2 + 0.02); g.add(doorFrame)
+        const door = box(0.78, 1.5, 0.11, loc.type === 'casa' ? accent : '#7d5636', 'madeira')
+        door.position.set(doorX, 0.76, bd / 2 + 0.05); g.add(door)
+        const knob = ball(0.07, '#e8c85a')
+        knob.position.set(doorX + 0.26, 0.78, bd / 2 + 0.15); g.add(knob)
+        const step = box(1.25, 0.16, 0.55, '#c9bda2', 'pedra')
+        step.position.set(doorX, 0.08, bd / 2 + 0.3); g.add(step)
+        if (loc.type === 'igreja') {
+          const archTop = cyl(0.5, 0.5, 0.12, '#7d5636', 'madeira', 14)
+          archTop.rotation.x = Math.PI / 2
+          archTop.position.set(doorX, 1.52, bd / 2 + 0.05); g.add(archTop)
+        }
         const winMat = new T.MeshStandardMaterial({
           color: '#9fc6d8', roughness: 0.3, emissive: '#ffca6a', emissiveIntensity: 0,
         })
         windowMats.push(winMat)
         const cols = Math.max(2, Math.floor(bw / 1.5))
-        const rows = isApartment ? floors : 1
+        const rows = isApartment ? floors : loc.type === 'escola' ? 2 : 1
         for (let r = 0; r < rows; r++) {
           for (let cIdx = 0; cIdx < cols; cIdx++) {
-            if (r === 0 && Math.abs(-bw / 2 + (cIdx + 0.5) * (bw / cols) - door.position.x) < 0.8) continue
-            const win = new T.Mesh(new T.BoxGeometry(0.62, 0.8, 0.08), winMat)
-            win.position.set(-bw / 2 + (cIdx + 0.5) * (bw / cols),
-              isApartment ? 0.95 + r * 1.55 : bh * 0.58, bd / 2 + 0.03)
-            g.add(win)
-            if (isApartment) {
-              const balcony = box(1.05, 0.1, 0.5, '#d6c8b0', 'pedra')
-              balcony.position.set(win.position.x, win.position.y - 0.55, bd / 2 + 0.28)
-              g.add(balcony)
+            const wx = -bw / 2 + (cIdx + 0.5) * (bw / cols)
+            if (r === 0 && Math.abs(wx - doorX) < 0.85) continue
+            const wy = isApartment ? 0.95 + r * 1.55
+              : rows === 2 ? 1.25 + r * 1.35 : bh * 0.58
+            const frame = box(0.78, 0.96, 0.07, '#f6f1e4')
+            frame.position.set(wx, wy, bd / 2 + 0.02); g.add(frame)
+            const win = new T.Mesh(new T.BoxGeometry(0.62, 0.8, 0.09), winMat)
+            win.position.set(wx, wy, bd / 2 + 0.04); g.add(win)
+            const mullionV = box(0.06, 0.8, 0.03, '#f6f1e4')
+            mullionV.position.set(wx, wy, bd / 2 + 0.1); g.add(mullionV)
+            const mullionH = box(0.62, 0.06, 0.03, '#f6f1e4')
+            mullionH.position.set(wx, wy, bd / 2 + 0.1); g.add(mullionH)
+            const sill = box(0.92, 0.1, 0.2, '#e8e0cc', 'pedra')
+            sill.position.set(wx, wy - 0.53, bd / 2 + 0.08); g.add(sill)
+            if (loc.type === 'casa' && !isApartment) {
+              for (const sx of [-1, 1]) {
+                const shutter = box(0.34, 0.92, 0.06, accent, 'madeira')
+                shutter.position.set(wx + sx * 0.58, wy, bd / 2 + 0.05); g.add(shutter)
+              }
+              const flowerBox = box(0.85, 0.22, 0.26, '#8a6544', 'madeira')
+              flowerBox.position.set(wx, wy - 0.68, bd / 2 + 0.16); g.add(flowerBox)
+              for (let f = 0; f < 3; f++) {
+                const flower = ball(0.13, ['#e05a47', '#e87aa0', '#e0a938'][(f + cIdx) % 3], 'folha')
+                flower.position.set(wx - 0.26 + f * 0.26, wy - 0.5, bd / 2 + 0.16); g.add(flower)
+              }
+            }
+            if (isApartment && r > 0) {
+              const balcony = box(1.1, 0.1, 0.55, '#d6c8b0', 'pedra')
+              balcony.position.set(wx, wy - 0.58, bd / 2 + 0.3); g.add(balcony)
+              const rail = box(1.1, 0.42, 0.05, '#7d8a92')
+              rail.position.set(wx, wy - 0.32, bd / 2 + 0.56); g.add(rail)
+              if ((cIdx + r) % 2 === 0) {
+                const ac = box(0.55, 0.45, 0.3, '#d8dde2')
+                ac.position.set(wx + 0.75, wy - 0.15, bd / 2 + 0.18); g.add(ac)
+              }
             }
           }
         }
-        // letreiro do serviço + ponto aberto/fechado
+        // janelas laterais, para o edifício ter profundidade ao rodar
+        if (!isApartment) {
+          for (const wz of [-bd / 4, bd / 4]) {
+            const sideWin = new T.Mesh(new T.BoxGeometry(0.08, 0.75, 0.6), winMat)
+            sideWin.position.set(bw / 2 + 0.03, bh * 0.58, wz); g.add(sideWin)
+            const sideFrame = box(0.06, 0.9, 0.75, '#f6f1e4')
+            sideFrame.position.set(bw / 2 + 0.01, bh * 0.58, wz); g.add(sideFrame)
+          }
+        }
+        // letreiro do serviço + símbolo reconhecível de longe
+        const SERVICE_SYMBOL: Record<string, [string, string]> = {
+          cafe: ['☕', 'rgba(138,90,43,0.94)'],
+          padaria: ['🥐', 'rgba(201,138,46,0.94)'],
+          mercado: ['🧺', 'rgba(47,125,79,0.94)'],
+          escola: ['🎒', 'rgba(43,108,176,0.94)'],
+          centro_saude: ['✚', 'rgba(192,57,43,0.96)'],
+          oficina_grafica: ['🖨️', 'rgba(90,74,138,0.94)'],
+          igreja: ['⛪', 'rgba(138,74,58,0.94)'],
+        }
         if (svc) {
           const sign = box(Math.min(bw * 0.8, 3.4), 0.55, 0.12, open ? '#2f7d4f' : '#8a4a42')
-          sign.position.set(0, bh - 0.35, bd / 2 + 0.1)
+          sign.position.set(0, bh - 0.38, bd / 2 + 0.12)
           g.add(sign)
+          const sym = SERVICE_SYMBOL[loc.type]
+          if (sym) {
+            const badge = symbolSign(sym[0], sym[1])
+            badge.position.set(-Math.min(bw * 0.8, 3.4) / 2 - 0.55, bh - 0.38, bd / 2 + 0.35)
+            g.add(badge)
+          }
+        }
+        // ---- identidade de cada serviço / casa, à porta
+        const front = bd / 2
+        if (loc.type === 'cafe' || loc.type === 'padaria' || loc.type === 'mercado'
+          || loc.type === 'oficina_grafica') {
+          const awn = awning(Math.min(bw * 0.85, 4.2),
+            loc.type === 'cafe' ? '#2f7d4f' : loc.type === 'padaria' ? '#c98a2e'
+              : loc.type === 'mercado' ? '#b84a38' : '#5a4a8a')
+          awn.position.set(0, 2.15, front + 0.55); g.add(awn)
+        }
+        if (loc.type === 'cafe') {
+          for (const dx of [-bw / 2 + 0.9, bw / 2 - 0.9]) {
+            const table = cyl(0.52, 0.52, 0.08, '#f6f1e4', undefined, 14)
+            table.position.set(dx, 0.78, front + 1.05); g.add(table)
+            const leg = cyl(0.05, 0.05, 0.75, '#44515c', undefined, 6)
+            leg.position.set(dx, 0.38, front + 1.05); g.add(leg)
+            const umb = new T.Mesh(new T.ConeGeometry(1.0, 0.5, 9), mat('#2f7d4f'))
+            umb.position.set(dx, 2.05, front + 1.05); umb.castShadow = true; g.add(umb)
+            const pole = cyl(0.04, 0.04, 1.9, '#8a6544', 'madeira', 6)
+            pole.position.set(dx, 1.15, front + 1.05); g.add(pole)
+            for (const sx of [-0.85, 0.85]) {
+              const chair = box(0.42, 0.5, 0.42, '#a06a3e', 'madeira')
+              chair.position.set(dx + sx, 0.32, front + 1.05); g.add(chair)
+            }
+          }
+        } else if (loc.type === 'padaria') {
+          // montra larga com pães + sacos de farinha
+          const display = new T.Mesh(new T.BoxGeometry(Math.min(bw * 0.55, 2.6), 1.0, 0.1), winMat)
+          display.position.set(bw / 5, 1.15, front + 0.06); g.add(display)
+          for (let i = 0; i < 4; i++) {
+            const loaf = ball(0.17, '#d9a45b')
+            loaf.scale.set(1.5, 0.75, 0.9)
+            loaf.position.set(bw / 5 - 0.85 + i * 0.57, 0.95, front + 0.18); g.add(loaf)
+          }
+          for (let i = 0; i < 3; i++) {
+            const sack = ball(0.36, '#e8ddc8', 'parede')
+            sack.scale.set(1, 0.82, 0.85)
+            sack.position.set(-bw / 2 + 0.55 + (i % 2) * 0.65, 0.3 + Math.floor(i / 2) * 0.5, front + 0.55)
+            g.add(sack)
+          }
+        } else if (loc.type === 'mercado') {
+          const goods: [number, number, string][] = [
+            [-bw / 2 + 0.6, 0.4, '#e05a47'], [-bw / 2 + 1.45, 0.4, '#7fb069'],
+            [bw / 2 - 0.6, 0.4, '#e0a938'], [bw / 2 - 1.45, 0.4, '#e87aa0']]
+          for (const [gx2, gy, color] of goods) {
+            const c = crate(0.78); c.position.set(gx2, gy, front + 0.65); g.add(c)
+            const produce = ball(0.34, color, 'folha')
+            produce.scale.y = 0.55; produce.position.set(gx2, gy + 0.45, front + 0.65); g.add(produce)
+          }
+          const b = barrel(); b.position.set(bw / 2 - 0.45, 0, front + 1.45); g.add(b)
+        } else if (loc.type === 'escola') {
+          const flagPole = cyl(0.045, 0.06, 4.4, '#d8dde2', undefined, 8)
+          flagPole.position.set(-bw / 2 + 0.4, 2.2, front + 1.3); g.add(flagPole)
+          const flag = box(1.15, 0.72, 0.05, '#2b6cb0')
+          flag.position.set(-bw / 2 + 1.0, 3.95, front + 1.3); g.add(flag)
+          // vedação baixa + baloiço no recreio
+          for (let i = 0; i <= 6; i++) {
+            const post = box(0.09, 0.8, 0.09, '#e8c85a', 'madeira')
+            post.position.set(-bw / 2 + i * bw / 6, 0.4, front + 1.75); g.add(post)
+          }
+          const fenceRail = box(bw, 0.08, 0.08, '#e8c85a', 'madeira')
+          fenceRail.position.set(0, 0.72, front + 1.75); g.add(fenceRail)
+          const swingX = bw / 2 - 1.15, swingZ = front + 1.15
+          g.add(beam(swingX - 0.85, 0, swingZ, swingX - 0.55, 1.9, swingZ, 0.05, '#b84a38'))
+          g.add(beam(swingX - 0.25, 0, swingZ, swingX - 0.55, 1.9, swingZ, 0.05, '#b84a38'))
+          g.add(beam(swingX + 0.25, 0, swingZ, swingX + 0.55, 1.9, swingZ, 0.05, '#b84a38'))
+          g.add(beam(swingX + 0.85, 0, swingZ, swingX + 0.55, 1.9, swingZ, 0.05, '#b84a38'))
+          const swingBar = cyl(0.045, 0.045, 1.25, '#44515c', undefined, 6)
+          swingBar.rotation.z = Math.PI / 2
+          swingBar.position.set(swingX, 1.9, swingZ); g.add(swingBar)
+          for (const dx of [-0.3, 0.3]) {
+            const chain = cyl(0.02, 0.02, 1.05, '#44515c', undefined, 5)
+            chain.position.set(swingX + dx, 1.35, swingZ); g.add(chain)
+          }
+          const seat = box(0.75, 0.08, 0.34, '#a06a3e', 'madeira')
+          seat.position.set(swingX, 0.8, swingZ); g.add(seat)
+        } else if (loc.type === 'centro_saude') {
+          // cruz vermelha grande + rampa + ambulância estacionada
+          const crossV = box(0.34, 1.15, 0.1, '#c0392b')
+          crossV.position.set(bw / 2 - 0.85, bh - 1.05, front + 0.1); g.add(crossV)
+          const crossH = box(1.15, 0.34, 0.1, '#c0392b')
+          crossH.position.set(bw / 2 - 0.85, bh - 1.05, front + 0.1); g.add(crossH)
+          const ramp = box(1.5, 0.12, 1.7, '#c9bda2', 'pedra')
+          ramp.position.set(doorX, 0.14, front + 1.05); ramp.rotation.x = 0.1; g.add(ramp)
+          const ambX = bw / 2 + 0.4, ambZ = front + 0.9
+          const ambBody = box(2.5, 1.25, 1.15, '#fbfbf8', 'parede')
+          ambBody.position.set(ambX, 0.95, ambZ); g.add(ambBody)
+          const ambCab = box(0.85, 0.85, 1.1, '#e8f0f4', 'parede')
+          ambCab.position.set(ambX + 1.65, 0.75, ambZ); g.add(ambCab)
+          const ambStripe = box(2.55, 0.3, 1.2, '#c0392b')
+          ambStripe.position.set(ambX, 0.82, ambZ); g.add(ambStripe)
+          const ambCrossV = box(0.16, 0.55, 0.06, '#c0392b')
+          ambCrossV.position.set(ambX - 0.5, 1.25, ambZ + 0.6); g.add(ambCrossV)
+          const ambCrossH = box(0.55, 0.16, 0.06, '#c0392b')
+          ambCrossH.position.set(ambX - 0.5, 1.25, ambZ + 0.6); g.add(ambCrossH)
+          const beacon = ball(0.13, '#3a7bd5')
+          beacon.position.set(ambX + 0.7, 1.72, ambZ); g.add(beacon)
+          for (const [dx, dz] of [[-0.85, 0.58], [0.85, 0.58], [1.65, 0.58], [-0.85, -0.58], [0.85, -0.58], [1.65, -0.58]] as [number, number][]) {
+            const wheel = cyl(0.3, 0.3, 0.16, '#2e3438', undefined, 12)
+            wheel.rotation.x = Math.PI / 2
+            wheel.position.set(ambX + dx, 0.3, ambZ + dz); g.add(wheel)
+          }
+        } else if (loc.type === 'oficina_grafica') {
+          // montra com cartazes coloridos + rolos de papel
+          const display = new T.Mesh(new T.BoxGeometry(Math.min(bw * 0.6, 2.9), 1.25, 0.1), winMat)
+          display.position.set(bw / 6, 1.25, front + 0.06); g.add(display)
+          const posterColors = ['#e05a47', '#2563a6', '#e0a938', '#2f7d4f']
+          for (let i = 0; i < 4; i++) {
+            const poster = box(0.58, 0.85, 0.04, posterColors[i])
+            poster.position.set(bw / 6 - 1.05 + i * 0.7, 1.25, front + 0.14)
+            poster.rotation.z = (hash01(i * 7 + loc.x) - 0.5) * 0.08
+            g.add(poster)
+          }
+          for (let i = 0; i < 3; i++) {
+            const roll = cyl(0.22, 0.22, 1.5, '#fbf6ea', 'parede', 12)
+            roll.position.set(-bw / 2 + 0.5 + i * 0.5, 0.75, front + 0.55)
+            roll.rotation.z = 0.1 - i * 0.08; g.add(roll)
+          }
+          const billboard = box(1.7, 1.1, 0.09, '#e87aa0')
+          billboard.position.set(bw / 2 + 0.5, 1.75, front + 0.8)
+          billboard.rotation.y = -0.35; g.add(billboard)
+          for (const dx of [-0.6, 0.6]) {
+            const post = box(0.11, 1.3, 0.11, '#5d4a38', 'madeira')
+            post.position.set(bw / 2 + 0.5 + dx * Math.cos(0.35), 0.65, front + 0.8 - dx * Math.sin(0.35))
+            g.add(post)
+          }
+        } else if (loc.type === 'casa' && !isApartment) {
+          // jardim da frente: sebe, flores e caminho de pedras até à porta
+          for (const sx of [-1, 1]) {
+            const hedge = box(bw / 2 - 0.75, 0.55, 0.5, '#4e7d3e', 'folha')
+            hedge.position.set(sx * (bw / 4 + 0.38), 0.3, front + 0.85); g.add(hedge)
+            for (let f = 0; f < 3; f++) {
+              const flower = ball(0.13, ['#e05a47', '#e0a938', '#e87aa0'][(f + (sx > 0 ? 1 : 0)) % 3])
+              flower.position.set(sx * (bw / 4 + 0.38) - bw / 6 + f * bw / 6, 0.62, front + 0.85)
+              g.add(flower)
+            }
+          }
+          for (let i = 0; i < 3; i++) {
+            const stone = cyl(0.34, 0.38, 0.09, '#d8cdb6', 'pedra', 9)
+            stone.position.set(doorX, 0.05, front + 0.75 + i * 0.62); g.add(stone)
+          }
+          // alpendre sobre a porta em metade das casas
+          if (hash01(loc.x * 5 + loc.y * 3) > 0.45) {
+            const porchRoof = roofPrism(1.7, 0.55, 1.1, roofColor)
+            porchRoof.position.set(doorX, 1.95, front + 0.5); g.add(porchRoof)
+            for (const sx of [-0.72, 0.72]) {
+              const post = box(0.13, 1.95, 0.13, '#f6f1e4', 'madeira')
+              post.position.set(doorX + sx, 0.98, front + 0.95); g.add(post)
+            }
+          }
+        } else if (isApartment) {
+          // entrada comum com pala, caixas de correio e varandas com plantas
+          const canopy = box(2.0, 0.14, 1.0, '#a89c88', 'pedra')
+          canopy.position.set(doorX, 2.05, front + 0.5); canopy.rotation.x = 0.12; g.add(canopy)
+          for (let i = 0; i < 4; i++) {
+            const mailbox = box(0.34, 0.42, 0.14, ['#b84a38', '#2563a6', '#2f7d4f', '#c98a2e'][i])
+            mailbox.position.set(doorX + 1.0 + (i % 2) * 0.42, 0.95 + Math.floor(i / 2) * 0.5, front + 0.1)
+            g.add(mailbox)
+          }
+          const hedge = box(bw * 0.7, 0.5, 0.45, '#4e7d3e', 'folha')
+          hedge.position.set(-bw / 8, 0.28, front + 0.95); g.add(hedge)
         }
       }
 
@@ -921,7 +1587,14 @@ function buildScene(
       const showLabel = loc.type !== 'casa' || loc.housingKind === 'apartamentos'
       if (showLabel) {
         const label = textSprite(T, `${open === null ? '' : open ? '🟢 ' : '🔴 '}${loc.name}`, { size: 26 })
-        label.position.set(0, (loc.type === 'igreja' ? 7.6 : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.6 : 4.6), 0)
+        const labelY = loc.type === 'igreja' ? 8.2
+          : loc.type === 'agua' || loc.type === 'luz' ? 6.9
+            : loc.type === 'praca' ? 6.0
+              : loc.type === 'estacao_comboio' ? 5.0
+                : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.9
+                  : ['cais', 'pesca', 'praia', 'cemiterio', 'paragem_autocarro'].includes(loc.type) ? 4.1
+                    : 4.9
+        label.position.set(0, labelY, 0)
         g.add(label)
       }
       // candeeiro junto à porta
