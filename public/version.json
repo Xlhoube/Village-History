@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.22.28",
+  "version": "2026.12.22.29",
   "notes": [
-    "Nova faixa «Festa na praça» no player da barra: acordeão e bandolim gerados no Stable Audio, em loop suave sem emenda audível.",
-    "Escolhe-a com o botão de próxima faixa; a noite continua a cair para o ambiente generativo até ter faixa própria."
+    "Nova faixa «Aldeia à noite» no player da barra: piano esparso e pads quentes gerados no Stable Audio, em loop suave sem emenda audível.",
+    "Escolhe-a com o botão de próxima faixa; dia, noite e festa já têm faixa própria, além do ambiente generativo."
   ]
 }
