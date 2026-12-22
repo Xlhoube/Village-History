@@ -137,7 +137,7 @@ export function ResidentInspector({
             {isPresident && <span className="badge open">Presidente da Junta</span>}
           </div>
         </div>
-        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar ficha">
+        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar ficha" aria-label="Fechar ficha">
           <X size={15} />
         </button>
       </div>
@@ -148,6 +148,7 @@ export function ResidentInspector({
             type="button"
             className={`btn ${isFollowing ? 'primary' : ''}`}
             onClick={onToggleFollow}
+            aria-pressed={isFollowing}
           >
             <Crosshair size={13} /> {isFollowing ? 'A seguir' : 'Seguir'}
           </button>
@@ -260,7 +261,8 @@ export function ResidentInspector({
 
       <div className="section-heading">Relações & Família</div>
       {topRelations.map(({ rel, other }) => (
-        <div
+        <button
+          type="button"
           key={rel.targetId}
           className="list-item clickable"
           onClick={() => other && onSelectResident(other.id)}
@@ -277,7 +279,7 @@ export function ResidentInspector({
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
             Am:{rel.friendship} {rel.romance > 0 ? `♥${rel.romance}` : ''} {rel.rivalry > 0 ? `⚔${rel.rivalry}` : ''}
           </div>
-        </div>
+        </button>
       ))}
 
       <div className="section-heading">Memórias Episódicas ({resident.memories.length})</div>

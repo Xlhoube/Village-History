@@ -174,7 +174,7 @@ export function VillageMap({
           adjustZoom(e.deltaY < 0 ? 1.12 : 0.89)
         }}
       >
-        <canvas ref={canvasRef} id="village-map-canvas" />
+        <canvas ref={canvasRef} id="village-map-canvas" role="img" aria-label="Mapa vivo da aldeia. Alternativa operável por teclado: separadores Residentes e Serviços." />
 
         <div className="map-overlay-top" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

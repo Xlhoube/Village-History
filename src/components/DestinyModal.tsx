@@ -1,4 +1,5 @@
 import { Sparkles, X } from 'lucide-react'
+import { Modal } from './Modal'
 import { canInvokeDestiny, DESTINY_ACTIONS } from '../engine/destiny'
 import type { DestinyAction, WorldState } from '../types/simulation'
 
@@ -14,8 +15,7 @@ export function DestinyModal({ world, onInvoke, onClose }: DestinyModalProps) {
   const cooldownHours = Math.ceil(cooldownMs / (60 * 60 * 1000))
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Mão do Destino" onClose={onClose}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -28,7 +28,7 @@ export function DestinyModal({ world, onInvoke, onClose }: DestinyModalProps) {
                 : ' · Pronta a intervir'}
             </div>
           </div>
-          <button type="button" className="zoom-btn" onClick={onClose}>
+          <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -50,6 +50,9 @@ export function DestinyModal({ world, onInvoke, onClose }: DestinyModalProps) {
                 <div>
                   <strong>{item.title}</strong>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{item.description}</div>
+                  {!check.allowed && check.reason && (
+                    <div style={{ fontSize: '0.72rem', color: 'var(--terracota)' }}>{check.reason}</div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -73,7 +76,6 @@ export function DestinyModal({ world, onInvoke, onClose }: DestinyModalProps) {
             Nota: modo de teste ativo nas Definições (cooldown semanal desativado).
           </div>
         )}
-      </div>
-    </div>
+    </Modal>
   )
 }

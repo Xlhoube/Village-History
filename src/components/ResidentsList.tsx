@@ -1,6 +1,7 @@
 import { UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { TEMPERAMENT_LABELS } from '../agents/personality'
+import { Modal } from './Modal'
 import type { NewResidentInput, Temperament, WorldState } from '../types/simulation'
 
 interface ResidentsListProps {
@@ -55,11 +56,11 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
           <input
             type="text"
             className="input"
-            placeholder="Pesquisar residente ou profissão..."
+            placeholder="Pesquisar residente ou profissão..." aria-label="Pesquisar residente ou profissão"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select className="select" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <select className="select" aria-label="Filtrar residentes" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
             <option value="vivos">Vivos ({world.residents.filter((r) => r.alive).length})</option>
             <option value="falecidos">Falecidos ({world.residents.filter((r) => !r.alive).length})</option>
             <option value="todos">Todos ({world.residents.length})</option>
@@ -80,7 +81,7 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
       ) : (
         <div className="cards-grid">
           {filtered.map((r) => (
-            <div key={r.id} className="card" style={{ cursor: 'pointer' }} onClick={() => onSelectResident(r.id)}>
+            <button type="button" key={r.id} className="card card-button" onClick={() => onSelectResident(r.id)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{r.name}</div>
@@ -102,20 +103,20 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
                 <span>Humor: {Math.round(r.mood)}</span>
                 <span>Saúde: {Math.round(r.needs.saude)}</span>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}
 
       {adding && (
-        <div className="modal-backdrop" onClick={() => setAdding(false)}>
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
+        <Modal label="Adicionar novo residente" onClose={() => setAdding(false)}>
+          <form onSubmit={handleSubmit}>
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">Adicionar Novo Residente</h2>
                 <div className="panel-subtitle">Escolha nome, idade, profissão, casa e temperamento</div>
               </div>
-              <button type="button" className="zoom-btn" onClick={() => setAdding(false)}>
+              <button type="button" className="zoom-btn" aria-label="Fechar" onClick={() => setAdding(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -232,7 +233,7 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   )

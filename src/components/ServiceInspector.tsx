@@ -37,7 +37,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           )}
         </div>
-        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar painel">
+        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar painel" aria-label="Fechar painel">
           <X size={15} />
         </button>
       </div>
@@ -69,20 +69,20 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
 
           <div className="section-heading">Equipa</div>
           {owner ? (
-            <div className="list-item clickable" onClick={() => onSelectResident(owner.id)}>
+            <button type="button" className="list-item clickable" onClick={() => onSelectResident(owner.id)}>
               <span>
                 <strong>{owner.name}</strong> <span className="badge blue">Responsável</span>
               </span>
               {owner.isSick && <span className="badge closed">Doente</span>}
-            </div>
+            </button>
           ) : (
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Sem responsável atribuído.</div>
           )}
           {staff.map((emp) => (
-            <div key={emp.id} className="list-item clickable" onClick={() => onSelectResident(emp.id)}>
+            <button type="button" key={emp.id} className="list-item clickable" onClick={() => onSelectResident(emp.id)}>
               <span>{emp.name}</span>
               <span className="badge">{emp.isSick ? 'Doente' : `${service.hourlyWage}€/h`}</span>
-            </div>
+            </button>
           ))}
 
           {Object.keys(service.stock).length > 0 && (
@@ -124,10 +124,10 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Casa atualmente desabitada.</div>
           ) : (
             houseResidents.map((r) => (
-              <div key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
+              <button type="button" key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
                 <span>{r.name}</span>
                 <span className="badge">{r.age} anos</span>
-              </div>
+              </button>
             ))
           )}
         </>
@@ -138,13 +138,13 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ninguém neste local neste momento.</div>
       ) : (
         residentsHere.map((r) => (
-          <div key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
+          <button type="button" key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
             <div>
               <strong>{r.firstName}</strong>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
             </div>
             <span className="badge">{r.age}a</span>
-          </div>
+          </button>
         ))
       )}
     </aside>

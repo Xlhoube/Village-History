@@ -11,7 +11,7 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
       {world.services.map((s) => {
         const owner = s.ownerId ? world.residents.find((r) => r.id === s.ownerId) : undefined
         return (
-          <div key={s.id} className="card" style={{ cursor: 'pointer' }} onClick={() => onInspectLocation(s.locationId)}>
+          <button type="button" key={s.id} className="card card-button" onClick={() => onInspectLocation(s.locationId)}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{s.name}</div>
@@ -46,7 +46,7 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
                     .join(' · ')
                 : 'Serviço comunitário sem stock físico'}
             </div>
-          </div>
+          </button>
         )
       })}
     </div>

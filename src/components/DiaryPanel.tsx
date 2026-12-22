@@ -56,13 +56,13 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
   return (
     <div>
       <div className="subtab-bar">
-        <button type="button" className={`btn ${subTab === 'cronica' ? 'primary' : ''}`} onClick={() => setSubTab('cronica')}>
+        <button type="button" className={`btn ${subTab === 'cronica' ? 'primary' : ''}`} aria-pressed={subTab === 'cronica'} onClick={() => setSubTab('cronica')}>
           <ScrollText size={14} /> Crónica ({world.diary.length})
         </button>
-        <button type="button" className={`btn ${subTab === 'resumos' ? 'primary' : ''}`} onClick={() => setSubTab('resumos')}>
+        <button type="button" className={`btn ${subTab === 'resumos' ? 'primary' : ''}`} aria-pressed={subTab === 'resumos'} onClick={() => setSubTab('resumos')}>
           <Calendar size={14} /> Resumo do Dia ({world.dailySummaries.length})
         </button>
-        <button type="button" className={`btn ${subTab === 'album' ? 'primary' : ''}`} onClick={() => setSubTab('album')}>
+        <button type="button" className={`btn ${subTab === 'album' ? 'primary' : ''}`} aria-pressed={subTab === 'album'} onClick={() => setSubTab('album')}>
           <Camera size={14} /> Álbum ({world.photos.length})
         </button>
       </div>
@@ -73,12 +73,12 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
             <input
               type="text"
               className="input"
-              placeholder="Pesquisar na crónica..."
+              placeholder="Pesquisar na crónica..." aria-label="Pesquisar na crónica"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ minWidth: 220 }}
             />
-            <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select className="select" aria-label="Filtrar por tipo" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="todos">Todos os tipos</option>
               {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
                 <option key={k} value={k}>
@@ -86,7 +86,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                 </option>
               ))}
             </select>
-            <select className="select" value={year} onChange={(e) => setYear(e.target.value)}>
+            <select className="select" aria-label="Filtrar por ano" value={year} onChange={(e) => setYear(e.target.value)}>
               <option value="todos">Todos os anos</option>
               {years.map((y) => (
                 <option key={y} value={String(y)}>
@@ -94,7 +94,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                 </option>
               ))}
             </select>
-            <select className="select" value={residentId} onChange={(e) => setResidentId(e.target.value)}>
+            <select className="select" aria-label="Filtrar por residente" value={residentId} onChange={(e) => setResidentId(e.target.value)}>
               <option value="todos">Todos os residentes</option>
               {world.residents.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -107,6 +107,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
           {filtered.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
               Nenhum acontecimento encontrado para os filtros selecionados.
+              <div style={{marginTop:10}}><button type="button" className="btn" onClick={() => { setQuery(''); setCategory('todos'); setYear('todos'); setResidentId('todos') }}>Limpar filtros</button></div>
             </div>
           ) : (
             filtered.slice(0, 140).map((entry) => (

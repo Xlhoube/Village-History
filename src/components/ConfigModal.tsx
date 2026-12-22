@@ -2,6 +2,7 @@ import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchBrainStatus, isAiEnabled, setAiEnabled, type BrainStatus } from '../engine/aiBrain'
 import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '../types/simulation'
+import { Modal } from './Modal'
 
 interface ConfigModalProps {
   world: WorldState
@@ -46,14 +47,13 @@ export function ConfigModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Definições da Aldeia" onClose={onClose}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Definições da Aldeia</h2>
             <div className="panel-subtitle">Nome, ritmo de tempo, meteorologia real e probabilidades</div>
           </div>
-          <button type="button" className="zoom-btn" onClick={onClose}>
+          <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -271,7 +271,6 @@ export function ConfigModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

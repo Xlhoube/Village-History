@@ -1,6 +1,7 @@
 import { BarChart3, BookOpen, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConfigModal } from './components/ConfigModal'
+import { Modal } from './components/Modal'
 import { DestinyModal } from './components/DestinyModal'
 import { DiaryPanel } from './components/DiaryPanel'
 import { FamilyTreePanel } from './components/FamilyTreePanel'
@@ -319,6 +320,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#conteudo">Saltar para o conteúdo</a>
       <TopBar
         world={world}
         speed={currentSpeed}
@@ -331,33 +333,36 @@ export function App() {
       />
 
       <nav className="nav-tabs" aria-label="Secções da aldeia">
-        <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} onClick={() => switchTab('mapa')}>
+        <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} aria-current={activeTab === 'mapa' ? 'page' : undefined} onClick={() => switchTab('mapa')}>
           <MapIcon size={15} /> Mapa Vivo
         </button>
-        <button id="tab-visitantes" type="button" className={`nav-tab ${activeTab === 'visitantes' ? 'active' : ''}`} onClick={() => switchTab('visitantes')}>
+        <button id="tab-visitantes" type="button" className={`nav-tab ${activeTab === 'visitantes' ? 'active' : ''}`} aria-current={activeTab === 'visitantes' ? 'page' : undefined} onClick={() => switchTab('visitantes')}>
           <Users size={15} /> Visitantes{(world.visitors?.length ?? 0) > 0 ? ` (${world.visitors.length})` : ''}
         </button>
-        <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} onClick={() => switchTab('residentes')}>
+        <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} aria-current={activeTab === 'residentes' ? 'page' : undefined} onClick={() => switchTab('residentes')}>
           <Users size={15} /> Residentes
         </button>
-        <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} onClick={() => switchTab('servicos')}>
+        <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} aria-current={activeTab === 'servicos' ? 'page' : undefined} onClick={() => switchTab('servicos')}>
           <Store size={15} /> Serviços
         </button>
-        <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} onClick={() => switchTab('diario')}>
+        <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} aria-current={activeTab === 'diario' ? 'page' : undefined} onClick={() => switchTab('diario')}>
           <BookOpen size={15} /> Diário
         </button>
-        <button id="tab-jornal" type="button" className={`nav-tab ${activeTab === 'jornal' ? 'active' : ''}`} onClick={() => switchTab('jornal')}>
+        <button id="tab-jornal" type="button" className={`nav-tab ${activeTab === 'jornal' ? 'active' : ''}`} aria-current={activeTab === 'jornal' ? 'page' : undefined} onClick={() => switchTab('jornal')}>
           <Newspaper size={15} /> Jornal
         </button>
-        <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} onClick={() => switchTab('estatisticas')}>
+        <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} aria-current={activeTab === 'estatisticas' ? 'page' : undefined} onClick={() => switchTab('estatisticas')}>
           <BarChart3 size={15} /> Estatísticas
         </button>
-        <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} onClick={() => switchTab('familias')}>
+        <button type="button" className="nav-tab" onClick={() => setShowOnboarding(true)} aria-label="Reabrir ajuda">
+          Ajuda
+        </button>
+        <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} aria-current={activeTab === 'familias' ? 'page' : undefined} onClick={() => switchTab('familias')}>
           <GitFork size={15} /> Famílias
         </button>
       </nav>
 
-      <main className="main-content">
+      <main className="main-content" id="conteudo">
         {showOnboarding && (
           <div className="onboarding-banner" id="onboarding-banner">
             <div>
@@ -366,14 +371,12 @@ export function App() {
               Clique em qualquer morador ou edifício para observar relações, memórias e economia; use{' '}
               <strong>+1 dia / +1 sem</strong> para experimentar mais depressa.
             </div>
-            <button type="button" className="zoom-btn" onClick={dismissOnboarding} title="Fechar aviso">
-              <X size={14} />
-            </button>
+            <button type="button" className="btn primary" onClick={dismissOnboarding}>Percebi</button>
           </div>
         )}
 
         {notice && (
-          <div className="card" style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--azulejo-soft)', borderColor: 'var(--azulejo)', color: 'var(--azulejo-dark)', fontWeight: 600 }}>
+          <div className="card" role="status" aria-live="polite" style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--azulejo-soft)', borderColor: 'var(--azulejo)', color: 'var(--azulejo-dark)', fontWeight: 600 }}>
             {notice}
           </div>
         )}
@@ -463,13 +466,13 @@ export function App() {
                   .filter((r) => r.alive)
                   .slice(0, 5)
                   .map((r) => (
-                    <div key={r.id} className="list-item clickable" onClick={() => setSelectedResidentId(r.id)}>
+                    <button type="button" key={r.id} className="list-item clickable" onClick={() => setSelectedResidentId(r.id)}>
                       <div>
                         <strong>{r.firstName}</strong>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
                       </div>
                       <span className="badge">{r.age}a</span>
-                    </div>
+                    </button>
                   ))}
               </aside>
             )}
@@ -535,14 +538,13 @@ export function App() {
       )}
 
       {importOpen && (
-        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <Modal label="Importar backup JSON" onClose={() => setImportOpen(false)}>
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">Importar backup JSON</h2>
                 <div className="panel-subtitle">Restaurar uma aldeia previamente exportada</div>
               </div>
-              <button type="button" className="zoom-btn" onClick={() => setImportOpen(false)}>
+              <button type="button" className="zoom-btn" aria-label="Fechar" onClick={() => setImportOpen(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -569,13 +571,11 @@ export function App() {
                 <Upload size={14} /> Escolher ficheiro JSON
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {awaySummary && (
-        <div className="modal-backdrop" onClick={() => setAwaySummary(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <Modal label="Enquanto estiveste fora" onClose={() => setAwaySummary(null)}>
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">Enquanto estiveste fora…</h2>
@@ -583,7 +583,7 @@ export function App() {
                   Passaram {awaySummary.simulatedDays > 0 ? `${awaySummary.simulatedDays} dias` : `${awaySummary.simulatedHours} horas`} em {world.villageName}
                 </div>
               </div>
-              <button type="button" className="zoom-btn" onClick={() => setAwaySummary(null)}>
+              <button type="button" className="zoom-btn" aria-label="Fechar" onClick={() => setAwaySummary(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -619,8 +619,7 @@ export function App() {
                 Continuar a observar
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

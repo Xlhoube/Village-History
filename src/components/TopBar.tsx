@@ -113,6 +113,7 @@ export function TopBar({
               id={`speed-btn-${s}`}
               type="button"
               className={`speed-btn ${speed === s ? 'active' : ''}`}
+              aria-pressed={speed === s}
               onClick={() => onSpeedChange(s)}
               title={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
             >

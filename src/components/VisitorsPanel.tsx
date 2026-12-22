@@ -18,13 +18,13 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
         const daysHere = Math.max(0, Math.floor((world.clock.totalTicks - v.arrivalTick)/24))
         const host = v.hostResidentId ? world.residents.find(r=>r.id===v.hostResidentId) : null
         return (
-          <div key={v.id} className="list-item clickable" onClick={()=>setSelected(v)}>
+          <button type="button" key={v.id} className="list-item clickable" aria-pressed={selected?.id===v.id} onClick={()=>setSelected(v)}>
             <div><strong>{v.kind==='circo'?'🎪 ':''}{v.name}</strong>
               <div style={{fontSize:'0.72rem',color:'var(--text-secondary)'}}>
                 {visitorKindLabel(v.kind)} de {v.origin} · {v.reason} · há {daysHere}d, parte em {daysLeft}d{host?` · anfitrião: ${host.name}`:''}
               </div></div>
             <span className="badge">{v.transport==='comboio'?<TrainFront size={13}/>:<Ship size={13}/>} {v.transport}</span>
-          </div>
+          </button>
         )
       })}
       {selected && (

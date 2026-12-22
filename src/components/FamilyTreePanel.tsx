@@ -178,7 +178,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
     <div>
       <div className="filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <select className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
+          <select aria-label="Filtrar por família" className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
             <option value="todas">Todas as famílias ({world.residents.length})</option>
             {lastNames.map((ln) => (
               <option key={ln} value={ln}>
@@ -187,22 +187,22 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
             ))}
           </select>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Arraste para navegar · Roda do rato ou botões para zoom · Clique abre a ficha
+            Arrasta para navegar · Roda do rato ou botões para zoom · Toca/clica ou usa Tab+Enter para abrir a ficha
           </span>
         </div>
 
         <div className="zoom-controls">
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} title="Aproximar">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} title="Aproximar" aria-label="Aproximar árvore">
             <ZoomIn size={15} />
           </button>
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.2).toFixed(2)))} title="Afastar">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.2).toFixed(2)))} title="Afastar" aria-label="Afastar árvore">
             <ZoomOut size={15} />
           </button>
           <button
             type="button"
             className="zoom-btn"
             onClick={centerTree}
-            title="Centrar árvore"
+            title="Centrar árvore" aria-label="Centrar árvore"
           >
             <Maximize2 size={14} />
           </button>
@@ -240,7 +240,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
             transition: dragRef.current.active ? 'none' : 'transform 0.12s ease',
           }}
         >
-          <svg width={topWidth} height={svgH} style={{ display: 'block' }} role="img" aria-label="Árvore genealógica navegável">
+          <svg width={topWidth} height={svgH} style={{ display: 'block' }} role="group" aria-label="Árvore genealógica navegável. Use Tab para percorrer pessoas e Enter para abrir a ficha.">
             {shownResidents.map((r) => {
               if (!r.partnerId || r.id > r.partnerId) return null
               const pa = pos.get(r.id)
@@ -303,6 +303,10 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                   key={r.id}
                   transform={`translate(${p.x}, ${p.y})`}
                   style={{ cursor: 'pointer' }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Abrir ficha de ${r.name}`}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectResident(r.id) } }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()

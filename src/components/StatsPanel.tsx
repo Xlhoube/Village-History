@@ -52,6 +52,11 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
       </div>
 
+      {data.length < 2 && (
+        <div className="card" style={{marginBottom:14,color:'var(--text-secondary)'}}>
+          Ainda há poucos dias registados para desenhar gráficos. Avança com +1 sem ou deixa a aldeia viver — a história aparece aqui.
+        </div>
+      )}
       <div className="charts-grid">
         <div className="card">
           <h3 className="panel-title" style={{ fontSize: '1rem' }}>Evolução da População</h3>
