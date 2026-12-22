@@ -7,10 +7,10 @@ import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
 import {
-  crossfadeVolumes, effectiveTrackId, fileVolumeFor, MUSIC_CROSSFADE_MS,
-  nextTrackId, readMusicPrefs, storeMusicPrefs, trackById, MUSIC_PREFS_KEY,
-  type MusicPrefs,
-} from './engine/musicPlayer'
+  AmbientSoundEngine, ambientSceneFor, readAmbientPrefs, storeAmbientPrefs,
+  AMBIENT_PREFS_KEY, LEGACY_MUSIC_PREFS_KEY,
+  type AmbientPrefs, type AmbientSceneId,
+} from './engine/ambientSound'
 import { eur } from './format'
 import {
   clearSavedWorld,
@@ -41,7 +41,6 @@ import type { PartnerVillage } from './types/simulation'
 import type { SetupChoices } from './components/SetupMenu'
 import type {
   AwaySummary,
-  NewResidentInput,
   PhotoSnapshot,
   SimulationConfig,
   WorldState,
@@ -115,18 +114,19 @@ export function App() {
       return localStorage.getItem(ENTERED_KEY) !== '1' && !window.location.hash
     } catch { return false }
   })
-  const [music, setMusic] = useState<MusicPrefs>(() => {
-    const prefs = readMusicPrefs()
+  const [sound, setSound] = useState<AmbientPrefs>(() => {
+    const prefs = readAmbientPrefs()
     try {
       // Sem preferência guardada + reduced-motion: começa em silêncio.
-      if (!localStorage.getItem(MUSIC_PREFS_KEY) && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      if (!localStorage.getItem(AMBIENT_PREFS_KEY) && !localStorage.getItem(LEGACY_MUSIC_PREFS_KEY)
+        && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         return { ...prefs, enabled: false }
       }
     } catch { /* ignore */ }
     return prefs
   })
-  const musicRef = useRef(music)
-  musicRef.current = music
+  const soundRef = useRef(sound)
+  soundRef.current = sound
   const aiTriedRef = useRef<Set<string>>(new Set())
 
   const bridgeRef = useRef<SimulationBridge | null>(null)
@@ -545,11 +545,11 @@ export function App() {
     }
   }
 
-  const handleApplyConfig = (cfg: SimulationConfig, villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
-    musicPreviewSnapshotRef.current = null
+  const handleApplyConfig = (cfg: SimulationConfig, villageName: string, soundDraft: AmbientPrefs, aiEnabled: boolean) => {
+    soundPreviewSnapshotRef.current = null
     setAiEnabled(aiEnabled)
-    if (musicDraft.enabled) musicStartedRef.current = true
-    applyMusicPrefs(musicDraft)
+    if (soundDraft.enabled) soundStartedRef.current = true
+    applySoundPrefs(soundDraft)
     bridgeRef.current?.updateConfig(cfg)
     bridgeRef.current?.setVillageName(villageName)
     setConfigOpen(false)
@@ -561,11 +561,11 @@ export function App() {
   // A aldeia antiga só é substituída quando a nova for fundada
   // (handleCreateVillage), por isso nada se perde se a página fechar
   // a meio — ao reabrir, volta-se à configuração (RESTART_SETUP_KEY).
-  const handleResetWorld = (_cfg: SimulationConfig, _villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
-    musicPreviewSnapshotRef.current = null
+  const handleResetWorld = (_cfg: SimulationConfig, _villageName: string, soundDraft: AmbientPrefs, aiEnabled: boolean) => {
+    soundPreviewSnapshotRef.current = null
     setAiEnabled(aiEnabled)
-    if (musicDraft.enabled) musicStartedRef.current = true
-    applyMusicPrefs(musicDraft)
+    if (soundDraft.enabled) soundStartedRef.current = true
+    applySoundPrefs(soundDraft)
     setSelectedResidentId(null)
     setSelectedLocationId(null)
     setFollowResidentId(null)
@@ -591,141 +591,94 @@ export function App() {
     }
   }
 
-  const fileAudioRef = useRef<HTMLAudioElement | null>(null)
-  const fadeAudioRef = useRef<HTMLAudioElement | null>(null)
-  const musicFadeRef = useRef<number | null>(null)
-  const currentTrackIdRef = useRef<string | null>(null)
+  // Som ambiente procedural (sem músicas): cena conforme a vida da
+  // aldeia — dia, noite, festa, casamento, circo — e comboio pontual.
+  const soundEngineRef = useRef<AmbientSoundEngine | null>(null)
+  const soundStartedRef = useRef(false)
+  const soundPreviewSnapshotRef = useRef<{ prefs: AmbientPrefs; wasRunning: boolean; startedBefore: boolean } | null>(null)
+  const lastTrainHourRef = useRef<number | null>(null)
 
-  const stopMusicFade = useCallback(() => {
-    if (musicFadeRef.current !== null) window.clearInterval(musicFadeRef.current)
-    musicFadeRef.current = null
-    fadeAudioRef.current?.pause()
-    fadeAudioRef.current = null
+  const currentScene = useCallback((): AmbientSceneId => {
+    const w = latestWorldRef.current
+    if (!w) return ambientSceneFor({ hour: new Date().getHours(), festival: false, wedding: false, circus: false })
+    const wedding = w.diary.some((d) => d.category === 'casamento'
+      && d.day === w.clock.day && d.month === w.clock.month && d.year === w.clock.year)
+    const circus = w.visitors.some((v) => v.kind === 'circo')
+    return ambientSceneFor({
+      hour: w.clock.hour,
+      festival: Boolean(w.clock.activeHoliday && !w.clock.holidayPostponed),
+      wedding,
+      circus,
+    })
   }, [])
 
-  // Player da barra: só faixas em ficheiro (dia/noite/festa), em <audio>
-  // com loop opcional e crossfade na mudança de faixa. Sem fallback
-  // generativo — se o ficheiro falhar, fica em silêncio.
-  const syncMusicPlayback = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
-    const ctx = {
-      hour: latestWorldRef.current?.clock.hour ?? new Date().getHours(),
-      festival: Boolean(
-        latestWorldRef.current?.clock.activeHoliday &&
-        !latestWorldRef.current?.clock.holidayPostponed,
-      ),
-    }
-    const track = trackById(effectiveTrackId(prefs, ctx))
+  const syncSound = useCallback((prefs: AmbientPrefs, startIfEnabled = true) => {
+    if (!soundEngineRef.current) soundEngineRef.current = new AmbientSoundEngine()
+    const engine = soundEngineRef.current
     if (!prefs.enabled || !startIfEnabled) {
-      stopMusicFade()
-      fileAudioRef.current?.pause()
-      currentTrackIdRef.current = null
+      engine.stop()
       return
     }
-    let audio = fileAudioRef.current
-    if (!audio) {
-      audio = new Audio()
-      audio.preload = 'auto'
-      fileAudioRef.current = audio
-    }
-    const wanted = new URL(track.src, window.location.href).href
-    const targetVolume = fileVolumeFor(prefs.volume)
-    audio.loop = prefs.loop !== false
-    audio.onended = () => {
-      if (musicRef.current.loop === false && musicRef.current.auto === false) {
-        const next = { ...musicRef.current, trackId: nextTrackId(currentTrackIdRef.current) }
-        setMusic(next); storeMusicPrefs(next); syncMusicPlayback(next)
+    engine.start(currentScene(), prefs.volume)
+  }, [currentScene])
+
+  const applySoundPrefs = useCallback((prefs: AmbientPrefs, startIfEnabled = true) => {
+    setSound(prefs)
+    storeAmbientPrefs(prefs)
+    syncSound(prefs, startIfEnabled)
+  }, [syncSound])
+
+  // Pré-visualização nas Definições: ouve-se o rascunho, nada persiste
+  // até «Aplicar»; cancelar repõe o que estava.
+  const previewSoundPrefs = useCallback((prefs: AmbientPrefs) => {
+    if (!soundPreviewSnapshotRef.current) {
+      soundPreviewSnapshotRef.current = {
+        prefs: soundRef.current,
+        wasRunning: Boolean(soundEngineRef.current?.running),
+        startedBefore: soundStartedRef.current,
       }
     }
-    if (audio.src === wanted && currentTrackIdRef.current === track.id) {
-      if (musicFadeRef.current === null) audio.volume = targetVolume
-      if (audio.paused) void audio.play().catch(() => {})
-      return
-    }
-    const wasPlaying = !audio.paused && Boolean(audio.src)
-    if (wasPlaying && currentTrackIdRef.current !== track.id) {
-      // Crossfade: a faixa antiga sai num segundo <audio>, a nova entra.
-      stopMusicFade()
-      const outgoing = new Audio(audio.src)
-      outgoing.currentTime = audio.currentTime
-      outgoing.volume = audio.volume
-      fadeAudioRef.current = outgoing
-      void outgoing.play().catch(() => {})
-      audio.src = wanted
-      audio.volume = 0
-      currentTrackIdRef.current = track.id
-      void audio.play().catch(() => {})
-      const startedAt = performance.now()
-      musicFadeRef.current = window.setInterval(() => {
-        const progress = (performance.now() - startedAt) / MUSIC_CROSSFADE_MS
-        const [outV, inV] = crossfadeVolumes(progress)
-        outgoing.volume = targetVolume * outV
-        audio.volume = targetVolume * inV
-        if (progress >= 1) {
-          stopMusicFade()
-          audio.volume = fileVolumeFor(musicRef.current.volume)
-        }
-      }, 50)
-      return
-    }
-    stopMusicFade()
-    audio.src = wanted
-    audio.volume = targetVolume
-    currentTrackIdRef.current = track.id
-    void audio.play().catch(() => {})
-  }, [stopMusicFade])
-
-  const applyMusicPrefs = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
-    setMusic(prefs)
-    storeMusicPrefs(prefs)
-    syncMusicPlayback(prefs, startIfEnabled)
-  }, [syncMusicPlayback])
-
-  // Pré-visualização da música nas Definições: ouve-se o rascunho, mas
-  // nada é persistido nem entra no estado até «Aplicar». Cancelar (ou
-  // fechar/Esc) repõe volume/ligado e se estava a tocar, tal como antes.
-  const musicPreviewSnapshotRef = useRef<{ prefs: MusicPrefs; wasRunning: boolean; startedBefore: boolean } | null>(null)
-  const previewMusicPrefs = useCallback((prefs: MusicPrefs) => {
-    if (!musicPreviewSnapshotRef.current) {
-      musicPreviewSnapshotRef.current = {
-        prefs: musicRef.current,
-        wasRunning: Boolean(fileAudioRef.current && !fileAudioRef.current.paused),
-        startedBefore: musicStartedRef.current,
-      }
-    }
-    syncMusicPlayback(prefs)
-  }, [syncMusicPlayback])
-  const cancelMusicPreview = useCallback(() => {
-    const snap = musicPreviewSnapshotRef.current
-    musicPreviewSnapshotRef.current = null
+    syncSound(prefs)
+  }, [syncSound])
+  const cancelSoundPreview = useCallback(() => {
+    const snap = soundPreviewSnapshotRef.current
+    soundPreviewSnapshotRef.current = null
     if (!snap) return
-    musicStartedRef.current = snap.startedBefore
-    if (snap.wasRunning && snap.prefs.enabled) syncMusicPlayback(snap.prefs)
-    else { stopMusicFade(); fileAudioRef.current?.pause(); currentTrackIdRef.current = null }
-  }, [stopMusicFade, syncMusicPlayback])
+    soundStartedRef.current = snap.startedBefore
+    if (snap.wasRunning && snap.prefs.enabled) syncSound(snap.prefs)
+    else soundEngineRef.current?.stop()
+  }, [syncSound])
 
-  // Música automática: muda com a hora da aldeia e com festa/feriado.
+  // Cena segue a aldeia; comboio chega às 09h/15h e parte logo depois.
   useEffect(() => {
-    if (!world || music.auto === false || !music.enabled) return
-    if (!musicStartedRef.current) return
-    syncMusicPlayback(musicRef.current)
-  }, [world?.clock.hour, world?.clock.activeHoliday, world?.clock.holidayPostponed, music.auto, music.enabled, syncMusicPlayback])
+    if (!world || !sound.enabled || !soundStartedRef.current) return
+    syncSound(soundRef.current)
+    const hour = world.clock.hour
+    if (lastTrainHourRef.current !== null && lastTrainHourRef.current !== hour
+      && (hour === 9 || hour === 15)
+      && world.locations.some((l) => l.type === 'estacao_comboio')) {
+      const engine = soundEngineRef.current
+      engine?.playTrainArrival()
+      window.setTimeout(() => {
+        if (soundRef.current.enabled && soundStartedRef.current) engine?.playTrainDeparture()
+      }, 26000)
+    }
+    lastTrainHourRef.current = hour
+  }, [world, sound.enabled, syncSound])
 
-  // Aba escondida: pausa o som (bateria); volta ao regressar, se estava ligado.
+  // Aba escondida: pausa o som (bateria); volta ao regressar.
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === 'hidden') {
-        stopMusicFade()
-        fileAudioRef.current?.pause()
-        currentTrackIdRef.current = null
-      } else if (musicRef.current.enabled && localStorage.getItem(ENTERED_KEY) === '1') {
-        // só retoma se já tinha arrancado por gesto nesta sessão
-        if (musicStartedRef.current) syncMusicPlayback(musicRef.current)
+        soundEngineRef.current?.stop()
+      } else if (soundRef.current.enabled && soundStartedRef.current
+        && localStorage.getItem(ENTERED_KEY) === '1') {
+        syncSound(soundRef.current)
       }
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-  }, [stopMusicFade, syncMusicPlayback])
-  const musicStartedRef = useRef(false)
+  }, [syncSound])
 
   const clearRestartSetup = useCallback(() => {
     setRestartSetup(false)
@@ -737,9 +690,9 @@ export function App() {
     try { localStorage.setItem(ENTERED_KEY, '1') } catch { /* ignore */ }
     setShowLanding(false)
     window.scrollTo({ top: 0 })
-    if (musicRef.current.enabled) {
-      musicStartedRef.current = true
-      syncMusicPlayback(musicRef.current)
+    if (soundRef.current.enabled) {
+      soundStartedRef.current = true
+      syncSound(soundRef.current)
     }
   }
 
@@ -862,7 +815,7 @@ export function App() {
     villageDeletedRef.current = true
     try {
       setTheme(choices.theme)
-      applyMusicPrefs(choices.music, false)
+      applySoundPrefs(choices.sound, false)
       const prefs = readNotificationPrefs()
       storeNotificationPrefs({ ...prefs, enabled: choices.notifications })
       // A permissão de notificações só é pedida nas Definições; aqui fica
@@ -899,8 +852,8 @@ export function App() {
         world={world}
         hasSave={hasSave}
         restarting={restartSetup}
-        music={music}
-        onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
+        sound={sound}
+        onSoundChange={(prefs) => { if (prefs.enabled) soundStartedRef.current = true; applySoundPrefs(prefs) }}
         theme={theme}
         onThemeChange={setTheme}
         onEnter={enterVillage}
@@ -949,8 +902,8 @@ export function App() {
         onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
-        music={music}
-        onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
+        sound={sound}
+        onSoundChange={(prefs) => { if (prefs.enabled) soundStartedRef.current = true; applySoundPrefs(prefs) }}
         onOpenLanding={() => setShowLanding(true)}
       />
 
@@ -1122,7 +1075,6 @@ export function App() {
           <ResidentsList
             world={world}
             onSelectResident={handleSelectResidentKeepTab}
-            onAddResident={(input: NewResidentInput) => bridgeRef.current?.addResident(input)}
           />
           {selectedResident && (
             <div style={{ marginTop: 12 }}>
@@ -1172,9 +1124,9 @@ export function App() {
           onApply={handleApplyConfig}
           onResetWorld={handleResetWorld}
           onExportBackup={handleExport}
-          music={music}
-          onMusicPreview={previewMusicPrefs}
-          onMusicCancelPreview={cancelMusicPreview}
+          sound={sound}
+          onSoundPreview={previewSoundPrefs}
+          onSoundCancelPreview={cancelSoundPreview}
           onClose={() => setConfigOpen(false)}
         /></Suspense>
       )}

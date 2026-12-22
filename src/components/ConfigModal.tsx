@@ -4,7 +4,7 @@ import { isAiEnabled } from '../engine/aiBrain'
 import { readMotionPref, writeMotionPref, systemReducedMotion, type MotionPref } from '../engine/motionPref'
 import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
-import type { MusicPrefs } from '../engine/musicPlayer'
+import type { AmbientPrefs } from '../engine/ambientSound'
 import { Modal } from './Modal'
 import { num } from '../format'
 import { InstallButton } from './InstallButton'
@@ -25,14 +25,14 @@ import {
 
 interface ConfigModalProps {
   world: WorldState
-  onApply: (config: SimulationConfig, villageName: string, music: MusicPrefs, aiEnabled: boolean) => void
-  onResetWorld: (config: SimulationConfig, villageName: string, music: MusicPrefs, aiEnabled: boolean) => void
+  onApply: (config: SimulationConfig, villageName: string, sound: AmbientPrefs, aiEnabled: boolean) => void
+  onResetWorld: (config: SimulationConfig, villageName: string, sound: AmbientPrefs, aiEnabled: boolean) => void
   onExportBackup: () => void
-  music: MusicPrefs
+  sound: AmbientPrefs
   /** Pré-visualização audível sem persistir; só «Aplicar» guarda. */
-  onMusicPreview: (prefs: MusicPrefs) => void
-  /** Repõe a música como estava antes de abrir o modal. */
-  onMusicCancelPreview: () => void
+  onSoundPreview: (prefs: AmbientPrefs) => void
+  /** Repõe o som como estava antes de abrir o modal. */
+  onSoundCancelPreview: () => void
   onClose: () => void
 }
 
@@ -41,9 +41,9 @@ export function ConfigModal({
   onApply,
   onResetWorld,
   onExportBackup,
-  music,
-  onMusicPreview,
-  onMusicCancelPreview,
+  sound,
+  onSoundPreview,
+  onSoundCancelPreview,
   onClose,
 }: ConfigModalProps) {
   const [draft, setDraft] = useState<SimulationConfig>({
@@ -59,15 +59,15 @@ export function ConfigModal({
   // Movimento do mapa: preferência do aparelho, aplicada de imediato.
   const [motionPref, setMotionPref] = useState<MotionPref>(() => readMotionPref())
   const changeMotionPref = (pref: MotionPref) => { setMotionPref(pref); writeMotionPref(pref) }
-  // Rascunho local: nada (música, IA, config, nome) é guardado até «Aplicar».
-  const [draftMusic, setDraftMusic] = useState<MusicPrefs>(music)
+  // Rascunho local: nada (som, IA, config, nome) é guardado até «Aplicar».
+  const [draftSound, setDraftSound] = useState<AmbientPrefs>(sound)
   const handleCancel = () => {
-    onMusicCancelPreview()
+    onSoundCancelPreview()
     onClose()
   }
-  const handleMusicDraft = (prefs: MusicPrefs) => {
-    setDraftMusic(prefs)
-    onMusicPreview(prefs)
+  const handleSoundDraft = (prefs: AmbientPrefs) => {
+    setDraftSound(prefs)
+    onSoundPreview(prefs)
   }
   // Notificações: preferência do aparelho, aplicada de imediato (não é
   // rascunho do modal — a permissão do browser também é imediata).
@@ -428,16 +428,16 @@ export function ConfigModal({
               <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{serverSimMsg}</span>
             )}
           </div>
-          <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música da aldeia</div>
+          <div className="info-label" style={{ marginBottom: 6 }}>🎧 Som ambiente da aldeia</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
-            <input type="checkbox" checked={draftMusic.enabled}
-              onChange={(e)=>handleMusicDraft({ ...draftMusic, enabled: e.target.checked })} />
-            «Aldeia de dia», «Aldeia à noite» e «Festa na praça» — muda sozinha conforme a hora da aldeia e os dias de festa</label></div>
+            <input type="checkbox" checked={draftSound.enabled}
+              onChange={(e)=>handleSoundDraft({ ...draftSound, enabled: e.target.checked })} />
+            Pássaros de dia, grilos à noite, multidão na festa, sinos no casamento, circo e o comboio a chegar e a partir — sem músicas</label></div>
           <div className="form-row">
-            <label htmlFor="cfg-music-volume">Volume: {Math.round(draftMusic.volume * 100)}%</label>
-            <input id="cfg-music-volume" type="range" min={0} max={100} value={Math.round(draftMusic.volume * 100)}
-              disabled={!draftMusic.enabled}
-              onChange={(e)=>handleMusicDraft({ ...draftMusic, volume: Number(e.target.value) / 100 })} />
+            <label htmlFor="cfg-sound-volume">Volume: {Math.round(draftSound.volume * 100)}%</label>
+            <input id="cfg-sound-volume" type="range" min={0} max={100} value={Math.round(draftSound.volume * 100)}
+              disabled={!draftSound.enabled}
+              onChange={(e)=>handleSoundDraft({ ...draftSound, volume: Number(e.target.value) / 100 })} />
           </div>
         </div>
         {confirmReset && (
@@ -455,7 +455,7 @@ export function ConfigModal({
               <label style={{fontSize:'0.78rem',width:'100%'}}>Para confirmar, escreve o nome da aldeia ({world.villageName}):
                 <input className="input" value={resetTyped} onChange={(e)=>setResetTyped(e.target.value)} autoComplete="off" />
               </label>
-              <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftMusic, aiOn)}>
+              <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftSound, aiOn)}>
                 Confirmar e ir para a configuração
               </button>
               <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
@@ -477,7 +477,7 @@ export function ConfigModal({
             <button type="button" className="btn" onClick={handleCancel}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName, draftMusic, aiOn)}>
+            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName, draftSound, aiOn)}>
               Aplicar
             </button>
           </div>

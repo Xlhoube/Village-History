@@ -6,7 +6,7 @@ import canvas from '../world/renderer/mapCanvas.ts?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
 import { describe, expect, it } from 'vitest'
 import { simulatedClockProgress } from '../engine/config'
-import { parseMusicPrefs } from '../engine/musicPlayer'
+import { parseAmbientPrefs } from '../engine/ambientSound'
 import { createInitialWorld, stepTicks } from '../engine/simulation'
 
 describe('correções da verificação ao vivo', () => {
@@ -48,13 +48,11 @@ describe('correções da verificação ao vivo', () => {
   })
 })
 
-describe('música da aldeia (só ficheiros)', () => {
-  it('preferências: defaults dia/automática, limites e lixo tolerado', () => {
-    expect(parseMusicPrefs(null)).toEqual({ enabled: true, volume: 0.55, trackId: 'dia', loop: true, auto: true })
-    expect(parseMusicPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1, trackId: 'dia', loop: true, auto: true })
-    expect(parseMusicPrefs('não-json')).toEqual({ enabled: true, volume: 0.55, trackId: 'dia', loop: true, auto: true })
-    // faixa generativa antiga migra para dia + automático
-    expect(parseMusicPrefs('{"trackId":"generativa"}')).toMatchObject({ trackId: 'dia', auto: true })
+describe('som ambiente da aldeia (sem músicas)', () => {
+  it('preferências: defaults, limites e lixo tolerado', () => {
+    expect(parseAmbientPrefs(null)).toEqual({ enabled: true, volume: 0.55 })
+    expect(parseAmbientPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1 })
+    expect(parseAmbientPrefs('não-json')).toEqual({ enabled: true, volume: 0.55 })
   })
 })
 
@@ -63,11 +61,11 @@ describe('landing page', () => {
     expect(app).toContain("localStorage.getItem(ENTERED_KEY) !== '1'")
     expect(app).toContain('onOpenLanding')
     // menu inicial (SetupMenu dentro da landing): continuar a aldeia
-    // guardada ou fundar uma nova, com controlo de música
+    // guardada ou fundar uma nova, com controlo de som ambiente
     expect(landing).toContain('<SetupMenu')
     expect(setupMenu).toContain('Continuar {currentVillageName')
     expect(setupMenu).toContain('Fundar uma nova aldeia')
-    expect(setupMenu).toContain("Música {music.enabled ? 'ligada' : 'desligada'}")
+    expect(setupMenu).toContain("Som ambiente {sound.enabled ? 'ligado' : 'desligado'}")
     expect(css).toContain('.landing-hero')
     expect(css).toContain('@media (max-width:820px)')
   })

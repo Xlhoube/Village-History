@@ -925,11 +925,11 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .landing-headline{margin:2px 0 0;font-family:var(--font-display);font-size:1.02rem;color:var(--text-primary)}
 .landing-actions{margin-top:20px;display:grid;gap:12px;justify-items:start}
 .landing-enter{min-height:52px;padding:12px 26px;font-size:1.02rem;border-radius:999px;box-shadow:var(--shadow-md)}
-.landing-music{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.landing-music .btn{min-height:44px;border-radius:999px;padding:8px 16px}
+.landing-sound{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.landing-sound .btn{min-height:44px;border-radius:999px;padding:8px 16px}
 .landing-volume{display:inline-flex;align-items:center;gap:8px;color:var(--text-secondary)}
 .landing-volume input[type="range"]{width:130px;accent-color:var(--azulejo);min-height:44px}
-.landing-music-note{margin:0;font-size:.8rem;color:var(--text-muted);max-width:30rem}
+.landing-sound-note{margin:0;font-size:.8rem;color:var(--text-muted);max-width:30rem}
 .landing-scene{width:100%;height:auto;border-radius:var(--radius-lg);border:1px solid var(--border);box-shadow:var(--shadow-md);display:block}
 .landing-features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
 .landing-feature{padding:18px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-surface);box-shadow:var(--shadow-sm)}
@@ -947,7 +947,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .landing-scene{order:-1}
   .landing-actions{justify-items:stretch}
   .landing-enter{width:100%}
-  .landing-music{justify-content:space-between}
+  .landing-sound{justify-content:space-between}
 }
 /* Hierarquia/coerência no jogo: cartões e navegação mais legíveis */
 .card,.side-panel,.map-card{border-radius:var(--radius-lg)}
@@ -1178,20 +1178,20 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .visit-posts p{margin:4px 0}
 .visit-headline{font-size:1.15rem;font-weight:700}
 
-/* Player de música na barra (em fluxo, nunca sobre o mapa) */
+/* Som ambiente na barra (em fluxo, nunca sobre o mapa) */
 .government-bar{gap:10px}
-.music-player{display:flex;align-items:center;gap:4px;margin-right:auto;min-width:0;padding:3px 6px;border:1px solid var(--border);border-radius:999px;background:var(--bg-surface)}
-.music-btn{display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:999px;background:transparent;color:var(--text-primary);cursor:pointer;flex:none}
-.music-btn:hover{background:var(--bg-muted)}
-.music-btn.active{color:var(--accent,#2f6f4e);background:var(--bg-muted)}
-.music-track{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;font-weight:600;color:var(--text-secondary)}
-.music-volume{width:72px;flex:none;accent-color:var(--accent,#2f6f4e)}
+.sound-bar{display:flex;align-items:center;gap:4px;margin-right:auto;min-width:0;padding:3px 6px;border:1px solid var(--border);border-radius:999px;background:var(--bg-surface)}
+.sound-btn{display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:999px;background:transparent;color:var(--text-primary);cursor:pointer;flex:none}
+.sound-btn:hover{background:var(--bg-muted)}
+.sound-btn.active{color:var(--accent,#2f6f4e);background:var(--bg-muted)}
+.sound-scene{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;font-weight:600;color:var(--text-secondary)}
+.sound-volume{width:72px;flex:none;accent-color:var(--accent,#2f6f4e)}
 @media (max-width:640px){
-  .music-track{max-width:64px;font-size:.72rem}
-  .music-volume{width:48px}
-  .music-btn{width:38px;height:38px}
+  .sound-scene{max-width:64px;font-size:.72rem}
+  .sound-volume{width:48px}
+  .sound-btn{width:38px;height:38px}
 }
-@media (max-width:380px){.music-volume{display:none}.music-track{max-width:44px}}
+@media (max-width:380px){.sound-volume{display:none}.sound-scene{max-width:44px}}
 
 /* Mapa 2D leve (Canvas, sem WebGL) */
 .junta-request{position:sticky;top:8px;z-index:40;box-shadow:0 6px 24px rgba(0,0,0,.18)}

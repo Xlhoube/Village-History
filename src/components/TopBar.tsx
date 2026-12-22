@@ -1,7 +1,6 @@
 import { eur } from '../format'
 import {
   Brain,
-  Clock,
   Cloud,
   Compass,
   CloudFog,
@@ -17,10 +16,6 @@ import {
   Sun,
   Thermometer,
   Upload,
-  Pause,
-  Play,
-  Repeat,
-  SkipForward,
   Volume2,
   VolumeX,
   Waves,
@@ -32,8 +27,8 @@ import { simulatedClockProgress } from '../engine/config'
 import { villageTimeLabelOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
-import type { MusicPrefs } from '../engine/musicPlayer'
-import { effectiveTrackId, nextTrackId, trackById } from '../engine/musicPlayer'
+import type { AmbientPrefs } from '../engine/ambientSound'
+import { AMBIENT_SCENE_LABELS, ambientSceneFor } from '../engine/ambientSound'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 
@@ -47,8 +42,8 @@ interface TopBarProps {
   onOpenVisitNeighbors: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
-  music: MusicPrefs
-  onMusicChange: (prefs: MusicPrefs) => void
+  sound: AmbientPrefs
+  onSoundChange: (prefs: AmbientPrefs) => void
   onOpenLanding: () => void
 }
 
@@ -76,7 +71,7 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
  *  1. identidade da aldeia + estado (data/hora, tempo) + Menu
  *  2. Governo Local
  * Não há controlos de tempo: a aldeia vive sempre ao ritmo real de
- * 1 hora real = 1 dia. Tudo o resto (Entrada, Música, Tema, Instalar,
+ * 1 hora real = 1 dia. Tudo o resto (Entrada, Som, Tema, Instalar,
  * Exportar/Importar, Definições) vive no Menu, agrupado por secções.
  */
 export function TopBar({
@@ -89,8 +84,8 @@ export function TopBar({
   onOpenVisitNeighbors,
   theme,
   onThemeChange,
-  music,
-  onMusicChange,
+  sound,
+  onSoundChange,
   onOpenLanding,
 }: TopBarProps) {
   const { clock, weather } = world
@@ -101,11 +96,13 @@ export function TopBar({
     return () => clearInterval(id)
   }, [clock.totalTicks, world.lastRealTimestampMs])
   const simClock = simulatedClockProgress(world, nowMs)
-  const musicAuto = music.auto !== false
-  const currentTrack = trackById(effectiveTrackId(music, {
+  const soundScene = ambientSceneFor({
     hour: clock.hour,
     festival: Boolean(clock.activeHoliday && !clock.holidayPostponed),
-  }))
+    wedding: world.diary.some((d) => d.category === 'casamento'
+      && d.day === clock.day && d.month === clock.month && d.year === clock.year),
+    circus: world.visitors.some((v) => v.kind === 'circo'),
+  })
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuWrapRef = useRef<HTMLDivElement>(null)
@@ -220,12 +217,12 @@ export function TopBar({
                 <button
                   type="button"
                   className="menu-item"
-                  aria-pressed={music.enabled}
-                  onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}
+                  aria-pressed={sound.enabled}
+                  onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}
                 >
-                  {music.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-                  <span>Música ambiente</span>
-                  <span className="menu-item-meta">{music.enabled ? 'Ligada' : 'Desligada'}</span>
+                  {sound.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+                  <span>Som ambiente</span>
+                  <span className="menu-item-meta">{sound.enabled ? 'Ligado' : 'Desligado'}</span>
                 </button>
                 <div className="menu-theme">
                   <span className="menu-theme-label">Tema</span>
@@ -268,21 +265,12 @@ export function TopBar({
       </div>
 
       <div className="government-bar">
-        <div className="music-player" role="group" aria-label="Player de música">
-          <button type="button" className="music-btn" aria-label={music.enabled ? 'Parar música' : 'Tocar música'} aria-pressed={music.enabled} title={music.enabled ? 'Parar' : 'Tocar'} onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
-            {music.enabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+        <div className="sound-bar" role="group" aria-label="Som ambiente da aldeia">
+          <button type="button" className="sound-btn" aria-label={sound.enabled ? 'Desligar som ambiente' : 'Ligar som ambiente'} aria-pressed={sound.enabled} title={sound.enabled ? 'Desligar som' : 'Ligar som'} onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}>
+            {sound.enabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
           </button>
-          <span className="music-track" title={musicAuto ? `${currentTrack.title} — automática conforme a hora da aldeia` : currentTrack.title}>{currentTrack.title}{musicAuto ? ' · auto' : ''}</span>
-          <button type="button" className="music-btn" aria-label="Próxima faixa" title="Próxima faixa (manual)" onClick={() => onMusicChange({ ...music, enabled: true, auto: false, trackId: nextTrackId(currentTrack.id) })}>
-            <SkipForward size={15} aria-hidden="true" />
-          </button>
-          <button type="button" className={`music-btn ${musicAuto ? 'active' : ''}`} aria-label="Música automática conforme a hora da aldeia" aria-pressed={musicAuto} title={musicAuto ? 'Automática: dia, noite e festa conforme a hora' : 'Ligar música automática'} onClick={() => onMusicChange({ ...music, enabled: musicAuto ? music.enabled : true, auto: !musicAuto })}>
-            <Clock size={14} aria-hidden="true" />
-          </button>
-          <button type="button" className={`music-btn ${music.loop !== false ? 'active' : ''}`} aria-label="Repetir faixa em loop" aria-pressed={music.loop !== false} title="Loop" onClick={() => onMusicChange({ ...music, loop: music.loop === false })}>
-            <Repeat size={14} aria-hidden="true" />
-          </button>
-          <input className="music-volume" type="range" min={0} max={100} value={Math.round(music.volume * 100)} aria-label="Volume da música" title="Volume" onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
+          <span className="sound-scene" title="Som ambiente conforme a vida da aldeia">{AMBIENT_SCENE_LABELS[soundScene]}</span>
+          <input className="sound-volume" type="range" min={0} max={100} value={Math.round(sound.volume * 100)} aria-label="Volume do som ambiente" title="Volume" onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })} />
         </div>
         <button id="visit-neighbors-btn" type="button" className="btn destiny-btn visit-neighbors-btn" onClick={onOpenVisitNeighbors} title="Visitar aldeias vizinhas (só leitura)" aria-label="Visitar aldeias vizinhas, só leitura">
           <Compass size={14} aria-hidden="true" />

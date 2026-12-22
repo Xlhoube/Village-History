@@ -3,7 +3,7 @@ import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, 
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
 import { villageTimeLabelOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
-import type { MusicPrefs } from '../engine/musicPlayer'
+import type { AmbientPrefs } from '../engine/ambientSound'
 import type { CloudIdentity } from '../engine/cloud'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
@@ -15,8 +15,8 @@ interface LandingPageProps {
   hasSave: boolean
   /** Reinício confirmado: mostrar só a configuração/fundação. */
   restarting?: boolean
-  music: MusicPrefs
-  onMusicChange: (prefs: MusicPrefs) => void
+  sound: AmbientPrefs
+  onSoundChange: (prefs: AmbientPrefs) => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
   onEnter: () => void
@@ -158,7 +158,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, restarting = false, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout, onDeleteVillage, notice }: LandingPageProps) {
+export function LandingPage({ world, hasSave, restarting = false, sound, onSoundChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout, onDeleteVillage, notice }: LandingPageProps) {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteTyped, setDeleteTyped] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -234,8 +234,8 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
                 hasSave={hasSave && !restarting}
                 initialOpen={restarting}
                 currentVillageName={restarting ? undefined : world?.villageName}
-                music={music}
-                onMusicChange={onMusicChange}
+                sound={sound}
+                onSoundChange={onSoundChange}
                 theme={theme}
                 onThemeChange={onThemeChange}
                 onContinue={onEnter}
@@ -286,10 +286,10 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
                 </div>
               )}
               <InstallButton />
-              <p className="landing-music-note">
-                {music.enabled
-                  ? '«Aldeia de dia», «Aldeia à noite» e «Festa na praça» — muda sozinha conforme a hora da aldeia.'
-                  : 'Podes ligá-la aqui ou nas Definições, quando quiseres.'}
+              <p className="landing-sound-note">
+                {sound.enabled
+                  ? 'Som ambiente da aldeia — pássaros, grilos, festa, sinos e o comboio, conforme a vida da aldeia.'
+                  : 'Podes ligá-lo aqui ou nas Definições, quando quiseres.'}
               </p>
               </SetupMenu>
             </div>

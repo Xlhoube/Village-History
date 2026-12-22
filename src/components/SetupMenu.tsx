@@ -1,7 +1,7 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
 // ou fundar uma nova (nome, bioma, habitantes e opções).
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Compass, Dices, House, Music, PenLine, Play, Sprout, UserRound, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Compass, Dices, House, PenLine, Play, Sprout, UserRound, Volume2, VolumeX } from 'lucide-react'
 import { COLONIST_PREVIEW } from '../agents/initialResidents'
 import {
   generateRandomResidents, personalityForTemperament, rerollResident,
@@ -14,7 +14,7 @@ import {
   type CloudIdentity, type CloudVillageSummary,
 } from '../engine/cloud'
 import { VisitVillage } from './VisitVillage'
-import type { MusicPrefs } from '../engine/musicPlayer'
+import type { AmbientPrefs } from '../engine/ambientSound'
 import { readNotificationPrefs } from '../notifications'
 import type {
   BiomeId, ResidentSetupOverride, Temperament, VillageSetup,
@@ -24,7 +24,7 @@ import { THEME_OPTIONS, type ThemePreference } from '../theme'
 export interface SetupChoices {
   setup: VillageSetup
   theme: ThemePreference
-  music: MusicPrefs
+  sound: AmbientPrefs
   notifications: boolean
 }
 
@@ -33,8 +33,8 @@ interface Props {
   /** Abrir já com o formulário de fundação expandido (reinício). */
   initialOpen?: boolean
   currentVillageName?: string
-  music: MusicPrefs
-  onMusicChange: (p: MusicPrefs) => void
+  sound: AmbientPrefs
+  onSoundChange: (p: AmbientPrefs) => void
   theme: ThemePreference
   onThemeChange: (t: ThemePreference) => void
   onContinue: () => void
@@ -55,7 +55,7 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
   { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
 ]
 
-export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout, children }: Props) {
+export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, sound, onSoundChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout, children }: Props) {
   const [open, setOpen] = useState(initialOpen || !hasSave)
   // Menu principal em três páginas separadas, uma de cada vez:
   // a minha aldeia (continuar/fundar), conta (login) e vizinhas.
@@ -235,7 +235,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
           demonym: normalizeDemonym(demonym, name.trim()), biome,
           residentOverrides: residents,
         },
-        theme, music, notifications,
+        theme, sound, notifications,
       })
       setConfirmCreate(false)
     } catch (err) {
@@ -400,17 +400,17 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
                     onClick={() => onThemeChange(opt.value)}>{opt.label}</button>
                 ))}
               </div>
-              <button type="button" className="btn" aria-pressed={music.enabled}
-                onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
-                {music.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                Música {music.enabled ? 'ligada' : 'desligada'}
+              <button type="button" className="btn" aria-pressed={sound.enabled}
+                onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}>
+                {sound.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                Som ambiente {sound.enabled ? 'ligado' : 'desligado'}
               </button>
               <label className="landing-volume">
-                <Music size={14} aria-hidden="true" />
-                <span className="sr-only">Volume da música</span>
-                <input type="range" min={0} max={100} value={Math.round(music.volume * 100)}
-                  disabled={!music.enabled} aria-label="Volume da música"
-                  onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
+                <Volume2 size={14} aria-hidden="true" />
+                <span className="sr-only">Volume do som ambiente</span>
+                <input type="range" min={0} max={100} value={Math.round(sound.volume * 100)}
+                  disabled={!sound.enabled} aria-label="Volume do som ambiente"
+                  onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })} />
               </label>
               <button type="button" className="btn" aria-pressed={notifications}
                 onClick={() => setNotifications((v) => !v)}>
