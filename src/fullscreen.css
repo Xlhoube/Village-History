@@ -36,7 +36,7 @@
   top: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); right: 10px;
 }
 .map-card.map-fullscreen .map-overlay-bottom {
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(62px + env(safe-area-inset-bottom, 0px));
 }
 .map-card.map-fullscreen .follow-banner { top: calc(56px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 560px) {

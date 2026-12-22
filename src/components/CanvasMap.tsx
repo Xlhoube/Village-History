@@ -154,6 +154,7 @@ export function CanvasMap({
   const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
 
   return (
+    <div className="canvas-map-shell">
     <div
       ref={wrapRef}
       className="canvas-map-wrap"
@@ -242,13 +243,17 @@ export function CanvasMap({
       <span className="canvas-map-title" aria-hidden="true">
         {title ?? `${biome.icon} ${world.villageName} · ${biome.label} · 🌱 ${villageTimeLabelOf(world)}`}
       </span>
-      <div className="canvas-map-zoom" role="group" aria-label="Zoom do mapa"
-        onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+    </div>
+    {/* Botões FORA da área do mapa: não tapam a aldeia e nenhum
+        arrasto/captura de ponteiro do mapa lhes rouba o toque. */}
+    <div className="canvas-map-toolbar">
+      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou botões +/− para zoom</span>
+      <div className="canvas-map-zoom" role="group" aria-label="Zoom do mapa">
         <button type="button" onClick={() => zoomButtons(1.45)} aria-label="Aproximar mapa" title="Aproximar">+</button>
         <button type="button" onClick={() => zoomButtons(1 / 1.45)} aria-label="Afastar mapa" title="Afastar">−</button>
         <button type="button" onClick={home} aria-label="Ver aldeia inteira" title="Ver aldeia inteira">⌂</button>
       </div>
-      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou botões +/− para zoom</span>
+    </div>
     </div>
   )
 }
