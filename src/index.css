@@ -1174,3 +1174,18 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .visit-posts li{border:1px solid var(--border,#e0d5c0);border-radius:12px;padding:10px 12px}
 .visit-posts p{margin:4px 0}
 .visit-headline{font-size:1.15rem;font-weight:700}
+
+/* Player de música na barra (em fluxo, nunca sobre o mapa) */
+.government-bar{gap:10px}
+.music-player{display:flex;align-items:center;gap:4px;margin-right:auto;min-width:0;padding:3px 6px;border:1px solid var(--border);border-radius:999px;background:var(--bg-surface)}
+.music-btn{display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:999px;background:transparent;color:var(--text-primary);cursor:pointer;flex:none}
+.music-btn:hover{background:var(--bg-muted)}
+.music-btn.active{color:var(--accent,#2f6f4e);background:var(--bg-muted)}
+.music-track{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;font-weight:600;color:var(--text-secondary)}
+.music-volume{width:72px;flex:none;accent-color:var(--accent,#2f6f4e)}
+@media (max-width:640px){
+  .music-track{max-width:86px;font-size:.72rem}
+  .music-volume{width:48px}
+  .music-btn{width:38px;height:38px}
+}
+@media (max-width:380px){.music-volume{display:none}.music-track{max-width:64px}}

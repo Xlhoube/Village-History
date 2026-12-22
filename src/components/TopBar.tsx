@@ -13,6 +13,10 @@ import {
   Sun,
   Thermometer,
   Upload,
+  Pause,
+  Play,
+  Repeat,
+  SkipForward,
   Volume2,
   VolumeX,
   Waves,
@@ -24,6 +28,8 @@ import { simulatedClockProgress } from '../engine/config'
 import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
+import type { MusicPrefs } from '../engine/ambientMusic'
+import { nextTrackId, trackById } from '../engine/musicPlayer'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 
@@ -35,8 +41,8 @@ interface TopBarProps {
   onOpenGovernment: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
-  musicEnabled: boolean
-  onToggleMusic: () => void
+  music: MusicPrefs
+  onMusicChange: (prefs: MusicPrefs) => void
   onOpenLanding: () => void
 }
 
@@ -75,8 +81,8 @@ export function TopBar({
   onOpenGovernment,
   theme,
   onThemeChange,
-  musicEnabled,
-  onToggleMusic,
+  music,
+  onMusicChange,
   onOpenLanding,
 }: TopBarProps) {
   const { clock, weather } = world
@@ -199,12 +205,12 @@ export function TopBar({
                 <button
                   type="button"
                   className="menu-item"
-                  aria-pressed={musicEnabled}
-                  onClick={onToggleMusic}
+                  aria-pressed={music.enabled}
+                  onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}
                 >
-                  {musicEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+                  {music.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
                   <span>Música ambiente</span>
-                  <span className="menu-item-meta">{musicEnabled ? 'Ligada' : 'Desligada'}</span>
+                  <span className="menu-item-meta">{music.enabled ? 'Ligada' : 'Desligada'}</span>
                 </button>
                 <div className="menu-theme">
                   <span className="menu-theme-label">Tema</span>
@@ -247,6 +253,19 @@ export function TopBar({
       </div>
 
       <div className="government-bar">
+        <div className="music-player" role="group" aria-label="Player de música">
+          <button type="button" className="music-btn" aria-label={music.enabled ? 'Parar música' : 'Tocar música'} aria-pressed={music.enabled} title={music.enabled ? 'Parar' : 'Tocar'} onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
+            {music.enabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+          </button>
+          <span className="music-track" title={trackById(music.trackId).title}>{trackById(music.trackId).title}</span>
+          <button type="button" className="music-btn" aria-label="Próxima faixa" title="Próxima faixa" onClick={() => onMusicChange({ ...music, enabled: true, trackId: nextTrackId(music.trackId) })}>
+            <SkipForward size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className={`music-btn ${music.loop !== false ? 'active' : ''}`} aria-label="Repetir faixa em loop" aria-pressed={music.loop !== false} title="Loop" onClick={() => onMusicChange({ ...music, loop: music.loop === false })}>
+            <Repeat size={14} aria-hidden="true" />
+          </button>
+          <input className="music-volume" type="range" min={0} max={100} value={Math.round(music.volume * 100)} aria-label="Volume da música" title="Volume" onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
+        </div>
         <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${world.government?.budget ?? 0} euros${world.pendingDecision ? ', pedido pendente' : ''}`}>
           <Landmark size={14} aria-hidden="true" />
           <span className="destiny-label">Governo</span>

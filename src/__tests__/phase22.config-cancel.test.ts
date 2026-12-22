@@ -29,7 +29,7 @@ describe('Definições: Cancelar descarta alterações não guardadas', () => {
     expect(preview).not.toContain('storeMusicPrefs')
     expect(preview).not.toContain('setMusic(')
     expect(preview).toContain('wasRunning: engine.isRunning')
-    expect(preview).toContain('engine.setVolume(snap.prefs.volume)')
+    expect(preview).toContain('syncMusicPlayback(snap.prefs)')
     expect(preview).toContain('snap.wasRunning && snap.prefs.enabled')
   })
 

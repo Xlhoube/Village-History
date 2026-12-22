@@ -7,6 +7,7 @@ import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
 import { AmbientMusicEngine, readMusicPrefs, storeMusicPrefs, MUSIC_PREFS_KEY, type MusicPrefs } from './engine/ambientMusic'
+import { nextTrackId, trackById } from './engine/musicPlayer'
 import {
   clearSavedWorld,
   exportWorldJson,
@@ -587,14 +588,47 @@ export function App() {
     return musicEngineRef.current
   }, [])
 
-  const applyMusicPrefs = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
-    setMusic(prefs)
-    storeMusicPrefs(prefs)
+  const fileAudioRef = useRef<HTMLAudioElement | null>(null)
+  // Player da barra: faixa em ficheiro toca em <audio> (loop opcional);
+  // generativa — ou ficheiro ainda em falta — cai para o motor WebAudio.
+  const syncMusicPlayback = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
     const engine = getMusicEngine()
     engine.setVolume(prefs.volume)
+    const track = trackById(prefs.trackId)
+    let audio = fileAudioRef.current
+    if (track.kind === 'ficheiro' && track.src && prefs.enabled && startIfEnabled) {
+      if (!audio) {
+        audio = new Audio()
+        audio.preload = 'auto'
+        fileAudioRef.current = audio
+      }
+      const wanted = new URL(track.src, window.location.href).href
+      if (audio.src !== wanted) audio.src = wanted
+      audio.loop = prefs.loop !== false
+      audio.volume = Math.min(1, prefs.volume * prefs.volume + prefs.volume * 0.4)
+      audio.onended = () => {
+        if (musicRef.current.loop === false) {
+          const next = { ...musicRef.current, trackId: nextTrackId(musicRef.current.trackId) }
+          setMusic(next); storeMusicPrefs(next); syncMusicPlayback(next)
+        }
+      }
+      engine.stop()
+      void audio.play().catch(() => {
+        // Ficheiro ainda não existe: generativa em vez de silêncio.
+        if (musicRef.current.enabled) void engine.start().catch(() => {})
+      })
+      return
+    }
+    if (audio) audio.pause()
     if (prefs.enabled && startIfEnabled) void engine.start().catch(() => {})
     else if (!prefs.enabled) engine.stop()
   }, [getMusicEngine])
+
+  const applyMusicPrefs = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
+    setMusic(prefs)
+    storeMusicPrefs(prefs)
+    syncMusicPlayback(prefs, startIfEnabled)
+  }, [syncMusicPlayback])
 
   // Pré-visualização da música nas Definições: ouve-se o rascunho, mas
   // nada é persistido nem entra no estado até «Aplicar». Cancelar (ou
@@ -618,11 +652,10 @@ export function App() {
     musicPreviewSnapshotRef.current = null
     if (!snap) return
     const engine = getMusicEngine()
-    engine.setVolume(snap.prefs.volume)
     musicStartedRef.current = snap.startedBefore
-    if (snap.wasRunning && snap.prefs.enabled) void engine.start().catch(() => {})
-    else engine.stop()
-  }, [getMusicEngine])
+    if (snap.wasRunning && snap.prefs.enabled) syncMusicPlayback(snap.prefs)
+    else { engine.stop(); fileAudioRef.current?.pause() }
+  }, [getMusicEngine, syncMusicPlayback])
 
   // A música segue a aldeia: hora, estação, meteorologia e festa.
   useEffect(() => {
@@ -641,15 +674,15 @@ export function App() {
     const onVis = () => {
       const engine = musicEngineRef.current
       if (!engine) return
-      if (document.visibilityState === 'hidden') engine.stop()
+      if (document.visibilityState === 'hidden') { engine.stop(); fileAudioRef.current?.pause() }
       else if (musicRef.current.enabled && engine.isRunning === false && localStorage.getItem(ENTERED_KEY) === '1') {
         // só retoma se já tinha arrancado por gesto nesta sessão
-        if (musicStartedRef.current) void engine.start().catch(() => {})
+        if (musicStartedRef.current) syncMusicPlayback(musicRef.current)
       }
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-  }, [])
+  }, [syncMusicPlayback])
   const musicStartedRef = useRef(false)
 
   const clearRestartSetup = useCallback(() => {
@@ -664,9 +697,7 @@ export function App() {
     window.scrollTo({ top: 0 })
     if (musicRef.current.enabled) {
       musicStartedRef.current = true
-      const engine = getMusicEngine()
-      engine.setVolume(musicRef.current.volume)
-      void engine.start().catch(() => {})
+      syncMusicPlayback(musicRef.current)
     }
   }
 
@@ -874,8 +905,8 @@ export function App() {
         onOpenGovernment={() => setGovernmentOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
-        musicEnabled={music.enabled}
-        onToggleMusic={() => { const next = { ...music, enabled: !music.enabled }; if (next.enabled) musicStartedRef.current = true; applyMusicPrefs(next) }}
+        music={music}
+        onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
         onOpenLanding={() => setShowLanding(true)}
       />
 
