@@ -6,6 +6,7 @@ import { practiceSkill, wageMultiplier } from '../agents/skills'
 import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
+import { hourlyThroughput, productionMultiplier } from './staffing'
 
 function recordCashFlow(state: WorldState, amount: number): void {
   if (amount > 0) {
@@ -30,6 +31,12 @@ function getAvailableStaff(state: WorldState, service: Service): Resident[] {
   return ids
     .map((id) => state.residents.find((r) => r.id === id))
     .filter((r): r is Resident => Boolean(r && r.alive && !r.emigrated && !(r.isSick && r.sicknessSeverity >= 2)))
+}
+
+/** Produção física cresce com a equipa presente (demanda > produção contrata). */
+function staffProduction(state: WorldState, service: Service | undefined): number {
+  if (!service) return 1
+  return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length))
 }
 
 /** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
@@ -166,7 +173,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const saude = byId.get('srv_saude')
 
   if (pesca && pesca.isOpen && pesca.stock.peixe) {
-    const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage)
+    const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca))
     pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity)
 
     if (mercado && mercado.isOpen && mercado.stock.peixe && pesca.stock.peixe.quantity >= 3) {
@@ -191,7 +198,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes('Greve') ? 0.5 : 1.0
     const farinha = mercado.stock.farinha
     if (farinha && farinha.quantity < 25) {
-      const qty = Math.round(25 * busPenalty)
+      const qty = Math.round(25 * busPenalty * staffProduction(state, mercado))
       const cost = qty * farinha.restockCost
       if (mercado.cash >= cost) {
         farinha.quantity = clamp(farinha.quantity + qty, 0, farinha.maxQuantity)
@@ -202,7 +209,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
     const mant = mercado.stock.mantimentos
     if (mant && mant.quantity < 30) {
-      const qty = Math.round(28 * busPenalty)
+      const qty = Math.round(28 * busPenalty * staffProduction(state, mercado))
       const cost = qty * mant.restockCost
       if (mercado.cash >= cost) {
         mant.quantity = clamp(mant.quantity + qty, 0, mant.maxQuantity)
@@ -227,9 +234,11 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         recordCashFlow(state, cost)
       }
     }
-    if (padaria.stock.farinha.quantity >= 2 && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
-      padaria.stock.farinha.quantity -= 2
-      padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + 8, 0, padaria.stock.pao.maxQuantity)
+    const breadBatch = Math.round(8 * staffProduction(state, padaria))
+    const flourNeeded = Math.max(2, Math.round(breadBatch / 4))
+    if (padaria.stock.farinha.quantity >= flourNeeded && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
+      padaria.stock.farinha.quantity -= flourNeeded
+      padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + breadBatch, 0, padaria.stock.pao.maxQuantity)
     }
   }
 
@@ -238,7 +247,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100
       if (cafe.cash >= cost) {
         mercado.stock.peixe.quantity -= 3
-        cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + 9, 0, cafe.stock.refeicao.maxQuantity)
+        cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(9 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity)
         cafe.cash -= cost
         cafe.dailyExpenses += cost
         mercado.cash += cost
@@ -246,7 +255,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         recordCashFlow(state, cost)
       }
     } else if (cafe.cash >= 24) {
-      cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + 8, 0, cafe.stock.refeicao.maxQuantity)
+      cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity)
       cafe.cash -= 24
       cafe.dailyExpenses += 24
     }
@@ -264,7 +273,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       grafica.dailyExpenses += 70
     }
     if ((clock.hour === 11 || clock.hour === 16) && grafica.stock.papel.quantity >= 2) {
-      const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus)
+      const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus * staffProduction(state, grafica))
       grafica.cash += orderValue
       grafica.dailyRevenue += orderValue
       grafica.stock.papel.quantity -= 2
@@ -300,6 +309,16 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   }
 
   // 3. Processar compras e salários horários
+  // Atendimento por hora limitado pela equipa: quem passa da capacidade
+  // fica na fila (e a fila é o sinal para contratar mais trabalhadores).
+  const servedThisHour = new Map<string, number>()
+  const canServe = (srv: Service): boolean => {
+    const staff = Math.max(1, getAvailableStaff(state, srv).length)
+    const served = servedThisHour.get(srv.id) ?? 0
+    if (served >= hourlyThroughput(srv, staff)) return false
+    servedThisHour.set(srv.id, served + 1)
+    return true
+  }
   for (const resident of state.residents) {
     if (!resident.alive || resident.emigrated) continue
 
@@ -332,7 +351,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     if (!hereSrv) continue
     if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue
 
-    if (hereSrv.type === 'padaria' && resident.statusIcon === 'eating' && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0) {
+    if (hereSrv.type === 'padaria' && resident.statusIcon === 'eating' && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0 && canServe(hereSrv)) {
       const price = hereSrv.stock.pao.unitPrice
       if (resident.money >= price) {
         resident.money -= price
@@ -342,7 +361,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, price)
       }
-    } else if (hereSrv.type === 'cafe' && (resident.statusIcon === 'eating' || resident.statusIcon === 'socializing')) {
+    } else if (hereSrv.type === 'cafe' && (resident.statusIcon === 'eating' || resident.statusIcon === 'socializing') && canServe(hereSrv)) {
       const item = resident.statusIcon === 'eating' ? hereSrv.stock.refeicao : hereSrv.stock.cafe
       if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
         resident.money -= item.unitPrice
@@ -352,7 +371,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
       }
-    } else if (hereSrv.type === 'mercado' && resident.locationId === 'mercado') {
+    } else if (hereSrv.type === 'mercado' && resident.locationId === 'mercado' && canServe(hereSrv)) {
       const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0
         ? hereSrv.stock.mantimentos
         : hereSrv.stock.peixe
@@ -365,7 +384,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
       }
-    } else if (hereSrv.type === 'centro_saude' && resident.isSick) {
+    } else if (hereSrv.type === 'centro_saude' && resident.isSick && canServe(hereSrv)) {
       // Posto de Saúde grátis (pago pelos impostos); farmácia privada cobra.
       const fee = hereSrv.id === 'srv_saude' ? 0 : Math.min(hereSrv.serviceFee, resident.money)
       resident.money -= fee
@@ -387,9 +406,12 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         locationId: 'centro_saude',
       })
     } else if (hereSrv.type === 'escola' && resident.age >= 6 && resident.age <= 18) {
-      resident.educationLevel = clamp(resident.educationLevel + 0.6, 0, 100)
+      const students = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 6 && r.age <= 18).length
+      const teachers = Math.max(1, getAvailableStaff(state, hereSrv).length)
+      const ratio = Math.min(1, (teachers * 10) / Math.max(1, students))
+      resident.educationLevel = clamp(resident.educationLevel + 0.6 * ratio, 0, 100)
       registerCustomer(hereSrv, resident.id)
-    } else if (hereSrv.type === 'autocarro' && resident.statusIcon === 'traveling') {
+    } else if (hereSrv.type === 'autocarro' && resident.statusIcon === 'traveling' && canServe(hereSrv)) {
       if (resident.money >= hereSrv.serviceFee) {
         resident.money -= hereSrv.serviceFee
         hereSrv.cash += hereSrv.serviceFee

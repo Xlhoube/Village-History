@@ -202,6 +202,8 @@ export interface Service {
   subsidyHistory?: { tick: number; outcome: 'aprovado' | 'recusado' | 'expirado'; amount: number }[]
   /** Encerrado e à venda: outro habitante pode propor à Junta adquiri-lo */
   forSale?: { sinceTick: number; price: number; reason: string; previousOwnerId: string | null; lastProposalTick: number } | null
+  /** Ajuste de equipa à demanda (contrata/despede com histerese) */
+  staffing?: { lastChangeTick?: number; excessDays?: number; lastDemand?: number; lastCapacity?: number }
 }
 
 /** Traços Big Five simplificados (0 a 100) */

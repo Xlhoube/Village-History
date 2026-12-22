@@ -1630,38 +1630,54 @@ var NEW_HOUSE_SLOTS = [
 	}
 ];
 /** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
-*  candidatos varia por aldeia); null quando já não há espaço. */
+*  candidatos varia por aldeia); null quando já não há espaço.
+*  A primeira passagem usa a grelha de 2 em 2 (terrenos alinhados);
+*  se nenhum servir, uma segunda passagem exaustiva de 1 em 1 garante
+*  que null significa mesmo «não há terreno» — nunca se declara o
+*  espaço esgotado havendo um lote livre fora da grelha par. */
 function findFreePlot(locations, w, h, layoutSeed) {
-	const candidates = [];
-	for (let x = 13; x + w < 64; x += 2) for (let y = 1; y + h < 42; y += 2) candidates.push({
-		x,
-		y
-	});
 	const rand = mulberry32((layoutSeed ?? 20250501) ^ locations.length * 0x9e3779b1);
-	for (let i = candidates.length - 1; i > 0; i--) {
-		const j = Math.floor(rand() * (i + 1));
-		[candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-	}
 	const praca = locations.find((l) => l.id === "praca");
-	for (const c of candidates) {
-		if (locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)) continue;
-		return {
-			x: c.x,
-			y: c.y,
-			doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
-			doorY: c.y + Math.floor(h / 2),
-			connectTo: praca?.id ?? locations[0]?.id ?? "praca"
-		};
-	}
-	return null;
+	const search = (step, offset) => {
+		const candidates = [];
+		for (let x = 13 + offset; x + w < 64; x += step) for (let y = 1 + offset; y + h < 42; y += step) candidates.push({
+			x,
+			y
+		});
+		for (let i = candidates.length - 1; i > 0; i--) {
+			const j = Math.floor(rand() * (i + 1));
+			[candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+		}
+		for (const c of candidates) {
+			if (locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)) continue;
+			return {
+				x: c.x,
+				y: c.y,
+				doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
+				doorY: c.y + Math.floor(h / 2),
+				connectTo: praca?.id ?? locations[0]?.id ?? "praca"
+			};
+		}
+		return null;
+	};
+	return search(2, 0) ?? search(1, 0);
 }
-/** Encontra um terreno livre para construir uma nova moradia.
-*  Com semente, a ordem dos terrenos é própria de cada aldeia;
-*  sem espaço livre devolve null (aí nascem apartamentos). */
+/** Encontra um lote livre destinado a habitação para uma nova moradia.
+*  Aldeia clássica: os lotes reservados NEW_HOUSE_SLOTS, ocupados se
+*  qualquer edifício os sobrepuser (mesmo parcialmente). Com semente,
+*  a ordem dos lotes é própria de cada aldeia e a procura é exaustiva.
+*  Null só quando TODOS os lotes de habitação estão esgotados. */
 function findAvailableHouseSlot(locations, layoutSeed) {
 	if (layoutSeed !== void 0) return findFreePlot(locations, 4, 4, layoutSeed);
-	for (const slot of NEW_HOUSE_SLOTS) if (!locations.some((l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4)) return slot;
+	for (const slot of NEW_HOUSE_SLOTS) if (!locations.some((l) => slot.x < l.x + l.w && slot.x + 4 > l.x && slot.y < l.y + l.h && slot.y + 4 > l.y)) return slot;
 	return null;
+}
+/** Regra dos apartamentos (Silvio, 2026-12-22): uma habitação só se
+*  transforma em prédio de apartamentos quando TODOS os lotes
+*  destinados a habitação estiverem esgotados. Esta é a única fonte
+*  de verdade — proposta, aprovação e construção consultam-na. */
+function housingLotsExhausted(locations, layoutSeed) {
+	return findAvailableHouseSlot(locations, layoutSeed) === null;
 }
 /** Infraestrutura de serviços mínimos (água/luz): só nasce numa aldeia de
 *  colonos quando a Junta aprova — nunca entra no mapa clássico nem é
@@ -6469,6 +6485,248 @@ function advanceClock(clock, isSevereStorm = false, realSunriseHour, realSunsetH
 		holidayPostponedNow
 	};
 }
+// src/engine/staffing.ts
+/** Clientes/demanda que um trabalhador consegue servir por dia. */
+var STAFF_CAPACITY_PER_WORKER = {
+	padaria: 9,
+	cafe: 12,
+	mercado: 12,
+	centro_saude: 7,
+	escola: 10,
+	oficina_grafica: 7,
+	pesca: 8,
+	igreja: 999,
+	autocarro: 14,
+	agua: 30,
+	luz: 30
+};
+/** Equipa total mínima (dono + funcionários): turnos que não se cortam. */
+var MIN_STAFF = {
+	padaria: 2,
+	cafe: 2,
+	autocarro: 2
+};
+var MAX_STAFF = 8;
+/** Dias seguidos de excesso antes de despedir. */
+var EXCESS_DAYS_TO_FIRE = 7;
+var living = (r) => r.alive && !r.emigrated;
+/** Equipa total registada (dono + funcionários vivos na aldeia). */
+function serviceStaffCount(state, service) {
+	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).filter((id) => state.residents.some((r) => r.id === id && living(r))).length;
+}
+/** Capacidade de produção/atendimento por dia da equipa atual. */
+function serviceProductionCapacity(state, service) {
+	return Math.max(1, serviceStaffCount(state, service)) * STAFF_CAPACITY_PER_WORKER[service.type];
+}
+/** Multiplicador de produção física (pão, peixe, refeições, encomendas). */
+function productionMultiplier(staff) {
+	return Math.min(2.4, 1 + .35 * Math.max(0, staff - 1));
+}
+/** Atendimentos por hora que a equipa consegue despachar (fila). */
+function hourlyThroughput(service, staff) {
+	const perWorker = service.type === "centro_saude" ? 2 : service.type === "escola" ? 30 : service.type === "autocarro" ? 8 : 4;
+	return Math.max(1, staff) * perWorker;
+}
+function structuralDemand(state, service) {
+	const residents = state.residents.filter(living);
+	switch (service.type) {
+		case "escola": return residents.filter((r) => r.age >= 6 && r.age <= 18).length;
+		case "centro_saude": return residents.filter((r) => r.isSick).length * 2 + residents.filter((r) => r.age >= 65).length * .25;
+		case "agua":
+		case "luz": return state.locations.filter((l) => l.type === "casa").length;
+		case "autocarro": return state.visitors.length * .5;
+		default: return 0;
+	}
+}
+function queueAt(state, service) {
+	const staffIds = new Set([service.ownerId, ...service.employeeIds].filter(Boolean));
+	return state.residents.filter((r) => living(r) && r.locationId === service.locationId && !staffIds.has(r.id)).length + state.visitors.filter((v) => v.locationId === service.locationId).length;
+}
+/** Demanda atual vs capacidade de produção de um serviço. */
+function serviceDemand(state, service) {
+	const staff = serviceStaffCount(state, service);
+	const capacity = serviceProductionCapacity(state, service);
+	const recent = (service.recentDays ?? []).map((d) => d.customers).filter((c) => c > 0).slice(-3);
+	const recentAvg = recent.length ? recent.reduce((a, c) => a + c, 0) / recent.length : 0;
+	const lastDay = recent.length ? recent[recent.length - 1] : 0;
+	const demand = Math.max(recentAvg, lastDay * .85, service.todayCustomerIds.length, structuralDemand(state, service));
+	const perWorker = STAFF_CAPACITY_PER_WORKER[service.type];
+	const desiredStaff = Math.min(MAX_STAFF, Math.max(MIN_STAFF[service.type] ?? 1, Math.ceil(demand / perWorker)));
+	return {
+		demand: Math.round(demand * 10) / 10,
+		queue: queueAt(state, service),
+		capacity,
+		desiredStaff,
+		staff
+	};
+}
+function qualifiedForStaffing(r, service) {
+	if (isQualifiedFor(r, service.type)) return true;
+	const areas = r.education?.completedAreas ?? [];
+	if ((service.type === "agua" || service.type === "luz") && areas.some((a) => a === "tecnologia" || a === "construcao")) return true;
+	return /eletricista|canalizador|t[ée]cnico|enfermeir|m[ée]dic|professor|educador/i.test(r.profession);
+}
+/** Saúde/escola/redes exigem gente qualificada; o resto prefere, mas aceita. */
+function requiresQualification(service) {
+	return [
+		"centro_saude",
+		"escola",
+		"agua",
+		"luz"
+	].includes(service.type);
+}
+function findCandidate(state, service) {
+	const owners = new Set(state.services.map((s) => s.ownerId).filter(Boolean));
+	const candidates = state.residents.filter((r) => living(r) && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !r.workplaceServiceId && !owners.has(r.id) && !(r.isSick && r.sicknessSeverity >= 2) && !/reformad/i.test(r.profession) && (!requiresQualification(service) || qualifiedForStaffing(r, service)));
+	candidates.sort((a, b) => {
+		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
+		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
+		if (qa !== qb) return qb - qa;
+		const score = (r) => skillOf(r) + r.personality.conscienciosidade * .3 - r.money * .01;
+		return score(b) - score(a);
+	});
+	return candidates[0] ?? null;
+}
+function canAffordHire(service) {
+	const openHours = Math.max(1, service.closeHour - service.openHour);
+	const dailyWage = (service.hourlyWage > 0 ? service.hourlyWage : 5.5) * openHours;
+	const recent = service.recentDays ?? [];
+	const avgRevenue = recent.length ? recent.reduce((a, d) => a + d.revenue, 0) / recent.length : service.dailyRevenue;
+	if ([
+		"centro_saude",
+		"escola",
+		"agua",
+		"luz"
+	].includes(service.type)) return service.cash >= dailyWage * 2;
+	return service.cash >= dailyWage * 4 || avgRevenue >= dailyWage * 1.5;
+}
+function hire(state, service, info, reason) {
+	if (service.employeeIds.length >= MAX_STAFF - (service.ownerId ? 1 : 0)) return null;
+	if (!canAffordHire(service)) return null;
+	const candidate = findCandidate(state, service);
+	if (!candidate) return null;
+	if (service.hourlyWage <= 0) service.hourlyWage = 5.5;
+	service.employeeIds.push(candidate.id);
+	candidate.workplaceServiceId = service.id;
+	const area = areasForServiceType(service.type).find((a) => (candidate.education?.completedAreas ?? []).includes(a));
+	candidate.profession = area ? `${candidate.gender === "F" ? courseOf(area).title[1] : courseOf(area).title[0]} (${service.name})` : `${candidate.gender === "F" ? "Colaboradora" : "Colaborador"} (${service.name})`;
+	shiftMood(candidate, 8);
+	service.staffing = {
+		...service.staffing ?? {},
+		lastChangeTick: state.clock.totalTicks,
+		excessDays: 0,
+		lastDemand: info.demand,
+		lastCapacity: info.capacity
+	};
+	addDiaryEntry(state, {
+		category: "economia",
+		title: `${service.name} contratou ${candidate.firstName}`,
+		text: `${reason} ${candidate.name} foi contratado${candidate.gender === "F" ? "a" : ""} para reforçar a equipa de ${service.name} — agora são ${serviceStaffCount(state, service)} a atender uma demanda de cerca de ${Math.round(info.demand)} por dia.`,
+		residentIds: [candidate.id, ...service.ownerId ? [service.ownerId] : []],
+		locationId: service.locationId
+	});
+	addMemory(state, candidate, {
+		type: "trabalho",
+		summary: `Fui contratado${candidate.gender === "F" ? "a" : ""} por ${service.name}: a demanda era maior do que a equipa conseguia produzir.`,
+		importance: 7,
+		valence: 6,
+		locationId: service.locationId
+	});
+	return {
+		kind: "contratacao",
+		serviceId: service.id,
+		residentId: candidate.id,
+		demand: info.demand,
+		capacity: info.capacity
+	};
+}
+function fireExcess(state, service, info) {
+	const employees = service.employeeIds.map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && living(r)));
+	if (!employees.length) return null;
+	employees.sort((a, b) => {
+		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
+		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
+		if (qa !== qb) return qa - qb;
+		return skillOf(a) - skillOf(b);
+	});
+	const out = employees[0];
+	service.employeeIds = service.employeeIds.filter((id) => id !== out.id);
+	out.workplaceServiceId = null;
+	out.profession = out.gender === "F" ? "Desempregada (à procura de trabalho)" : "Desempregado (à procura de trabalho)";
+	shiftMood(out, -10);
+	service.staffing = {
+		...service.staffing ?? {},
+		lastChangeTick: state.clock.totalTicks,
+		excessDays: 0,
+		lastDemand: info.demand,
+		lastCapacity: info.capacity
+	};
+	addDiaryEntry(state, {
+		category: "economia",
+		title: `${service.name} reduziu a equipa`,
+		text: `Com a demanda há uma semana muito abaixo da capacidade de produção (cerca de ${Math.round(info.demand)} por dia para ${info.capacity}), ${service.name} dispensou ${out.name}. Fica à procura de nova colocação na aldeia.`,
+		residentIds: [out.id, ...service.ownerId ? [service.ownerId] : []],
+		locationId: service.locationId
+	});
+	addMemory(state, out, {
+		type: "trabalho",
+		summary: `Fui dispensado${out.gender === "F" ? "a" : ""} de ${service.name}: havia trabalhadores a mais para a demanda.`,
+		importance: 8,
+		valence: -6,
+		locationId: service.locationId
+	});
+	return {
+		kind: "despedimento",
+		serviceId: service.id,
+		residentId: out.id,
+		demand: info.demand,
+		capacity: info.capacity
+	};
+}
+/**
+* Ajusta as equipas à demanda. A fila à porta contrata no próprio dia;
+* a demanda diária contrata na viragem do dia; o excesso só é despedido
+* após uma semana sustentada abaixo da capacidade.
+*/
+function stepStaffing(state, newDay) {
+	const events = [];
+	const now = state.clock.totalTicks;
+	for (const service of state.services) {
+		if (service.permanentlyClosed || service.type === "igreja") continue;
+		const info = serviceDemand(state, service);
+		service.staffing = {
+			...service.staffing ?? {},
+			lastDemand: info.demand,
+			lastCapacity: info.capacity
+		};
+		const sinceChange = now - (service.staffing.lastChangeTick ?? -9999);
+		if (service.isOpen && info.queue > hourlyThroughput(service, info.staff) && sinceChange >= 24) {
+			const ev = hire(state, service, info, `A fila à porta de ${service.name} (${info.queue} pessoas) passou o que ${info.staff} trabalhador(es) conseguem atender.`);
+			if (ev) {
+				events.push(ev);
+				continue;
+			}
+		}
+		if (!newDay) continue;
+		if (info.demand > info.capacity && info.desiredStaff > info.staff && sinceChange >= 24) {
+			const ev = hire(state, service, info, `A demanda de ${service.name} (cerca de ${Math.round(info.demand)} por dia) superou a capacidade de produção da equipa (${info.capacity} por dia).`);
+			if (ev) {
+				events.push(ev);
+				continue;
+			}
+		}
+		const minStaff = MIN_STAFF[service.type] ?? 1;
+		const capacityWithoutOne = Math.max(1, info.staff - 1) * STAFF_CAPACITY_PER_WORKER[service.type];
+		if (info.staff > Math.max(info.desiredStaff, minStaff) && info.demand <= capacityWithoutOne * .6) {
+			service.staffing.excessDays = (service.staffing.excessDays ?? 0) + 1;
+			if (service.staffing.excessDays >= EXCESS_DAYS_TO_FIRE && sinceChange >= 168) {
+				const ev = fireExcess(state, service, info);
+				if (ev) events.push(ev);
+			}
+		} else service.staffing.excessDays = 0;
+	}
+	return events;
+}
 // src/engine/economy.ts
 function recordCashFlow(state, amount) {
 	if (amount > 0) state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100;
@@ -6482,6 +6740,11 @@ function getBlockingEvent(state, service) {
 }
 function getAvailableStaff(state, service) {
 	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && r.alive && !r.emigrated && !(r.isSick && r.sicknessSeverity >= 2)));
+}
+/** Produção física cresce com a equipa presente (demanda > produção contrata). */
+function staffProduction(state, service) {
+	if (!service) return 1;
+	return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length));
 }
 /** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
 function stepEconomy(state, newDay) {
@@ -6581,7 +6844,7 @@ function stepEconomy(state, newDay) {
 	const autocarro = byId.get("srv_autocarro");
 	const saude = byId.get("srv_saude");
 	if (pesca && pesca.isOpen && pesca.stock.peixe) {
-		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage);
+		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca));
 		pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity);
 		if (mercado && mercado.isOpen && mercado.stock.peixe && pesca.stock.peixe.quantity >= 3) {
 			if (mercado.stock.peixe.maxQuantity - mercado.stock.peixe.quantity >= 4) {
@@ -6603,7 +6866,7 @@ function stepEconomy(state, newDay) {
 		const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes("Greve") ? .5 : 1;
 		const farinha = mercado.stock.farinha;
 		if (farinha && farinha.quantity < 25) {
-			const qty = Math.round(25 * busPenalty);
+			const qty = Math.round(25 * busPenalty * staffProduction(state, mercado));
 			const cost = qty * farinha.restockCost;
 			if (mercado.cash >= cost) {
 				farinha.quantity = clamp(farinha.quantity + qty, 0, farinha.maxQuantity);
@@ -6614,7 +6877,7 @@ function stepEconomy(state, newDay) {
 		}
 		const mant = mercado.stock.mantimentos;
 		if (mant && mant.quantity < 30) {
-			const qty = Math.round(28 * busPenalty);
+			const qty = Math.round(28 * busPenalty * staffProduction(state, mercado));
 			const cost = qty * mant.restockCost;
 			if (mercado.cash >= cost) {
 				mant.quantity = clamp(mant.quantity + qty, 0, mant.maxQuantity);
@@ -6638,9 +6901,11 @@ function stepEconomy(state, newDay) {
 				recordCashFlow(state, cost);
 			}
 		}
-		if (padaria.stock.farinha.quantity >= 2 && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
-			padaria.stock.farinha.quantity -= 2;
-			padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + 8, 0, padaria.stock.pao.maxQuantity);
+		const breadBatch = Math.round(8 * staffProduction(state, padaria));
+		const flourNeeded = Math.max(2, Math.round(breadBatch / 4));
+		if (padaria.stock.farinha.quantity >= flourNeeded && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
+			padaria.stock.farinha.quantity -= flourNeeded;
+			padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + breadBatch, 0, padaria.stock.pao.maxQuantity);
 		}
 	}
 	if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
@@ -6648,7 +6913,7 @@ function stepEconomy(state, newDay) {
 			const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100;
 			if (cafe.cash >= cost) {
 				mercado.stock.peixe.quantity -= 3;
-				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + 9, 0, cafe.stock.refeicao.maxQuantity);
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(9 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
 				cafe.cash -= cost;
 				cafe.dailyExpenses += cost;
 				mercado.cash += cost;
@@ -6656,7 +6921,7 @@ function stepEconomy(state, newDay) {
 				recordCashFlow(state, cost);
 			}
 		} else if (cafe.cash >= 24) {
-			cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + 8, 0, cafe.stock.refeicao.maxQuantity);
+			cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
 			cafe.cash -= 24;
 			cafe.dailyExpenses += 24;
 		}
@@ -6673,7 +6938,7 @@ function stepEconomy(state, newDay) {
 			grafica.dailyExpenses += 70;
 		}
 		if ((clock.hour === 11 || clock.hour === 16) && grafica.stock.papel.quantity >= 2) {
-			const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus);
+			const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus * staffProduction(state, grafica));
 			grafica.cash += orderValue;
 			grafica.dailyRevenue += orderValue;
 			grafica.stock.papel.quantity -= 2;
@@ -6702,6 +6967,14 @@ function stepEconomy(state, newDay) {
 			}
 		}
 	}
+	const servedThisHour = /* @__PURE__ */ new Map();
+	const canServe = (srv) => {
+		const staff = Math.max(1, getAvailableStaff(state, srv).length);
+		const served = servedThisHour.get(srv.id) ?? 0;
+		if (served >= hourlyThroughput(srv, staff)) return false;
+		servedThisHour.set(srv.id, served + 1);
+		return true;
+	};
 	for (const resident of state.residents) {
 		if (!resident.alive || resident.emigrated) continue;
 		if ((resident.statusIcon === "working" || resident.statusIcon === "fishing") && resident.workplaceServiceId) {
@@ -6741,7 +7014,7 @@ function stepEconomy(state, newDay) {
 		const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen);
 		if (!hereSrv) continue;
 		if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue;
-		if (hereSrv.type === "padaria" && resident.statusIcon === "eating" && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0) {
+		if (hereSrv.type === "padaria" && resident.statusIcon === "eating" && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0 && canServe(hereSrv)) {
 			const price = hereSrv.stock.pao.unitPrice;
 			if (resident.money >= price) {
 				resident.money -= price;
@@ -6751,7 +7024,7 @@ function stepEconomy(state, newDay) {
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, price);
 			}
-		} else if (hereSrv.type === "cafe" && (resident.statusIcon === "eating" || resident.statusIcon === "socializing")) {
+		} else if (hereSrv.type === "cafe" && (resident.statusIcon === "eating" || resident.statusIcon === "socializing") && canServe(hereSrv)) {
 			const item = resident.statusIcon === "eating" ? hereSrv.stock.refeicao : hereSrv.stock.cafe;
 			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
 				resident.money -= item.unitPrice;
@@ -6761,7 +7034,7 @@ function stepEconomy(state, newDay) {
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
 			}
-		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado") {
+		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado" && canServe(hereSrv)) {
 			const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0 ? hereSrv.stock.mantimentos : hereSrv.stock.peixe;
 			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
 				resident.money -= item.unitPrice;
@@ -6772,7 +7045,7 @@ function stepEconomy(state, newDay) {
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
 			}
-		} else if (hereSrv.type === "centro_saude" && resident.isSick) {
+		} else if (hereSrv.type === "centro_saude" && resident.isSick && canServe(hereSrv)) {
 			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);
 			resident.money -= fee;
 			hereSrv.cash += fee;
@@ -6791,9 +7064,12 @@ function stepEconomy(state, newDay) {
 				locationId: "centro_saude"
 			});
 		} else if (hereSrv.type === "escola" && resident.age >= 6 && resident.age <= 18) {
-			resident.educationLevel = clamp(resident.educationLevel + .6, 0, 100);
+			const students = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 6 && r.age <= 18).length;
+			const teachers = Math.max(1, getAvailableStaff(state, hereSrv).length);
+			const ratio = Math.min(1, teachers * 10 / Math.max(1, students));
+			resident.educationLevel = clamp(resident.educationLevel + .6 * ratio, 0, 100);
 			registerCustomer(hereSrv, resident.id);
-		} else if (hereSrv.type === "autocarro" && resident.statusIcon === "traveling") {
+		} else if (hereSrv.type === "autocarro" && resident.statusIcon === "traveling" && canServe(hereSrv)) {
 			if (resident.money >= hereSrv.serviceFee) {
 				resident.money -= hereSrv.serviceFee;
 				hereSrv.cash += hereSrv.serviceFee;
@@ -8429,7 +8705,7 @@ function detectVillageProblems(state) {
 	const houses = state.locations.filter((l) => l.type === "casa");
 	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
 	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
-	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${houses.some((h) => h.housingKind === "apartamentos") ? "" : " — sem terreno livre, a saída é crescer em altura com apartamentos"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
+	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? " — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos" : " — ainda há lotes de habitação livres para moradias novas"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
 	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
 		"escola",
 		"centro_saude",
@@ -9132,7 +9408,7 @@ function stepDecisions(state, newDay) {
 			rejectConsequence: "As casas continuam cheias: casais novos têm dificuldade em sair de casa dos pais e a pressão habitacional volta a gerar pedido."
 		};
 	}
-	if (!card && !slot && canPropose("apartamentos", 1800) && (living.length > capacity * .7 || crowded)) {
+	if (!card && housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) && canPropose("apartamentos", 1800) && (living.length > capacity * .7 || crowded)) {
 		const target = apartmentCandidate(state);
 		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults);
 		if (target && requester) {
@@ -9145,17 +9421,17 @@ function stepDecisions(state, newDay) {
 				requesterName: requester.name,
 				budgetCost: APARTMENT_COST,
 				title: `Apartamentos no lugar de ${target.name}`,
-				body: `${requester.name} traz à Junta o problema do espaço: já não há terreno livre para novas casas e as atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é demolir ${target.name}${target.builtYear ? `, a moradia mais antiga da aldeia (${target.builtYear})` : ""}, e erguer no mesmo lote um prédio de 4 pisos com 4 frações para vários agregados.`,
+				body: `${requester.name} traz à Junta o problema do espaço: todos os lotes destinados a habitação estão esgotados e as casas atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é demolir ${target.name}${target.builtYear ? `, a moradia mais antiga da aldeia (${target.builtYear})` : ""}, e erguer no mesmo lote um prédio de 4 pisos com 4 frações para vários agregados.`,
 				approveLabel: "Autorizar demolição e prédio",
 				rejectLabel: "Recusar por agora",
 				facts: [
-					`Terreno livre para moradias: nenhum. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
+					`Lotes destinados a habitação: todos ocupados, nenhum livre. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
 					`Casa a demolir: ${target.name}${target.builtYear ? ` (${target.builtYear})` : ""}, capacidade ${target.capacity} → prédio com 4 frações e capacidade ${Math.max(20, target.capacity + 12)}.`,
 					moradores.length ? `Moradores atuais realojados numa fração do prédio, sem sair do lugar: ${moradores.join(", ")}.` : "A casa está desabitada — ninguém é deslocado.",
 					`O nome e a história de ${target.name} ficam registados no edifício e no diário. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 				],
 				consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${eur(APARTMENT_COST)} do orçamento.`,
-				rejectConsequence: "Sem terreno e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido."
+				rejectConsequence: "Com os lotes esgotados e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido."
 			};
 		}
 	}
@@ -9929,6 +10205,7 @@ function stepTick(state) {
 	stepFounding(state, newDay);
 	stepEducation(state, newDay);
 	stepEconomy(state, newDay);
+	stepStaffing(state, newDay);
 	for (const r of state.residents) {
 		if (!r.alive || r.emigrated) continue;
 		updateNeeds(r, state);

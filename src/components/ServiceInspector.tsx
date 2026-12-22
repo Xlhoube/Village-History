@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
 import { eur } from '../format'
+import { serviceDemand } from '../engine/staffing'
 
 interface ServiceInspectorProps {
   location: Location
@@ -68,6 +69,16 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           </div>
 
+          {service.type !== 'igreja' && (() => {
+            const info = serviceDemand(world, service)
+            return (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>
+                Demanda ≈ {Math.round(info.demand)}/dia · capacidade da equipa {info.capacity}/dia
+                {info.demand > info.capacity ? ' — acima da produção, a contratar' : ''}
+                {info.queue > 0 ? ` · fila agora: ${info.queue}` : ''}
+              </div>
+            )
+          })()}
           <div className="section-heading">Equipa</div>
           {owner ? (
             <button type="button" className="list-item clickable" onClick={() => onSelectResident(owner.id)}>

@@ -24,6 +24,7 @@ import {
 import { ensureGovernment } from './government'
 import { addDiaryEntry } from './diary'
 import { stepEconomy } from './economy'
+import { stepStaffing } from './staffing'
 import { stepEvents } from './events'
 import { stepEvolution } from './evolution'
 import { maxResidentNumber, stepLifecycle } from './lifecycle'
@@ -303,6 +304,7 @@ export function stepTick(state: WorldState): void {
   stepFounding(state, newDay)
   stepEducation(state, newDay)
   stepEconomy(state, newDay)
+  stepStaffing(state, newDay)
 
   for (const r of state.residents) {
     if (!r.alive || r.emigrated) continue
