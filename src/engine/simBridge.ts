@@ -183,7 +183,7 @@ export class SimulationBridge {
   }
   addPhoto(photo: PhotoSnapshot): void {
     if (this.worker) this.worker.postMessage({ type: 'ADD_PHOTO', photo })
-    else if (this.fallbackWorld && !this.fallbackWorld.photos.some((p) => p.dateKey === photo.dateKey)) {
+    else if (this.fallbackWorld && photo.dataUrl.length>=4000 && !this.fallbackWorld.photos.some((p) => p.dateKey === photo.dateKey)) {
       this.fallbackWorld.photos.unshift(photo)
       if (this.fallbackWorld.photos.length > MAX_PHOTOS) this.fallbackWorld.photos = this.fallbackWorld.photos.slice(0, MAX_PHOTOS)
       this.onState({ ...this.fallbackWorld })

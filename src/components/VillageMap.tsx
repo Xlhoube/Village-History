@@ -151,8 +151,29 @@ export function VillageMap({
       world.clock.hour <= 16 &&
       !world.photos.some((p) => p.dateKey === dateKey)
     ) {
-      lastPhotoKeyRef.current = dateKey
       const dataUrl = controllerRef.current.captureThumbnail()
+      if (!dataUrl) {
+        // Canvas ainda sem frame útil: tentar de novo daqui a pouco,
+        // sem marcar o dia como fotografado.
+        const retry = setTimeout(() => {
+          if (lastPhotoKeyRef.current === dateKey || !controllerRef.current) return
+          const retryUrl = controllerRef.current.captureThumbnail()
+          if (!retryUrl) return
+          lastPhotoKeyRef.current = dateKey
+          onCapturePhoto({
+            id: `photo_${Date.now()}`,
+            dateKey,
+            label: `${String(world.clock.day).padStart(2, '0')}/${String(world.clock.month).padStart(2, '0')}/${world.clock.year}`,
+            year: world.clock.year,
+            month: world.clock.month,
+            day: world.clock.day,
+            dataUrl: retryUrl,
+            caption: `${world.villageName} · ${WEATHER_LABELS[world.weather.condition]}, ${Math.round(world.weather.temperature)}°C${world.clock.activeHoliday ? ` · ${world.clock.activeHoliday}` : ''}`,
+          })
+        }, 600)
+        return () => clearTimeout(retry)
+      }
+      lastPhotoKeyRef.current = dateKey
       if (dataUrl) {
         onCapturePhoto({
           id: `photo_${Date.now()}`,

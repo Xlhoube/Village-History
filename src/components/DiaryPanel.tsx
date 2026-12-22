@@ -1,6 +1,8 @@
 import { Calendar, Camera, ScrollText } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { groupDiaryEntries, visitorGroupSummary } from '../engine/diaryGroups'
+import { ACHIEVEMENT_DEFS } from '../engine/achievements'
+import { isLikelyBlankPhotoDataUrl } from '../engine/persistence'
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 
 interface DiaryPanelProps {
@@ -32,7 +34,8 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
   const [summaryDate, setSummaryDate] = useState<string>('')
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
   const [timelapseIdx, setTimelapseIdx] = useState<number|null>(null)
-  const chronoPhotos = useMemo(()=>[...world.photos].reverse(),[world.photos])
+  const validPhotos = useMemo(()=>world.photos.filter(p=>!isLikelyBlankPhotoDataUrl(p.dataUrl)),[world.photos])
+  const chronoPhotos = useMemo(()=>[...validPhotos].reverse(),[validPhotos])
   useEffect(()=>{ if(timelapseIdx===null) return; const id=setInterval(()=>setTimelapseIdx(i=>i===null?null:(i+1)%Math.max(1,chronoPhotos.length)),900); return ()=>clearInterval(id) },[timelapseIdx!==null,chronoPhotos.length])
   const toggleGroup = (id: string) =>
     setOpenGroups((curr) => {
@@ -112,9 +115,24 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
           <Calendar size={14} /> Resumo do Dia ({world.dailySummaries.length})
         </button>
         <button type="button" className={`btn ${subTab === 'album' ? 'primary' : ''}`} aria-pressed={subTab === 'album'} onClick={() => setSubTab('album')}>
-          <Camera size={14} /> Álbum ({world.photos.length})
+          <Camera size={14} /> Álbum ({validPhotos.length})
         </button>
       </div>
+
+      <section className="card" aria-label="Marcos da aldeia" style={{marginBottom:14}}>
+        <h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements?.length ?? 0}/{ACHIEVEMENT_DEFS.length})</h3>
+        <div style={{display:'grid',gap:8}}>
+          {ACHIEVEMENT_DEFS.map(def=>{
+            const unlocked=world.achievements?.some(a=>a.id===def.id)
+            const [current,target]=def.progress(world)
+            const shown=target>=1000?`${Math.floor(current)}€/${target}€`:`${Math.min(current,target)}/${target}`
+            return (<div key={def.id} style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap',opacity:unlocked?1:0.72}}>
+              <span>{unlocked?'🏆':'🔒'} <strong>{def.title}</strong> <span style={{color:'var(--text-secondary)',fontSize:'0.82rem'}}>— {def.description}</span></span>
+              <span className={`badge ${unlocked?'open':''}`}>{unlocked?'Conquistado':shown}</span>
+            </div>)
+          })}
+        </div>
+      </section>
 
       {subTab === 'cronica' && (
         <>
@@ -247,12 +265,8 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
         </>
       )}
 
-      {(world.achievements?.length ?? 0)>0 && (
-        <section className="card" aria-label="Marcos da aldeia"><h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements!.length})</h3>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{world.achievements!.map(a=><span key={a.id} className="badge" title={a.description}>{a.title}</span>)}</div></section>
-      )}
       {subTab === 'album' && (
-        world.photos.length === 0 ? (
+        validPhotos.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
             O álbum "Foto do Dia" ainda está vazio. A primeira fotografia é tirada automaticamente entre as 10h e as 16h no Mapa Vivo.
           </div>
@@ -268,7 +282,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                 <figcaption style={{marginTop:8,fontWeight:700}}>{chronoPhotos[timelapseIdx].label} · {timelapseIdx+1}/{chronoPhotos.length}</figcaption>
               </figure>)}
           <div className="cards-grid">
-            {world.photos.map((photo) => (
+            {validPhotos.map((photo) => (
               <figure key={photo.id} className="card" style={{ margin: 0, padding: 10 }}>
                 <img
                   src={photo.dataUrl}

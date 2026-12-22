@@ -4,6 +4,15 @@ import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, WORLD_SCHEMA_VERSION } from './config'
 import { createInitialLocations } from '../world/locations'
+import { ensureReflections } from '../agents/memory'
+import { baselineSkill } from '../agents/skills'
+import { ensureWallPosts } from './wall'
+import { backfillAchievements } from './achievements'
+
+/** JPEG sólido (canvas capturado antes do 1.º render) é minúsculo vs foto real do mapa. */
+export function isLikelyBlankPhotoDataUrl(dataUrl:unknown):boolean{
+  return typeof dataUrl!=='string'||dataUrl.length<4000
+}
 
 const DB_NAME = 'aldeia-viva-db'
 const STORE_NAME = 'worlds'
@@ -67,19 +76,28 @@ export function migrateWorldState(raw: WorldState): WorldState {
     ...raw.clock,
     holidayDecoration: raw.clock.holidayDecoration ?? null,
   }
-  const residents = raw.residents.map((r) => ({
-    ...r,
-    isClergy: r.isClergy ?? r.id === 'res_12',
-    reflections: Array.isArray(r.reflections) ? r.reflections : [],
-    skillLevel: typeof r.skillLevel==='number'?r.skillLevel:Math.min(70,Math.max(5,(r.age-16)*1.2+(r.educationLevel??0)*6)),
-  }))
+  // A fórmula antiga saturava quase todos os adultos exatamente em 70.
+  const atOldCap = raw.residents.filter((r) => r.skillLevel === 70).length
+  const redistributeSkills = atOldCap >= Math.max(3, Math.ceil(raw.residents.length / 2))
+  const residents = raw.residents.map((r) => {
+    const resident = {
+      ...r,
+      isClergy: r.isClergy ?? r.id === 'res_12',
+      reflections: Array.isArray(r.reflections) ? r.reflections : [],
+      skillLevel: typeof r.skillLevel === 'number' ? r.skillLevel : undefined,
+    }
+    if (resident.skillLevel === undefined || (redistributeSkills && resident.skillLevel === 70)) {
+      resident.skillLevel = baselineSkill(resident)
+    }
+    return resident
+  })
 
   const fresh = createInitialLocations()
   const locations = [...raw.locations]
   for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
   const edges = [...(raw.edges ?? [])]
   for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
-  return {
+  const migrated: WorldState = {
     ...raw,
     locations,
     edges,
@@ -96,7 +114,8 @@ export function migrateWorldState(raw: WorldState): WorldState {
     clockProgressFrozen: typeof raw.clockProgressFrozen === 'number' ? raw.clockProgressFrozen : 0,
     dailySummaries: Array.isArray(raw.dailySummaries) ? raw.dailySummaries : [],
     newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
-    photos: Array.isArray(raw.photos) ? raw.photos : [],
+    // Fotos sólidas/em branco de capturas antes do render são removidas do álbum.
+    photos: Array.isArray(raw.photos) ? raw.photos.filter((p) => !isLikelyBlankPhotoDataUrl(p?.dataUrl)) : [],
     wallPosts: Array.isArray(raw.wallPosts) ? raw.wallPosts : [],
     pendingDecision: raw.pendingDecision ?? null,
     lastDecisionTick: raw.lastDecisionTick ?? -9999,
@@ -124,6 +143,12 @@ export function migrateWorldState(raw: WorldState): WorldState {
       visitor: raw.counters?.visitor ?? 0,
     },
   }
+  // Funcionalidades novas em saves antigos: preencher já, sem esperar
+  // pela próxima segunda-feira / próximo dia / próximo marco.
+  ensureReflections(migrated)
+  ensureWallPosts(migrated)
+  backfillAchievements(migrated)
+  return migrated
 }
 
 /** Gravação síncrona de emergência em localStorage (usada no beforeunload/visibilitychange) */

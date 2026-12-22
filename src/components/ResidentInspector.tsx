@@ -1,6 +1,7 @@
 import { Check, Crosshair, Pencil, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { TEMPERAMENT_LABELS } from '../agents/personality'
+import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
 
 interface ResidentInspectorProps {
@@ -124,7 +125,7 @@ export function ResidentInspector({
             <h2 className="panel-title">{resident.name}</h2>
           )}
           <div className="panel-subtitle">
-            {resident.age} anos · {resident.profession} · competência {Math.round(resident.skillLevel ?? 0)}/100
+            {resident.age} anos · {resident.profession} · competência {Math.round(skillOf(resident))}/100 ({skillTitle(resident)})
             {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
@@ -282,10 +283,15 @@ export function ResidentInspector({
         </button>
       ))}
 
-      {(resident.reflections?.length ?? 0) > 0 && (<>
-        <div className="section-heading">Reflexões</div>
-        {resident.reflections!.slice(0,3).map((r,i)=>(<div key={i} className={`memory-item ${r.sentiment>=2?'pos':r.sentiment<=-2?'neg':''}`}><div>“{r.text}”</div></div>))}
-      </>)}
+      <div className="section-heading">Reflexões</div>
+      {(resident.reflections?.length ?? 0) === 0 ? (
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ainda sem reflexão registada — surge na próxima reflexão semanal.</div>
+      ) : resident.reflections!.slice(0,3).map((r,i)=>(
+        <div key={`${r.tick}-${i}`} className={`memory-item ${r.sentiment>=2?'pos':r.sentiment<=-2?'neg':''}`}>
+          <div>“{r.text}”</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>Sentimento {r.sentiment>0?`+${r.sentiment}`:r.sentiment}</div>
+        </div>
+      ))}
       <div className="section-heading">Memórias Episódicas ({resident.memories.length})</div>
       {resident.memories.length === 0 ? (
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ainda sem memórias registadas.</div>

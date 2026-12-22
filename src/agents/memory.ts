@@ -88,26 +88,53 @@ export function locationMemoryBiasMap(resident: Resident): Map<string, number> {
   return map
 }
 
-/** Reflexão semanal (Smallville): conclui sobre a semana a partir das memórias com sentimento. */
+function reflectionText(state:WorldState,r:Resident,memories:Memory[]):{text:string,sentiment:number,aboutResidentId?:string}{
+  if(memories.length===0){
+    const sentiment=r.mood>=25?3:r.mood<=-25?-3:0
+    const text=sentiment>0?`Tenho andado bem em ${state.villageName}. Quero continuar atrás do meu objetivo: ${r.lifeGoal.toLowerCase()}.`
+      :sentiment<0?`Nem todos os dias têm sido fáceis. Preciso de abrandar e cuidar de mim, sem perder de vista ${r.lifeGoal.toLowerCase()}.`
+      :`A vida em ${state.villageName} segue o seu ritmo. ${r.currentAction} — e penso no que quero a seguir: ${r.lifeGoal.toLowerCase()}.`
+    return {text,sentiment}
+  }
+  const sentiment=Math.round(memories.reduce((a,m)=>a+m.valence*m.importance,0)/Math.max(1,memories.reduce((a,m)=>a+m.importance,0))*10)/10
+  const byPerson=new Map<string,number>()
+  for(const m of memories) if(m.relatedResidentId) byPerson.set(m.relatedResidentId,(byPerson.get(m.relatedResidentId)??0)+m.valence*m.importance)
+  const top=[...byPerson.entries()].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0]
+  const other=top?state.residents.find(x=>x.id===top[0]):undefined
+  const strongest=[...memories].sort((a,b)=>b.importance-a.importance||b.tick-a.tick)[0]
+  let text:string
+  if(other&&top&&top[1]>=8) text=`${other.firstName} tem sido uma presença boa na minha vida. Quero retribuir.`
+  else if(other&&top&&top[1]<=-8) text=`Ainda me custa o que se passou com ${other.firstName}. Preciso de distância — ou de uma conversa a sério.`
+  else if(sentiment>=3) text=`Foi uma semana boa. ${strongest.summary} Fica-me na cabeça pelas melhores razões.`
+  else if(sentiment<=-3) text=`Semana pesada. ${strongest.summary} Tenho de cuidar melhor de mim.`
+  else text=`Semana tranquila em ${state.villageName}. ${strongest.summary}`
+  return {text,sentiment,aboutResidentId:other?.id}
+}
+/** Reflexão semanal (Smallville). Pode ser chamada diariamente: só reflete quem não reflete há 7 dias. */
 export function reflectWeekly(state: WorldState): number {
   let made=0
   for (const r of state.residents) {
     if(!r.alive||r.emigrated||r.lifeStage==='bebe') continue
-    const recent=r.memories.filter(m=>state.clock.totalTicks-m.tick<=24*7)
-    if(recent.length<2) continue
-    const sentiment=Math.round(recent.reduce((a,m)=>a+m.valence*m.importance,0)/Math.max(1,recent.reduce((a,m)=>a+m.importance,0))*10)/10
-    const byPerson=new Map<string,number>()
-    for(const m of recent) if(m.relatedResidentId) byPerson.set(m.relatedResidentId,(byPerson.get(m.relatedResidentId)??0)+m.valence*m.importance)
-    const top=[...byPerson.entries()].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0]
-    const other=top?state.residents.find(x=>x.id===top[0]):undefined
-    const strongest=[...recent].sort((a,b)=>b.importance-a.importance)[0]
-    let text:string
-    if(other&&top&&top[1]>=8) text=`${other.firstName} tem sido uma presença boa na minha vida. Quero retribuir.`
-    else if(other&&top&&top[1]<=-8) text=`Ainda me custa o que se passou com ${other.firstName}. Preciso de distância — ou de uma conversa a sério.`
-    else if(sentiment>=3) text=`Foi uma semana boa. ${strongest.summary} Fica-me na cabeça pelas melhores razões.`
-    else if(sentiment<=-3) text=`Semana pesada. ${strongest.summary} Tenho de cuidar melhor de mim.`
-    else text=`Semana tranquila em ${state.villageName}. ${strongest.summary}`
-    r.reflections=[{tick:state.clock.totalTicks,text,sentiment,aboutResidentId:other?.id},...(r.reflections??[])].slice(0,12)
+    const last=r.reflections?.[0]?.tick
+    if(last!==undefined&&state.clock.totalTicks-last<24*7) continue
+    let recent=r.memories.filter(m=>state.clock.totalTicks-m.tick<=24*7)
+    // Sem memórias recentes (save antigo/semana calma): usar as mais fortes
+    // que existirem, em vez de deixar a ficha sem reflexão para sempre.
+    if(recent.length<2) recent=[...r.memories].sort((a,b)=>b.importance-a.importance||b.tick-a.tick).slice(0,8)
+    const refl=reflectionText(state,r,recent)
+    r.reflections=[{tick:state.clock.totalTicks,...refl},...(r.reflections??[])].slice(0,12)
+    made++
+  }
+  return made
+}
+/** Backfill para saves anteriores às reflexões: todos passam a ter uma visível. */
+export function ensureReflections(state:WorldState,ageTicks=0):number{
+  let made=0
+  for(const r of state.residents){
+    if(!r.alive||r.emigrated||r.lifeStage==='bebe') continue
+    if((r.reflections?.length??0)>0) continue
+    const memories=[...r.memories].sort((a,b)=>b.importance-a.importance||b.tick-a.tick).slice(0,8)
+    r.reflections=[{tick:state.clock.totalTicks-ageTicks,...reflectionText(state,r,memories)}]
     made++
   }
   return made

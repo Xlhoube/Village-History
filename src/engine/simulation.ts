@@ -4,7 +4,7 @@
 import type { AwaySummary, SimulationConfig, WorldState } from '../types/simulation'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
-import { addMemory, reflectWeekly } from '../agents/memory'
+import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
 import { decayRelationships } from '../agents/relationships'
 import { decideNextAction, updateNeeds } from '../agents/utility'
 import { createInitialLocations } from '../world/locations'
@@ -27,9 +27,9 @@ import { stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
 import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { stepVisitors } from './visitors'
-import { stepWall } from './wall'
+import { ensureWallPosts, stepWall } from './wall'
 import { stepDecisions } from './decisions'
-import { stepAchievements } from './achievements'
+import { backfillAchievements, stepAchievements } from './achievements'
 import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
 
@@ -139,6 +139,9 @@ export function createInitialWorld(
   for (const r of state.residents) {
     decideNextAction(r, state)
   }
+  ensureReflections(state,24*7) // devida na 1.ª semana
+  ensureWallPosts(state)
+  backfillAchievements(state)
   stepEvolution(state, true)
   generateDailySummary(state, state.clock.year, state.clock.month, state.clock.day)
 
@@ -162,8 +165,8 @@ export function stepTick(state: WorldState): void {
     generateDailySummary(state, prevYear, prevMonth, prevDay)
     decayRelationships(state)
     // Domingo à meia-noite (transição de domingo para segunda) publica a Gazeta semanal
+    reflectWeekly(state) // internamente semanal por residente
     if (state.clock.weekday === 1) {
-      reflectWeekly(state)
       generateWeeklyNewspaper(state)
     }
   }

@@ -154,7 +154,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }
     case 'ADD_PHOTO': {
       if (!world) return
-      if (!world.photos.some((p) => p.dateKey === msg.photo.dateKey)) {
+      if (msg.photo.dataUrl.length>=4000 && !world.photos.some((p) => p.dateKey === msg.photo.dateKey)) {
         world.photos.unshift(msg.photo)
         if (world.photos.length > MAX_PHOTOS) world.photos = world.photos.slice(0, MAX_PHOTOS)
         emitState()

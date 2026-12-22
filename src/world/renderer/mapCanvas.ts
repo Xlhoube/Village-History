@@ -265,13 +265,33 @@ export class VillageCanvasController {
 
   captureThumbnail(): string | null {
     try {
+      if (!this.world || this.canvas.width < 32 || this.canvas.height < 32) return null
+      // Render síncrono antes de capturar: sem isto, a foto do dia podia
+      // sair sólida/em branco quando capturada antes do primeiro RAF
+      // ou logo após um resize limpar o bitmap do canvas.
+      this.render(performance.now(), 0)
       const thumb = document.createElement('canvas')
       thumb.width = 320; thumb.height = 210
       const tctx = thumb.getContext('2d')
       if (!tctx) return null
-      tctx.fillStyle = '#2d6a87'; tctx.fillRect(0, 0, 320, 210)
-      tctx.drawImage(this.canvas, 0, 0, 320, 210)
-      return thumb.toDataURL('image/jpeg', 0.55)
+      // Recorte central com o rácio do álbum (sem esticar a aldeia).
+      const targetRatio = 320 / 210
+      const sourceRatio = this.canvas.width / this.canvas.height
+      let sx = 0, sy = 0, sw = this.canvas.width, sh = this.canvas.height
+      if (sourceRatio > targetRatio) { sw = this.canvas.height * targetRatio; sx = (this.canvas.width - sw) / 2 }
+      else { sh = this.canvas.width / targetRatio; sy = (this.canvas.height - sh) / 2 }
+      tctx.drawImage(this.canvas, sx, sy, sw, sh, 0, 0, 320, 210)
+      // Rejeitar imagem sólida: melhor tentar outra vez do que guardar
+      // um retângulo em branco no álbum.
+      const pixels = tctx.getImageData(0, 0, 320, 210).data
+      const colours = new Set<string>()
+      for (let i = 0; i < pixels.length; i += 16 * 4) {
+        colours.add(`${pixels[i] >> 4},${pixels[i + 1] >> 4},${pixels[i + 2] >> 4}`)
+        if (colours.size >= 12) break
+      }
+      if (colours.size < 12) return null
+      const dataUrl = thumb.toDataURL('image/jpeg', 0.62)
+      return dataUrl.length >= 4000 ? dataUrl : null
     } catch { return null }
   }
 
