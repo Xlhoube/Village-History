@@ -8,7 +8,8 @@ import type * as THREE from 'three'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { findPath } from '../world/locations'
 import { anchorForLocation } from '../world/renderer/layout'
-import { animalSpots } from '../world/renderer/ambient'
+import { ambientPlan, animalSpots } from '../world/renderer/ambient'
+import { boatPhaseAt, busPhaseAt, trainPhaseAt, type VehiclePhase } from '../world/renderer/vehicles'
 import { WEATHER_LABELS } from '../engine/weather'
 import { villageTimeLabelOf } from '../engine/generations'
 import { biomeById } from '../engine/biomes'
@@ -58,6 +59,10 @@ interface AnimalRig {
   group: THREE.Group
   tail: THREE.Mesh | null
   kind: string
+  legs: THREE.Mesh[]
+  head: THREE.Mesh
+  headBaseY: number
+  headBaseX: number
 }
 
 export function ThreeMap(props: Props) {
@@ -531,6 +536,7 @@ function buildScene(
   // ---- água animada (mar na costa; ribeiro nos outros biomas)
   let water: THREE.Mesh | null = null
   let waterTex: THREE.CanvasTexture | null = null
+  let foamStrip: THREE.Mesh | null = null
   if (biome === 'costa') {
     waterTex = tex('agua', 3, 6)
     water = new T.Mesh(
@@ -545,6 +551,12 @@ function buildScene(
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
     scene.add(sand)
+    // espuma da rebentação: faixa branca a avançar/recuar na areia
+    foamStrip = new T.Mesh(new T.PlaneGeometry(1.5, MH + 60),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }))
+    foamStrip.rotation.x = -Math.PI / 2
+    foamStrip.position.set(gx(10.3), 0.06, 0)
+    scene.add(foamStrip)
   } else {
     // ribeiro a atravessar a aldeia, água a correr
     waterTex = tex('agua', 1, 10)
@@ -825,6 +837,36 @@ function buildScene(
     return g
   }
 
+  // ---- fumo das chaminés: um só Points (leve), emissores recolhidos
+  // ao construir os edifícios (casas, café e padaria com chaminé)
+  let smokeEmitters: { x: number; y: number; z: number; strength: number }[] = []
+  const flagMeshes: THREE.Group[] = []
+  const SMOKE_PER = 12
+  const smokeCanvas = document.createElement('canvas')
+  smokeCanvas.width = smokeCanvas.height = 64
+  const sctx = smokeCanvas.getContext('2d')!
+  const sgrad = sctx.createRadialGradient(32, 32, 2, 32, 32, 30)
+  sgrad.addColorStop(0, 'rgba(255,255,255,0.85)')
+  sgrad.addColorStop(0.55, 'rgba(255,255,255,0.38)')
+  sgrad.addColorStop(1, 'rgba(255,255,255,0)')
+  sctx.fillStyle = sgrad; sctx.fillRect(0, 0, 64, 64)
+  const smokeTex = new T.CanvasTexture(smokeCanvas)
+  const smokeMat = new T.PointsMaterial({
+    map: smokeTex, color: '#e8ecee', size: 1.7, transparent: true,
+    opacity: 0.22, depthWrite: false, sizeAttenuation: true,
+  })
+  const smokeGeo = new T.BufferGeometry()
+  smokeGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(0), 3))
+  const smokePoints = new T.Points(smokeGeo, smokeMat)
+  smokePoints.frustumCulled = false
+  smokePoints.visible = false
+  scene.add(smokePoints)
+  const rebuildSmoke = () => {
+    const n = Math.min(smokeEmitters.length, 26) * SMOKE_PER
+    smokeGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3))
+    smokePoints.visible = n > 0 && !reduced
+  }
+
   const buildBuildings = (world: WorldState) => {
     const key = world.locations.map((l) =>
       `${l.id}:${l.x},${l.y},${l.w},${l.h},${l.housingKind ?? ''},${l.floors ?? ''}`).join('|')
@@ -837,6 +879,8 @@ function buildScene(
     lampLights.length = 0
     windowMats.length = 0
     fountainJet = null; fountainDrops = null
+    smokeEmitters = []
+    flagMeshes.length = 0
     const svcByLoc = new Map(world.services.map((s) => [s.locationId, s]))
 
     for (const loc of world.locations) {
@@ -893,10 +937,14 @@ function buildScene(
         // mastro com a bandeira da aldeia
         const flagPole = cyl(0.05, 0.07, 5.2, '#d8dde2', undefined, 8)
         flagPole.position.set(-3.6, 2.6, -2.6); g.add(flagPole)
+        const flagGroup = new T.Group()
+        flagGroup.position.set(-3.6, 4.65, -2.6)
         const flag = box(1.35, 0.85, 0.05, '#2f7d4f')
-        flag.position.set(-2.9, 4.65, -2.6); g.add(flag)
+        flag.position.set(0.7, 0, 0); flagGroup.add(flag)
         const flagStripe = box(0.45, 0.85, 0.06, '#e0a938')
-        flagStripe.position.set(-3.35, 4.65, -2.6); g.add(flagStripe)
+        flagStripe.position.set(0.25, 0, 0); flagGroup.add(flagStripe)
+        g.add(flagGroup)
+        flagMeshes.push(flagGroup)
       } else if (loc.type === 'praia' || loc.type === 'pesca' || loc.type === 'cais') {
         if (loc.type === 'cais') {
           const pier = box(loc.w, 0.35, 1.6, '#9c7a50', 'madeira')
@@ -1283,9 +1331,16 @@ function buildScene(
           ridge.rotation.z = Math.PI / 2
           ridge.position.y = bh + roofH + 0.02; g.add(ridge)
           if (['casa', 'cafe', 'padaria'].includes(loc.type)) {
-            const chim = chimney(loc.type === 'padaria' ? 1.5 : 1.05)
+            const chimH = loc.type === 'padaria' ? 1.5 : 1.05
+            const chim = chimney(chimH)
             chim.position.set(bw / 2 - 0.85, bh + roofH * 0.42, 0)
             g.add(chim)
+            smokeEmitters.push({
+              x: cx + bw / 2 - 0.85,
+              y: bh + roofH * 0.42 + chimH + 0.62,
+              z: cz,
+              strength: loc.type === 'padaria' ? 1.5 : loc.type === 'cafe' ? 1.1 : 0.8,
+            })
           }
         }
         if (loc.type === 'igreja') {
@@ -1605,6 +1660,7 @@ function buildScene(
       g.traverse((o) => { if (!o.userData.locationId) o.userData.locationId = loc.id })
       buildingGroup.add(g)
     }
+    rebuildSmoke()
     scene.add(buildingGroup)
   }
 
@@ -1645,7 +1701,7 @@ function buildScene(
     return {
       group, legL, legR, armL, armR, body, locId: '', route: [],
       anchor: { x: 0, z: 0 }, wander: null, wanderAt: 0,
-      phase: Math.random() * Math.PI * 2, speed: 2.6, moving: false, sleeping: false, label, ring,
+      phase: Math.random() * Math.PI * 2, speed: 2.25 + Math.random() * 0.75, moving: false, sleeping: false, label, ring,
     }
   }
 
@@ -1748,10 +1804,15 @@ function buildScene(
         ear.position.set(0.46 * s, 1.05 * s, dz * s); g.add(ear)
       }
     }
+    const legs: THREE.Mesh[] = []
     for (const [dx, dz] of [[-0.3, -0.14], [-0.3, 0.14], [0.3, -0.14], [0.3, 0.14]]) {
-      const leg = box(0.11 * s, 0.42 * s, 0.11 * s, color)
-      leg.position.set(dx * s, 0.21 * s, dz * s)
+      const legGeo = new T.BoxGeometry(0.11 * s, 0.42 * s, 0.11 * s)
+      legGeo.translate(0, -0.21 * s, 0)
+      const leg = new T.Mesh(legGeo, mat(color))
+      leg.position.set(dx * s, 0.42 * s, dz * s)
+      leg.castShadow = true
       g.add(leg)
+      legs.push(leg)
     }
     const tailGeo = new T.BoxGeometry(0.5 * s, 0.1 * s, 0.1 * s)
     tailGeo.translate(-0.25 * s, 0, 0)
@@ -1760,7 +1821,355 @@ function buildScene(
     tail.rotation.z = 0.6
     g.add(tail)
     scene.add(g)
-    return { group: g, tail, kind }
+    return { group: g, tail, kind, legs, head, headBaseY: 0.78 * s, headBaseX: 0.52 * s }
+  }
+
+  // ---- veículos: autocarro para Gaia, comboio, barco de passageiros
+  // e um veleiro sempre ao largo. Mesmos horários do mapa clássico
+  // (autocarro de hora em hora 08h-19h, comboio 09h/15h, barco
+  // 11h/17h na costa) + chegadas/partidas de visitantes. As linhas do
+  // tempo puras vêm de renderer/vehicles; aqui só o desenho 3D leve:
+  // rodas a girar, portas a abrir na paragem, faróis à noite.
+  interface VehicleRig {
+    group: THREE.Group
+    wheels: THREE.Group[]
+    doors: { mesh: THREE.Mesh; baseX: number; dir: number }[]
+    door01: number
+    prevOffset: number
+    wake: THREE.Mesh | null
+  }
+  const vehicleWinMat = new T.MeshStandardMaterial({
+    color: '#8fc3d9', roughness: 0.3, emissive: '#ffca6a', emissiveIntensity: 0 })
+  const vehicleLightMat = new T.MeshStandardMaterial({
+    color: '#fff3b0', emissive: '#ffe484', emissiveIntensity: 0.3 })
+  const makeWheel = (r: number) => {
+    const g = new T.Group()
+    const tyre = new T.Mesh(new T.CylinderGeometry(r, r, r * 0.62, 14), mat('#232a31', 0.95))
+    tyre.rotation.x = Math.PI / 2
+    tyre.castShadow = true
+    g.add(tyre)
+    const hub = new T.Mesh(new T.CylinderGeometry(r * 0.45, r * 0.45, r * 0.68, 10), mat('#aeb9c2', 0.5))
+    hub.rotation.x = Math.PI / 2
+    g.add(hub)
+    const spoke = box(r * 1.5, r * 0.22, r * 0.7, '#5b6b7a')
+    g.add(spoke)
+    return g
+  }
+  const addWheels = (rig: VehicleRig, xs: number[], z: number, r: number) => {
+    for (const x of xs) for (const zz of [-z, z]) {
+      const w = makeWheel(r)
+      w.position.set(x, r, zz)
+      rig.group.add(w)
+      rig.wheels.push(w)
+    }
+  }
+  const sideWindows = (g: THREE.Group, xs: number[], y: number, z: number, w = 0.74, h = 0.72) => {
+    for (const x of xs) {
+      const win = new T.Mesh(new T.BoxGeometry(w, h, 0.06), vehicleWinMat)
+      win.position.set(x, y, z)
+      g.add(win)
+      const winB = win.clone()
+      winB.position.z = -z
+      g.add(winB)
+    }
+  }
+  const slidingDoors = (rig: VehicleRig, cx: number, y: number, z: number, h: number) => {
+    for (const dir of [-1, 1]) {
+      const panel = new T.Mesh(new T.BoxGeometry(0.44, h, 0.07), vehicleWinMat)
+      panel.position.set(cx + dir * 0.23, y, z)
+      rig.group.add(panel)
+      rig.doors.push({ mesh: panel, baseX: cx + dir * 0.23, dir })
+    }
+    const glow = new T.Mesh(new T.BoxGeometry(0.92, h, 0.04),
+      new T.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffca6a', emissiveIntensity: 0.55 }))
+    glow.position.set(cx, y, z - 0.05)
+    rig.group.add(glow)
+  }
+
+  const makeBus = (): VehicleRig => {
+    const rig: VehicleRig = { group: new T.Group(), wheels: [], doors: [], door01: 0, prevOffset: 0, wake: null }
+    const g = rig.group
+    const bodyMesh = box(5.4, 1.85, 1.9, '#eef4ef', 'parede'); bodyMesh.position.y = 1.48; g.add(bodyMesh)
+    const stripe = box(5.44, 0.42, 1.94, '#1d6f4e'); stripe.position.y = 0.92; g.add(stripe)
+    const stripeY = box(5.44, 0.14, 1.94, '#e8c33c'); stripeY.position.y = 1.2; g.add(stripeY)
+    const roof = box(5.0, 0.2, 1.68, '#dbe7df'); roof.position.y = 2.5; g.add(roof)
+    sideWindows(g, [-2.05, -1.15, -0.25, 0.65], 1.86, 0.96)
+    const windshield = new T.Mesh(new T.BoxGeometry(0.07, 0.9, 1.52), vehicleWinMat)
+    windshield.position.set(2.72, 1.82, 0); g.add(windshield)
+    const sign = textSprite(T, 'GAIA', { size: 34, bg: 'rgba(34,48,60,0.94)', fg: '#ffd97a' })
+    sign.scale.multiplyScalar(0.62)
+    sign.position.set(2.45, 2.42, 0.9); g.add(sign)
+    slidingDoors(rig, 1.72, 1.32, 0.97, 1.6)
+    for (const dz of [-0.62, 0.62]) {
+      const light = new T.Mesh(new T.SphereGeometry(0.15, 10, 8), vehicleLightMat)
+      light.position.set(2.74, 0.92, dz); g.add(light)
+    }
+    addWheels(rig, [-1.85, 1.85], 0.88, 0.44)
+    g.visible = false
+    scene.add(g)
+    return rig
+  }
+
+  const makeTrain = (): VehicleRig => {
+    const rig: VehicleRig = { group: new T.Group(), wheels: [], doors: [], door01: 0, prevOffset: 0, wake: null }
+    const g = rig.group
+    for (let car = 0; car < 3; car++) {
+      const cx = -5.1 + car * 5.1
+      const bodyMesh = box(4.8, 1.95, 1.9, '#f2f4f2', 'parede'); bodyMesh.position.set(cx, 1.62, 0); g.add(bodyMesh)
+      const stripe = box(4.84, 0.5, 1.94, '#1d6f4e'); stripe.position.set(cx, 1.02, 0); g.add(stripe)
+      const roof = box(4.5, 0.24, 1.66, '#9aa4ac'); roof.position.set(cx, 2.72, 0); g.add(roof)
+      sideWindows(g, [cx - 1.7, cx - 0.75, cx + 0.75, cx + 1.7], 2.0, 0.96, 0.68, 0.66)
+      slidingDoors(rig, cx, 1.5, 0.97, 1.7)
+      const bogie = box(3.6, 0.42, 1.5, '#33424f'); bogie.position.set(cx, 0.42, 0); g.add(bogie)
+    }
+    // cabine da frente (oeste) com para-brisas e farol
+    const cab = new T.Mesh(new T.BoxGeometry(0.08, 0.95, 1.55), vehicleWinMat)
+    cab.position.set(-7.53, 1.95, 0); g.add(cab)
+    const nose = box(0.5, 0.8, 1.8, '#1d6f4e'); nose.position.set(-7.65, 1.0, 0); g.add(nose)
+    for (const dz of [-0.58, 0.58]) {
+      const light = new T.Mesh(new T.SphereGeometry(0.16, 10, 8), vehicleLightMat)
+      light.position.set(-7.92, 1.05, dz); g.add(light)
+    }
+    // pantógrafo no vagão do meio
+    g.add(beam(-0.8, 2.84, 0, 0, 3.75, 0, 0.045, '#44515c'))
+    g.add(beam(0.8, 2.84, 0, 0, 3.75, 0, 0.045, '#44515c'))
+    const contact = box(0.1, 0.07, 1.5, '#33424f'); contact.position.set(0, 3.8, 0); g.add(contact)
+    addWheels(rig, [-6.6, -3.6, -1.5, 1.5, 3.6, 6.6], 0.62, 0.36)
+    g.visible = false
+    scene.add(g)
+    return rig
+  }
+
+  const makeFerry = (): VehicleRig => {
+    const rig: VehicleRig = { group: new T.Group(), wheels: [], doors: [], door01: 0, prevOffset: 0, wake: null }
+    const g = rig.group
+    const hull = box(6.6, 1.05, 2.25, '#1d5f8a', 'madeira'); hull.position.y = 0.55; g.add(hull)
+    const stripe = box(6.64, 0.24, 2.29, '#e11d48'); stripe.position.y = 0.42; g.add(stripe)
+    const deck = box(6.8, 0.16, 2.4, '#f8fafc', 'madeira'); deck.position.y = 1.14; g.add(deck)
+    const bow = new T.Mesh(new T.ConeGeometry(1.12, 1.7, 4), texMat('madeira', '#1d5f8a', 2, 1))
+    bow.rotation.z = -Math.PI / 2; bow.rotation.y = Math.PI / 4
+    bow.scale.set(1, 1, 1.35); bow.position.set(4.05, 0.55, 0); bow.castShadow = true; g.add(bow)
+    const cabin = box(4.3, 1.55, 1.85, '#f3ede0', 'parede'); cabin.position.set(-0.5, 1.98, 0); g.add(cabin)
+    const cabinRoof = box(4.7, 0.2, 2.1, '#7a4a21', 'madeira'); cabinRoof.position.set(-0.5, 2.85, 0); g.add(cabinRoof)
+    sideWindows(g, [-2.15, -1.25, -0.35, 0.55], 2.15, 0.94, 0.66, 0.66)
+    slidingDoors(rig, 1.85, 1.85, 0.94, 1.5)
+    const mast = cyl(0.05, 0.07, 2.6, '#5f4630', 'madeira', 6); mast.position.set(-2.9, 2.5, 0); g.add(mast)
+    const flagGroup = new T.Group()
+    flagGroup.position.set(-2.9, 3.62, 0)
+    const flag = box(0.95, 0.55, 0.04, '#1d6f4e'); flag.position.set(0.48, 0, 0); flagGroup.add(flag)
+    g.add(flagGroup)
+    flagMeshes.push(flagGroup)
+    const navLight = new T.Mesh(new T.SphereGeometry(0.14, 10, 8), vehicleLightMat)
+    navLight.position.set(-2.9, 3.9, 0); g.add(navLight)
+    // esteira na água atrás do barco
+    const wake = new T.Mesh(new T.PlaneGeometry(7.5, 2.6),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.28, depthWrite: false }))
+    wake.rotation.x = -Math.PI / 2
+    wake.position.set(-6.2, 0.08, 0)
+    g.add(wake)
+    rig.wake = wake
+    g.visible = false
+    scene.add(g)
+    return rig
+  }
+
+  const busRig = makeBus()
+  const trainRig = makeTrain()
+  const ferryRig = makeFerry()
+  // veleiro sempre ao largo (só costa): vida contínua no mar
+  const sailboat = biome === 'costa' ? boat('#b84a38') : null
+  if (sailboat) { sailboat.scale.setScalar(1.25); scene.add(sailboat) }
+
+  // estrada do autocarro, desenhada quando a paragem existe/muda
+  let roadGroup: THREE.Group | null = null
+  let roadKey = ''
+  const syncRoad = (world: WorldState) => {
+    const stop = world.locations.find((l) => l.type === 'paragem_autocarro')
+    const key = stop ? `${stop.x},${stop.y},${stop.w},${stop.h}` : ''
+    if (key === roadKey) return
+    roadKey = key
+    if (roadGroup) { scene.remove(roadGroup); disposeGroup(T, roadGroup) }
+    roadGroup = null
+    if (!stop) return
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64
+    const g2 = c.getContext('2d')!
+    g2.fillStyle = '#5a6068'; g2.fillRect(0, 0, 128, 64)
+    g2.fillStyle = 'rgba(255,255,255,0.75)'; g2.fillRect(8, 29, 52, 6)
+    g2.fillStyle = 'rgba(0,0,0,0.18)'; g2.fillRect(0, 0, 128, 4); g2.fillRect(0, 60, 128, 4)
+    const roadTex = new T.CanvasTexture(c)
+    roadTex.wrapS = roadTex.wrapT = T.RepeatWrapping
+    roadTex.repeat.set(22, 1)
+    roadTex.colorSpace = T.SRGBColorSpace
+    roadGroup = new T.Group()
+    const road = new T.Mesh(new T.PlaneGeometry(MW + 46, 2.7),
+      new T.MeshStandardMaterial({ map: roadTex, roughness: 1 }))
+    road.rotation.x = -Math.PI / 2
+    road.position.set(0, 0.025, gz(stop.y + stop.h) + 1.55)
+    road.receiveShadow = true
+    roadGroup.add(road)
+    scene.add(roadGroup)
+  }
+
+  // horários + chegadas/partidas: dispara as animações
+  const vehicleStart = { bus: -1e12, train: -1e12, ferry: -1e12 }
+  let prevTickSeen: number | null = null
+  let prevVisitorTransport: Map<string, string> | null = null
+  const noteWorldForVehicles = (world: WorldState, nowMs: number) => {
+    const tickDelta = prevTickSeen === null ? 0 : world.clock.totalTicks - prevTickSeen
+    const firstWorld = prevTickSeen === null
+    prevTickSeen = world.clock.totalTicks
+    const hour = world.clock.hour
+    if ((hour === 9 || hour === 15) && (firstWorld || tickDelta >= 1)) vehicleStart.train = nowMs
+    if (tickDelta >= 1 && hour >= 8 && hour <= 19) {
+      const bus = world.services.find((sv) => sv.id === 'srv_autocarro')
+      if (!bus || bus.isOpen) vehicleStart.bus = nowMs
+    }
+    if (biome === 'costa' && tickDelta >= 1 && (hour === 11 || hour === 17)
+      && !world.weather.isSevereStorm) vehicleStart.ferry = nowMs
+    const current = new Map((world.visitors ?? []).map((v) => [v.id, v.transport]))
+    if (prevVisitorTransport && tickDelta >= 1) {
+      for (const [id, transport] of current) {
+        if (!prevVisitorTransport.has(id)) {
+          if (transport === 'comboio') vehicleStart.train = nowMs
+          else if (!world.weather.isSevereStorm) vehicleStart.ferry = nowMs
+        }
+      }
+      for (const [id, transport] of prevVisitorTransport) {
+        if (!current.has(id)) {
+          if (transport === 'comboio') vehicleStart.train = nowMs
+          else if (!world.weather.isSevereStorm) vehicleStart.ferry = nowMs
+        }
+      }
+    }
+    prevVisitorTransport = current
+  }
+
+  const poseVehicle = (
+    rig: VehicleRig, phase: VehiclePhase | null,
+    anchor: { x: number; z: number } | null, dt: number, t: number, kind: string,
+  ) => {
+    if (!phase || !anchor) { rig.group.visible = false; return }
+    rig.group.visible = true
+    const offset = phase.offset / TILE
+    const delta = offset - rig.prevOffset
+    rig.prevOffset = offset
+    rig.group.position.x = anchor.x + offset
+    rig.group.position.z = anchor.z
+    const moving = phase.phase !== 'parado'
+    rig.group.position.y = kind === 'ferry'
+      ? Math.sin(t * 1.7) * 0.09
+      : moving && !reduced ? Math.abs(Math.sin(t * 17)) * 0.035 : 0
+    rig.group.rotation.z = kind === 'ferry' && !reduced ? Math.sin(t * 1.3) * 0.028 : 0
+    for (const w of rig.wheels) w.rotation.z -= delta / 0.42
+    rig.door01 += ((phase.doorsOpen ? 1 : 0) - rig.door01) * Math.min(1, dt * 5)
+    for (const d of rig.doors) d.mesh.position.x = d.baseX + d.dir * rig.door01 * 0.4
+    if (rig.wake) {
+      const wakeMat = rig.wake.material as THREE.MeshBasicMaterial
+      wakeMat.opacity = moving ? 0.34 : 0.16
+      rig.wake.scale.x = moving ? 1.25 : 0.85
+    }
+  }
+
+  const updateVehicles = (world: WorldState, nowMs: number, dt: number, t: number, nightGlow: number) => {
+    syncRoad(world)
+    vehicleWinMat.emissiveIntensity = nightGlow * 1.1
+    vehicleLightMat.emissiveIntensity = 0.3 + nightGlow * 2.1
+    const stop = world.locations.find((l) => l.type === 'paragem_autocarro')
+    const station = world.locations.find((l) => l.type === 'estacao_comboio')
+    const pier = world.locations.find((l) => l.type === 'cais')
+    poseVehicle(busRig, reduced ? null : busPhaseAt((nowMs - vehicleStart.bus) / 1000),
+      stop ? { x: gx(stop.x + stop.w / 2), z: gz(stop.y + stop.h) + 1.55 } : null, dt, t, 'bus')
+    poseVehicle(trainRig, reduced ? null : trainPhaseAt((nowMs - vehicleStart.train) / 1000),
+      station ? { x: gx(station.x + station.w / 2), z: gz(station.y + station.h / 2) + station.h * 0.55 } : null,
+      dt, t, 'train')
+    poseVehicle(ferryRig, reduced ? null : boatPhaseAt((nowMs - vehicleStart.ferry) / 1000),
+      pier ? { x: gx(pier.x + pier.w / 2) - 1.2, z: gz(pier.y + pier.h / 2) + pier.h / 2 + 2.3 } : null,
+      dt, t, 'ferry')
+    if (sailboat && !reduced) {
+      const a = t * 0.045
+      const sx = gx(4.6 + Math.sin(a * 0.7) * 1.6)
+      const sz = Math.sin(a) * MH * 0.34
+      const dx = Math.cos(a * 0.7) * 1.12
+      const dz = Math.cos(a) * MH * 0.34
+      sailboat.position.set(sx, 0.12 + Math.sin(t * 1.6) * 0.1, sz)
+      sailboat.rotation.y = Math.atan2(-dz, dx)
+      sailboat.rotation.z = Math.sin(t * 1.4) * 0.05
+    }
+  }
+
+  // ---- partículas leves de vida: folhas/pétalas, borboletas, pirilampos
+  const makeAmbientPoints = (n: number, size: number, color: string, opacity: number) => {
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3))
+    const pts = new T.Points(geo, new T.PointsMaterial({
+      color, size, transparent: true, opacity, depthWrite: false, sizeAttenuation: true }))
+    pts.frustumCulled = false
+    pts.visible = false
+    scene.add(pts)
+    return pts
+  }
+  const LEAF_N = 26, FLY_N = 18, BUTTER_N = 6
+  const leaves = makeAmbientPoints(LEAF_N, 0.34, '#74b57c', 0.9)
+  const fireflies = makeAmbientPoints(FLY_N, 0.3, '#fef08a', 0.9)
+  const butterflies = makeAmbientPoints(BUTTER_N, 0.42, '#f59e0b', 0.95)
+  const leafBase = Array.from({ length: LEAF_N }, (_, i) => ({
+    x: gx((biome === 'costa' ? 15 : 2) + hash01(i * 41) * (MW - 17)),
+    y: 0.7 + hash01(i * 43) * 2.8,
+    z: gz(2 + hash01(i * 47) * (MH - 4)),
+    speed: 0.7 + hash01(i * 53) * 0.7,
+  }))
+  const flyBase = Array.from({ length: FLY_N }, (_, i) => ({
+    x: gx(6 + hash01(i * 61) * (MW - 12)),
+    y: 0.9 + hash01(i * 67) * 1.7,
+    z: gz(4 + hash01(i * 71) * (MH - 8)),
+  }))
+  const updateAmbientParticles = (world: WorldState, plan: ReturnType<typeof ambientPlan>, t: number, dt: number) => {
+    const season = world.clock.season
+    const leafMat = leaves.material as THREE.PointsMaterial
+    leafMat.color.set(season === 'outono' ? '#d97706' : season === 'primavera' ? '#f9a8d4' : '#74b57c')
+    leaves.visible = plan.leaves > 0
+    if (leaves.visible) {
+      const pos = leaves.geometry.attributes.position
+      const n = Math.min(plan.leaves, LEAF_N)
+      leaves.geometry.setDrawRange(0, n)
+      for (let i = 0; i < n; i++) {
+        const b = leafBase[i]
+        b.x += dt * (1.1 + plan.gust * 2.4) * b.speed
+        if (b.x > gx(MW + 3)) b.x = gx(biome === 'costa' ? 14 : -3)
+        pos.setXYZ(i, b.x, b.y + Math.sin(t * 1.8 + i * 2.1) * 0.4,
+          b.z + Math.sin(t * 0.9 + i * 1.3) * 0.8)
+      }
+      pos.needsUpdate = true
+    }
+    fireflies.visible = plan.fireflies > 0
+    if (fireflies.visible) {
+      const pos = fireflies.geometry.attributes.position
+      const n = Math.min(plan.fireflies, FLY_N)
+      fireflies.geometry.setDrawRange(0, n)
+      ;(fireflies.material as THREE.PointsMaterial).opacity = 0.45 + Math.abs(Math.sin(t * 1.6)) * 0.55
+      for (let i = 0; i < n; i++) {
+        const b = flyBase[i]
+        pos.setXYZ(i, b.x + Math.sin(t * 0.7 + i * 2.3) * 1.7,
+          b.y + Math.sin(t * 1.1 + i * 1.7) * 0.45,
+          b.z + Math.cos(t * 0.55 + i * 1.9) * 1.7)
+      }
+      pos.needsUpdate = true
+    }
+    butterflies.visible = plan.butterflies > 0
+    if (butterflies.visible) {
+      const pos = butterflies.geometry.attributes.position
+      const n = Math.min(plan.butterflies, BUTTER_N)
+      butterflies.geometry.setDrawRange(0, n)
+      for (let i = 0; i < n; i++) {
+        const cx = gx(MW * (0.3 + hash01(i * 53) * 0.5))
+        const cz = gz(MH * (0.3 + hash01(i * 59) * 0.45))
+        pos.setXYZ(i,
+          cx + Math.sin(t * 0.55 + i * 2.4) * 3.2 + Math.sin(t * 2.6 + i) * 0.4,
+          1.1 + Math.sin(t * 3.1 + i * 1.8) * 0.35,
+          cz + Math.cos(t * 0.42 + i * 1.9) * 2.4)
+      }
+      pos.needsUpdate = true
+    }
   }
 
   // ---- câmara clássica: pan no chão + zoom suave
@@ -1870,6 +2279,7 @@ function buildScene(
       buildPaths(world)
       buildBuildings(world)
       syncAgents(world, nowMs)
+      noteWorldForVehicles(world, nowMs)
     }
 
     // luz do dia
@@ -1902,6 +2312,10 @@ function buildScene(
         pos.needsUpdate = true
       }
     }
+    if (foamStrip && !reduced) {
+      foamStrip.position.x = gx(10.3) + Math.sin(t * 0.85) * 0.55
+      ;(foamStrip.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.abs(Math.sin(t * 0.85)) * 0.3
+    }
     // fonte
     if (fountainJet && !reduced) {
       const s = 1 + Math.sin(t * 6) * 0.08
@@ -1919,8 +2333,17 @@ function buildScene(
     }
 
     // árvores ao vento, nuvens, pássaros
+    const plan = ambientPlan(world, nowMs, reduced)
     if (!reduced) {
-      for (const tree of trees) tree.rotation.z = Math.sin(t * 1.3 + tree.userData.sway) * 0.018
+      const swayAmp = 0.012 + plan.gust * 0.032
+      for (const tree of trees) {
+        tree.rotation.z = Math.sin(t * 1.3 + tree.userData.sway) * swayAmp
+        tree.rotation.x = Math.cos(t * 1.05 + tree.userData.sway * 1.7) * swayAmp * 0.7
+      }
+      for (const flag of flagMeshes) {
+        flag.rotation.y = Math.sin(t * 2.3 + flag.position.x) * (0.14 + plan.gust * 0.3)
+        flag.rotation.z = Math.sin(t * 3.1 + flag.position.z) * 0.05 * (0.4 + plan.gust)
+      }
       for (const cloud of clouds) {
         cloud.position.x += dt * 0.55
         if (cloud.position.x > gx(MW) + 18) cloud.position.x = gx(0) - 18
@@ -1935,6 +2358,27 @@ function buildScene(
         bird.visible = light > 0.25
       })
     }
+
+    // fumo das chaminés: sobe, alarga com o vento, mais no frio
+    if (smokePoints.visible && !reduced) {
+      const cold = clampN((16 - world.weather.temperature) / 14, 0, 1)
+      smokeMat.opacity = 0.13 + cold * 0.17
+      const pos = smokeGeo.attributes.position
+      const emitters = Math.min(smokeEmitters.length, 26)
+      for (let e = 0; e < emitters; e++) {
+        const em = smokeEmitters[e]
+        for (let i = 0; i < SMOKE_PER; i++) {
+          const ph = (t * 0.13 * em.strength + hash01(e * 31 + i * 7)) % 1
+          pos.setXYZ(e * SMOKE_PER + i,
+            em.x + ph * (0.7 + world.weather.windKmh * 0.055) + Math.sin(t * 1.4 + i * 2.2 + e) * 0.16 * ph,
+            em.y + ph * 3.1,
+            em.z + Math.cos(t * 1.1 + i * 1.7 + e * 2) * 0.22 * ph)
+        }
+      }
+      pos.needsUpdate = true
+    }
+    updateAmbientParticles(world, plan, t, dt)
+    updateVehicles(world, nowMs, dt, t, nightGlow)
 
     // chuva
     const raining = world.weather.condition === 'chuva' || world.weather.condition === 'temporal'
@@ -1996,6 +2440,8 @@ function buildScene(
         ? Math.abs(Math.sin(agent.phase)) * 0.09
         : Math.sin(agent.phase) * 0.018
       agent.body.rotation.z = agent.sleeping ? 0.06 : 0
+      const lean = agent.moving && !reduced ? 0.08 : 0
+      agent.body.rotation.x += (lean - agent.body.rotation.x) * Math.min(1, dt * 8)
       agent.label.visible = cam.dist < 58
       agent.ring.visible = p.selectedResidentId === id
       if (agent.ring.visible) {
@@ -2022,6 +2468,20 @@ function buildScene(
       if (Math.hypot(dx, dz) > 0.05) rig.group.rotation.y = Math.atan2(dx, dz) - Math.PI / 2
       pos.y = spot.moving && !reduced ? Math.abs(Math.sin(t * 11 + i * 2)) * 0.07 : 0
       if (rig.tail) rig.tail.rotation.y = reduced ? 0 : Math.sin(t * (spot.kind === 'cao' ? 13 : 5) + i) * 0.55
+      rig.legs.forEach((leg, li) => {
+        const target = spot.moving && !reduced
+          ? Math.sin(t * 11 + i * 2 + ((li === 0 || li === 3) ? 0 : Math.PI)) * 0.55 : 0
+        leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 16)
+      })
+      if (spot.kind === 'galinha') {
+        const peck = !spot.moving && !reduced ? Math.max(0, Math.sin(t * 3.4 + i * 2.2)) : 0
+        rig.head.position.y = rig.headBaseY - peck * 0.17
+        rig.head.position.x = rig.headBaseX + peck * 0.12
+      } else {
+        rig.head.position.y = rig.headBaseY + (spot.moving && !reduced
+          ? Math.abs(Math.sin(t * 11 + i * 2)) * 0.045
+          : Math.sin(t * 1.6 + i) * 0.02)
+      }
     })
     for (const [key, rig] of animals) {
       if (!seenAnimals.has(key)) { scene.remove(rig.group); disposeGroup(T, rig.group); animals.delete(key) }
