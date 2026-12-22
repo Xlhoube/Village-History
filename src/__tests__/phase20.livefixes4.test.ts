@@ -40,8 +40,8 @@ describe('quarta ronda visual', () => {
     expect(app).toContain("if (tab === 'mapa' && changed) scrollMapIntoView()")
   })
 
-  it('zoom sobre o mar à esquerda; estação com margem à direita no fit', () => {
-    expect(css).toContain('.map-zoom{position:absolute;left:6px;top:50%')
+  it('zoom no canto superior direito (longe do cais/barco); estação com margem à direita no fit', () => {
+    expect(css).toContain('.map-zoom{position:absolute;right:8px;top:8px')
     const mapW = 64 * TILE, mapH = 42 * TILE
     for (const [vw, vh] of [[390, 844], [1200, 800], [886, 600]] as const) {
       const fit = fitCamera(vw, vh, mapW, mapH, 30, 24)
