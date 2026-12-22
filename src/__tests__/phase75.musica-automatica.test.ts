@@ -7,7 +7,7 @@ import {
   fileVolumeFor,
   MUSIC_CROSSFADE_MS,
 } from '../engine/musicPlayer'
-import { parseMusicPrefs } from '../engine/ambientMusic'
+import { parseMusicPrefs } from '../engine/musicPlayer'
 
 describe('phase75 música automática por altura da aldeia', () => {
   it('dia, noite e madrugada conforme a hora', () => {
@@ -39,8 +39,8 @@ describe('phase75 música automática por altura da aldeia', () => {
     expect(effectiveTrackId({ auto: true, trackId: 'generativa' }, { hour: 12, festival: false })).toBe('dia')
     expect(effectiveTrackId({ trackId: 'festa' }, { hour: 23, festival: false })).toBe('noite')
     // Manual: manda a escolha do utilizador a qualquer hora.
-    expect(effectiveTrackId({ auto: false, trackId: 'generativa' }, { hour: 23, festival: true })).toBe('generativa')
-    expect(effectiveTrackId({ auto: false, trackId: 'lixo' }, { hour: 12, festival: false })).toBe('generativa')
+    expect(effectiveTrackId({ auto: false, trackId: 'generativa' }, { hour: 23, festival: true })).toBe('dia')
+    expect(effectiveTrackId({ auto: false, trackId: 'lixo' }, { hour: 12, festival: false })).toBe('dia')
   })
 
   it('crossfade de potência constante, sem buraco de volume', () => {
@@ -66,9 +66,9 @@ describe('phase75 música automática por altura da aldeia', () => {
     expect(top).toContain('auto: false, trackId: nextTrackId(currentTrack.id)')
     expect(top).toContain("' · auto'")
     const app = readFileSync('src/App.tsx', 'utf8')
-    expect(app).toContain('autoMusicCtxRef')
+    expect(app).toContain('effectiveTrackId')
     expect(app).toContain('crossfadeVolumes')
-    // Ficheiro em falta cai para a generativa.
-    expect(app).toContain('generativa em vez de silêncio')
+    // Sem fallback generativo: ficheiro em falta é silêncio.
+    expect(app).not.toContain('AmbientMusicEngine')
   })
 })

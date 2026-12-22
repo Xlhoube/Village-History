@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { isAiEnabled } from '../engine/aiBrain'
 import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
-import type { MusicPrefs } from '../engine/ambientMusic'
+import type { MusicPrefs } from '../engine/musicPlayer'
 import { Modal } from './Modal'
 import { num } from '../format'
 import { InstallButton } from './InstallButton'
@@ -400,11 +400,11 @@ export function ConfigModal({
               <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{serverSimMsg}</span>
             )}
           </div>
-          <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música ambiente generativa</div>
+          <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música da aldeia</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
             <input type="checkbox" checked={draftMusic.enabled}
               onChange={(e)=>handleMusicDraft({ ...draftMusic, enabled: e.target.checked })} />
-            Mar, acordes e pássaros gerados ao vivo — varia com a hora, a estação e o tempo, nunca se repete</label></div>
+            «Aldeia de dia», «Aldeia à noite» e «Festa na praça» — muda sozinha conforme a hora da aldeia e os dias de festa</label></div>
           <div className="form-row">
             <label htmlFor="cfg-music-volume">Volume: {Math.round(draftMusic.volume * 100)}%</label>
             <input id="cfg-music-volume" type="range" min={0} max={100} value={Math.round(draftMusic.volume * 100)}

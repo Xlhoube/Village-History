@@ -6,17 +6,8 @@ import canvas from '../world/renderer/mapCanvas.ts?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
 import { describe, expect, it } from 'vitest'
 import { simulatedClockProgress } from '../engine/config'
-import {
-  chordForDegree, dayPartForHour, degreeToMidi, musicProfileFor,
-  nextChordDegree, nextMelodyDegree, parseMusicPrefs,
-} from '../engine/ambientMusic'
+import { parseMusicPrefs } from '../engine/musicPlayer'
 import { createInitialWorld, stepTicks } from '../engine/simulation'
-
-// RNG determinístico para testes
-function seeded(seed: number) {
-  let s = seed
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
-}
 
 describe('correções da verificação ao vivo', () => {
   it('tick horário preserva a âncora: minutos contam desde o início da hora', () => {
@@ -57,68 +48,13 @@ describe('correções da verificação ao vivo', () => {
   })
 })
 
-describe('música ambiente generativa', () => {
-  it('perfil muda com hora, estação e meteorologia', () => {
-    const morning = musicProfileFor({ hour: 8, season: 'primavera', condition: 'sol', windKmh: 10, holiday: false })
-    const night = musicProfileFor({ hour: 23, season: 'inverno', condition: 'chuva', windKmh: 30, holiday: false })
-    const storm = musicProfileFor({ hour: 15, season: 'outono', condition: 'temporal', windKmh: 70, holiday: false })
-    expect(dayPartForHour(8)).toBe('amanhecer')
-    expect(morning.birds).toBeGreaterThan(0.5)
-    expect(night.birds).toBe(0)
-    expect(night.rain).toBeGreaterThan(0)
-    expect(night.chordSeconds).toBeGreaterThan(morning.chordSeconds)
-    expect(storm.modeName).toBe('menor')
-    expect(storm.sea).toBeGreaterThan(morning.sea)
-    expect(storm.melodyDensity).toBeLessThan(morning.melodyDensity)
-  })
-
-  it('harmonia não é loop: muitos caminhos, nunca repete o acorde', () => {
-    const sequences = new Set<string>()
-    for (let seed = 1; seed <= 24; seed++) {
-      const rand = seeded(seed * 977)
-      let degree = 0
-      const seq: number[] = []
-      for (let i = 0; i < 16; i++) {
-        const next = nextChordDegree(degree, rand)
-        expect(next).not.toBe(degree)
-        expect(next).toBeGreaterThanOrEqual(0)
-        expect(next).toBeLessThanOrEqual(6)
-        seq.push(next)
-        degree = next
-      }
-      sequences.add(seq.join(','))
-    }
-    expect(sequences.size).toBeGreaterThan(18)
-  })
-
-  it('melodia passeia com pausas e fica no registo', () => {
-    const rand = seeded(1234)
-    let degree = 9
-    let pauses = 0
-    const notes = new Set<number>()
-    for (let i = 0; i < 400; i++) {
-      const next = nextMelodyDegree(degree, i % 7, 0.5, rand)
-      if (next === null) { pauses++; continue }
-      expect(next).toBeGreaterThanOrEqual(2)
-      expect(next).toBeLessThanOrEqual(18)
-      degree = next
-      notes.add(next)
-    }
-    expect(pauses).toBeGreaterThan(80)
-    expect(notes.size).toBeGreaterThan(8)
-  })
-
-  it('acordes diatónicos e conversão para MIDI coerentes', () => {
-    const mode = musicProfileFor({ hour: 12, season: 'verao', condition: 'sol', windKmh: 5, holiday: false }).mode
-    expect(chordForDegree(mode, 0)).toHaveLength(4)
-    expect(degreeToMidi(53, mode, 7)).toBe(53 + 12)
-    expect(degreeToMidi(53, mode, 0)).toBe(53)
-  })
-
-  it('preferências: defaults, limites e lixo tolerado', () => {
-    expect(parseMusicPrefs(null)).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true, auto: true })
-    expect(parseMusicPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1, trackId: 'generativa', loop: true, auto: true })
-    expect(parseMusicPrefs('não-json')).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true, auto: true })
+describe('música da aldeia (só ficheiros)', () => {
+  it('preferências: defaults dia/automática, limites e lixo tolerado', () => {
+    expect(parseMusicPrefs(null)).toEqual({ enabled: true, volume: 0.55, trackId: 'dia', loop: true, auto: true })
+    expect(parseMusicPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1, trackId: 'dia', loop: true, auto: true })
+    expect(parseMusicPrefs('não-json')).toEqual({ enabled: true, volume: 0.55, trackId: 'dia', loop: true, auto: true })
+    // faixa generativa antiga migra para dia + automático
+    expect(parseMusicPrefs('{"trackId":"generativa"}')).toMatchObject({ trackId: 'dia', auto: true })
   })
 })
 

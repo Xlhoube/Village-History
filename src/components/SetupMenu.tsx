@@ -14,7 +14,7 @@ import {
   type CloudIdentity, type CloudVillageSummary,
 } from '../engine/cloud'
 import { VisitVillage } from './VisitVillage'
-import type { MusicPrefs } from '../engine/ambientMusic'
+import type { MusicPrefs } from '../engine/musicPlayer'
 import { readNotificationPrefs } from '../notifications'
 import type {
   BiomeId, ResidentSetupOverride, Temperament, VillageSetup,

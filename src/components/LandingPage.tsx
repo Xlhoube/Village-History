@@ -3,7 +3,7 @@ import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, 
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
 import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
-import type { MusicPrefs } from '../engine/ambientMusic'
+import type { MusicPrefs } from '../engine/musicPlayer'
 import type { CloudIdentity } from '../engine/cloud'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
@@ -288,7 +288,7 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
               <InstallButton />
               <p className="landing-music-note">
                 {music.enabled
-                  ? 'Gerada ao vivo no teu aparelho — mar, acordes e pássaros conforme a hora e o tempo. Nunca se repete.'
+                  ? '«Aldeia de dia», «Aldeia à noite» e «Festa na praça» — muda sozinha conforme a hora da aldeia.'
                   : 'Podes ligá-la aqui ou nas Definições, quando quiseres.'}
               </p>
               </SetupMenu>

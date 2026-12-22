@@ -30,7 +30,7 @@ import { simulatedClockProgress } from '../engine/config'
 import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
-import type { MusicPrefs } from '../engine/ambientMusic'
+import type { MusicPrefs } from '../engine/musicPlayer'
 import { effectiveTrackId, nextTrackId, trackById } from '../engine/musicPlayer'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
@@ -97,7 +97,6 @@ export function TopBar({
     return () => clearInterval(id)
   }, [clock.totalTicks, world.lastRealTimestampMs])
   const simClock = simulatedClockProgress(world, nowMs)
-  // Faixa que soa: automática conforme a altura, ou a manual escolhida.
   const musicAuto = music.auto !== false
   const currentTrack = trackById(effectiveTrackId(music, {
     hour: clock.hour,
