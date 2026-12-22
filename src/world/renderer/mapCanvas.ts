@@ -2,18 +2,19 @@
 // partículas), movimento com aceleração/separação, câmara e zoom suaves,
 // luz dia/noite contínua. Respeita prefers-reduced-motion.
 
-import type { Location, WorldState } from '../../types/simulation'
+import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { findPath } from '../locations'
 import {
   anchorForLocation, clampCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
   locationDepthY, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
-  trainOffsetAt, transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
+  transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
 } from './layout'
 import { advanceRoute, clamp, createMotion, damp, smoothPathPoints, startTimedTransition, stepMotion, type VisualMotion } from './motion'
 import {
   buildingSpriteOffsetY, drawResidentSprite, drawStreetLamp, drawTrain, drawTree,
   drawVisitorSprite, getBuildingSprite,
 } from './sprites'
+import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
 
 export const TILE_SIZE = 16
 
@@ -52,7 +53,14 @@ export class VillageCanvasController {
   private userAdjustedCamera = false
   private lastTick: number | null = null
   private trainStartMs: number | null = null
-  private prevVisitorTransport = new Map<string, string>()
+  private busStartMs: number | null = null
+  private boatStartMs: number | null = null
+  private prevVisitors = new Map<string, Visitor>()
+  /** Visitantes que já saíram da simulação mas ainda embarcam visivelmente. */
+  private departing: { v: Visitor; m: VisualMotion; startMs: number }[] = []
+  private departingMotion = new Map<string, VisualMotion>()
+  /** Residentes que embarcaram no autocarro: escondidos até regressarem. */
+  private boardedBus = new Set<string>()
   private particles: Particle[] = []
   private rafId: number | null = null
   private lastTime = 0
@@ -94,6 +102,19 @@ export class VillageCanvasController {
     // visual; a simulação não espera por ela).
     if ((world.clock.hour === 9 || world.clock.hour === 15) && (firstWorld || tickDelta >= 1)) {
       this.trainStartMs = performance.now()
+    }
+    // Autocarro para Gaia de hora em hora (08h-19h) e barco às 11h/17h.
+    if (tickDelta >= 1 && world.clock.hour >= 8 && world.clock.hour <= 19) {
+      const bus = world.services.find((sv) => sv.id === 'srv_autocarro')
+      if (!bus || bus.isOpen) this.busStartMs = performance.now()
+    }
+    if (tickDelta >= 1 && (world.clock.hour === 11 || world.clock.hour === 17) && !world.weather.isSevereStorm) {
+      this.boatStartMs = performance.now()
+    }
+    // Quem regressou de Gaia volta a aparecer.
+    for (const id of this.boardedBus) {
+      const r = world.residents.find((x) => x.id === id)
+      if (!r || r.locationId !== 'paragem_autocarro') this.boardedBus.delete(id)
     }
 
     // Agrupar por local para atribuir slots espaçados à porta/frente —
@@ -175,19 +196,35 @@ export class VillageCanvasController {
     for (const v of world.visitors ?? []) {
       seenV.add(v.id)
       const justArrived = world.clock.totalTicks - v.arrivalTick <= 1
+      if (justArrived && tickDelta >= 1 && !this.prevVisitors.has(v.id)) {
+        if (v.transport === 'comboio') this.trainStartMs = performance.now()
+        else if (!world.weather.isSevereStorm) this.boatStartMs = performance.now()
+      }
       place(this.visitorAgents, v.id, v.locationId,
         justArrived ? (v.transport === 'comboio' ? 'estacao_comboio' : 'cais') : undefined)
     }
     for (const id of this.visitorAgents.keys()) {
       if (!seenV.has(id)) {
+        const gone = this.visitorAgents.get(id)
+        if (gone) this.departingMotion.set(id, gone)
         this.visitorAgents.delete(id); this.agentLoc.delete(id); this.agentAnchor.delete(id)
-        // partida de comboio: o comboio vem buscá-lo à estação
-        if (this.prevVisitorTransport.get(id) === 'comboio' && tickDelta >= 1) {
-          this.trainStartMs = performance.now()
+        // Partida visível: o visitante anda até à estação/cais e embarca,
+        // em vez de desaparecer de repente da aldeia.
+        const prev = this.prevVisitors.get(id)
+        if (prev && tickDelta >= 1 && tickDelta <= 48) {
+          const destId = prev.transport === 'comboio' ? 'estacao_comboio' : 'cais'
+          const dest = world.locations.find((l) => l.id === destId)
+          const m = this.departingMotion.get(id)
+          if (dest && m) {
+            this.departing.push({ v: prev, m, startMs: performance.now() })
+            this.routeTo(world, m, id, destId, anchorForLocation(dest, 0, 1, TILE_SIZE), 1)
+            if (prev.transport === 'comboio') this.trainStartMs = performance.now()
+            else if (!world.weather.isSevereStorm) this.boatStartMs = performance.now()
+          }
         }
       }
     }
-    this.prevVisitorTransport = new Map((world.visitors ?? []).map((v) => [v.id, v.transport]))
+    this.prevVisitors = new Map((world.visitors ?? []).map((v) => [v.id, v]))
   }
 
   /** Constrói a rota visual pelos caminhos da aldeia até à nova âncora. */
@@ -342,6 +379,12 @@ export class VillageCanvasController {
     return {}
   }
 
+  private phaseOf(startMs: number | null, now: number, fn: (s: number) => VehiclePhase | null): VehiclePhase | null {
+    if (startMs === null) return null
+    if (this.reducedMotion) return (now - startMs) / 1000 < 3 ? { offset: 0, phase: 'parado', boarding: 0.5, doorsOpen: true } : null
+    return fn((now - startMs) / 1000)
+  }
+
   private render(now: number, dt: number): void {
     const world = this.world
     if (!world) return
@@ -357,6 +400,32 @@ export class VillageCanvasController {
     // mudam de local; depois passeio ocioso à volta da âncora (a aldeia
     // mexe a 1x/4x em vez de ficar congelada até ao próximo tick).
     const sleeping = new Set(world.residents.filter((r) => r.statusIcon === 'sleeping').map((r) => r.id))
+    const busPhase = this.phaseOf(this.busStartMs, now, busPhaseAt)
+    if (!busPhase) this.busStartMs = null
+    const boatPhase = this.phaseOf(this.boatStartMs, now, boatPhaseAt)
+    if (!boatPhase) this.boatStartMs = null
+    const trainPhase = this.phaseOf(this.trainStartMs, now, trainPhaseAt)
+    if (!trainPhase) this.trainStartMs = null
+    const paragem = world.locations.find((l) => l.id === 'paragem_autocarro')
+    const busDoor: Pt | null = paragem
+      ? { x: (paragem.x + paragem.w / 2) * TILE_SIZE + 18, y: (paragem.y + paragem.h) * TILE_SIZE + 16 } : null
+    // Embarque no autocarro: quem vai para Gaia anda até à porta e entra;
+    // depois fica escondido (está em Gaia) até regressar à aldeia.
+    if (busPhase?.doorsOpen && busDoor) {
+      for (const r of world.residents) {
+        if (!r.alive || r.emigrated || r.locationId !== 'paragem_autocarro' || r.statusIcon !== 'traveling') continue
+        const m = this.agents.get(r.id)
+        if (!m) continue
+        m.transition = null; m.route = []
+        m.targetX = busDoor.x; m.targetY = busDoor.y; m.boost = 1.6
+        if (Math.hypot(m.x - busDoor.x, m.y - busDoor.y) < 7 && busPhase.boarding > 0.45) this.boardedBus.add(r.id)
+      }
+    }
+    // Visitantes a partir: andam até ao veículo durante a paragem.
+    this.departing = this.departing.filter((d) => (now - d.startMs) / 1000 < VEHICLE_TOTAL + 2)
+    for (const d of this.departing) {
+      if (d.m.transition || d.m.route.length > 0) advanceRoute(d.m, dt, [], this.reducedMotion)
+    }
     const entries: [string, VisualMotion][] = [...this.agents.entries(), ...this.visitorAgents.entries()]
     const all = entries.map(([, m]) => m)
     for (const [id, m] of entries) {
@@ -447,19 +516,31 @@ export class VillageCanvasController {
       }
     }
     const cais = world.locations.find((l) => l.id === 'cais')
-    if (cais) items.push({ y: (cais.y + cais.h) * TILE_SIZE, draw: () => this.drawBoat(ctx, world, now) })
+    if (cais && boatPhase) {
+      const fx = (cais.x + cais.w / 2 - 0.6) * TILE_SIZE + boatPhase.offset
+      const fy = (cais.y + cais.h - 0.3) * TILE_SIZE
+      items.push({ y: fy + 8, draw: () => drawFerry(ctx, fx, fy, now, boatPhase, lightsOn, this.reducedMotion) })
+    } else if (cais) items.push({ y: (cais.y + cais.h) * TILE_SIZE, draw: () => this.drawBoat(ctx, world, now) })
+    // autocarro para Gaia sobre a estrada da paragem
+    if (paragem && busPhase) {
+      const bx = (paragem.x + paragem.w / 2) * TILE_SIZE + busPhase.offset
+      const by = (paragem.y + paragem.h) * TILE_SIZE + 18
+      items.push({ y: by + 4, draw: () => {
+        ctx.save()
+        ctx.fillStyle = 'rgba(70,72,78,0.85)'
+        ctx.fillRect((paragem.x - 4) * TILE_SIZE, by - 9, (paragem.w + 9) * TILE_SIZE, 17)
+        ctx.fillStyle = 'rgba(255,255,255,0.75)'
+        for (let i = 0; i < 9; i++) ctx.fillRect((paragem.x - 3.6 + i * 1.6) * TILE_SIZE, by - 1.4, 14, 2.6)
+        ctx.restore()
+        drawBus(ctx, bx, by, now, busPhase, lightsOn)
+      } })
+    }
     // comboio na estação (atrás de quem está na plataforma, à frente da fachada)
     const station = world.locations.find((l) => l.id === 'estacao_comboio')
-    if (station && this.trainStartMs !== null) {
-      const elapsed = (now - this.trainStartMs) / 1000
-      const offset = this.reducedMotion ? (elapsed < 3 ? 0 : null) : trainOffsetAt(elapsed)
-      if (offset === null) this.trainStartMs = null
-      else {
-        const cx = (station.x + station.w / 2) * TILE_SIZE + offset
-        const baseY = (station.y + station.h) * TILE_SIZE - 3
-        const moving = Math.abs(offset) > 1
-        items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, moving, lightsOn) })
-      }
+    if (station && trainPhase) {
+      const cx = (station.x + station.w / 2) * TILE_SIZE + trainPhase.offset
+      const baseY = (station.y + station.h) * TILE_SIZE - 3
+      items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, trainPhase.phase !== 'parado', lightsOn, trainPhase.doorsOpen) })
     }
     for (const r of world.residents) {
       if (!r.alive || r.emigrated) continue
@@ -469,6 +550,7 @@ export class VillageCanvasController {
       // Só aparece se estiver selecionado/seguido (para não se perder).
       const asleepAtHome = r.statusIcon === 'sleeping' && r.locationId === r.homeId && !vis.transition && vis.route.length === 0
       if (asleepAtHome && r.id !== this.selectedResidentId && r.id !== this.followResidentId) continue
+      if (this.boardedBus.has(r.id)) continue // embarcou para Gaia
       items.push({
         y: vis.y + 6,
         draw: () => drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving, vis, this.reducedMotion),
@@ -481,6 +563,16 @@ export class VillageCanvasController {
         y: vis.y + 6,
         draw: () => drawVisitorSprite(ctx, v.kind, v.firstName, vis.x, vis.y, now, vis, vis.moving, this.reducedMotion),
       })
+    }
+    for (const d of this.departing) {
+      const age = (now - d.startMs) / 1000
+      const alpha = age < VEHICLE_TOTAL - 1.6 ? 1 : Math.max(0, (VEHICLE_TOTAL - age) / 1.6)
+      if (alpha <= 0) continue
+      items.push({ y: d.m.y + 6, draw: () => {
+        ctx.save(); ctx.globalAlpha = alpha
+        drawVisitorSprite(ctx, d.v.kind, d.v.firstName, d.m.x, d.m.y, now, d.m, d.m.moving, this.reducedMotion)
+        ctx.restore()
+      } })
     }
     items.sort((a, b) => a.y - b.y).forEach((i) => i.draw())
 

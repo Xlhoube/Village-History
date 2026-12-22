@@ -1,0 +1,33 @@
+/* Ecrã total da aldeia: mapa a preencher tudo, barra fina sobreposta. */
+.map-card.map-fullscreen {
+  position: fixed; inset: 0; z-index: 1200; margin: 0; border-radius: 0;
+  display: flex; flex-direction: column; background: #20303a;
+}
+.map-card.map-fullscreen .map-viewport {
+  flex: 1 1 auto; width: 100% !important; height: auto !important;
+  aspect-ratio: auto !important; min-height: 0;
+}
+.map-card.map-fullscreen .map-footer { display: none; }
+.map-fs-bar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 30;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(18,28,36,.72), rgba(18,28,36,0));
+  color: #fff; font-size: .82rem;
+}
+.map-fs-bar > * { pointer-events: auto; }
+.map-fs-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-fs-clock { opacity: .92; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.map-fs-spacer { flex: 1; }
+.map-fs-btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 36px;
+  padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+  background: rgba(18,28,36,.55); color: #fff; font: inherit; font-size: .8rem;
+  cursor: pointer; backdrop-filter: blur(4px);
+}
+.map-fs-btn:hover, .map-fs-btn:focus-visible { background: rgba(18,28,36,.85); }
+.map-fs-btn[aria-pressed="true"] { background: #1d6f4e; border-color: #1d6f4e; }
+@media (max-width: 560px) {
+  .map-fs-title { display: none; }
+  .map-fs-btn { padding: 5px 8px; }
+}

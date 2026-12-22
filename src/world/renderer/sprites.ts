@@ -684,7 +684,7 @@ export function drawPineTree(ctx: CanvasRenderingContext2D, x: number, y: number
  * Comboio regional a passar/parar na estação. `x` é o centro, `baseY` a linha
  * dos carris; viaja para oeste (frente à esquerda).
  */
-export function drawTrain(ctx: CanvasRenderingContext2D, x: number, baseY: number, timeMs: number, moving: boolean, lightsOn: boolean): void {
+export function drawTrain(ctx: CanvasRenderingContext2D, x: number, baseY: number, timeMs: number, moving: boolean, lightsOn: boolean, doorsOpen = false): void {
   const carW = 74, carH = 27, gap = 5
   const totalW = carW * 3 + gap * 2
   const startX = x - totalW / 2
@@ -720,7 +720,13 @@ export function drawTrain(ctx: CanvasRenderingContext2D, x: number, baseY: numbe
       rr(ctx, wx, topY + 6, 11, 9, 2); ctx.fill()
       ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(wx + 1.5, topY + 7, 3.4, 7)
     }
-    ctx.fillStyle = '#8fa5b8'; rr(ctx, cx0 + carW - 11, topY + 5, 8, carH - 8, 2); ctx.fill()
+    if (doorsOpen) {
+      ctx.fillStyle = '#ffe9a8'; rr(ctx, cx0 + carW - 12, topY + 4, 10, carH - 6, 2); ctx.fill()
+      ctx.fillStyle = 'rgba(255,220,140,0.35)'
+      ctx.beginPath(); ctx.ellipse(cx0 + carW - 7, baseY + 1, 11, 3.2, 0, 0, Math.PI * 2); ctx.fill()
+    } else {
+      ctx.fillStyle = '#8fa5b8'; rr(ctx, cx0 + carW - 11, topY + 5, 8, carH - 8, 2); ctx.fill()
+    }
     // bogies/rodas
     ctx.fillStyle = '#2c3540'
     for (const bx of [cx0 + 10, cx0 + carW - 18]) {

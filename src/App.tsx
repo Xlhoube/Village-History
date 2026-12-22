@@ -584,6 +584,8 @@ export function App() {
               }}
               onStopFollow={() => setFollowResidentId(null)}
               onCapturePhoto={handleCapturePhoto}
+              speed={currentSpeed}
+              onSpeedChange={handleSpeedChange}
             />
 
             {selectedResident ? (

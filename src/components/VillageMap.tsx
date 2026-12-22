@@ -1,6 +1,7 @@
-import { AlertTriangle, Crosshair, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { AlertTriangle, Crosshair, Maximize, Maximize2, Menu, Minimize, Pause, Play, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { PhotoSnapshot, WorldState } from '../types/simulation'
+import type { PhotoSnapshot, SimSpeed, WorldState } from '../types/simulation'
+import '../fullscreen.css'
 import { WEATHER_LABELS } from '../engine/weather'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
 
@@ -14,6 +15,8 @@ interface VillageMapProps {
   onSelectLocation: (id: string) => void
   onStopFollow: () => void
   onCapturePhoto: (photo: PhotoSnapshot) => void
+  speed?: SimSpeed
+  onSpeedChange?: (speed: SimSpeed) => void
 }
 
 export function VillageMap({
@@ -26,6 +29,8 @@ export function VillageMap({
   onSelectLocation,
   onStopFollow,
   onCapturePhoto,
+  speed = 1,
+  onSpeedChange,
 }: VillageMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -38,6 +43,40 @@ export function VillageMap({
     moved: false,
   })
   const [dismissedEvents, setDismissedEvents] = useState<Set<string>>(new Set())
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const nativeFsRef = useRef(false)
+
+  const enterFullscreen = async () => {
+    setFullscreen(true)
+    try {
+      await cardRef.current?.requestFullscreen?.()
+      nativeFsRef.current = !!document.fullscreenElement
+    } catch { nativeFsRef.current = false /* fallback CSS */ }
+  }
+  const exitFullscreen = async () => {
+    setFullscreen(false)
+    if (document.fullscreenElement) { try { await document.exitFullscreen() } catch { /* já saiu */ } }
+    nativeFsRef.current = false
+  }
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement && nativeFsRef.current) { nativeFsRef.current = false; setFullscreen(false) } }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullscreen(false) }
+    document.addEventListener('fullscreenchange', onChange)
+    window.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('fullscreenchange', onChange); window.removeEventListener('keydown', onKey) }
+  }, [])
+  // Ao entrar/sair do ecrã total, reenquadrar a aldeia inteira.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const c = containerRef.current
+      if (c && controllerRef.current) {
+        const r = c.getBoundingClientRect()
+        controllerRef.current.fitToViewport(r.width, r.height, true)
+      }
+    }, 60)
+    return () => clearTimeout(t)
+  }, [fullscreen])
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const pinchRef = useRef<number | null>(null)
 
@@ -138,7 +177,7 @@ export function VillageMap({
   const followed = followResidentId ? world.residents.find((r) => r.id === followResidentId) : null
 
   return (
-    <div className="map-card" id="mapa-vivo">
+    <div ref={cardRef} className={`map-card${fullscreen ? ' map-fullscreen' : ''}`} id="mapa-vivo">
       <div
         ref={containerRef}
         className="map-viewport"
@@ -196,6 +235,35 @@ export function VillageMap({
       >
         <canvas ref={canvasRef} id="village-map-canvas" role="img" aria-label="Mapa vivo da aldeia. Alternativa operável por teclado: separadores Residentes e Serviços." />
 
+        {fullscreen && (
+          <div className="map-fs-bar" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+            <span className="map-fs-title">{world.villageName}</span>
+            <span className="map-fs-clock">
+              {String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}
+              {' · '}{String(world.clock.hour).padStart(2, '0')}:00
+            </span>
+            <span className="map-fs-spacer" />
+            {onSpeedChange && (
+              <>
+                <button type="button" className="map-fs-btn" aria-pressed={speed === 0}
+                  aria-label={speed === 0 ? 'Retomar' : 'Pausa'} title={speed === 0 ? 'Retomar' : 'Pausa'}
+                  onClick={() => onSpeedChange(speed === 0 ? 1 : 0)}>
+                  {speed === 0 ? <Play size={14} /> : <Pause size={14} />}
+                </button>
+                {([1, 4, 16] as SimSpeed[]).map((v) => (
+                  <button key={v} type="button" className="map-fs-btn" aria-pressed={speed === v}
+                    aria-label={`Velocidade ${v}x`} onClick={() => onSpeedChange(v)}>{v}x</button>
+                ))}
+              </>
+            )}
+            <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Menu">
+              <Menu size={14} /> Menu
+            </button>
+            <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Sair do ecrã inteiro">
+              <Minimize size={14} /> Sair
+            </button>
+          </div>
+        )}
         {/* Faixa superior livre: seguir fica pequeno no topo; avisos e zoom
             vão para baixo, sem tapar mar/praia/estação. */}
         {followed && (
@@ -237,6 +305,10 @@ export function VillageMap({
             </button>
             <button type="button" className="zoom-btn" onClick={resetView} title="Centrar mapa" aria-label="Centrar mapa">
               <Maximize2 size={14} />
+            </button>
+            <button type="button" className="zoom-btn" onClick={fullscreen ? exitFullscreen : enterFullscreen}
+              title={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'} aria-label={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
+              {fullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
             </button>
           </div>
         </div>
