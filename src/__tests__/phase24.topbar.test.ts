@@ -20,7 +20,7 @@ describe('Barra superior redesenhada: duas linhas com papéis claros', () => {
     for (const id of ['config-btn', 'export-btn', 'import-btn', 'destiny-btn', 'step-1h-btn', 'step-1d-btn', 'step-1w-btn']) {
       expect(topBar).toContain(`id="${id}"`)
     }
-    expect(topBar).toContain('<InstallButton compact />')
+    expect(topBar).toContain('<InstallButton />')
     expect(topBar).toContain('aria-label="Tema da página"')
   })
 

@@ -1080,3 +1080,41 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .menu-toggle{padding:6px 9px}
   .brand-title{font-size:.94rem}
 }
+
+/* --- Refinamento barra/navegação mobile (2026-12-22) ---
+   Uma linha principal limpa (nome completo + estado compacto + Menu
+   alinhados), tempo em duas filas largas e secções em grelha 3×3. */
+.topbar-menu .install-btn{font-size:.88rem;font-weight:600;gap:10px}
+@media (max-width:640px){
+  .topbar{gap:8px;padding:8px 10px}
+  .topbar-main{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px}
+  .brand-group{align-self:center;min-width:0}
+  .brand-text{display:flex;align-items:center;min-width:0}
+  .brand-title{font-size:1.02rem;line-height:1;white-space:nowrap;overflow:visible;text-overflow:clip}
+  .brand-subtitle{display:none}
+  .status-strip{margin-left:0;flex-wrap:nowrap;justify-content:flex-end;gap:4px;min-width:0;overflow:hidden}
+  .status-strip .metric-chip{flex:none;min-height:32px;padding:4px 8px;font-size:.74rem}
+  .clock-date{display:none}
+  .clock-chip{position:relative;overflow:hidden}
+  .weather-label{display:none}
+  .metric-chip.holiday{display:none}
+  .topbar-menu-wrap{align-self:center}
+  .menu-toggle{min-height:44px;height:44px;padding:6px 11px;align-items:center}
+  .time-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"speed speed" "step destiny";gap:6px;align-items:stretch}
+  .speed-bar{grid-area:speed;display:flex}
+  .step-bar{grid-area:step;display:flex;min-width:0}
+  .speed-btn,.step-btn{flex:1 1 0;min-width:0;min-height:44px;padding:6px 4px;font-size:.8rem}
+  .destiny-btn{grid-area:destiny;margin-left:0;min-height:44px;padding:6px 12px;white-space:nowrap}
+  .destiny-label{display:inline}
+  .nav-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px;overflow:visible}
+  .nav-tab{flex:none;width:100%;min-width:0;min-height:48px;margin:0;padding:6px 2px;flex-direction:column;justify-content:center;gap:2px;font-size:.74rem;line-height:1.1;text-align:center}
+  .nav-tab svg{flex:none}
+}
+@media (max-width:380px){
+  .topbar-main{gap:6px}
+  .brand-title{font-size:.98rem}
+  .status-strip .metric-chip{padding:4px 6px;font-size:.72rem}
+  .menu-toggle{padding:6px 8px}
+  .menu-toggle-label{display:inline}
+  .destiny-btn{padding:6px 9px}
+}

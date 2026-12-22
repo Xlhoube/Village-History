@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
+import { BarChart3, BookOpen, CircleHelp, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ConfigModal } from './components/ConfigModal'
 import { Modal } from './components/Modal'
@@ -539,11 +539,11 @@ export function App() {
         <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} aria-current={activeTab === 'estatisticas' ? 'page' : undefined} onClick={() => switchTab('estatisticas')}>
           <BarChart3 size={15} /> Estatísticas
         </button>
-        <button type="button" className="nav-tab" onClick={() => setShowOnboarding(true)} aria-label="Reabrir ajuda">
-          Ajuda
-        </button>
         <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} aria-current={activeTab === 'familias' ? 'page' : undefined} onClick={() => switchTab('familias')}>
           <GitFork size={15} /> Famílias
+        </button>
+        <button type="button" className="nav-tab" onClick={() => setShowOnboarding(true)} aria-label="Reabrir ajuda">
+          <CircleHelp size={15} /> Ajuda
         </button>
       </nav>
 

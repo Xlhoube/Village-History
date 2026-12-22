@@ -151,7 +151,7 @@ export function TopBar({
 
         <div className="status-strip">
           <span className="metric-chip mono clock-chip" title="Relógio simulado (minutos a avançar; 1h real = 1 dia na aldeia)">
-            {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · {simClock.label}
+            <span className="clock-date">{WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · </span><span className="clock-time">{simClock.label}</span>
             <span className="clock-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
             </span>
@@ -241,7 +241,7 @@ export function TopBar({
 
               <div className="menu-section" role="group" aria-label="App e dados">
                 <span className="menu-section-title" aria-hidden="true">App e dados</span>
-                <InstallButton compact />
+                <InstallButton />
                 <button id="export-btn" type="button" className="menu-item" onClick={runAndClose(onExport)}>
                   <Download size={16} aria-hidden="true" />
                   <span>Exportar</span>

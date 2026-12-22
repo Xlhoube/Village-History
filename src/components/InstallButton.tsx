@@ -5,7 +5,7 @@ import { canPromptInstall, isIos, isStandalone, promptInstall, subscribeInstall 
 /** Botão «Instalar app»: usa o prompt nativo quando existe; sem prompt
  *  (iOS/Safari, Android sem critério), mostra instruções claras.
  *  Desaparece quando a app já está instalada (standalone). */
-export function InstallButton({ compact = false }: { compact?: boolean }) {
+export function InstallButton() {
   const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false)
   const standalone = useSyncExternalStore(subscribeInstall, isStandalone, () => false)
   const [showHelp, setShowHelp] = useState(false)
@@ -33,8 +33,8 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
         title="Instalar a Aldeia Viva neste aparelho"
         aria-label="Instalar a Aldeia Viva neste aparelho"
       >
-        <Download size={compact ? 13 : 15} aria-hidden="true" />
-        <span className={compact ? 'btn-label' : undefined}>Instalar app</span>
+        <Download size={16} aria-hidden="true" />
+        <span>Instalar app</span>
       </button>
       {showHelp && (
         <span className="install-help" role="note">
