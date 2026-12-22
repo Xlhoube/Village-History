@@ -83,6 +83,8 @@ var _press_pos := Vector2.ZERO
 var _press_time := 0.0
 var _press_moved := 0.0
 var _mouse_down := false
+var _drag_zoomed := false  # arrasto a zoom 1 aproxima uma vez (senão o pan é ~nulo)
+var zoom_acc := 0.0
 var _last_tap_time := -10.0
 var _last_tap_pos := Vector2.ZERO
 
@@ -150,6 +152,26 @@ func _poll_capture() -> void:
 	img.resize(480, int(480.0 * img.get_height() / maxf(1.0, img.get_width())))
 	var b64 := Marshalls.raw_to_base64(img.save_png_to_buffer())
 	JavaScriptBridge.eval("window.parent.postMessage({type:'aldeia-godot-photo',dataUrl:%s}, window.location.origin)" % JSON.stringify("data:image/png;base64," + b64))
+
+func _poll_zoom_cmd() -> void:
+	# Botões +/−/⌂ da app (overlay HTML): navegação garantida mesmo
+	# se o browser roubar a pinça/arrasto ao canvas no telemóvel.
+	if not OS.has_feature("web"):
+		return
+	var cmd = JavaScriptBridge.eval(
+		"window.__aldeiaZoomCmd ? (function(c){window.__aldeiaZoomCmd='';return c})(window.__aldeiaZoomCmd) : ''")
+	var center := get_viewport_rect().size / 2.0
+	match str(cmd):
+		"in":
+			_zoom_at(center, 1.45)
+		"out":
+			_zoom_at(center, 1.0 / 1.45)
+		"reset":
+			cam_zoom = ZOOM_MIN
+			cam_center = Vector2(W / 2.0, H / 2.0)
+			_clamp_cam()
+			cam_touched = true
+			queue_redraw()
 
 func _announce_ready() -> void:
 	# Repete até a app confirmar (__aldeiaReadyAck): um único postMessage
@@ -303,6 +325,10 @@ func _process(delta: float) -> void:
 		poll_acc = 0.0
 		_poll_js_state()
 		_poll_capture()
+	zoom_acc += delta
+	if zoom_acc >= 0.12:
+		zoom_acc = 0.0
+		_poll_zoom_cmd()
 	if real:
 		for id in people:
 			var c: Dictionary = people[id]
@@ -404,6 +430,16 @@ func _begin_press(at: Vector2) -> void:
 	_press_pos = at
 	_press_time = t
 	_press_moved = 0.0
+	_drag_zoomed = false
+
+func _drag_pan(relative: Vector2) -> void:
+	# A zoom 1 a aldeia encaixa no ecrã e o pan fica preso a ±70px do
+	# mundo: arrastar parecia não fazer nada. O 1.º arrasto aproxima
+	# para 1,7× no ponto tocado e só depois faz pan — navegar sente-se.
+	if cam_zoom < 1.3 and not _drag_zoomed:
+		_drag_zoomed = true
+		_zoom_at(_press_pos, 1.7 / cam_zoom)
+	_pan_by(relative)
 
 func _end_press(at: Vector2) -> void:
 	# Toque/clique curto e quase sem mexer = selecionar; arrastar = navegar.
@@ -437,7 +473,7 @@ func _input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		_press_moved += mm.relative.length()
 		if _press_moved > 6.0:
-			_pan_by(mm.relative)
+			_drag_pan(mm.relative)
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
@@ -464,7 +500,7 @@ func _input(event: InputEvent) -> void:
 		if _touches.size() == 1:
 			_press_moved += sd.relative.length()
 			if _press_moved > 6.0:
-				_pan_by(sd.relative)
+				_drag_pan(sd.relative)
 		elif _touches.size() == 2:
 			var pts: Array = _touches.values()
 			var dist: float = pts[0].distance_to(pts[1])
@@ -562,7 +598,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(14, bar_h * 0.68), head,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.46), Color(1, 0.98, 0.92))
 	if not cam_touched:
-		var hint := "Arrasta para navegar · roda ou pinça para zoom"
+		var hint := "Arrasta para navegar · pinça ou botões +/− para zoom"
 		var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		var hp := Vector2((vp.x - hw) / 2.0, vp.y - 14.0)
 		draw_rect(Rect2(hp + Vector2(-10, -18), Vector2(hw + 20, 26)),

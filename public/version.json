@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.47",
+  "version": "2026.12.22.48",
   "notes": [
-    "O tempo da aldeia passa a ler-se «1ª Gen, dia 1 ano 1» na barra, no mapa, no diário, na Gazeta e nas visitas — contado desde a fundação, com a data do calendário como informação secundária."
+    "Mapa navegável no telemóvel a sério: arrastar aproxima e desloca, pinça já não é roubada pelo browser e há botões +/−/⌂ no canto do mapa."
   ]
 }

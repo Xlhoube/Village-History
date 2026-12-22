@@ -15,7 +15,7 @@ interface Props {
   onCapturePhoto?: (photo: PhotoSnapshot) => void
   onFallback: (reason: string) => void
 }
-declare global { interface Window { aldeiaStateJson?: string; aldeiaVisitStateJson?: string } }
+declare global { interface Window { aldeiaStateJson?: string; aldeiaVisitStateJson?: string; __aldeiaZoomCmd?: string } }
 
 /** Mapa Godot embutido — o único mapa, sem ecrã de apresentação.
  * Estado real via window.aldeiaStateJson; cliques/ready/foto do dia
@@ -106,10 +106,23 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
     return () => { window.removeEventListener('message', onMessage); clearTimeout(slowTimer); clearInterval(tick) }
   }, [attempt])
 
+  // Botões de zoom no overlay: navegação garantida no telemóvel mesmo
+  // se o browser roubar a pinça/arrasto ao canvas do Godot.
+  const zoomCmd = (cmd: 'in' | 'out' | 'reset') => {
+    const win = frameRef.current?.contentWindow as (Window & { __aldeiaZoomCmd?: string }) | null
+    if (win) win.__aldeiaZoomCmd = cmd
+  }
   return (
     <div className="godot-map-wrap">
       <iframe key={attempt} ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
         src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}${isVisit ? '&state=visit' : ''}`} title={isVisit ? "Mapa da aldeia visitada em Godot" : "Mapa da aldeia em Godot"} allow="fullscreen" />
+      {ready && (
+        <div className="godot-map-zoom" role="group" aria-label="Zoom do mapa">
+          <button type="button" onClick={() => zoomCmd('in')} aria-label="Aproximar mapa" title="Aproximar">+</button>
+          <button type="button" onClick={() => zoomCmd('out')} aria-label="Afastar mapa" title="Afastar">−</button>
+          <button type="button" onClick={() => zoomCmd('reset')} aria-label="Ver aldeia inteira" title="Ver aldeia inteira">⌂</button>
+        </div>
+      )}
       {!ready && (
         <span className="godot-map-loading" role="status">
           <span className="godot-map-spinner" aria-hidden="true" />
