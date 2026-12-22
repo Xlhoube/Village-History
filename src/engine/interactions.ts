@@ -20,7 +20,7 @@ import type {
 } from '../types/simulation'
 import { ensureVillageProfile } from './biomes'
 import { addDiaryEntry } from './diary'
-import { ensureGovernment } from './government'
+import { ensureGovernment, recordLedger } from './government'
 import { generateNeighborVillages } from './neighbors'
 import { chance, pickOne } from './prng'
 import { emigrateResident } from './lifecycle'
@@ -316,7 +316,9 @@ export function applyOutgoingSent(
     const isLocal = exchangeId.startsWith('local_')
     if (isLocal && draft.price) {
       const gov = ensureGovernment(state)
+      const beforeTrade = gov.budget
       gov.budget = Math.min(5000, gov.budget + draft.price)
+      recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade)
       iv.totalTradeRevenue += draft.price
     }
     const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? 'autocarro')} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`
@@ -380,6 +382,7 @@ export function applyIncomingExchange(
       verdict = { accepted: false, reason: 'a Junta não tem orçamento' }
     } else {
       gov.budget -= exchange.price
+      recordLedger(state, `Importação de ${exchange.fromVillageName}`, -exchange.price)
       profile.resources[exchange.good] = stock + exchange.quantity
       iv.totalTradeSpent += exchange.price
       const text = `Chegou ${transportLabel(exchange.transport ?? 'autocarro')} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${eur(exchange.price)}.`

@@ -11,6 +11,7 @@ import type { CourseArea, PublicOpinion, Resident, Service, WorldState } from '.
 import { addDiaryEntry } from './diary'
 import { skillOf } from '../agents/skills'
 import { eur } from '../format'
+import { recordLedger } from './government'
 
 export const SUBSIDY_COOLDOWN_TICKS = 24 * 60
 export const SUBSIDY_REFUSAL_COOLDOWN_TICKS = 24 * 30
@@ -153,7 +154,7 @@ export function transferServiceSale(state: WorldState, s: Service, buyer: Reside
   buyer.money -= paid
   const previous = state.residents.find((r) => r.id === sale.previousOwnerId && r.alive)
   if (previous) previous.money += Math.round(paid / 2)
-  if (state.government) state.government.budget = Math.min(5000, state.government.budget + (paid - Math.round(paid / 2)))
+  if (state.government) { const beforeSale = state.government.budget; state.government.budget = Math.min(5000, state.government.budget + (paid - Math.round(paid / 2))); recordLedger(state, `Venda de ${s.name} (parte da Junta)`, state.government.budget - beforeSale) }
   s.forSale = null
   s.permanentlyClosed = false
   s.isOpen = true

@@ -567,6 +567,8 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   nextElectionYear?: number;
   /** Cooldown por tipo de proposta rejeitada/expirada: chave -> tick até ao qual não volta. */
   proposalCooldowns?: Record<string, number>;
+  /** Livro de caixa da Junta: entradas (+) e saídas (−), mais recente primeiro. */
+  ledger?: { tick:number; label:string; amount:number }[];
 }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */

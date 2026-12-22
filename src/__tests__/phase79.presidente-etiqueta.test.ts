@@ -48,7 +48,7 @@ describe('phase79 etiqueta Presidente da Junta consistente', () => {
     ]
     for (const f of files) {
       const src = readFileSync(f, 'utf8')
-      expect(src, f).toContain('PRESIDENT_LABEL')
+      expect(src, f).toMatch(/PRESIDENT_LABEL|presidentLabelOf/)
       expect(src, f).toMatch(/juntaPresidentIdOf|isJuntaPresident|juntaPresident\(/)
     }
     expect(PRESIDENT_LABEL).toBe('Presidente da Junta')

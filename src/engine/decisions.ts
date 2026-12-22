@@ -8,7 +8,7 @@ import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, stepGovernmentBudget, stepGovernmentSuccession } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, stepGovernmentBudget, stepGovernmentSuccession } from './government'
 import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
@@ -481,6 +481,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
   }
 
   gov.budget = Math.round((gov.budget - cost) * 100) / 100
+  recordLedger(state, card.title, -cost)
   if (gov.proposalCooldowns) delete gov.proposalCooldowns[proposalCooldownKey(card)]
   recordGovernmentOutcome(state, card.title, 'aprovada', cost)
   let msg = ''
@@ -490,7 +491,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
       buildNewHouse(state, slot)
       msg = 'Licença aprovada: uma nova casa foi construída.'
     } else {
-      gov.budget += cost
+      gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost)
       msg = 'Não há terreno livre — o orçamento foi devolvido.'
     }
   } else if (card.kind === 'apartamentos') {
@@ -502,19 +503,19 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
         if (r) addMemory(state, r, { type: 'evento', summary: `A nossa casa antiga (${result.oldName}) foi demolida e fomos realojados no ${result.location.name}, no mesmo lugar.`, importance: 7, valence: 3, locationId: result.location.id })
       }
     } else {
-      gov.budget += cost
+      gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost)
       msg = 'Já não é possível construir apartamentos ali — o orçamento foi devolvido.'
     }
   } else if (card.kind === 'novo_servico') {
     const founder = state.residents.find((r) => r.id === card.targetId)
     const service = founder ? openNextBusiness(state, founder, card.businessId) : null
     if (service) msg = `Licença aprovada: abriu ${service.name}!`
-    else { gov.budget += cost; msg = 'Não foi possível abrir o serviço — orçamento devolvido.' }
+    else { gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost); msg = 'Não foi possível abrir o serviço — orçamento devolvido.' }
   } else if (card.kind === 'alojamento') {
     const founder = state.residents.find((r) => r.id === card.requesterId) ?? requester
     const result = founder ? buildOrExpandLodging(state, founder) : null
     if (result) msg = `Licença aprovada: ${result}`
-    else { gov.budget += cost; msg = 'Não foi possível criar alojamento — orçamento devolvido.' }
+    else { gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost); msg = 'Não foi possível criar alojamento — orçamento devolvido.' }
   } else if (card.kind === 'obras') {
     for (const r of state.residents) if (r.alive && !r.emigrated) shiftMood(r, 3)
     msg = 'Obras aprovadas: Praça e passeios renovados.'

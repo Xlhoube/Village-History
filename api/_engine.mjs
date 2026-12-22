@@ -363,6 +363,7 @@ function ensureGovernment(state) {
 	}
 	gov.nextElectionYear ??= nextOctoberElectionYear(state.clock);
 	gov.proposalCooldowns ??= {};
+	gov.ledger ??= [];
 	juntaPresident(state);
 	return state.government;
 }
@@ -376,7 +377,18 @@ function stepGovernmentBudget(state) {
 	const grant = gov.monthlyGrant + pop * 5;
 	const before = gov.budget;
 	gov.budget = Math.min(BUDGET_CAP, gov.budget + grant);
+	recordLedger(state, "Dotação mensal", gov.budget - before);
 	return gov.budget - before;
+}
+/** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */
+function recordLedger(state, label, amount) {
+	if (!amount) return;
+	const gov = ensureGovernment(state);
+	gov.ledger = [{
+		tick: state.clock.totalTicks,
+		label,
+		amount: round2(amount)
+	}, ...gov.ledger ?? []].slice(0, 40);
 }
 function recordGovernmentOutcome(state, title, outcome, cost) {
 	const gov = ensureGovernment(state);
@@ -470,6 +482,7 @@ function collectLocalTaxes(state) {
 		budgetAfter: gov.budget,
 		satisfaction: gov.taxSatisfaction
 	};
+	recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total);
 	gov.lastTaxReport = report;
 	gov.taxHistory = [report, ...gov.taxHistory ?? []].slice(0, 12);
 	return report;
@@ -9582,7 +9595,9 @@ function applyOutgoingSent(state, draft, exchangeId) {
 		iv.lastTradeDayKey = today;
 		if (exchangeId.startsWith("local_") && draft.price) {
 			const gov = ensureGovernment(state);
+			const beforeTrade = gov.budget;
 			gov.budget = Math.min(5e3, gov.budget + draft.price);
+			recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade);
 			iv.totalTradeRevenue += draft.price;
 		}
 		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? "autocarro")} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`;

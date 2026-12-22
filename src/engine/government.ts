@@ -197,6 +197,7 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   }
   gov.nextElectionYear ??= nextOctoberElectionYear(state.clock)
   gov.proposalCooldowns ??= {}
+  gov.ledger ??= []
   juntaPresident(state)
   return state.government
 }
@@ -211,7 +212,15 @@ export function stepGovernmentBudget(state: WorldState): number {
   const grant = gov.monthlyGrant + pop * 5
   const before = gov.budget
   gov.budget = Math.min(BUDGET_CAP, gov.budget + grant)
+  recordLedger(state, 'Dotação mensal', gov.budget - before)
   return gov.budget - before
+}
+
+/** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */
+export function recordLedger(state: WorldState, label: string, amount: number): void {
+  if (!amount) return
+  const gov = ensureGovernment(state)
+  gov.ledger = [{ tick: state.clock.totalTicks, label, amount: round2(amount) }, ...(gov.ledger ?? [])].slice(0, 40)
 }
 
 export function recordGovernmentOutcome(
@@ -322,6 +331,7 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
     taxpayers: factor > 0 ? residents.length : 0, servicesTaxed: factor > 0 ? services.length : 0, exempt,
     budgetAfter: gov.budget, satisfaction: gov.taxSatisfaction,
   }
+  recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total)
   gov.lastTaxReport = report
   gov.taxHistory = [report, ...(gov.taxHistory ?? [])].slice(0, 12)
   return report
