@@ -9,7 +9,7 @@ import type {
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs } from './config'
+import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs, preserveStepProgress } from './config'
 import { invokeDestiny } from './destiny'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -88,9 +88,9 @@ export class SimulationBridge {
   stepHours(hours: number): void {
     if (this.worker) this.worker.postMessage({ type: 'STEP_HOURS', hours })
     else if (this.fallbackWorld) {
+      const restoreProgress = preserveStepProgress(this.fallbackWorld, Date.now())
       stepTicks(this.fallbackWorld, hours)
-      this.fallbackWorld.clockProgressFrozen = 0
-      this.fallbackWorld.lastRealTimestampMs = Date.now()
+      restoreProgress()
       this.onState({ ...this.fallbackWorld })
     }
   }

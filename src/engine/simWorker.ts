@@ -9,7 +9,7 @@ import type {
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS, applySpeedChange, clockProgressAt } from './config'
+import { MAX_PHOTOS, applySpeedChange, clockProgressAt, preserveStepProgress } from './config'
 import { invokeDestiny } from './destiny'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -88,9 +88,9 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       break
     case 'STEP_HOURS':
       if (!world) return
+      const restoreProgress = preserveStepProgress(world, Date.now())
       stepTicks(world, msg.hours)
-      world.clockProgressFrozen = 0
-      world.lastRealTimestampMs = Date.now()
+      restoreProgress()
       emitState()
       break
     case 'RESET':

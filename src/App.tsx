@@ -13,6 +13,8 @@ import { ServicesPanel } from './components/ServicesPanel'
 import { VisitorsPanel } from './components/VisitorsPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
+import { LandingPage } from './components/LandingPage'
+import { AmbientMusicEngine, readMusicPrefs, storeMusicPrefs, MUSIC_PREFS_KEY, type MusicPrefs } from './engine/ambientMusic'
 import {
   clearSavedWorld,
   exportWorldJson,
@@ -42,6 +44,7 @@ type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jo
 const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
 const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
 const FOLLOW_KEY = 'aldeia-viva-follow-resident-id'
+const ENTERED_KEY = 'aldeia-viva-entered-v1'
 
 function readTabFromHash(): TabKey {
   const hash = window.location.hash.replace('#', '') as TabKey
@@ -75,6 +78,27 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference())
   const [aiLines, setAiLines] = useState<Record<string, string>>({})
+  const [hasSave, setHasSave] = useState(false)
+  const [showLanding, setShowLanding] = useState(() => {
+    try {
+      // Primeira visita: página de entrada. Quem já entrou (ou vem por
+      // deep-link para um separador) vai direto ao jogo.
+      return localStorage.getItem(ENTERED_KEY) !== '1' && !window.location.hash
+    } catch { return false }
+  })
+  const [music, setMusic] = useState<MusicPrefs>(() => {
+    const prefs = readMusicPrefs()
+    try {
+      // Sem preferência guardada + reduced-motion: começa em silêncio.
+      if (!localStorage.getItem(MUSIC_PREFS_KEY) && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        return { ...prefs, enabled: false }
+      }
+    } catch { /* ignore */ }
+    return prefs
+  })
+  const musicEngineRef = useRef<AmbientMusicEngine | null>(null)
+  const musicRef = useRef(music)
+  musicRef.current = music
   const aiTriedRef = useRef<Set<string>>(new Set())
 
   const bridgeRef = useRef<SimulationBridge | null>(null)
@@ -130,12 +154,16 @@ export function App() {
     })
   }, [])
 
-  // Deep-links via hash na URL (#mapa, #familias, #jornal, etc.)
+  // Deep-links via hash na URL (#mapa, #familias, #jornal, etc.).
+  // Re-navegar para o mesmo #mapa não repete o scroll.
+  const activeTabRef = useRef(activeTab)
+  activeTabRef.current = activeTab
   useEffect(() => {
     const onHash = () => {
       const tab = readTabFromHash()
+      const changed = tab !== activeTabRef.current
       setActiveTab(tab)
-      if (tab === 'mapa') scrollMapIntoView()
+      if (tab === 'mapa' && changed) scrollMapIntoView()
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -151,11 +179,12 @@ export function App() {
   }, [world, scrollMapIntoView])
 
   const switchTab = (tab: TabKey) => {
+    const changed = tab !== activeTabRef.current
     setActiveTab(tab)
     if (window.location.hash !== `#${tab}`) {
       window.location.hash = tab
     }
-    if (tab === 'mapa') {
+    if (tab === 'mapa' && changed) {
       // Em móvel o mapa fica abaixo do cabeçalho/navegação: ao abrir o
       // separador, traz o mapa para a vista em vez de parecer que nada mudou.
       scrollMapIntoView()
@@ -192,6 +221,7 @@ export function App() {
 
     void loadWorld().then((saved) => {
       if (!mounted) return
+      setHasSave(Boolean(saved))
       bridge.init(saved)
     })
 
@@ -343,6 +373,74 @@ export function App() {
     }
   }
 
+  const getMusicEngine = useCallback(() => {
+    if (!musicEngineRef.current) musicEngineRef.current = new AmbientMusicEngine()
+    return musicEngineRef.current
+  }, [])
+
+  const applyMusicPrefs = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
+    setMusic(prefs)
+    storeMusicPrefs(prefs)
+    const engine = getMusicEngine()
+    engine.setVolume(prefs.volume)
+    if (prefs.enabled && startIfEnabled) void engine.start().catch(() => {})
+    else if (!prefs.enabled) engine.stop()
+  }, [getMusicEngine])
+
+  // A música segue a aldeia: hora, estação, meteorologia e festa.
+  useEffect(() => {
+    if (!world) return
+    getMusicEngine().setContext({
+      hour: world.clock.hour,
+      season: world.clock.season,
+      condition: world.weather.condition,
+      windKmh: world.weather.windKmh,
+      holiday: Boolean(world.clock.activeHoliday && !world.clock.holidayPostponed),
+    })
+  }, [world?.clock.hour, world?.clock.season, world?.weather.condition, world?.weather.windKmh, world?.clock.activeHoliday, getMusicEngine])
+
+  // Aba escondida: pausa o som (bateria); volta ao regressar, se estava ligado.
+  useEffect(() => {
+    const onVis = () => {
+      const engine = musicEngineRef.current
+      if (!engine) return
+      if (document.visibilityState === 'hidden') engine.stop()
+      else if (musicRef.current.enabled && engine.isRunning === false && localStorage.getItem(ENTERED_KEY) === '1') {
+        // só retoma se já tinha arrancado por gesto nesta sessão
+        if (musicStartedRef.current) void engine.start().catch(() => {})
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+  const musicStartedRef = useRef(false)
+
+  const enterVillage = () => {
+    try { localStorage.setItem(ENTERED_KEY, '1') } catch { /* ignore */ }
+    setShowLanding(false)
+    window.scrollTo({ top: 0 })
+    if (musicRef.current.enabled) {
+      musicStartedRef.current = true
+      const engine = getMusicEngine()
+      engine.setVolume(musicRef.current.volume)
+      void engine.start().catch(() => {})
+    }
+  }
+
+  if (showLanding) {
+    return (
+      <LandingPage
+        world={world}
+        hasSave={hasSave}
+        music={music}
+        onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
+        theme={theme}
+        onThemeChange={setTheme}
+        onEnter={enterVillage}
+      />
+    )
+  }
+
   if (!world) {
     return (
       <div className="app-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -378,6 +476,9 @@ export function App() {
         onOpenDestiny={() => setDestinyOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
+        musicEnabled={music.enabled}
+        onToggleMusic={() => { const next = { ...music, enabled: !music.enabled }; if (next.enabled) musicStartedRef.current = true; applyMusicPrefs(next) }}
+        onOpenLanding={() => setShowLanding(true)}
       />
 
       <nav className="nav-tabs" aria-label="Secções da aldeia">
@@ -501,7 +602,13 @@ export function App() {
                   </>
                 )}
 
+                {world.activeDialogues.length === 0 && (
+                  <p className="empty-state">{world.clock.hour >= 22 || world.clock.hour < 6
+                    ? 'A aldeia dorme. As conversas voltam de manhã.'
+                    : 'Sem conversas neste momento — a vida segue, cada um no seu afazer.'}</p>
+                )}
                 <div className="section-heading">Crónica recente</div>
+                {world.diary.length === 0 && <p className="empty-state">A crónica ainda está em branco. O primeiro acontecimento está para chegar.</p>}
                 {world.diary.slice(0, 5).map((entry) => (
                   <div key={entry.id} className="list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                     <strong style={{ fontSize: '0.78rem' }}>{entry.title}</strong>
@@ -573,6 +680,8 @@ export function App() {
           onResetWorld={handleResetWorld}
           onExportBackup={handleExport}
           onRefreshWeather={refreshRealWeather}
+          music={music}
+          onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
           onClose={() => setConfigOpen(false)}
         />
       )}

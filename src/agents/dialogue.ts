@@ -158,12 +158,18 @@ export function buildTimeAndWeatherLine(state: WorldState, otherName: string): s
 export function stepDialogues(state: WorldState): void {
   checkPendingPromises(state)
 
+  // À noite as conversas acabam: quem dorme não fica na rua a conversar,
+  // e diálogos antigos não sobrevivem à entrada da noite nem a um
+  // participante que entretanto foi dormir.
+  const awake = new Set(state.residents.filter((r) => r.alive && !r.emigrated && r.statusIcon !== 'sleeping').map((r) => r.id))
   state.activeDialogues = state.activeDialogues
     .map((d) => ({ ...d, ttlTicks: d.ttlTicks - 1 }))
-    .filter((d) => d.ttlTicks > 0)
+    .filter((d) => d.ttlTicks > 0 && awake.has(d.speakerId) && awake.has(d.listenerId))
 
-  // Sem conversas de rua de madrugada
-  if (state.clock.hour >= 23 || state.clock.hour < 6) return
+  if (state.clock.hour >= 22 || state.clock.hour < 6) {
+    state.activeDialogues = []
+    return
+  }
 
   const byLocation = new Map<string, Resident[]>()
   for (const r of state.residents) {

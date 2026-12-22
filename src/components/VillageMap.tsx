@@ -74,6 +74,7 @@ export function VillageMap({
 
   useEffect(() => {
     controllerRef.current?.setWorld(world)
+    controllerRef.current?.wake() // +1h em pausa também anima
     // Capturar automaticamente uma "Foto do Dia" leve (máx 1 por dia simulado)
     const dateKey = `${world.clock.year}-${String(world.clock.month).padStart(2, '0')}-${String(world.clock.day).padStart(2, '0')}`
     if (

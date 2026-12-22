@@ -251,13 +251,13 @@ export class VillageCanvasController {
     if (this.cameraInit && this.userAdjustedCamera && !force) {
       const clamped = clampCamera(
         { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
-        width, height, mapPxW, mapPxH, 30,
+        width, height, mapPxW, mapPxH, 8,
       )
       this.targetScale = clamped.scale; this.targetOffsetX = clamped.offsetX; this.targetOffsetY = clamped.offsetY
       return
     }
     this.userAdjustedCamera = false
-    const fit = fitCamera(width, height, mapPxW, mapPxH, 30, 24)
+    const fit = fitCamera(width, height, mapPxW, mapPxH, 8, 10)
     this.targetScale = fit.scale
     this.targetOffsetX = fit.offsetX
     this.targetOffsetY = fit.offsetY
@@ -271,7 +271,7 @@ export class VillageCanvasController {
     if (!this.world || this.viewW <= 0) return
     const clamped = clampCamera(
       { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
-      this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 30,
+      this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 8,
     )
     this.targetScale = clamped.scale; this.targetOffsetX = clamped.offsetX; this.targetOffsetY = clamped.offsetY
   }
@@ -279,7 +279,7 @@ export class VillageCanvasController {
   /** Zoom suave centrado num ponto do ecrã (botões, roda e pinça). */
   zoomAt(cx: number, cy: number, factor: number): void {
     if (!this.world) return
-    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 30, 24)
+    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 8, 10)
     const next = clamp(this.targetScale * factor, minScale, 2.8)
     const wx = (cx - this.targetOffsetX) / this.targetScale
     const wy = (cy - this.targetOffsetY) / this.targetScale
@@ -308,6 +308,12 @@ export class VillageCanvasController {
       this.rafId = requestAnimationFrame(loop)
     }
     this.rafId = requestAnimationFrame(loop)
+  }
+  /** Garante o loop a correr (ex.: +1h em pausa tem de animar as figuras). */
+  wake(): void {
+    if (this.rafId === null) { this.start(); return }
+    // dt gigante após aba escondida não deve saltar a animação
+    this.lastTime = Math.max(this.lastTime, performance.now() - 50)
   }
   stop(): void {
     if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null }
@@ -459,6 +465,10 @@ export class VillageCanvasController {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
       if (!vis) continue
+      // A dormir em casa = dentro de casa: não fica na rua à porta.
+      // Só aparece se estiver selecionado/seguido (para não se perder).
+      const asleepAtHome = r.statusIcon === 'sleeping' && r.locationId === r.homeId && !vis.transition && vis.route.length === 0
+      if (asleepAtHome && r.id !== this.selectedResidentId && r.id !== this.followResidentId) continue
       items.push({
         y: vis.y + 6,
         draw: () => drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving, vis, this.reducedMotion),
@@ -970,7 +980,9 @@ export class VillageCanvasController {
     const MAX_TEXT_W = 92
     const LINE_H = 12
     const placed: BubbleRect[] = []
-    for (const d of world.activeDialogues.slice(0, 2)) {
+    if (world.clock.hour >= 22 || world.clock.hour < 6) { ctx.restore(); return }
+    const awakeIds = new Set(world.residents.filter((r) => r.statusIcon !== 'sleeping').map((r) => r.id))
+    for (const d of world.activeDialogues.filter((x) => awakeIds.has(x.speakerId) && awakeIds.has(x.listenerId)).slice(0, 2)) {
       const speaker = this.agents.get(d.speakerId)
       const sx = speaker ? speaker.x : d.x * TILE_SIZE
       const headY = speaker ? speaker.y - 31 : d.y * TILE_SIZE - 34

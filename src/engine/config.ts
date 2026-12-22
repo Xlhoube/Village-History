@@ -118,8 +118,27 @@ export function applySpeedChange(
     world.lastRealTimestampMs = nowMs
   } else {
     const tickMs = getEffectiveTickMs(world.config, nextSpeed) ?? 0
-    world.lastRealTimestampMs = nowMs - Math.floor(progress * tickMs)
+    world.lastRealTimestampMs = nowMs - Math.round(progress * tickMs)
     world.clockProgressFrozen = 0
+  }
+}
+
+/**
+ * Preserva os minutos ao saltar horas (+1h a 20:22 chega a 21:22, não
+ * 21:00): guarda o progresso antes do salto e repõe-no depois, em pausa
+ * (congelado) ou a correr (ancorado no tempo real).
+ */
+export function preserveStepProgress(world: ClockWorld, nowMs: number): () => void {
+  const progress = clockProgressAt(world, nowMs)
+  return () => {
+    if (world.isPaused || world.speed === 0) {
+      world.clockProgressFrozen = progress
+      world.lastRealTimestampMs = nowMs
+    } else {
+      const tickMs = getEffectiveTickMs(world.config, world.speed) ?? 0
+      world.lastRealTimestampMs = nowMs - Math.round(progress * tickMs)
+      world.clockProgressFrozen = 0
+    }
   }
 }
 
@@ -128,7 +147,7 @@ export function simulatedClockProgress(
   nowMs: number,
 ): { hour: number; minute: number; progress: number; label: string } {
   const progress = clockProgressAt(world, nowMs)
-  const minute = Math.min(59, Math.floor(progress * 60))
+  const minute = Math.min(59, Math.floor(progress * 60 + 1e-9))
   const hour = world.clock.hour
   return {
     hour, minute, progress,

@@ -125,6 +125,13 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     return
   }
 
+  // Noite a sério (22h–06h): toda a gente em casa a dormir — sem rua,
+  // sem café, sem conversa. Exceção: doença grave tratada acima.
+  if (isNight) {
+    setDestination(resident, state, resident.homeId, 'A dormir em casa', 'sleeping')
+    return
+  }
+
   // Missa ao domingo de manhã
   if (isSundayMorning && isServiceAvailable(services, 'srv_igreja') && (p.amabilidade > 60 || resident.age >= 55 || resident.id === 'res_12')) {
     setDestination(resident, state, 'igreja', 'Na missa dominical', 'praying')

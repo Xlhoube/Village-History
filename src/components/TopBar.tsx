@@ -14,6 +14,9 @@ import {
   Sun,
   Thermometer,
   Upload,
+  Volume2,
+  VolumeX,
+  Home,
   Waves,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -34,6 +37,9 @@ interface TopBarProps {
   onOpenDestiny: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
+  musicEnabled: boolean
+  onToggleMusic: () => void
+  onOpenLanding: () => void
 }
 
 function WeatherIcon({ condition }: { condition: WorldState['weather']['condition'] }) {
@@ -66,6 +72,9 @@ export function TopBar({
   onOpenDestiny,
   theme,
   onThemeChange,
+  musicEnabled,
+  onToggleMusic,
+  onOpenLanding,
 }: TopBarProps) {
   const { clock, weather } = world
   // Relógio vivo: minutos simulados a avançar entre ticks horários.
@@ -181,6 +190,16 @@ export function TopBar({
             </button>
           ))}
         </div>
+        <button type="button" className="btn" onClick={onToggleMusic} aria-pressed={musicEnabled}
+          title={musicEnabled ? 'Desligar música ambiente' : 'Ligar música ambiente'}
+          aria-label={musicEnabled ? 'Desligar música ambiente' : 'Ligar música ambiente'}>
+          {musicEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+          <span className="btn-label">Música</span>
+        </button>
+        <button type="button" className="btn" onClick={onOpenLanding} title="Voltar à página de entrada" aria-label="Voltar à página de entrada">
+          <Home size={13} />
+          <span className="btn-label">Entrada</span>
+        </button>
         <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar" aria-label="Definições e reiniciar">
           <Settings size={13} />
           <span className="btn-label">Definições</span>
