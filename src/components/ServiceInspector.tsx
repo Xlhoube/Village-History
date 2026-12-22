@@ -118,10 +118,10 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
       {location.type === 'casa' && (
         <>
           <div className="section-heading">
-            Moradores ({houseResidents.length}/{location.capacity}) · Construída em {location.builtYear}
+            {location.housingKind === 'apartamentos' ? `Apartamentos · ${location.units ?? 4} frações · ${location.floors ?? 4} pisos · ` : ''}Moradores ({houseResidents.length}/{location.capacity}){location.apartmentYear ? ` · Prédio de ${location.apartmentYear} no lugar de ${location.replacedHouseName}` : ` · Construída em ${location.builtYear}`}
           </div>
           {houseResidents.length === 0 ? (
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Casa atualmente desabitada.</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{location.housingKind === 'apartamentos' ? 'Prédio atualmente desabitado.' : 'Casa atualmente desabitada.'}</div>
           ) : (
             houseResidents.map((r) => (
               <button type="button" key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>

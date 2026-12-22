@@ -9,7 +9,7 @@ import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
 import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
-import { buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
+import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
 import { demonymOf } from './biomes'
@@ -207,6 +207,33 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       rejectConsequence: 'As casas continuam cheias: casais novos têm dificuldade em sair de casa dos pais e a pressão habitacional volta a gerar pedido.',
     }
   }
+  // 1a) Sem terreno para mais casas: densificar — demolir a moradia
+  // mais antiga e erguer apartamentos para vários agregados.
+  if (!card && !slot && (living.length > capacity * 0.7 || crowded)) {
+    const target = apartmentCandidate(state)
+    const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults)
+    if (target && requester) {
+      const moradores = (target.residentIds ?? [])
+        .map((id) => state.residents.find((r) => r.id === id)?.name)
+        .filter(Boolean) as string[]
+      card = {
+        ...base, kind: 'apartamentos', targetId: target.id, requesterId: requester.id, requesterName: requester.name, budgetCost: APARTMENT_COST,
+        title: `Apartamentos no lugar de ${target.name}`,
+        body: `${requester.name} traz à Junta o problema do espaço: já não há terreno livre para novas casas e as atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é demolir ${target.name}${target.builtYear ? `, a moradia mais antiga da aldeia (${target.builtYear})` : ''}, e erguer no mesmo lote um prédio de ${APARTMENT_FLOORS} pisos com ${APARTMENT_UNITS} frações para vários agregados.`,
+        approveLabel: 'Autorizar demolição e prédio', rejectLabel: 'Recusar por agora',
+        facts: [
+          `Terreno livre para moradias: nenhum. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
+          `Casa a demolir: ${target.name}${target.builtYear ? ` (${target.builtYear})` : ''}, capacidade ${target.capacity} → prédio com ${APARTMENT_UNITS} frações e capacidade ${Math.max(APARTMENT_CAPACITY, target.capacity + 12)}.`,
+          moradores.length
+            ? `Moradores atuais realojados numa fração do prédio, sem sair do lugar: ${moradores.join(', ')}.`
+            : 'A casa está desabitada — ninguém é deslocado.',
+          `O nome e a história de ${target.name} ficam registados no edifício e no diário. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`,
+        ],
+        consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${APARTMENT_COST}€ do orçamento.`,
+        rejectConsequence: 'Sem terreno e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido.',
+      }
+    }
+  }
   // 1b) Alojamento: visitantes/turistas sem cama (problema detetado nos dados)
   if (!card) {
     const lp = lodgingPressure(state)
@@ -399,6 +426,18 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     } else {
       gov.budget += cost
       msg = 'Não há terreno livre — o orçamento foi devolvido.'
+    }
+  } else if (card.kind === 'apartamentos') {
+    const result = card.targetId ? buildApartments(state, card.targetId) : null
+    if (result) {
+      msg = `Licença aprovada: a antiga ${result.oldName} deu lugar ao ${result.location.name} (${result.location.units} frações, capacidade ${result.capacityBefore} → ${result.capacityAfter}); moradores realojados no prédio.`
+      for (const id of result.residentIds) {
+        const r = state.residents.find((x) => x.id === id)
+        if (r) addMemory(state, r, { type: 'evento', summary: `A nossa casa antiga (${result.oldName}) foi demolida e fomos realojados no ${result.location.name}, no mesmo lugar.`, importance: 7, valence: 3, locationId: result.location.id })
+      }
+    } else {
+      gov.budget += cost
+      msg = 'Já não é possível construir apartamentos ali — o orçamento foi devolvido.'
     }
   } else if (card.kind === 'novo_servico') {
     const founder = state.residents.find((r) => r.id === card.targetId)

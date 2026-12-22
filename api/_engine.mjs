@@ -1897,6 +1897,15 @@ function buildNewHouse(state, slot) {
 		isMilestone: true
 	});
 }
+var APARTMENT_COST = 1800;
+/** Casa candidata a demolição quando já não há terreno para moradias:
+*  a moradia mais antiga (desempate: menos moradores), nunca um prédio
+*  já existente. Null se todas as habitações já forem apartamentos. */
+function apartmentCandidate(state) {
+	const houses = state.locations.filter((l) => l.type === "casa" && l.housingKind !== "apartamentos");
+	if (houses.length === 0) return null;
+	return [...houses].sort((a, b) => (a.builtYear ?? 9999) - (b.builtYear ?? 9999) || (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) || a.id.localeCompare(b.id))[0];
+}
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 function nextBusinessAvailable(state, area) {
 	return NEW_BUSINESSES.find((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null;
@@ -7938,7 +7947,7 @@ function detectVillageProblems(state) {
 	const houses = state.locations.filter((l) => l.type === "casa");
 	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
 	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
-	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} casas${crowded ? `, ${crowded} casa(s) cheias` : ""}. Famílias novas não têm onde morar.`, "ocupação habitacional %", living.length / capacity * 100, 85));
+	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${houses.some((h) => h.housingKind === "apartamentos") ? "" : " — sem terreno livre, a saída é crescer em altura com apartamentos"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
 	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
 		"escola",
 		"centro_saude",
@@ -8569,6 +8578,33 @@ function stepDecisions(state, newDay) {
 			consequence: "Nasce uma casa nova no mapa e uma família ganha espaço. Custa 900€ do orçamento.",
 			rejectConsequence: "As casas continuam cheias: casais novos têm dificuldade em sair de casa dos pais e a pressão habitacional volta a gerar pedido."
 		};
+	}
+	if (!card && !slot && (living.length > capacity * .7 || crowded)) {
+		const target = apartmentCandidate(state);
+		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults);
+		if (target && requester) {
+			const moradores = (target.residentIds ?? []).map((id) => state.residents.find((r) => r.id === id)?.name).filter(Boolean);
+			card = {
+				...base,
+				kind: "apartamentos",
+				targetId: target.id,
+				requesterId: requester.id,
+				requesterName: requester.name,
+				budgetCost: APARTMENT_COST,
+				title: `Apartamentos no lugar de ${target.name}`,
+				body: `${requester.name} traz à Junta o problema do espaço: já não há terreno livre para novas casas e as atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é demolir ${target.name}${target.builtYear ? `, a moradia mais antiga da aldeia (${target.builtYear})` : ""}, e erguer no mesmo lote um prédio de 4 pisos com 4 frações para vários agregados.`,
+				approveLabel: "Autorizar demolição e prédio",
+				rejectLabel: "Recusar por agora",
+				facts: [
+					`Terreno livre para moradias: nenhum. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
+					`Casa a demolir: ${target.name}${target.builtYear ? ` (${target.builtYear})` : ""}, capacidade ${target.capacity} → prédio com 4 frações e capacidade ${Math.max(20, target.capacity + 12)}.`,
+					moradores.length ? `Moradores atuais realojados numa fração do prédio, sem sair do lugar: ${moradores.join(", ")}.` : "A casa está desabitada — ninguém é deslocado.",
+					`O nome e a história de ${target.name} ficam registados no edifício e no diário. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
+				],
+				consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${APARTMENT_COST}€ do orçamento.`,
+				rejectConsequence: "Sem terreno e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido."
+			};
+		}
 	}
 	if (!card) {
 		const lp = lodgingPressure(state);

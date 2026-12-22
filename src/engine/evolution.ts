@@ -190,6 +190,69 @@ export function buildNewHouse(
   })
 }
 
+
+export const APARTMENT_UNITS = 4
+export const APARTMENT_FLOORS = 4
+export const APARTMENT_CAPACITY = 20
+export const APARTMENT_COST = 1800
+
+const APARTMENT_NAMES = [
+  'Edifício Horizonte', 'Edifício das Camélias', 'Edifício Atlântico',
+  'Edifício da Praça', 'Edifício do Largo', 'Edifício Maré Alta',
+]
+
+/** Casa candidata a demolição quando já não há terreno para moradias:
+ *  a moradia mais antiga (desempate: menos moradores), nunca um prédio
+ *  já existente. Null se todas as habitações já forem apartamentos. */
+export function apartmentCandidate(state: WorldState): Location | null {
+  const houses = state.locations.filter((l) => l.type === 'casa' && l.housingKind !== 'apartamentos')
+  if (houses.length === 0) return null
+  return [...houses].sort((a, b) =>
+    (a.builtYear ?? 9999) - (b.builtYear ?? 9999) ||
+    (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) ||
+    a.id.localeCompare(b.id))[0]
+}
+
+export interface ApartmentResult {
+  location: Location
+  oldName: string
+  residentIds: string[]
+  capacityBefore: number
+  capacityAfter: number
+}
+
+/** Demole a moradia antiga e ergue um prédio de apartamentos no mesmo
+ *  lote. O id, a posição, os caminhos e os moradores mantêm-se: quem lá
+ *  vivia é realojado numa fração do prédio, sem perder casa nem história
+ *  (nome antigo e ano ficam registados na descrição e no diário). */
+export function buildApartments(state: WorldState, targetId: string): ApartmentResult | null {
+  const loc = state.locations.find((l) => l.id === targetId && l.type === 'casa')
+  if (!loc || loc.housingKind === 'apartamentos') return null
+  const oldName = loc.name
+  const capacityBefore = loc.capacity
+  const residentIds = [...(loc.residentIds ?? [])]
+  const taken = new Set(state.locations.map((l) => l.name))
+  const name = APARTMENT_NAMES.find((n) => !taken.has(n))
+    ?? `Edifício ${state.locations.filter((l) => l.housingKind === 'apartamentos').length + 1}`
+  loc.name = name
+  loc.housingKind = 'apartamentos'
+  loc.floors = APARTMENT_FLOORS
+  loc.units = APARTMENT_UNITS
+  loc.apartmentYear = state.clock.year
+  loc.replacedHouseName = oldName
+  loc.capacity = Math.max(APARTMENT_CAPACITY, capacityBefore + 12)
+  loc.description = `Prédio de ${APARTMENT_FLOORS} pisos e ${APARTMENT_UNITS} frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ''}. Sem terreno livre para novas moradias, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`
+  addDiaryEntry(state, {
+    category: 'evolucao',
+    title: `Apartamentos inaugurados: ${name}`,
+    text: `Sem espaço para mais casas, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: ${APARTMENT_FLOORS} pisos, ${APARTMENT_UNITS} frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
+    locationId: loc.id,
+    residentIds,
+    isMilestone: true,
+  })
+  return { location: loc, oldName, residentIds, capacityBefore, capacityAfter: loc.capacity }
+}
+
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 export function nextBusinessAvailable(state: WorldState, area?: CourseArea) {
   return NEW_BUSINESSES.find((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null

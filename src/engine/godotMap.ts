@@ -11,6 +11,7 @@ export interface GodotLocation {
   x: number; y: number; w: number; h: number
   doorX: number; doorY: number
   open: boolean | null; facade: string | null; outdoor: boolean
+  housingKind: string | null; floors: number; units: number
 }
 export interface GodotResident {
   id: string; name: string; x: number; y: number
@@ -42,6 +43,7 @@ export function buildGodotState(world: WorldState): GodotState {
         x: l.x, y: l.y, w: l.w, h: l.h, doorX: l.doorX, doorY: l.doorY,
         open: svc ? svc.isOpen && !svc.permanentlyClosed : null,
         facade: l.facadeColor ?? null, outdoor: l.isOutdoor,
+        housingKind: l.housingKind ?? null, floors: l.floors ?? 0, units: l.units ?? 0,
       }
     }),
     residents: world.residents

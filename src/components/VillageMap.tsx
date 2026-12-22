@@ -99,7 +99,7 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
       </div>
       <div className="map-footer">
         <span><strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
-          serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas</span>
+          serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> habitações</span>
         <span><span aria-hidden="true" style={{ color: '#2f9e44' }}>●</span> aberto · <span aria-hidden="true" style={{ color: '#c92a2a' }}>●</span> fechado · Toca num residente ou edifício</span>
       </div>
     </div>

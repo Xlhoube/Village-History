@@ -417,6 +417,9 @@ func _draw_location(l: Dictionary) -> void:
 		draw_colored_polygon(PackedVector2Array([flag_base + Vector2(0, -58), flag_base + Vector2(30, -52 + wave), flag_base + Vector2(0, -44)]), Color(0.18, 0.55, 0.34))
 		_label(str(l["name"]), rect.get_center() + Vector2(0, -size.y / 2.0 - 8))
 		return
+	if type == "casa" and str(l.get("housingKind", "")) == "apartamentos":
+		_draw_apartments(l, rect)
+		return
 	if type == "casa":
 		var tex: Texture2D = TEX_CASA[absi(str(l["id"]).hash()) % 2]
 		var s := clampf(size.x / 118.0, 0.60, 0.82)
@@ -451,6 +454,44 @@ func _draw_location(l: Dictionary) -> void:
 	if l.get("open") != null:
 		draw_circle(Vector2(body.end.x - 4, vtop.y - vh * 0.06 - 18), 6.0,
 			Color(0.18, 0.62, 0.27) if bool(l["open"]) else Color(0.79, 0.16, 0.16))
+
+func _draw_apartments(l: Dictionary, rect: Rect2) -> void:
+	# Prédio de apartamentos: mesmo lote, cresce em altura — pisos,
+	# varandas e janelas em grelha, cobertura plana, entrada comum.
+	var floors := maxi(2, int(l.get("floors", 4)))
+	var facade := Color(0.96, 0.93, 0.87)
+	if l.get("facade") != null and str(l["facade"]).begins_with("#"):
+		facade = Color.html(str(l["facade"]))
+	var tall := Rect2(rect.position + Vector2(2, -rect.size.y * 0.55),
+		Vector2(rect.size.x - 4, rect.size.y * 1.55))
+	draw_rect(tall.grow(3), Color(0, 0, 0, 0.14))
+	draw_rect(tall, facade)
+	draw_rect(Rect2(tall.position + Vector2(tall.size.x - 12, 0), Vector2(12, tall.size.y)),
+		facade.darkened(0.16))
+	draw_rect(Rect2(tall.position - Vector2(3, 7), Vector2(tall.size.x + 6, 9)),
+		Color(0.65, 0.30, 0.18))
+	var night := phase == "noite" or phase == "madrugada"
+	var floor_h := tall.size.y / float(floors)
+	for f in floors:
+		var y := tall.position.y + f * floor_h
+		draw_line(Vector2(tall.position.x, y + floor_h - 2),
+			Vector2(tall.end.x, y + floor_h - 2), Color(0.45, 0.38, 0.30, 0.45), 2.0)
+		for c in 3:
+			var cx := tall.position.x + tall.size.x * (float(c) + 0.5) / 3.0
+			var lit := night and (f + c) % 2 == 0
+			var win := Rect2(cx - 10, y + 6, 20, maxf(12.0, floor_h - 16))
+			draw_rect(win, Color(1, 0.82, 0.45) if lit else Color(0.62, 0.78, 0.86))
+			draw_rect(win, Color(0.35, 0.30, 0.26), false, 1.6)
+			draw_line(Vector2(cx, win.position.y), Vector2(cx, win.end.y),
+				Color(0.35, 0.30, 0.26), 1.4)
+			draw_rect(Rect2(cx - 14, y + floor_h - 9, 28, 3), Color(0.30, 0.34, 0.38, 0.85))
+			for b in range(-12, 13, 6):
+				draw_rect(Rect2(cx + b, y + floor_h - 16, 2, 7), Color(0.30, 0.34, 0.38, 0.8))
+	var door := Rect2(rect.get_center().x - 10, rect.end.y - 38, 20, 38)
+	draw_rect(door, Color(0.36, 0.24, 0.16))
+	draw_rect(Rect2(door.position + Vector2(4, 5), Vector2(12, 12)),
+		Color(1, 0.88, 0.58) if night else Color(0.70, 0.83, 0.90))
+	_label("🏢 %s" % str(l["name"]), Vector2(rect.get_center().x, tall.position.y - 16))
 
 func _label(text: String, center: Vector2) -> void:
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x

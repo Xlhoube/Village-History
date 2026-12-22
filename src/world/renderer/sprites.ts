@@ -146,7 +146,7 @@ export function buildingSpriteOffsetY(loc: Location): number {
 }
 
 export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boolean): HTMLCanvasElement {
-  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v4`
+  const key = `${loc.id}_${loc.housingKind ?? loc.type}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v5`
   const cached = buildingCache.get(key)
   if (cached) return cached
   const w = loc.w * tileSize
@@ -304,6 +304,46 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
       ctx.fillStyle = '#35634a'
       ctx.beginPath(); ctx.ellipse(cx - 2, 26, 3.4, 12, 0, 0, Math.PI * 2); ctx.fill()
     }
+    buildingCache.set(key, canvas); return canvas
+  }
+
+  if (loc.type === 'casa' && loc.housingKind === 'apartamentos') {
+    // Prédio de apartamentos: cresce em altura no mesmo lote — 4 pisos,
+    // varandas e janelas em grelha, cobertura plana, entrada comum.
+    const floors = Math.max(2, loc.floors ?? 4)
+    const sideW = Math.min(12, w * 0.13)
+    const frontW = w - 10 - sideW
+    const top = 8
+    const floorH = (h - top - 10) / floors
+    ctx.fillStyle = shade(facade, -0.18)
+    ctx.beginPath()
+    ctx.moveTo(5 + frontW, top + 5); ctx.lineTo(w - 5, top - 2); ctx.lineTo(w - 5, h - 11); ctx.lineTo(5 + frontW, h - 4)
+    ctx.closePath(); ctx.fill()
+    const wg = ctx.createLinearGradient(0, top, 0, h)
+    wg.addColorStop(0, shade(facade, 0.06)); wg.addColorStop(1, shade(facade, -0.06))
+    ctx.fillStyle = wg; rr(ctx, 5, top, frontW, h - top - 4, 3); ctx.fill()
+    ctx.fillStyle = accent; rr(ctx, 2, top - 5, w - 4, 8, 3); ctx.fill()
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(4, top - 4, w - 8, 2)
+    for (let f = 0; f < floors; f++) {
+      const y = top + f * floorH
+      ctx.fillStyle = 'rgba(90,70,50,0.18)'; ctx.fillRect(5, y + floorH - 2, frontW, 2)
+      const cols = frontW >= 72 ? 3 : 2
+      for (let c = 0; c < cols; c++) {
+        const cx = 5 + (frontW * (c + 0.5)) / cols
+        const lit = lightsOn && (f + c) % 2 === 0
+        ctx.fillStyle = lit ? '#ffd97a' : '#9fc6da'
+        rr(ctx, cx - 7, y + 4, 14, Math.max(9, floorH - 10), 2); ctx.fill()
+        ctx.strokeStyle = shade(accent, -0.15); ctx.lineWidth = 1.4; ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(cx, y + 4); ctx.lineTo(cx, y + floorH - 6); ctx.stroke()
+        ctx.fillStyle = 'rgba(70,80,90,0.75)'
+        ctx.fillRect(cx - 10, y + floorH - 7, 20, 2)
+        for (let b = -8; b <= 8; b += 4) ctx.fillRect(cx + b, y + floorH - 12, 1.4, 5)
+      }
+    }
+    const doorX = 5 + frontW / 2 - 8
+    ctx.fillStyle = '#cbb99e'; rr(ctx, doorX - 3, h - 8, 22, 5, 2); ctx.fill()
+    ctx.fillStyle = shade(accent, -0.3); rr(ctx, doorX, h - 30, 16, 26, 6); ctx.fill()
+    ctx.fillStyle = lightsOn ? '#ffe9a8' : '#b9d6e4'; rr(ctx, doorX + 3, h - 27, 10, 9, 3); ctx.fill()
     buildingCache.set(key, canvas); return canvas
   }
 

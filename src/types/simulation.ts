@@ -126,6 +126,15 @@ export interface Location {
   facadeColor?: string
   accentColor?: string
   builtYear?: number
+  /** Habitação: moradia unifamiliar ou prédio de apartamentos (vários agregados). */
+  housingKind?: 'moradia' | 'apartamentos'
+  /** Pisos/frações quando housingKind='apartamentos'. */
+  floors?: number
+  units?: number
+  /** Ano em que a moradia antiga deu lugar ao prédio. */
+  apartmentYear?: number
+  /** Nome da casa demolida, preservado na história do lugar. */
+  replacedHouseName?: string
   isOutdoor: boolean
   description: string
 }
@@ -542,7 +551,7 @@ export interface Visitor {
 
 /** Legado da Mão do Destino: pontos antigos convertem em orçamento da Junta */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
-export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'|'compra_servico'
+export type ProposalKind = 'nova_casa'|'apartamentos'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'|'compra_servico'
 /** Consulta pública antes da deliberação (apoio/oposição com razões). */
 export interface PublicOpinion { support:number; oppose:number; undecided:number; supportPct:number; reasons:{residentName:string;stance:'apoia'|'opoe-se';text:string}[] }
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */

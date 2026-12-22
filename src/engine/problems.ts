@@ -47,7 +47,7 @@ export function detectVillageProblems(state: WorldState): Draft[] {
   if (capacity > 0 && (living.length / capacity >= 0.85 || crowded > 0)) {
     out.push(draft('habitacao', living.length / capacity >= 1 ? 3 : 2,
       'Pressão habitacional',
-      `${living.length} habitantes para ${capacity} lugares em ${houses.length} casas${crowded ? `, ${crowded} casa(s) cheias` : ''}. Famílias novas não têm onde morar.`,
+      `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ''}. Famílias novas não têm onde morar${houses.some((h) => h.housingKind === 'apartamentos') ? '' : ' — sem terreno livre, a saída é crescer em altura com apartamentos'}.`,
       'ocupação habitacional %', (living.length / capacity) * 100, 85))
   }
 
