@@ -46,8 +46,9 @@ describe('Fase 57 — botões do menu (teste do Silvio)', () => {
   it('Importar avisa que substitui a aldeia atual', () => {
     expect(app).toContain('substitui a aldeia atual')
   })
-  it('mapa de visita é o mesmo Godot da própria aldeia (só leitura)', () => {
-    expect(visit).toContain('<GodotMap visitState=')
+  it('mapa de visita é o mesmo 2D da própria aldeia (só leitura)', () => {
+    expect(visit).toContain('<CanvasMap')
+    expect(visit).toContain('buildVisitWorld')
     expect(visit).not.toContain('<svg')
   })
   it('pop-up de nova versão não cobre o menu inicial', () => {

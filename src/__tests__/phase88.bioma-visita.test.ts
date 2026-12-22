@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildGodotStateFromNeighbor } from '../engine/godotMap'
+import { buildVisitWorld } from '../engine/visitWorld'
 import { generateNeighborVillages } from '../engine/neighbors'
 import { publicSnapshot } from '../../api/_db'
-
-const gd = readFileSync('godot/scripts/main.gd', 'utf8')
 
 describe('phase88 visita respeita o bioma', () => {
   it('snapshot público leva o bioma de cada aldeia', () => {
@@ -17,27 +15,28 @@ describe('phase88 visita respeita o bioma', () => {
     }
   })
 
-  it('estado Godot da visita leva o bioma da vizinha', () => {
+  it('mundo de visita leva o bioma e os edifícios/habitantes da vizinha', () => {
     for (const v of generateNeighborVillages()) {
-      expect(buildGodotStateFromNeighbor(v).biome).toBe(v.biome)
+      const world = buildVisitWorld(v)
+      expect(world.villageName).toBe(v.name)
+      expect(world.config.biome).toBe(v.biome)
+      expect(world.villageProfile?.biome).toBe(v.biome)
+      expect(world.locations.map((l) => l.id)).toEqual(v.locations.map((l) => l.id))
+      expect(world.residents.length).toBe((v.residents ?? []).length)
+      expect(world.residents.every((r) => world.locations.some((l) => l.id === r.locationId))).toBe(true)
     }
     expect(new Set(generateNeighborVillages().map((v) => v.biome)).size).toBe(4)
   })
 
-  it('Godot desenha paisagem por bioma e mar só na costa', () => {
-    expect(gd).toContain('func _draw_biome_terrain()')
-    for (const b of ['"montanha":', '"floresta":', '"planicie":', '"costa":']) {
-      expect(gd).toContain(b)
-    }
-    // _draw_sea só dentro do ramo costa do terreno (e demo costeira)
-    const terrain = gd.slice(gd.indexOf('func _draw_biome_terrain'),
-      gd.indexOf('func _draw_location'))
-    expect(terrain.indexOf('_draw_sea()')).toBeGreaterThan(terrain.indexOf('"costa":'))
-    expect(terrain.indexOf('_draw_sea()')).toBeLessThan(terrain.lastIndexOf('"montanha":'))
-    // cenário reconstruído quando bioma/aldeia muda
-    expect(gd).toContain('scenery_key')
-    expect(gd).toContain('biome + "|" + village_name')
-    // locais costeiros não nascem fora da costa
-    expect(gd).toContain('biome != "costa" and type in ["praia", "pesca", "cais"]')
+  it('terreno 2D por bioma e mar só na costa', () => {
+    const map = readFileSync('src/world/renderer/mapCanvas.ts', 'utf8')
+    expect(map).toContain('drawBiomeWest')
+    expect(map).toContain("biome === 'floresta'")
+    expect(map).toContain("biome === 'montanha'")
+    expect(map).toContain("biome === 'planicie'")
+    // mar/areia só dentro do ramo costa do terreno
+    const terrain = map.slice(map.indexOf('private terrain('), map.indexOf('private drawBiomeWest'))
+    expect(terrain).toContain("if (biomeOf(world) !== 'costa') this.drawBiomeWest")
+    expect(terrain).toContain("if (biomeOf(world) === 'costa')")
   })
 })

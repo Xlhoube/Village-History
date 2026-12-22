@@ -35,8 +35,8 @@ describe('correções da verificação ao vivo', () => {
     expect(canvas).toContain("world.clock.hour >= 22 || world.clock.hour < 6")
   })
 
-  it('mapa Godot vivo; zoom compacto; sem faixa azul', () => {
-    expect(villageMap).toContain('GodotMap')
+  it('mapa 2D vivo; zoom compacto; sem faixa azul', () => {
+    expect(villageMap).toContain('CanvasMap')
     expect(canvas).toContain('wake(): void')
     expect(css).toContain('.zoom-btn { width:34px')
     expect(canvas).toContain('fitCamera(width, height, mapPxW, mapPxH, 8, 10)')

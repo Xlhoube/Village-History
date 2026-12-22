@@ -1,19 +1,18 @@
-// Visita só-leitura a uma aldeia vizinha: o mesmo mapa Godot da
-// nossa aldeia (edifícios e habitantes reais dela, navegável),
-// mural e jornal. Nada aqui altera a aldeia visitada nem a nossa.
+// Visita só-leitura a uma aldeia vizinha: o mesmo mapa 2D da nossa
+// aldeia (edifícios e habitantes reais dela, navegável), mural e
+// jornal. Nada aqui altera a aldeia visitada nem a nossa.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, Heart, Map as MapIcon, Newspaper, X } from 'lucide-react'
 import type { NeighborVillage } from '../engine/neighbors'
 import { biomeById } from '../engine/biomes'
-import { buildGodotStateFromNeighbor } from '../engine/godotMap'
-import { GodotMap } from './GodotMap'
+import { buildVisitWorld } from '../engine/visitWorld'
+import { CanvasMap } from './CanvasMap'
 
 export function VisitVillage({ village, onClose }: { village: NeighborVillage; onClose: () => void }) {
   const [tab, setTab] = useState<'mapa' | 'mural' | 'jornal'>('mapa')
   const [picked, setPicked] = useState<string | null>(null)
-  const [mapError, setMapError] = useState<string | null>(null)
   const def = biomeById(village.biome)
-  const godotState = useMemo(() => buildGodotStateFromNeighbor(village), [village])
+  const visitWorld = useMemo(() => buildVisitWorld(village), [village])
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -31,12 +30,14 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
   }, [])
 
   const pickResident = (id: string) => {
-    const r = godotState.residents.find((x) => x.id === id)
+    const r = (village.residents ?? []).find((x) => x.id === id)
     if (r) setPicked(`${r.president ? '🏛️ ' : ''}${r.name}, ${r.age} anos — ${r.action || 'a viver a vida da aldeia'}`)
   }
   const pickLocation = (id: string) => {
-    const l = godotState.locations.find((x) => x.id === id)
-    if (l) setPicked(`${l.name}${l.open === null ? '' : l.open ? ' · aberto agora' : ' · fechado agora'}`)
+    const l = visitWorld.locations.find((x) => x.id === id)
+    if (!l) return
+    const svc = l.serviceId ? visitWorld.services.find((x) => x.id === l.serviceId) : null
+    setPicked(`${l.name}${svc ? (svc.isOpen ? ' · aberto agora' : ' · fechado agora') : ''}`)
   }
 
   return (
@@ -65,16 +66,15 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
 
         {tab === 'mapa' && (
           <>
-            {mapError
-              ? <p className="setup-note" role="alert">{mapError} O mural e o jornal continuam disponíveis.</p>
-              : (
-                <div className="visit-godot">
-                  <GodotMap visitState={godotState}
-                    onSelectResident={pickResident}
-                    onSelectLocation={pickLocation}
-                    onFallback={setMapError} />
-                </div>
-              )}
+            <div className="visit-map">
+              <CanvasMap
+                world={visitWorld}
+                label={`Mapa de ${village.name} (só leitura)`}
+                title={`${def.icon} ${village.name} · ${def.label} · 🌱 ${village.generation ?? '1ª Gen, dia 1 ano 1'}`}
+                onSelectResident={pickResident}
+                onSelectLocation={pickLocation}
+              />
+            </div>
             <p className="setup-note">
               {picked ?? 'Arrasta para navegar, roda ou pinça para zoom, toca num habitante ou edifício.'}
             </p>

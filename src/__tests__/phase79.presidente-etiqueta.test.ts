@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createInitialWorld } from '../engine/simulation'
 import { PRESIDENT_LABEL, isJuntaPresident, juntaPresident, juntaPresidentIdOf } from '../engine/government'
-import { buildGodotState } from '../engine/godotMap'
 
 const setup = { villageName: 'Valadares', biome: 'costa' as const, demonym: 'valadarenses' }
 
@@ -31,14 +30,13 @@ describe('phase79 etiqueta Presidente da Junta consistente', () => {
     expect(juntaPresidentIdOf(w)).toBe(antonio.id)
   })
 
-  it('mapa Godot marca exatamente um presidente, o mesmo do Governo', () => {
+  it('mapa 2D marca exatamente um presidente, o mesmo do Governo', () => {
     const w = createInitialWorld({}, 42, new Date('2026-12-22T10:00:00'), 'Valadares', setup)
     w.juntaPresidentId = null
-    const state = buildGodotState(w)
-    const marked = state.residents.filter((r) => r.president)
+    const marked = w.residents.filter((r) => r.alive && !r.emigrated && isJuntaPresident(w, r.id))
     expect(marked).toHaveLength(1)
     expect(marked[0].id).toBe(juntaPresident(w)?.id)
-    expect(marked[0].name).toBe('António')
+    expect(marked[0].firstName).toBe('António')
   })
 
   it('lista, ficha, destaque, mapa clássico e Governo usam a mesma etiqueta/fonte', () => {
@@ -59,8 +57,5 @@ describe('phase79 etiqueta Presidente da Junta consistente', () => {
     expect(map).toContain('r.id === presidentId')
     const sprites = readFileSync('src/world/renderer/sprites.ts', 'utf8')
     expect(sprites).toContain('🏛️ Presidente da Junta')
-    const gd = readFileSync('godot/scripts/main.gd', 'utf8')
-    expect(gd).toContain('Presidente da Junta')
-    expect(gd).toContain('"president"')
   })
 })

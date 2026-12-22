@@ -44,3 +44,6 @@
   .map-fs-btn { padding: 5px 8px; min-height: 34px; }
   .map-fs-bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
 }
+
+.map-card.map-fullscreen .canvas-map-title { display: none; }
+.map-card.map-fullscreen .follow-banner { top: calc(56px + env(safe-area-inset-top, 0px)); }

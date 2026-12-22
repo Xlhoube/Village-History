@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.50",
+  "version": "2026.12.22.51",
   "notes": [
-    "Mapa mais leve no telemóvel: se o contexto gráfico se perder, recupera sozinho em qualidade leve, sem alertas em inglês."
+    "Mapa novo, leve e rápido: sem Godot nem WebGL — arrastar, pinça e botões como no mapa clássico, na tua aldeia e nas visitas."
   ]
 }

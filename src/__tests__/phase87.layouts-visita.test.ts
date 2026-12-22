@@ -1,11 +1,10 @@
-// Layouts diferentes por aldeia + visita no mesmo mapa Godot.
+// Layouts diferentes por aldeia + visita no mesmo mapa 2D.
 import { describe, expect, it } from 'vitest'
 import { createInitialLocations, findAvailableHouseSlot } from '../world/locations'
 import { generateNeighborVillages } from '../engine/neighbors'
-import { buildGodotStateFromNeighbor } from '../engine/godotMap'
+import { buildVisitWorld } from '../engine/visitWorld'
 import { publicSnapshot } from '../../api/_db.ts'
 import visit from '../components/VisitVillage.tsx?raw'
-import godotMap from '../components/GodotMap.tsx?raw'
 
 const pos = (seed: number, biome: 'costa' | 'montanha' | 'planicie' | 'floresta' = 'costa') =>
   new Map(createInitialLocations(seed, biome).locations.map((l) => [l.id, `${l.x},${l.y}`]))
@@ -48,13 +47,14 @@ describe('phase87 layouts únicos', () => {
 })
 
 describe('phase87 visita como a própria aldeia', () => {
-  it('vizinha procedural tem habitantes e estado Godot completo', () => {
+  it('vizinha procedural tem habitantes e mundo de visita completo', () => {
     const [v] = generateNeighborVillages()
-    const st = buildGodotStateFromNeighbor(v)
-    expect(st.name).toBe(v.name)
-    expect(st.locations.length).toBe(v.locations.length)
-    expect(st.residents.length).toBeGreaterThan(0)
-    expect(st.locations.every((l) => Number.isFinite(l.doorX))).toBe(true)
+    const world = buildVisitWorld(v)
+    expect(world.villageName).toBe(v.name)
+    expect(world.locations.length).toBe(v.locations.length)
+    expect(world.residents.length).toBeGreaterThan(0)
+    expect(world.locations.every((l) => Number.isFinite(l.doorX))).toBe(true)
+    expect(world.edges.length).toBeGreaterThan(0)
   })
 
   it('snapshot público leva habitantes/hora sem dados sensíveis', () => {
@@ -75,10 +75,10 @@ describe('phase87 visita como a própria aldeia', () => {
     expect(JSON.stringify(snap)).not.toContain('9999')
   })
 
-  it('visita usa GodotMap só leitura com chave separada', () => {
-    expect(visit).toContain('<GodotMap visitState=')
+  it('visita usa o mesmo CanvasMap só leitura da nossa aldeia', () => {
+    expect(visit).toContain('<CanvasMap')
+    expect(visit).toContain('buildVisitWorld')
     expect(visit).not.toContain('<svg')
-    expect(godotMap).toContain('aldeiaVisitStateJson')
-    expect(godotMap).toContain("state=visit")
+    expect(visit).not.toContain('<iframe')
   })
 })

@@ -1,9 +1,9 @@
-import { AlertTriangle, Crosshair, Maximize, Minimize, RotateCcw, X } from 'lucide-react'
+import { AlertTriangle, Crosshair, Maximize, Minimize, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import '../fullscreen.css'
 import { simulatedClockProgress } from '../engine/config'
-import { GodotMap } from './GodotMap'
+import { CanvasMap } from './CanvasMap'
 import { villageTimeLabelOf } from '../engine/generations'
 
 interface VillageMapProps {
@@ -18,23 +18,25 @@ interface VillageMapProps {
   onCapturePhoto: (photo: PhotoSnapshot) => void
 }
 
-/** Mapa da aldeia: só Godot (clássica removida a pedido do Silvio). */
-export function VillageMap({ world, followResidentId, onSelectResident, onSelectLocation, onStopFollow, onCapturePhoto }: VillageMapProps) {
+/** Mapa da aldeia: 2D leve (Canvas), navegação clássica arrastar/pinça. */
+export function VillageMap({
+  world, selectedResidentId, selectedLocationId, followResidentId, resetCameraSignal,
+  onSelectResident, onSelectLocation, onStopFollow, onCapturePhoto,
+}: VillageMapProps) {
   const cardRef = useRef<HTMLDivElement>(null)
   const [dismissedEvents, setDismissedEvents] = useState<Set<string>>(new Set())
-  const [godotError, setGodotError] = useState<string | null>(null)
-  const [godotAttempt, setGodotAttempt] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
+  const [fsFitAll, setFsFitAll] = useState(false)
   const nativeFsRef = useRef(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const enterFullscreen = async () => {
-    setNowMs(Date.now()); setFullscreen(true)
+    setNowMs(Date.now()); setFsFitAll(false); setFullscreen(true)
     try { await cardRef.current?.requestFullscreen?.(); nativeFsRef.current = !!document.fullscreenElement }
     catch { nativeFsRef.current = false }
   }
   const exitFullscreen = async () => {
-    setFullscreen(false)
+    setFullscreen(false); setFsFitAll(false)
     if (document.fullscreenElement) { try { await document.exitFullscreen() } catch { /* já saiu */ } }
     nativeFsRef.current = false
   }
@@ -58,18 +60,24 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
   return (
     <div ref={cardRef} className={`map-card${fullscreen ? ' map-fullscreen' : ''}`} id="mapa-vivo">
       <div className="map-viewport">
-        {godotError ? (
-          <div className="godot-map-error" role="alert">
-            <p>{godotError}</p>
-            <p>A aldeia continua a viver e os menus funcionam — só o mapa está em pausa.</p>
-            <button type="button" onClick={() => { setGodotError(null); setGodotAttempt((a) => a + 1) }}>
-              <RotateCcw size={15} /> Tentar outra vez
-            </button>
-          </div>
-        ) : (
-          <GodotMap key={godotAttempt} world={world} onSelectResident={onSelectResident}
-            onSelectLocation={onSelectLocation} onCapturePhoto={onCapturePhoto} onFallback={setGodotError} />
-        )}
+        <CanvasMap
+          world={world}
+          label={`Mapa vivo de ${world.villageName}`}
+          selectedResidentId={selectedResidentId}
+          selectedLocationId={selectedLocationId}
+          followResidentId={followResidentId}
+          resetCameraSignal={resetCameraSignal}
+          cover={fullscreen && !fsFitAll}
+          onSelectResident={onSelectResident}
+          onSelectLocation={onSelectLocation}
+          onStopFollow={onStopFollow}
+          onHome={() => {
+            if (!fullscreen) return false
+            setFsFitAll((v) => !v) // alterna preencher / ver a aldeia inteira
+            return true
+          }}
+          onCapturePhoto={onCapturePhoto}
+        />
         {fullscreen && (
           <div className="map-fs-bar">
             <span className="map-fs-title">{world.villageName}</span>
@@ -79,7 +87,8 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
           </div>
         )}
         {followed && (
-          <button type="button" className="event-banner follow-banner" onClick={onStopFollow}>
+          <button type="button" className="event-banner follow-banner" onClick={onStopFollow}
+            onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
             <Crosshair size={13} /> A seguir {followed.firstName} (clique para parar)
           </button>
         )}
@@ -88,6 +97,7 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
             <div key={ev.id} className="event-banner">
               <AlertTriangle size={13} /><span>{ev.title}</span>
               <button type="button" className="event-dismiss" aria-label={`Dispensar aviso: ${ev.title}`}
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
                 onClick={() => setDismissedEvents((prev) => new Set(prev).add(ev.id))}><X size={13} /></button>
             </div>
           ))}
@@ -101,7 +111,7 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
       <div className="map-footer">
         <span><strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
           serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> habitações</span>
-        <span><span aria-hidden="true" style={{ color: '#2f9e44' }}>●</span> aberto · <span aria-hidden="true" style={{ color: '#c92a2a' }}>●</span> fechado · Toca num residente ou edifício</span>
+        <span><span aria-hidden="true" style={{ color: '#2f9e44' }}>●</span> aberto · <span aria-hidden="true" style={{ color: '#c92a2a' }}>●</span> fechado · Toca num residente ou edifício · Arrasta para navegar</span>
       </div>
     </div>
   )

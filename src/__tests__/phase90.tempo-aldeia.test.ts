@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { generationForTicks, generationLabelForDate, generationLabelForTick, villageTimeLabelOf } from '../engine/generations'
 import { createInitialWorld } from '../engine/simulation'
 import { generateWeeklyNewspaper } from '../engine/summaries'
-import { buildGodotState, buildGodotStateFromNeighbor } from '../engine/godotMap'
 import { generateNeighborVillages } from '../engine/neighbors'
 import topbar from '../components/TopBar.tsx?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
@@ -35,18 +34,17 @@ describe('phase90 tempo da aldeia', () => {
       .toBe('1ª Gen, dia 3 ano 1')
   })
 
-  it('Gazeta e mapa Godot levam o tempo da aldeia; data real secundária', () => {
+  it('Gazeta e mapa levam o tempo da aldeia; data real secundária', () => {
     const world = createInitialWorld({}, 42, new Date(2026, 11, 22, 10))
     const ed = generateWeeklyNewspaper(world)
     expect(ed.dateRange).toContain('Semana até 1ª Gen, dia 1 ano 1')
     expect(ed.dateRange).toContain('22/12/2026')
-    expect(buildGodotState(world).generation).toBe('1ª Gen, dia 1 ano 1')
+    expect(villageTimeLabelOf(world)).toBe('1ª Gen, dia 1 ano 1')
   })
 
   it('visitas: procedural e snapshot do servidor no mesmo formato', () => {
     const vizinha = generateNeighborVillages()[0]
     expect(vizinha.generation).toBe('1ª Gen, dia 1 ano 1')
-    expect(buildGodotStateFromNeighbor(vizinha).generation).toBe('1ª Gen, dia 1 ano 1')
     expect(db).toContain('ª Gen, dia ${dayInYear} ano')
     expect(visit).toContain('village.generation')
   })

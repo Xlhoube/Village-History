@@ -4,7 +4,6 @@ import { resolveDecision, stepDecisions } from '../engine/decisions'
 import { apartmentCandidate, buildApartments } from '../engine/evolution'
 import { ensureGovernment } from '../engine/government'
 import { findAvailableHouseSlot } from '../world/locations'
-import { buildGodotState } from '../engine/godotMap'
 import { migrateWorldState } from '../engine/persistence'
 
 const SLOTS = [
@@ -63,7 +62,7 @@ describe('apartamentos quando não há espaço para casas', () => {
     }
     expect(ensureGovernment(w).budget).toBe(3000 - 1800)
     expect(w.diary.some((d) => d.title.includes('Apartamentos inaugurados'))).toBe(true)
-    const gl = buildGodotState(w).locations.find((l) => l.id === 'casa_5')!
+    const gl = w.locations.find((l) => l.id === 'casa_5')!
     expect(gl.housingKind).toBe('apartamentos')
     expect(gl.floors).toBe(4)
     expect(gl.units).toBe(4)
