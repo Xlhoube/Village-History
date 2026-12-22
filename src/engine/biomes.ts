@@ -115,6 +115,12 @@ export function demonymOf(world: Pick<WorldState, 'villageName' | 'villageProfil
 
 export const biomeById = (id: BiomeId): BiomeDef => BIOMES.find((b) => b.id === id) ?? BIOMES[0]
 
+/** Profissão costeira adaptada ao bioma (sem Pescador longe do mar). */
+export function professionForBiome(profession: string, biome: BiomeId): string {
+  if (profession !== 'Pescador' || biome === 'costa') return profession
+  return biome === 'montanha' ? 'Pastor' : biome === 'planicie' ? 'Agricultor' : 'Lenhador'
+}
+
 export interface DifficultyDef {
   id: DifficultyId
   label: string

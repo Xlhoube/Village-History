@@ -54,12 +54,15 @@ const FEATURES = [
 ]
 
 function HeroScene({ world }: { world: WorldState | null }) {
+  const biome = world?.villageProfile?.biome ?? world?.config?.biome ?? 'costa'
   const phase = world?.clock.dayPhase ?? 'dia'
   const night = phase === 'noite' || phase === 'madrugada'
   const sunset = phase === 'por_do_sol' || phase === 'amanhecer'
   return (
     <svg className="landing-scene" viewBox="0 0 640 300" role="img"
-      aria-label={night ? 'A aldeia à noite, com janelas acesas e o mar calmo' : 'A aldeia junto ao mar, com casas, igreja e estação'}>
+      aria-label={biome === 'costa'
+        ? (night ? 'A aldeia à noite, com janelas acesas e o mar calmo' : 'A aldeia junto ao mar, com casas, igreja e estação')
+        : 'A aldeia entre campos e árvores, com casas, igreja e estação'}>
       <defs>
         <linearGradient id="landing-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={night ? '#16233f' : sunset ? '#f2a65a' : '#a8d4ea'} />
@@ -87,13 +90,16 @@ function HeroScene({ world }: { world: WorldState | null }) {
         <ellipse cx="185" cy="52" rx="36" ry="13" />
         <ellipse cx="430" cy="88" rx="60" ry="14" />
       </g>
-      {/* mar e praia */}
-      <rect x="0" y="176" width="196" height="124" fill="url(#landing-sea)" />
+      {/* mar e praia (só na costa; nos outros biomas, campo/pasto/floresta) */}
+      <rect x="0" y="176" width="196" height="124"
+        fill={biome === 'costa' ? 'url(#landing-sea)' : biome === 'montanha' ? '#b9c8a4' : biome === 'floresta' ? '#7fae7d' : '#d9c47a'} />
+      {biome === 'costa' && (
       <g className="landing-waves" stroke="#ffffff" strokeWidth="3" fill="none" opacity="0.75" strokeLinecap="round">
         <path d="M8 214 q18 -8 36 0 t36 0 t36 0" />
         <path d="M20 248 q18 -8 36 0 t36 0 t36 0" />
         <path d="M4 278 q18 -8 36 0 t36 0 t36 0" />
       </g>
+      )}
       <path d="M176 176 L238 176 L268 300 L196 300 Z" fill="#ead8b1" />
       {/* colina da aldeia */}
       <path d="M238 300 L238 206 Q360 168 470 190 Q580 208 640 196 L640 300 Z" fill={night ? '#33523f' : '#8db379'} />

@@ -47,10 +47,11 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
                 <rect x={l.x} y={l.y} width={l.w} height={l.h} rx="0.6"
                   fill={l.facadeColor ?? TYPE_COLORS[l.type] ?? '#e8dec8'}
                   stroke="rgba(60,50,35,.35)" strokeWidth="0.18" />
-                {l.w >= 5 && (
-                  <text x={l.x + l.w / 2} y={l.y - 0.5} textAnchor="middle"
-                    fontSize="1.55" fill="#3c3428">{l.name}</text>
-                )}
+                <path d={`M${l.x} ${l.y} L${l.x + l.w / 2} ${l.y - Math.max(0.9, l.h * 0.35)} L${l.x + l.w} ${l.y} Z`}
+                  fill="rgba(140,74,45,.85)" />
+                <text x={l.x + l.w / 2} y={l.y + l.h + 1.7} textAnchor="middle"
+                  fontSize="1.7" fontWeight="600" fill="#2e281e"
+                  stroke="rgba(255,252,240,.85)" strokeWidth="0.32" paintOrder="stroke">{l.name}</text>
               </g>
             ))}
           </svg>

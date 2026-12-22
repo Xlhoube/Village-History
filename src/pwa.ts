@@ -14,7 +14,10 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-let deferredPrompt: BeforeInstallPromptEvent | null = null
+let deferredPrompt: BeforeInstallPromptEvent | null =
+  (typeof window !== 'undefined'
+    ? (window as unknown as { __aldeiaInstallPrompt?: BeforeInstallPromptEvent }).__aldeiaInstallPrompt ?? null
+    : null)
 let installed = false
 const listeners = new Set<() => void>()
 
@@ -106,6 +109,8 @@ function dismissedVersion(): string | null {
 /** Não interrompe ação crítica: modal aberto ou campo a ser editado. */
 function busyNow(): boolean {
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return true
+  // Não cobrir o menu inicial (entrada/configuração): espera até entrar.
+  if (document.querySelector('.landing, .setup-menu')) return true
   const a = document.activeElement
   return Boolean(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'))
 }

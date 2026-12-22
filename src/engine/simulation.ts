@@ -2,7 +2,7 @@
 // Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Governo Local.
 
 import type { AwaySummary, SimulationConfig, VillageSetup, WorldState } from '../types/simulation'
-import { buildSetupConfig, createVillageProfile, difficultyById } from './biomes'
+import { buildSetupConfig, createVillageProfile, difficultyById, professionForBiome } from './biomes'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
 import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
@@ -75,6 +75,7 @@ export function createInitialWorld(
       const o = setup.residentOverrides?.[i]
       if (o?.firstName?.trim()) { r.firstName = o.firstName.trim(); r.name = `${r.firstName} ${r.lastName}` }
       if (o?.temperament) r.temperament = o.temperament
+      r.profession = professionForBiome(r.profession, biome)
       r.money = Math.round(r.money * mult)
     })
     for (const svc of services) svc.cash = Math.round(svc.cash * mult)

@@ -943,6 +943,10 @@ export function App() {
               Selecione um ficheiro <code>.json</code> exportado pela <strong>Aldeia Viva</strong> (v1 ou v2 — saves antigos são migrados automaticamente).
               Deve conter os campos <code>clock</code>, <code>weather</code>, <code>locations</code>, <code>services</code>, <code>residents</code>, <code>diary</code> e <code>config</code>.
             </p>
+            <p role="alert" style={{ fontSize: '0.84rem', color: 'var(--perigo)', marginTop: 0 }}>
+              ⚠️ Importar <strong>substitui a aldeia atual</strong> ({world.villageName}) pela do ficheiro.
+              O progresso atual perde-se — exporta um backup antes, se o quiseres guardar.
+            </p>
             <input
               ref={fileRef}
               type="file"

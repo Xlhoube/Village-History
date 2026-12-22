@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Music, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
 import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
-import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, suggestDemonym } from '../engine/biomes'
+import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, professionForBiome, suggestDemonym } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
 import {
   fetchCloudVillageVisit, listCloudVillages, type CloudVillageSummary,
@@ -66,12 +66,28 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
   const [linkCode, setLinkCode] = useState('')
   const [linkError, setLinkError] = useState<string | null>(null)
   const [linking, setLinking] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyPairingCode = async () => {
+    if (!cloudPairingCode) return
+    try { await navigator.clipboard.writeText(cloudPairingCode); setCopied(true) }
+    catch { setCopied(false) }
+    window.setTimeout(() => setCopied(false), 2500)
+  }
   useEffect(() => {
     let alive = true
     void listCloudVillages().then((result) => {
       if (!alive) return
       setCloudConfigured(result.configured)
-      setCloudVillages(result.villages.filter((v) => v.id !== currentVillageId))
+      // Sem duplicadas (ex.: vários «Valadares» de aparelhos de teste):
+      // uma por nome+bioma, a de maior população; no máximo 8 cartões.
+      const byKey = new Map<string, CloudVillageSummary>()
+      for (const v of result.villages) {
+        if (v.id === currentVillageId) continue
+        const key = `${v.name.trim().toLowerCase()}|${v.biome}`
+        const prev = byKey.get(key)
+        if (!prev || v.population > prev.population) byKey.set(key, v)
+      }
+      setCloudVillages([...byKey.values()].slice(0, 8))
     })
     return () => { alive = false }
   }, [currentVillageId])
@@ -165,6 +181,9 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
             <div className="setup-field">
               <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
                 onFocus={(e) => e.target.select()} />
+              <button type="button" className="btn" onClick={() => { void copyPairingCode() }}>
+                {copied ? '✓ Copiado' : 'Copiar código'}
+              </button>
             </div>
           </>
         ) : (
@@ -178,7 +197,7 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
           <div className="setup-field">
             <label>
               Tens um código de outro aparelho?
-              <input value={linkCode} onChange={(e) => setLinkCode(e.target.value)}
+              <input value={linkCode} onChange={(e) => { setLinkCode(e.target.value); setLinkError(null) }}
                 placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
             </label>
             <button type="button" className="btn" disabled={linking || !linkCode.trim()}
@@ -238,9 +257,9 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
               {INITIAL_RESIDENT_PREVIEW.map((r, i) => (
                 <div key={i} className="setup-resident">
                   <input value={residents[i].firstName} maxLength={24}
-                    aria-label={`Nome do habitante ${i + 1} (${r.profession})`}
+                    aria-label={`Nome do habitante ${i + 1} (${professionForBiome(r.profession, biome)})`}
                     onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, firstName: e.target.value } : x))} />
-                  <span>{r.profession}, {r.age}</span>
+                  <span>{professionForBiome(r.profession, biome)}, {r.age}</span>
                   <select value={residents[i].temperament}
                     aria-label={`Personalidade de ${residents[i].firstName}`}
                     onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, temperament: e.target.value as Temperament } : x))}>

@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
+      // Captura o pedido de instalação antes do bundle carregar, para o
+      // botão «Instalar app» poder abrir o pedido nativo do Chrome.
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault(); window.__aldeiaInstallPrompt = e
+      })
+    </script>
+    <script>
       // Tema antes da primeira pintura (sem flash): mesma regra de src/theme.ts
       try {
         var tema = localStorage.getItem('aldeia-viva-tema')
