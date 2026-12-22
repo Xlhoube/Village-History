@@ -9,6 +9,11 @@ interface ModalProps {
 /** Casca de modal acessível: Esc, foco inicial/contido/devolvido, scroll bloqueado. */
 export function Modal({ label, onClose, children }: ModalProps) {
   const boxRef = useRef<HTMLDivElement>(null)
+  // onClose muda de identidade a cada render do pai (relógio da simulação);
+  // guardá-lo num ref evita repetir o efeito — repetir focava o primeiro
+  // elemento e puxava o scroll do modal para cima enquanto se fazia scroll.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -21,12 +26,12 @@ export function Modal({ label, onClose, children }: ModalProps) {
           'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
         ) ?? [],
       ).filter((el) => el.offsetParent !== null || el === document.activeElement)
-    ;(focusables()[0] ?? box)?.focus()
+    ;(focusables()[0] ?? box)?.focus({ preventScroll: true })
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        onCloseRef.current()
       } else if (e.key === 'Tab') {
         const items = focusables()
         if (items.length === 0) return
@@ -34,10 +39,10 @@ export function Modal({ label, onClose, children }: ModalProps) {
         const last = items[items.length - 1]
         if (e.shiftKey && document.activeElement === first) {
           e.preventDefault()
-          last.focus()
+          last.focus({ preventScroll: true })
         } else if (!e.shiftKey && document.activeElement === last) {
           e.preventDefault()
-          first.focus()
+          first.focus({ preventScroll: true })
         }
       }
     }
@@ -45,9 +50,9 @@ export function Modal({ label, onClose, children }: ModalProps) {
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prevOverflow
-      previouslyFocused?.focus?.()
+      previouslyFocused?.focus?.({ preventScroll: true })
     }
-  }, [onClose])
+  }, [])
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
