@@ -54,9 +54,10 @@ export function neonRunner(env: EnvLike = processEnv()): SqlRunner | null {
   const url = databaseUrl(env)
   if (!url) return null
   const endpoint = neonSqlEndpoint(url)
-  return async (query, params = []) => {
+  const attempt = async (query: string, params: unknown[]): Promise<SqlResult> => {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 10_000)
+    // O compute do Neon dorme após inatividade: acordar pode demorar.
+    const timer = setTimeout(() => controller.abort(), 20_000)
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -72,6 +73,14 @@ export function neonRunner(env: EnvLike = processEnv()): SqlRunner | null {
       return { rows: Array.isArray(data.rows) ? data.rows : [] }
     } finally {
       clearTimeout(timer)
+    }
+  }
+  return async (query, params = []) => {
+    try {
+      return await attempt(query, params)
+    } catch {
+      // Uma repetição: cobre o acordar do compute e soluços de rede.
+      return attempt(query, params)
     }
   }
 }

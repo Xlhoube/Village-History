@@ -278,6 +278,36 @@ export async function handleAldeias(
       await handleSave(run, req, res)
       return
     }
+    if (req.method === 'DELETE') {
+      // Apagar a própria aldeia da nuvem (exige o token do dono).
+      const url = new URL(
+        typeof (req as unknown as { url?: string }).url === 'string'
+          ? (req as unknown as { url: string }).url : '/api/aldeias',
+        'http://aldeia.local',
+      )
+      const id = url.searchParams.get('id')
+      const token = headerValue(req, 'x-village-token')
+      if (!id || !isValidId(id) || !isValidToken(token)) {
+        sendJson(res, 400, { ok: false, configured: true, error: 'invalid_delete' })
+        return
+      }
+      const village = asVillageRow((await run(
+        `SELECT a.id, a.owner_id, a.revision, a.total_ticks, u.token_hash
+           FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
+          WHERE a.id = $1`, [id],
+      )).rows[0])
+      if (!village) {
+        sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
+        return
+      }
+      if (!village.token_hash || !tokenMatches(token, village.token_hash)) {
+        sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+        return
+      }
+      await run(`DELETE FROM aldeias WHERE id = $1`, [id])
+      sendJson(res, 200, { ok: true, configured: true, deleted: id })
+      return
+    }
     sendJson(res, 405, { ok: false, configured: true, error: 'method_not_allowed' })
   } catch {
     // Sem detalhes internos (nem a connection string) para o cliente.

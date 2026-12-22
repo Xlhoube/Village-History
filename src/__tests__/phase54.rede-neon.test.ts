@@ -86,6 +86,7 @@ function fakeDb() {
       return { rows: [{ revision }] }
     }
     if (q.startsWith('UPDATE utilizadores')) return { rows: [] }
+    if (q.startsWith('DELETE FROM aldeias')) { villages.delete(String(params[0])); return { rows: [] } }
     throw new Error(`query inesperada: ${q.slice(0, 80)}`)
   }
   return { run, users, villages }
@@ -174,6 +175,25 @@ describe('phase54 rede multi-aldeia (Neon)', () => {
     }), res, db.run)
     expect(out.status).toBe(200)
     expect((out.body as { state: { villageName: string } }).state.villageName).toBeTruthy()
+
+    // Apagar só com o token do dono
+    ;({ res, out } = fakeRes())
+    await handleAldeias(req({
+      method: 'DELETE', url: `/api/aldeias?id=${body.villageId}`,
+      headers: { origin: 'https://village-history.vercel.app', host: 'village-history.vercel.app' },
+    }), res, db.run)
+    expect(out.status).toBe(400)
+    ;({ res, out } = fakeRes())
+    await handleAldeias(req({
+      method: 'DELETE', url: `/api/aldeias?id=${body.villageId}`,
+      headers: {
+        origin: 'https://village-history.vercel.app',
+        host: 'village-history.vercel.app',
+        'x-village-token': TOKEN,
+      },
+    }), res, db.run)
+    expect(out.status).toBe(200)
+    expect(db.villages.size).toBe(0)
   })
 
   it('token errado não sobrescreve; conflito de revisão devolve 409', async () => {
