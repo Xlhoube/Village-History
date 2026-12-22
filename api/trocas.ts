@@ -20,9 +20,10 @@ import {
 } from './_brain.js'
 import {
   ensureSchema, isDbConfigured, isValidId, isValidToken, neonRunner,
-  tokenMatches, type SqlRunner,
+  type SqlRunner,
 } from './_db.js'
 import { notifyVillageExchange } from './_push.js'
+import { tokenAuthorized } from './_auth.js'
 
 const rateLimiter = new RateLimiter()
 const READ_LIMIT_PER_MIN = 60
@@ -106,14 +107,14 @@ async function villageWithToken(
   run: SqlRunner, villageId: string, token: string,
 ): Promise<VillageAuth | null> {
   const { rows } = await run(
-    `SELECT a.id, a.name, a.biome, u.token_hash
+    `SELECT a.id, a.name, a.biome, a.owner_id, u.token_hash
        FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
       WHERE a.id = $1`,
     [villageId],
   )
   const row = rows[0]
   if (!row || typeof row.token_hash !== 'string') return null
-  if (!tokenMatches(token, row.token_hash)) return null
+  if (!(await tokenAuthorized(run, String(row.owner_id ?? ''), token, row.token_hash))) return null
   return {
     id: String(row.id), name: String(row.name ?? ''),
     biome: String(row.biome ?? 'costa'), tokenHash: row.token_hash,

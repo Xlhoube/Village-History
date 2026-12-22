@@ -6,7 +6,9 @@ import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
 import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, professionForBiome, suggestDemonym } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
 import {
-  fetchCloudVillageVisit, listCloudVillages, type CloudVillageSummary,
+  fetchCloudVillageVisit, listCloudVillages, loginAccount, readIdentity,
+  recoverAccount, registerAccount,
+  type CloudIdentity, type CloudVillageSummary,
 } from '../engine/cloud'
 import { VisitVillage } from './VisitVillage'
 import type { MusicPrefs } from '../engine/ambientMusic'
@@ -33,6 +35,9 @@ interface Props {
   cloudPairingCode?: string | null
   onLinkCode?: (code: string) => Promise<string | null>
   currentVillageId?: string
+  accountEmail?: string | null
+  onAccount?: (identity: CloudIdentity) => Promise<void>
+  onLogout?: () => Promise<void>
 }
 
 const TEMPERAMENTS: { value: Temperament; label: string }[] = [
@@ -41,7 +46,7 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
   { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
 ]
 
-export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId }: Props) {
+export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout }: Props) {
   const [open, setOpen] = useState(!hasSave)
   const [name, setName] = useState('Valadares')
   // Gentílico: sugerido do nome até o utilizador o editar à mão.
@@ -94,6 +99,29 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
   const visitCloud = async (summary: CloudVillageSummary) => {
     const village = await fetchCloudVillageVisit(summary.id)
     if (village) setVisiting(village)
+  }
+  const [authMode, setAuthMode] = useState<'entrar' | 'registar' | 'recuperar'>('entrar')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authRecovery, setAuthRecovery] = useState('')
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null)
+  const [recoveryCopied, setRecoveryCopied] = useState(false)
+  const submitAuth = async () => {
+    if (authBusy) return
+    setAuthBusy(true); setAuthError(null)
+    const current = readIdentity()
+    const outcome = authMode === 'registar'
+      ? await registerAccount(authEmail.trim(), authPassword, current)
+      : authMode === 'recuperar'
+        ? await recoverAccount(authEmail.trim(), authRecovery.trim(), authPassword)
+        : await loginAccount(authEmail.trim(), authPassword, current)
+    setAuthBusy(false)
+    if (outcome.kind === 'error') { setAuthError(outcome.message); return }
+    setAuthPassword(''); setAuthRecovery('')
+    if (outcome.result.recoveryCode) setRecoveryCode(outcome.result.recoveryCode)
+    await onAccount?.(outcome.result.identity)
   }
   const submitLinkCode = async () => {
     if (!onLinkCode || !linkCode.trim()) return
@@ -170,43 +198,120 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
       </fieldset>
 
       <fieldset className="setup-neighbors">
-        <legend>☁️ A tua aldeia em vários aparelhos</legend>
-        {cloudPairingCode ? (
+        <legend>👤 A tua conta</legend>
+        {accountEmail ? (
           <>
             <p className="setup-note">
-              A aldeia está a guardar-se na nuvem. Para continuares a mesma aldeia
-              noutro aparelho, cola lá este código de ligação — é a chave da aldeia,
-              guarda-o só para ti:
+              Com sessão iniciada como <strong>{accountEmail}</strong>. Noutro aparelho,
+              entra com o mesmo email e palavra-passe e a aldeia aparece lá — sem códigos.
             </p>
-            <div className="setup-field">
-              <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
-                onFocus={(e) => e.target.select()} />
-              <button type="button" className="btn" onClick={() => { void copyPairingCode() }}>
-                {copied ? '✓ Copiado' : 'Copiar código'}
+            {onLogout && (
+              <button type="button" className="btn" onClick={() => { void onLogout() }}>
+                Sair neste aparelho
               </button>
-            </div>
+            )}
           </>
         ) : (
-          <p className="setup-note">
-            {cloudConfigured === false
-              ? 'A nuvem ainda não está ligada neste servidor — a aldeia fica guardada neste aparelho.'
-              : 'A ligar à nuvem… assim que a aldeia se guardar lá, aparece aqui o código para outros aparelhos.'}
-          </p>
+          <>
+            <p className="setup-note">
+              Cria conta com email e palavra-passe e a aldeia acompanha-te em
+              qualquer aparelho: telemóvel, PC, o que for. A aldeia atual fica
+              ligada à conta, sem perder nada.
+            </p>
+            <div className="theme-bar" role="group" aria-label="Conta">
+              {([['entrar', 'Entrar'], ['registar', 'Criar conta'], ['recuperar', 'Recuperar']] as const).map(([mode, label]) => (
+                <button key={mode} type="button"
+                  className={`theme-btn ${authMode === mode ? 'active' : ''}`}
+                  aria-pressed={authMode === mode}
+                  onClick={() => { setAuthMode(mode); setAuthError(null) }}>{label}</button>
+              ))}
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void submitAuth() }}>
+              <label className="setup-field">Email
+                <input type="email" autoComplete="email" required value={authEmail}
+                  onChange={(e) => { setAuthEmail(e.target.value); setAuthError(null) }}
+                  placeholder="o-teu@email.pt" aria-label="Email da conta" />
+              </label>
+              {authMode === 'recuperar' && (
+                <label className="setup-field">Código de recuperação
+                  <input required value={authRecovery}
+                    onChange={(e) => { setAuthRecovery(e.target.value); setAuthError(null) }}
+                    placeholder="aldeia-xxxx-xxxx-xxxx" aria-label="Código de recuperação" />
+                </label>
+              )}
+              <label className="setup-field">
+                {authMode === 'recuperar' ? 'Palavra-passe nova' : 'Palavra-passe'}
+                <input type="password" required minLength={8} value={authPassword}
+                  autoComplete={authMode === 'entrar' ? 'current-password' : 'new-password'}
+                  onChange={(e) => { setAuthPassword(e.target.value); setAuthError(null) }}
+                  placeholder="8 ou mais caracteres" aria-label="Palavra-passe" />
+              </label>
+              <button type="submit" className="btn primary" disabled={authBusy}>
+                {authBusy ? 'Um momento…'
+                  : authMode === 'registar' ? 'Criar conta e ligar a aldeia'
+                  : authMode === 'recuperar' ? 'Definir palavra-passe nova'
+                  : 'Entrar'}
+              </button>
+              {authError && <p className="setup-note" role="alert">{authError}</p>}
+            </form>
+          </>
         )}
-        {onLinkCode && (
+        {recoveryCode && (
           <div className="setup-field">
-            <label>
-              Tens um código de outro aparelho?
-              <input value={linkCode} onChange={(e) => { setLinkCode(e.target.value); setLinkError(null) }}
-                placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
-            </label>
-            <button type="button" className="btn" disabled={linking || !linkCode.trim()}
-              onClick={() => { void submitLinkCode() }}>
-              {linking ? 'A ligar…' : 'Ligar esta aldeia'}
+            <p className="setup-note" role="status">
+              🔑 Guarda este código de recuperação num sítio seguro — é a única
+              forma de recuperar a conta se esqueceres a palavra-passe, e só
+              aparece agora:
+            </p>
+            <input readOnly value={recoveryCode} aria-label="Código de recuperação da conta"
+              onFocus={(e) => e.target.select()} />
+            <button type="button" className="btn" onClick={() => {
+              void navigator.clipboard.writeText(recoveryCode)
+                .then(() => setRecoveryCopied(true)).catch(() => setRecoveryCopied(false))
+            }}>{recoveryCopied ? '✓ Copiado' : 'Copiar código'}</button>
+            <button type="button" className="btn" onClick={() => setRecoveryCode(null)}>
+              Já guardei
             </button>
-            {linkError && <p className="setup-note" role="alert">{linkError}</p>}
           </div>
         )}
+        <details>
+          <summary className="setup-note">Sem conta? Código de ligação antigo</summary>
+          {cloudPairingCode ? (
+            <>
+              <p className="setup-note">
+                Alternativa antiga: cola este código noutro aparelho para continuar
+                a mesma aldeia. É a chave da aldeia, guarda-o só para ti:
+              </p>
+              <div className="setup-field">
+                <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
+                  onFocus={(e) => e.target.select()} />
+                <button type="button" className="btn" onClick={() => { void copyPairingCode() }}>
+                  {copied ? '✓ Copiado' : 'Copiar código'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="setup-note">
+              {cloudConfigured === false
+                ? 'A nuvem ainda não está ligada neste servidor — a aldeia fica guardada neste aparelho.'
+                : 'A ligar à nuvem…'}
+            </p>
+          )}
+          {onLinkCode && (
+            <div className="setup-field">
+              <label>
+                Tens um código de outro aparelho?
+                <input value={linkCode} onChange={(e) => { setLinkCode(e.target.value); setLinkError(null) }}
+                  placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
+              </label>
+              <button type="button" className="btn" disabled={linking || !linkCode.trim()}
+                onClick={() => { void submitLinkCode() }}>
+                {linking ? 'A ligar…' : 'Ligar esta aldeia'}
+              </button>
+              {linkError && <p className="setup-note" role="alert">{linkError}</p>}
+            </div>
+          )}
+        </details>
       </fieldset>
       {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
 

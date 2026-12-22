@@ -32,10 +32,10 @@ import {
   isValidId,
   isValidToken,
   neonRunner,
-  tokenMatches,
   type SqlRunner,
 } from './_db.js'
 import { runServerSimulation } from './_simulacao.js'
+import { tokenAuthorized } from './_auth.js'
 
 const rateLimiter = new RateLimiter()
 const RUN_LIMIT_PER_MIN = 6
@@ -83,7 +83,7 @@ async function handleOptIn(run: SqlRunner, req: ApiRequest, res: ApiResponse): P
     return
   }
   const village = (await run(
-    `SELECT a.id, a.server_sim_enabled, a.last_server_sim_at,
+    `SELECT a.id, a.owner_id, a.server_sim_enabled, a.last_server_sim_at,
             (a.state->>'lastRealTimestampMs') AS anchor, u.token_hash
        FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
       WHERE a.id = $1`,
@@ -93,7 +93,8 @@ async function handleOptIn(run: SqlRunner, req: ApiRequest, res: ApiResponse): P
     sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
     return
   }
-  if (typeof village.token_hash !== 'string' || !tokenMatches(token, village.token_hash)) {
+  if (typeof village.token_hash !== 'string' ||
+      !(await tokenAuthorized(run, String(village.owner_id ?? ''), token, village.token_hash))) {
     sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
     return
   }

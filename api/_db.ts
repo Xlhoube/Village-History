@@ -170,6 +170,21 @@ export const SCHEMA_STATEMENTS = [
      PRIMARY KEY (village_id, dedupe_key)
    )`,
   `CREATE INDEX IF NOT EXISTS push_log_village_idx ON push_log (village_id, sent_at DESC)`,
+  // Conta simples (email + palavra-passe): colunas na conta existente,
+  // para a aldeia atual migrar sem mudar de dono. Só hashes guardados.
+  `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS email TEXT`,
+  `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS password_hash TEXT`,
+  `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS recovery_hash TEXT`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS utilizadores_email_idx
+     ON utilizadores (lower(email)) WHERE email IS NOT NULL`,
+  // Sessões de login por aparelho (só o hash do token; validade longa).
+  `CREATE TABLE IF NOT EXISTS sessoes (
+     token_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES utilizadores(id),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     expires_at TIMESTAMPTZ NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS sessoes_user_idx ON sessoes (user_id)`,
 ]
 
 let schemaReady: Promise<void> | null = null

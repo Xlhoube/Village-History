@@ -2,6 +2,7 @@ import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Users, W
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { MusicPrefs } from '../engine/ambientMusic'
+import type { CloudIdentity } from '../engine/cloud'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
@@ -18,6 +19,9 @@ interface LandingPageProps {
   onCreateVillage: (choices: SetupChoices) => void
   cloudPairingCode?: string | null
   onLinkCode?: (code: string) => Promise<string | null>
+  accountEmail?: string | null
+  onAccount?: (identity: CloudIdentity) => Promise<void>
+  onLogout?: () => Promise<void>
 }
 
 const FEATURES = [
@@ -147,7 +151,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode }: LandingPageProps) {
+export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout }: LandingPageProps) {
   const population = world ? world.residents.filter((r) => r.alive && !r.emigrated).length : 0
   const lastEntry = world?.diary[0]
   const headline = world?.newspapers[0]?.leadHeadline
@@ -215,6 +219,9 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
                 onCreate={onCreateVillage}
                 cloudPairingCode={cloudPairingCode}
                 onLinkCode={onLinkCode}
+                accountEmail={accountEmail}
+                onAccount={onAccount}
+                onLogout={onLogout}
                 currentVillageId={world?.villageProfile?.id}
               />
               <InstallButton />

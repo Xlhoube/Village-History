@@ -36,10 +36,10 @@ import {
   populationOf,
   publicSnapshot,
   summaryFromRow,
-  tokenMatches,
   type SqlRunner,
 } from './_db.js'
 import { notifyVillageDiaryEvents } from './_push.js'
+import { tokenAuthorized } from './_auth.js'
 
 const rateLimiter = new RateLimiter()
 const READ_LIMIT_PER_MIN = 60
@@ -122,7 +122,8 @@ async function handleGetOne(
     sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
     return
   }
-  if (!village.token_hash || !tokenMatches(token, village.token_hash)) {
+  if (!village.token_hash ||
+      !(await tokenAuthorized(run, village.owner_id, token, village.token_hash))) {
     sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
     return
   }
@@ -159,7 +160,8 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   )).rows[0])
 
   if (existing) {
-    if (!existing.token_hash || !tokenMatches(token, existing.token_hash)) {
+    if (!existing.token_hash ||
+        !(await tokenAuthorized(run, existing.owner_id, token, existing.token_hash))) {
       sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
       return
     }
@@ -184,7 +186,8 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
     const user = (await run(
       `SELECT id, token_hash FROM utilizadores WHERE id = $1`, [userId],
     )).rows[0]
-    if (user && typeof user.token_hash === 'string' && !tokenMatches(token, user.token_hash)) {
+    if (user && typeof user.token_hash === 'string' &&
+        !(await tokenAuthorized(run, userId, token, user.token_hash))) {
       sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
       return
     }
@@ -334,7 +337,8 @@ export async function handleAldeias(
         sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
         return
       }
-      if (!village.token_hash || !tokenMatches(token, village.token_hash)) {
+      if (!village.token_hash ||
+          !(await tokenAuthorized(run, village.owner_id, token, village.token_hash))) {
         sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
         return
       }

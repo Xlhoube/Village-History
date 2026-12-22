@@ -1,10 +1,10 @@
 // Rede multi-aldeia (cliente): guardar/carregar a aldeia na nuvem
 // (Neon, via /api/aldeias), listar aldeias reais e visitar só leitura.
 //
-// Identidade anónima por aparelho: userId + token secreto em
-// localStorage. O «código de ligação» (aldeia + utilizador + token)
-// permite continuar a mesma aldeia noutro aparelho — quem o tiver,
-// tem a chave; mostrar só a quem o dono quiser.
+// Conta simples (email + palavra-passe, /api/conta): entrar noutro
+// aparelho com o mesmo login continua a mesma aldeia — sem códigos.
+// A identidade guardada é userId + token de sessão deste aparelho.
+// O «código de ligação» antigo continua a funcionar como fallback.
 //
 // Tudo é best-effort: sem rede, sem DATABASE_URL ou com erro, a app
 // continua 100% local e tenta outra vez mais tarde.
@@ -21,6 +21,8 @@ export interface CloudIdentity {
   userId: string
   token: string
   villageId: string | null
+  /** Email da conta, quando há login neste aparelho. */
+  email?: string | null
 }
 
 export interface CloudVillageSummary {
@@ -58,6 +60,7 @@ export function readIdentity(): CloudIdentity | null {
       userId: parsed.userId,
       token: parsed.token,
       villageId: typeof parsed.villageId === 'string' ? parsed.villageId : null,
+      email: typeof parsed.email === 'string' ? parsed.email : null,
     }
   } catch {
     return null
@@ -418,4 +421,96 @@ export async function resolveExchange(
   } catch {
     return false
   }
+}
+
+// --- Conta (login simples, /api/conta) -------------------------------------
+
+export interface AccountResult {
+  identity: CloudIdentity
+  /** Só ao registar/recuperar: mostrar uma vez e guardar bem. */
+  recoveryCode?: string
+}
+
+export type AccountOutcome =
+  | { kind: 'ok'; result: AccountResult }
+  | { kind: 'error'; message: string }
+
+const ACCOUNT_ERRORS: Record<string, string> = {
+  invalid_credentials: 'Email inválido ou palavra-passe com menos de 8 caracteres.',
+  email_in_use: 'Esse email já tem conta. Tenta entrar.',
+  bad_credentials: 'Email ou palavra-passe errados.',
+  invalid_recovery: 'Preenche o email, o código de recuperação e uma palavra-passe nova (8+ caracteres).',
+  bad_recovery: 'Código de recuperação errado para esse email.',
+  rate_limited: 'Demasiadas tentativas. Espera um minuto e tenta outra vez.',
+  db_not_configured: 'A nuvem ainda não está ligada neste servidor.',
+}
+
+async function accountCall(body: Record<string, unknown>): Promise<AccountOutcome> {
+  try {
+    const res = await apiFetch('/api/conta', { method: 'POST', body: JSON.stringify(body) })
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean; error?: string; userId?: unknown; token?: unknown
+      email?: unknown; villageId?: unknown; recoveryCode?: unknown
+    }
+    if (!res.ok || data.ok !== true ||
+        typeof data.userId !== 'string' || typeof data.token !== 'string') {
+      return {
+        kind: 'error',
+        message: ACCOUNT_ERRORS[data.error ?? ''] ??
+          'Não consegui falar com a nuvem. Tenta outra vez.',
+      }
+    }
+    const identity: CloudIdentity = {
+      userId: data.userId,
+      token: data.token,
+      villageId: typeof data.villageId === 'string' ? data.villageId : null,
+      email: typeof data.email === 'string' ? data.email : null,
+    }
+    storeIdentity(identity)
+    return {
+      kind: 'ok',
+      result: {
+        identity,
+        recoveryCode: typeof data.recoveryCode === 'string' ? data.recoveryCode : undefined,
+      },
+    }
+  } catch {
+    return { kind: 'error', message: 'Sem ligação à nuvem. Tenta outra vez.' }
+  }
+}
+
+/** Cria conta; com a identidade atual, a aldeia deste aparelho migra para ela. */
+export function registerAccount(
+  email: string, password: string, current: CloudIdentity | null,
+): Promise<AccountOutcome> {
+  return accountCall({
+    action: 'registar', email, password,
+    ...(current ? { userId: current.userId, token: current.token } : {}),
+  })
+}
+
+export function loginAccount(
+  email: string, password: string, current: CloudIdentity | null,
+): Promise<AccountOutcome> {
+  return accountCall({
+    action: 'entrar', email, password,
+    ...(current && !current.email
+      ? { claimUserId: current.userId, claimToken: current.token } : {}),
+  })
+}
+
+export function recoverAccount(
+  email: string, recoveryCode: string, password: string,
+): Promise<AccountOutcome> {
+  return accountCall({ action: 'recuperar', email, recoveryCode, password })
+}
+
+/** Fecha a sessão deste aparelho; a aldeia continua guardada localmente. */
+export async function logoutAccount(identity: CloudIdentity): Promise<void> {
+  try {
+    await apiFetch('/api/conta', {
+      method: 'POST', body: JSON.stringify({ action: 'sair', token: identity.token }),
+    })
+  } catch { /* sessão expira sozinha no servidor */ }
+  storeIdentity({ ...identity, email: null })
 }

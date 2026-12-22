@@ -18,12 +18,13 @@ import {
 } from './_brain.js'
 import {
   ensureSchema, isDbConfigured, isValidId, isValidToken, neonRunner,
-  tokenMatches, type SqlRunner,
+  type SqlRunner,
 } from './_db.js'
 import {
   endpointHash, ensureVapidKeys, parsePushPrefs, parsePushSubscription,
   sendPushToVillage, type PushSender,
 } from './_push.js'
+import { tokenAuthorized } from './_auth.js'
 
 const rateLimiter = new RateLimiter()
 const READ_LIMIT_PER_MIN = 60
@@ -39,7 +40,7 @@ async function villageAuth(
     [villageId],
   )).rows[0]
   if (!row || typeof row.token_hash !== 'string') return null
-  if (!tokenMatches(token, row.token_hash)) return null
+  if (!(await tokenAuthorized(run, String(row.owner_id ?? ''), token, row.token_hash))) return null
   return { name: String(row.name ?? ''), ownerId: String(row.owner_id ?? '') }
 }
 

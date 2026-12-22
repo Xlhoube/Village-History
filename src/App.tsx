@@ -25,7 +25,7 @@ import { buildSetupConfig } from './engine/biomes'
 import {
   decodePairingCode, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
-  readRevision, resolveExchange, saveCloudVillage, storeIdentity,
+  logoutAccount, readRevision, resolveExchange, saveCloudVillage, storeIdentity,
   storeRevision, type CloudIdentity,
 } from './engine/cloud'
 import {
@@ -132,6 +132,8 @@ export function App() {
   const cloudBusyRef = useRef(false)
   const lastExchangeRef = useRef(0)
   const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
+  const [accountEmail, setAccountEmail] = useState<string | null>(
+    () => readIdentity()?.email ?? null)
 
   // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
   const syncToCloud = useCallback(async (state: WorldState, force = false) => {
@@ -630,6 +632,36 @@ export function App() {
     return null
   }
 
+  // Login/registo: a sessão deste aparelho passa a ser a da conta.
+  // Se a conta já tem aldeia na nuvem, ela vem para este aparelho;
+  // se não tem, a aldeia local sobe e fica ligada à conta.
+  const handleAccount = async (identity: CloudIdentity) => {
+    cloudIdentityRef.current = identity
+    setAccountEmail(identity.email ?? null)
+    if (identity.villageId) {
+      const cloud = await loadCloudVillage(identity).catch(() => null)
+      if (cloud) {
+        cloudRevisionRef.current = cloud.revision
+        storeRevision(cloud.revision)
+        setCloudPairingCode(encodePairingCode(identity))
+        await saveWorld(cloud.state)
+        setHasSave(true)
+        bridgeRef.current?.importState(cloud.state)
+        showNotice(`Sessão iniciada. Aldeia «${cloud.state.villageName}» neste aparelho.`)
+        return
+      }
+    }
+    showNotice('Sessão iniciada. A aldeia fica ligada à tua conta.')
+    if (latestWorldRef.current) void syncToCloud(latestWorldRef.current, true)
+  }
+
+  const handleLogout = async () => {
+    const identity = cloudIdentityRef.current ?? readIdentity()
+    if (identity) await logoutAccount(identity)
+    setAccountEmail(null)
+    showNotice('Sessão fechada neste aparelho. A aldeia continua aqui guardada.')
+  }
+
   const handleCreateVillage = async (choices: SetupChoices) => {
     const { setup } = choices
     setTheme(choices.theme)
@@ -666,6 +698,9 @@ export function App() {
         onCreateVillage={(c) => { void handleCreateVillage(c) }}
         cloudPairingCode={cloudPairingCode}
         onLinkCode={handleLinkCode}
+        accountEmail={accountEmail}
+        onAccount={handleAccount}
+        onLogout={handleLogout}
       />
     )
   }
