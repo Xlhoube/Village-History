@@ -8,7 +8,7 @@ import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
 import { buildNewHouse, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 
@@ -52,7 +52,16 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       addDiaryEntry(state, {
         category: 'governo',
         title: 'Dotação mensal da Junta',
-        text: `Entraram ${grant}€ no orçamento da Junta de ${state.villageName} (saldo: ${ensureGovernment(state).budget}€).`,
+        text: `Entraram ${grant}€ de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${ensureGovernment(state).budget}€).`,
+        locationId: 'praca',
+      })
+    }
+    const tax = collectLocalTaxes(state)
+    if (tax) {
+      addDiaryEntry(state, {
+        category: 'governo',
+        title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
+        text: `A Junta cobrou ${tax.total}€ de imposto local: ${tax.residentTax}€ de ${tax.taxpayers} habitantes e ${tax.serviceTax}€ de ${tax.servicesTaxed} serviços. ${tax.exempt} habitantes isentos (crianças, reformados e baixos rendimentos). Orçamento: ${tax.budgetAfter}€ para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.`,
         locationId: 'praca',
       })
     }

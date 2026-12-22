@@ -533,7 +533,8 @@ export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
-export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[] }
+export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
+export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[] }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
 export interface BillboardCampaign {

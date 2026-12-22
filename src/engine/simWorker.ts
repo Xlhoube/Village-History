@@ -10,6 +10,7 @@ import type {
 } from '../types/simulation'
 import { MAX_PHOTOS, applySpeedChange, clockProgressAt, preserveStepProgress } from './config'
 import { resolveDecision } from './decisions'
+import { setTaxRate } from './government'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
@@ -28,6 +29,7 @@ export type WorkerIncomingMessage =
   | { type: 'REMOVE_RESIDENT'; id: string }
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
   | { type: 'RESOLVE_DECISION'; approve: boolean }
+  | { type: 'SET_TAX_RATE'; rate: number }
 
 let world: WorldState | null = null
 let timerId: ReturnType<typeof setInterval> | null = null
@@ -143,6 +145,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       break
     }
     case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }
+    case 'SET_TAX_RATE': { if(!world) return; const r=setTaxRate(world,msg.rate); emitState(null,r.message); break }
     case 'ADD_PHOTO': {
       if (!world) return
       if (msg.photo.dataUrl.length>=4000 && !world.photos.some((p) => p.dateKey === msg.photo.dateKey)) {

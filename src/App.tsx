@@ -766,6 +766,7 @@ export function App() {
         <GovernmentModal
           world={world}
           onResolve={(approve: boolean) => bridgeRef.current?.resolveDecision(approve)}
+          onSetTaxRate={(rate: number) => bridgeRef.current?.setTaxRate(rate)}
           onClose={() => setGovernmentOpen(false)}
         />
       )}
