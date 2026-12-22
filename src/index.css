@@ -1184,8 +1184,8 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .music-track{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;font-weight:600;color:var(--text-secondary)}
 .music-volume{width:72px;flex:none;accent-color:var(--accent,#2f6f4e)}
 @media (max-width:640px){
-  .music-track{max-width:86px;font-size:.72rem}
+  .music-track{max-width:64px;font-size:.72rem}
   .music-volume{width:48px}
   .music-btn{width:38px;height:38px}
 }
-@media (max-width:380px){.music-volume{display:none}.music-track{max-width:64px}}
+@media (max-width:380px){.music-volume{display:none}.music-track{max-width:44px}}

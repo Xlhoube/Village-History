@@ -28,8 +28,8 @@ describe('phase73 player de música na barra', () => {
     expect(trackById('lixo').id).toBe('generativa')
   })
   it('preferências guardam faixa e loop, com defaults sãos', () => {
-    expect(parseMusicPrefs('{"enabled":true,"volume":0.5,"trackId":"noite","loop":false}'))
-      .toMatchObject({ trackId: 'noite', loop: false })
+    expect(parseMusicPrefs('{"enabled":true,"volume":0.5,"trackId":"noite","loop":false,"auto":false}'))
+      .toMatchObject({ trackId: 'noite', loop: false, auto: false })
     expect(parseMusicPrefs(null)).toMatchObject({ trackId: 'generativa', loop: true })
     expect(parseMusicPrefs('{"trackId":7,"loop":"sim"}')).toMatchObject({ trackId: 'generativa', loop: true })
   })

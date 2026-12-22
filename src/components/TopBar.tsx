@@ -1,5 +1,6 @@
 import {
   Brain,
+  Clock,
   Cloud,
   CloudFog,
   CloudLightning,
@@ -30,7 +31,7 @@ import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
-import { nextTrackId, trackById } from '../engine/musicPlayer'
+import { effectiveTrackId, nextTrackId, trackById } from '../engine/musicPlayer'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 
@@ -96,6 +97,12 @@ export function TopBar({
     return () => clearInterval(id)
   }, [clock.totalTicks, world.lastRealTimestampMs])
   const simClock = simulatedClockProgress(world, nowMs)
+  // Faixa que soa: automática conforme a altura, ou a manual escolhida.
+  const musicAuto = music.auto !== false
+  const currentTrack = trackById(effectiveTrackId(music, {
+    hour: clock.hour,
+    festival: Boolean(clock.activeHoliday && !clock.holidayPostponed),
+  }))
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuWrapRef = useRef<HTMLDivElement>(null)
@@ -265,9 +272,12 @@ export function TopBar({
           <button type="button" className="music-btn" aria-label={music.enabled ? 'Parar música' : 'Tocar música'} aria-pressed={music.enabled} title={music.enabled ? 'Parar' : 'Tocar'} onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
             {music.enabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           </button>
-          <span className="music-track" title={trackById(music.trackId).title}>{trackById(music.trackId).title}</span>
-          <button type="button" className="music-btn" aria-label="Próxima faixa" title="Próxima faixa" onClick={() => onMusicChange({ ...music, enabled: true, trackId: nextTrackId(music.trackId) })}>
+          <span className="music-track" title={musicAuto ? `${currentTrack.title} — automática conforme a hora da aldeia` : currentTrack.title}>{currentTrack.title}{musicAuto ? ' · auto' : ''}</span>
+          <button type="button" className="music-btn" aria-label="Próxima faixa" title="Próxima faixa (manual)" onClick={() => onMusicChange({ ...music, enabled: true, auto: false, trackId: nextTrackId(currentTrack.id) })}>
             <SkipForward size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className={`music-btn ${musicAuto ? 'active' : ''}`} aria-label="Música automática conforme a hora da aldeia" aria-pressed={musicAuto} title={musicAuto ? 'Automática: dia, noite e festa conforme a hora' : 'Ligar música automática'} onClick={() => onMusicChange({ ...music, enabled: musicAuto ? music.enabled : true, auto: !musicAuto })}>
+            <Clock size={14} aria-hidden="true" />
           </button>
           <button type="button" className={`music-btn ${music.loop !== false ? 'active' : ''}`} aria-label="Repetir faixa em loop" aria-pressed={music.loop !== false} title="Loop" onClick={() => onMusicChange({ ...music, loop: music.loop === false })}>
             <Repeat size={14} aria-hidden="true" />

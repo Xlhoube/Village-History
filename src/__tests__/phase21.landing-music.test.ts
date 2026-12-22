@@ -116,9 +116,9 @@ describe('música ambiente generativa', () => {
   })
 
   it('preferências: defaults, limites e lixo tolerado', () => {
-    expect(parseMusicPrefs(null)).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true })
-    expect(parseMusicPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1, trackId: 'generativa', loop: true })
-    expect(parseMusicPrefs('não-json')).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true })
+    expect(parseMusicPrefs(null)).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true, auto: true })
+    expect(parseMusicPrefs('{"enabled":false,"volume":2}')).toEqual({ enabled: false, volume: 1, trackId: 'generativa', loop: true, auto: true })
+    expect(parseMusicPrefs('não-json')).toEqual({ enabled: true, volume: 0.55, trackId: 'generativa', loop: true, auto: true })
   })
 })
 

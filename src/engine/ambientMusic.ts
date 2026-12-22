@@ -20,14 +20,20 @@ export interface MusicPrefs {
   enabled: boolean
   /** 0..1 (mapeado para ganho baixo: ambiente, não concerto) */
   volume: number
-  /** Faixa atual do player da barra (ver musicPlayer.ts) */
+  /** Faixa manual do player da barra (ver musicPlayer.ts) */
   trackId?: string
   /** Repetir a faixa em ficheiro em loop */
   loop?: boolean
+  /**
+   * Música automática conforme a altura da aldeia (dia/noite/festa).
+   * Ligado por defeito; escolher uma faixa à mão desliga-o e a escolha
+   * manual sobrepõe-se até voltar a ligar o automático no player.
+   */
+  auto?: boolean
 }
 
 export const MUSIC_PREFS_KEY = 'aldeia-viva-musica'
-export const DEFAULT_MUSIC_PREFS: MusicPrefs = { enabled: true, volume: 0.55, trackId: 'generativa', loop: true }
+export const DEFAULT_MUSIC_PREFS: MusicPrefs = { enabled: true, volume: 0.55, trackId: 'generativa', loop: true, auto: true }
 
 export function parseMusicPrefs(raw: string | null | undefined): MusicPrefs {
   if (!raw) return { ...DEFAULT_MUSIC_PREFS }
@@ -40,6 +46,8 @@ export function parseMusicPrefs(raw: string | null | undefined): MusicPrefs {
         : DEFAULT_MUSIC_PREFS.volume,
       trackId: typeof parsed.trackId === 'string' && parsed.trackId ? parsed.trackId : DEFAULT_MUSIC_PREFS.trackId,
       loop: typeof parsed.loop === 'boolean' ? parsed.loop : DEFAULT_MUSIC_PREFS.loop,
+      // Preferências antigas (sem o campo) migram para automático ligado.
+      auto: typeof parsed.auto === 'boolean' ? parsed.auto : DEFAULT_MUSIC_PREFS.auto,
     }
   } catch {
     return { ...DEFAULT_MUSIC_PREFS }

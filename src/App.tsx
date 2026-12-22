@@ -7,7 +7,15 @@ import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
 import { AmbientMusicEngine, readMusicPrefs, storeMusicPrefs, MUSIC_PREFS_KEY, type MusicPrefs } from './engine/ambientMusic'
-import { nextTrackId, trackById } from './engine/musicPlayer'
+import {
+  crossfadeVolumes,
+  effectiveTrackId,
+  fileVolumeFor,
+  MUSIC_CROSSFADE_MS,
+  nextTrackId,
+  trackById,
+  type AutoMusicContext,
+} from './engine/musicPlayer'
 import {
   clearSavedWorld,
   exportWorldJson,
@@ -529,7 +537,7 @@ export function App() {
   const handleImportFile = async (file: File) => {
     try {
       const text = await file.text()
-      const imported = parseWorldJson(text)
+      const imported = parseWorldJson(text, world)
       bridgeRef.current?.importState(imported)
       await saveWorld(imported)
       setImportOpen(false)
@@ -591,40 +599,91 @@ export function App() {
   }, [])
 
   const fileAudioRef = useRef<HTMLAudioElement | null>(null)
-  // Player da barra: faixa em ficheiro toca em <audio> (loop opcional);
-  // generativa — ou ficheiro ainda em falta — cai para o motor WebAudio.
+  const fadingAudioRef = useRef<HTMLAudioElement | null>(null)
+  const fadeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // Altura atual da aldeia para o modo automático (atualizado no efeito
+  // de contexto da música, quando a hora/festa muda).
+  const autoMusicCtxRef = useRef<AutoMusicContext>({ hour: 10, festival: false })
+  // Geração de reprodução: invalida play() pendentes de trocas rápidas.
+  const musicGenRef = useRef(0)
+
+  const cancelFade = useCallback(() => {
+    if (fadeTimerRef.current) { clearInterval(fadeTimerRef.current); fadeTimerRef.current = null }
+    const fading = fadingAudioRef.current
+    if (fading) { fading.pause(); fadingAudioRef.current = null }
+  }, [])
+
+  /** Crossfade de potência constante da faixa atual para `next` (ou silêncio). */
+  const crossfadeTo = useCallback((next: HTMLAudioElement | null, targetVolume: number) => {
+    const from = fileAudioRef.current
+    cancelFade()
+    // Sem próxima faixa, guarda o deck em pausa para retomar depois.
+    fileAudioRef.current = next ?? from
+    const fading = from && from !== next && !from.paused ? from : null
+    if (!fading && !next) return
+    fadingAudioRef.current = fading
+    const fromVolume = fading?.volume ?? 0
+    const startedAt = Date.now()
+    fadeTimerRef.current = setInterval(() => {
+      const progress = (Date.now() - startedAt) / MUSIC_CROSSFADE_MS
+      const [outGain, inGain] = crossfadeVolumes(progress)
+      if (fading) fading.volume = fromVolume * outGain
+      if (next) next.volume = targetVolume * inGain
+      if (progress >= 1) cancelFade()
+    }, 50)
+  }, [cancelFade])
+
+  // Player da barra: em modo automático a faixa segue a altura da aldeia
+  // (dia/noite/festa) com crossfade; a escolha manual sobrepõe-se.
+  // Generativa — ou ficheiro em falta — cai para o motor WebAudio.
   const syncMusicPlayback = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
     const engine = getMusicEngine()
     engine.setVolume(prefs.volume)
-    const track = trackById(prefs.trackId)
-    let audio = fileAudioRef.current
+    const track = trackById(effectiveTrackId(prefs, autoMusicCtxRef.current))
+    const targetVolume = fileVolumeFor(prefs.volume)
     if (track.kind === 'ficheiro' && track.src && prefs.enabled && startIfEnabled) {
-      if (!audio) {
-        audio = new Audio()
-        audio.preload = 'auto'
-        fileAudioRef.current = audio
+      const current = fileAudioRef.current
+      if (current && current.dataset.trackId === track.id && !current.paused) {
+        // Já é esta faixa: só volume/loop (sem reiniciar nem crossfade).
+        current.loop = prefs.auto !== false || prefs.loop !== false
+        if (!fadeTimerRef.current) current.volume = targetVolume
+        engine.stop()
+        return
       }
+      // Retoma o deck em pausa se for a mesma faixa (não recomeça).
+      const audio = current && current.dataset.trackId === track.id ? current : new Audio()
+      audio.preload = 'auto'
+      audio.dataset.trackId = track.id
       const wanted = new URL(track.src, window.location.href).href
       if (audio.src !== wanted) audio.src = wanted
-      audio.loop = prefs.loop !== false
-      audio.volume = Math.min(1, prefs.volume * prefs.volume + prefs.volume * 0.4)
+      // Em automático a faixa repete sempre; em manual manda o loop.
+      audio.loop = prefs.auto !== false || prefs.loop !== false
+      audio.volume = 0
       audio.onended = () => {
-        if (musicRef.current.loop === false) {
+        if (musicRef.current.auto === false && musicRef.current.loop === false) {
           const next = { ...musicRef.current, trackId: nextTrackId(musicRef.current.trackId) }
           setMusic(next); storeMusicPrefs(next); syncMusicPlayback(next)
         }
       }
       engine.stop()
-      void audio.play().catch(() => {
+      const gen = ++musicGenRef.current
+      void audio.play().then(() => {
+        if (gen !== musicGenRef.current) { audio.pause(); return }
+        // Crossfade a partir da faixa anterior (se houver).
+        crossfadeTo(audio, targetVolume)
+      }).catch(() => {
+        if (gen !== musicGenRef.current) return
         // Ficheiro ainda não existe: generativa em vez de silêncio.
+        crossfadeTo(null, 0)
         if (musicRef.current.enabled) void engine.start().catch(() => {})
       })
       return
     }
-    if (audio) audio.pause()
+    musicGenRef.current += 1
+    crossfadeTo(null, 0)
     if (prefs.enabled && startIfEnabled) void engine.start().catch(() => {})
     else if (!prefs.enabled) engine.stop()
-  }, [getMusicEngine])
+  }, [getMusicEngine, crossfadeTo])
 
   const applyMusicPrefs = useCallback((prefs: MusicPrefs, startIfEnabled = true) => {
     setMusic(prefs)
@@ -656,27 +715,34 @@ export function App() {
     const engine = getMusicEngine()
     musicStartedRef.current = snap.startedBefore
     if (snap.wasRunning && snap.prefs.enabled) syncMusicPlayback(snap.prefs)
-    else { engine.stop(); fileAudioRef.current?.pause() }
+    else { engine.stop(); cancelFade(); fileAudioRef.current?.pause() }
   }, [getMusicEngine, syncMusicPlayback])
 
   // A música segue a aldeia: hora, estação, meteorologia e festa.
+  // Em modo automático, mudar de altura (dia→noite, festa) troca a
+  // faixa com crossfade; em manual, a escolha do utilizador manda.
   useEffect(() => {
     if (!world) return
+    const festival = Boolean(world.clock.activeHoliday && !world.clock.holidayPostponed)
+    autoMusicCtxRef.current = { hour: world.clock.hour, festival }
     getMusicEngine().setContext({
       hour: world.clock.hour,
       season: world.clock.season,
       condition: world.weather.condition,
       windKmh: world.weather.windKmh,
-      holiday: Boolean(world.clock.activeHoliday && !world.clock.holidayPostponed),
+      holiday: festival,
     })
-  }, [world?.clock.hour, world?.clock.season, world?.weather.condition, world?.weather.windKmh, world?.clock.activeHoliday, getMusicEngine])
+    if (musicRef.current.auto !== false && musicRef.current.enabled && musicStartedRef.current) {
+      syncMusicPlayback(musicRef.current)
+    }
+  }, [world?.clock.hour, world?.clock.season, world?.weather.condition, world?.weather.windKmh, world?.clock.activeHoliday, world?.clock.holidayPostponed, getMusicEngine, syncMusicPlayback])
 
   // Aba escondida: pausa o som (bateria); volta ao regressar, se estava ligado.
   useEffect(() => {
     const onVis = () => {
       const engine = musicEngineRef.current
       if (!engine) return
-      if (document.visibilityState === 'hidden') { engine.stop(); fileAudioRef.current?.pause() }
+      if (document.visibilityState === 'hidden') { engine.stop(); cancelFade(); fileAudioRef.current?.pause() }
       else if (musicRef.current.enabled && engine.isRunning === false && localStorage.getItem(ENTERED_KEY) === '1') {
         // só retoma se já tinha arrancado por gesto nesta sessão
         if (musicStartedRef.current) syncMusicPlayback(musicRef.current)
@@ -684,7 +750,7 @@ export function App() {
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-  }, [syncMusicPlayback])
+  }, [syncMusicPlayback, cancelFade])
   const musicStartedRef = useRef(false)
 
   const clearRestartSetup = useCallback(() => {
@@ -1005,11 +1071,6 @@ export function App() {
                 }
                 onSelectResident={handleSelectResident}
                 onSelectLocation={handleSelectLocation}
-                onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
-                onRemove={(id) => {
-                  if (followResidentId === id) setFollowResidentId(null)
-                  bridgeRef.current?.removeResident(id)
-                }}
               />
             ) : selectedLocation ? (
               <ServiceInspector
@@ -1097,8 +1158,6 @@ export function App() {
                 onToggleFollow={() => setFollowResidentId((curr) => (curr === selectedResident.id ? null : selectedResident.id))}
                 onSelectResident={handleSelectResidentKeepTab}
                 onSelectLocation={handleSelectLocation}
-                onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
-                onRemove={(id) => { if (followResidentId === id) setFollowResidentId(null); bridgeRef.current?.removeResident(id) }}
               />
             </div>
           )}
@@ -1123,11 +1182,6 @@ export function App() {
                   }
                   onSelectResident={handleSelectResidentKeepTab}
                   onSelectLocation={handleSelectLocation}
-                  onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
-                  onRemove={(id) => {
-                    if (followResidentId === id) setFollowResidentId(null)
-                    bridgeRef.current?.removeResident(id)
-                  }}
                 />
               </div>
             )}
