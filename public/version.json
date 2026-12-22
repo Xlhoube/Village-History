@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.22.27",
+  "version": "2026.12.22.28",
   "notes": [
-    "Nova faixa «Aldeia de dia» no player da barra: música sintetizada gerada no Stable Audio, em loop suave sem emenda audível.",
-    "Escolhe-a com o botão de próxima faixa; noite e festa continuam a cair para o ambiente generativo até terem faixa própria."
+    "Nova faixa «Festa na praça» no player da barra: acordeão e bandolim gerados no Stable Audio, em loop suave sem emenda audível.",
+    "Escolhe-a com o botão de próxima faixa; a noite continua a cair para o ambiente generativo até ter faixa própria."
   ]
 }
