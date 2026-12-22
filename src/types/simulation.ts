@@ -508,6 +508,12 @@ export interface Visitor {
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:'subsidio_servico'|'ajuda_residente'|'festa'|'visita'; targetId?:string; cost:number }
 export interface Achievement { id:string; title:string; description:string; tick:number }
+/** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
+export interface BillboardCampaign {
+  id:string; serviceId:string; serviceName:string; slogan:string; priceLabel:string
+  color:string; panelId:string; startTick:number; endTick:number; cost:number
+  special?:string
+}
 export interface DestinyState {
   points: number
   maxPoints: number
@@ -650,4 +656,5 @@ export interface WorldState {
   lastDecisionTick?: number
   achievements?: Achievement[]
   campaign?: { year:number; candidateIds:string[]; promises:Record<string,string> }|null
+  billboards?: BillboardCampaign[]
 }

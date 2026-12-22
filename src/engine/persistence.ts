@@ -121,6 +121,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     lastDecisionTick: raw.lastDecisionTick ?? -9999,
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
     campaign: raw.campaign ?? null,
+    billboards: Array.isArray(raw.billboards) ? raw.billboards : [],
     destiny: raw.destiny ?? {
       points: 2,
       maxPoints: 3,

@@ -15,6 +15,7 @@ import {
   drawVisitorSprite, getBuildingSprite,
 } from './sprites'
 import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
+import { BILLBOARD_PANELS } from '../../engine/billboards'
 
 export const TILE_SIZE = 16
 
@@ -577,6 +578,12 @@ export class VillageCanvasController {
       const baseY = (station.y + station.h) * TILE_SIZE - 3
       items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, trainPhase.phase !== 'parado', lightsOn, trainPhase.doorsOpen) })
     }
+    // painéis publicitários da Oficina Gráfica (praia, estação, estrada)
+    for (const panel of BILLBOARD_PANELS) {
+      const ad = (world.billboards ?? []).find((b) => b.panelId === panel.id)
+      const baseY = (panel.y + 3.4) * TILE_SIZE
+      items.push({ y: baseY, draw: () => this.drawBillboard(ctx, panel.x * TILE_SIZE, panel.y * TILE_SIZE, ad, lightsOn) })
+    }
     for (const r of world.residents) {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
@@ -628,6 +635,58 @@ export class VillageCanvasController {
     if (lightsOn) for (const [lx, ly] of LAMPS) drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, true, now, this.reducedMotion)
     this.drawWeather(ctx, mapPxW, mapPxH, dt, world, now)
 
+    ctx.restore()
+  }
+
+
+  /** Painel publicitário: postes, moldura, anúncio legível e luz à noite. */
+  private drawBillboard(ctx: CanvasRenderingContext2D, cx: number, top: number,
+    ad: { serviceName:string; slogan:string; priceLabel:string; color:string; special?:string } | undefined,
+    lightsOn: boolean): void {
+    const w = 94, h = 54, x = cx - w / 2, y = top
+    ctx.save()
+    // postes
+    ctx.fillStyle = '#5b4a38'
+    ctx.fillRect(x + 12, y + h, 5, 16); ctx.fillRect(x + w - 17, y + h, 5, 16)
+    // sombra e moldura
+    ctx.fillStyle = 'rgba(30,40,30,0.25)'
+    ctx.beginPath(); ctx.ellipse(cx, y + h + 17, w / 2, 5, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#3f4a52'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6)
+    ctx.fillStyle = ad ? ad.color : '#e8e2d2'; ctx.fillRect(x, y, w, h)
+    if (!ad) {
+      ctx.fillStyle = '#6b6250'; ctx.font = '700 10px system-ui, sans-serif'
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText('O SEU ANÚNCIO', cx, y + h / 2 - 7)
+      ctx.font = '9px system-ui, sans-serif'
+      ctx.fillText('Oficina Gráfica', cx, y + h / 2 + 7)
+    } else {
+      // faixa do preço
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'
+      ctx.fillRect(x, y + h - 15, w, 15)
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1
+      ctx.font = '800 11.5px system-ui, sans-serif'
+      const name = ad.serviceName.length > 20 ? ad.serviceName.slice(0, 19) + '…' : ad.serviceName
+      ctx.fillText(name, cx, y + 11, w - 8)
+      ctx.font = 'italic 600 9.5px system-ui, sans-serif'
+      const words = ad.slogan.split(' '); const lines: string[] = []; let line = ''
+      for (const word of words) {
+        if ((line + ' ' + word).trim().length > 24 && line) { lines.push(line); line = word } else line = (line + ' ' + word).trim()
+      }
+      if (line) lines.push(line)
+      lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, cx, y + 24 + i * 10, w - 8))
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0
+      ctx.fillStyle = ad.color; ctx.font = '800 9.5px system-ui, sans-serif'
+      ctx.fillText(ad.special ? '★ ' + ad.priceLabel : ad.priceLabel, cx, y + h - 7.5, w - 8)
+    }
+    if (lightsOn) {
+      // focos do painel à noite
+      const grad = ctx.createRadialGradient(cx, y + h / 2, 6, cx, y + h / 2, w * 0.75)
+      grad.addColorStop(0, 'rgba(255,236,170,0.34)'); grad.addColorStop(1, 'rgba(255,236,170,0)')
+      ctx.fillStyle = grad; ctx.fillRect(x - 18, y - 14, w + 36, h + 34)
+      ctx.fillStyle = '#ffe9a8'
+      ctx.beginPath(); ctx.arc(x + 8, y - 5, 2.4, 0, Math.PI * 2); ctx.arc(x + w - 8, y - 5, 2.4, 0, Math.PI * 2); ctx.fill()
+    }
     ctx.restore()
   }
 

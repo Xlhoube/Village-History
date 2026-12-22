@@ -32,6 +32,7 @@ import { stepDecisions } from './decisions'
 import { backfillAchievements, stepAchievements } from './achievements'
 import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
+import { ensureBillboards, stepBillboards } from './billboards'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -102,7 +103,7 @@ export function createInitialWorld(
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
-    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [], campaign: null,
+    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [], campaign: null, billboards: [],
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
   }
 
@@ -141,6 +142,7 @@ export function createInitialWorld(
   }
   ensureReflections(state,24*7) // devida na 1.ª semana
   ensureWallPosts(state)
+  ensureBillboards(state,false)
   backfillAchievements(state)
   stepEvolution(state, true)
   generateDailySummary(state, state.clock.year, state.clock.month, state.clock.day)
@@ -214,6 +216,7 @@ export function stepTick(state: WorldState): void {
   stepAchievements(state,newDay)
   stepDecisions(state,newDay)
   stepWall(state,newDay)
+  stepBillboards(state,newDay)
   stepDialogues(state)
   stepEvolution(state, newDay)
 }

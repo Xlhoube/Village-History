@@ -5,6 +5,7 @@ import { clamp, weightedPick } from '../engine/prng'
 import { findPath } from '../world/locations'
 import { locationMemoryBiasMap } from './memory'
 import { updateMoodFromState } from './personality'
+import { adBoostFactor } from '../engine/billboards'
 
 interface ActionCandidate {
   locationId: string
@@ -205,7 +206,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       locationId: 'cafe',
       action: hungerUrgency > 45 ? 'A almoçar/lanchar no café' : 'A pôr a conversa em dia no café',
       icon: hungerUrgency > 45 ? 'eating' : 'socializing',
-      weight: Math.max(4, cafeWeight),
+      weight: Math.max(4, cafeWeight * adBoostFactor(state,'srv_cafe')),
     })
   }
 
@@ -214,7 +215,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       locationId: 'padaria',
       action: 'A comprar pão quente',
       icon: 'eating',
-      weight: Math.max(4, 20 + hungerUrgency * 0.75 + (isMorning ? 35 : 0)),
+      weight: Math.max(4, (20 + hungerUrgency * 0.75 + (isMorning ? 35 : 0)) * adBoostFactor(state,'srv_padaria')),
     })
   }
 
@@ -224,7 +225,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       locationId: 'mercado',
       action: 'A fazer compras no mercado',
       icon: 'none',
-      weight: Math.max(3, 12 + hungerUrgency * 0.55 + (resident.money > 40 ? 12 : -8)),
+      weight: Math.max(3, (12 + hungerUrgency * 0.55 + (resident.money > 40 ? 12 : -8)) * adBoostFactor(state,'srv_mercado')),
     })
   }
 
