@@ -87,3 +87,32 @@ export function locationMemoryBiasMap(resident: Resident): Map<string, number> {
   for (const [k, v] of map) map.set(k, Math.max(-18, Math.min(18, v)))
   return map
 }
+
+/** Reflexão semanal (Smallville): conclui sobre a semana a partir das memórias com sentimento. */
+export function reflectWeekly(state: WorldState): number {
+  let made=0
+  for (const r of state.residents) {
+    if(!r.alive||r.emigrated||r.lifeStage==='bebe') continue
+    const recent=r.memories.filter(m=>state.clock.totalTicks-m.tick<=24*7)
+    if(recent.length<2) continue
+    const sentiment=Math.round(recent.reduce((a,m)=>a+m.valence*m.importance,0)/Math.max(1,recent.reduce((a,m)=>a+m.importance,0))*10)/10
+    const byPerson=new Map<string,number>()
+    for(const m of recent) if(m.relatedResidentId) byPerson.set(m.relatedResidentId,(byPerson.get(m.relatedResidentId)??0)+m.valence*m.importance)
+    const top=[...byPerson.entries()].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0]
+    const other=top?state.residents.find(x=>x.id===top[0]):undefined
+    const strongest=[...recent].sort((a,b)=>b.importance-a.importance)[0]
+    let text:string
+    if(other&&top&&top[1]>=8) text=`${other.firstName} tem sido uma presença boa na minha vida. Quero retribuir.`
+    else if(other&&top&&top[1]<=-8) text=`Ainda me custa o que se passou com ${other.firstName}. Preciso de distância — ou de uma conversa a sério.`
+    else if(sentiment>=3) text=`Foi uma semana boa. ${strongest.summary} Fica-me na cabeça pelas melhores razões.`
+    else if(sentiment<=-3) text=`Semana pesada. ${strongest.summary} Tenho de cuidar melhor de mim.`
+    else text=`Semana tranquila em ${state.villageName}. ${strongest.summary}`
+    r.reflections=[{tick:state.clock.totalTicks,text,sentiment,aboutResidentId:other?.id},...(r.reflections??[])].slice(0,12)
+    made++
+  }
+  return made
+}
+/** Sentimento acumulado face a outra pessoa, a partir das memórias (quem ajudou/magoou). */
+export function sentimentToward(resident:Resident, otherId:string):number{
+  return resident.memories.filter(m=>m.relatedResidentId===otherId).reduce((a,m)=>a+m.valence*(m.importance/5),0)
+}

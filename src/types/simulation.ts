@@ -283,6 +283,7 @@ export interface Memory {
   locationId?: string
 }
 
+export interface Reflection { tick:number; text:string; sentiment:number; aboutResidentId?:string }
 /** Estado de gravidez */
 export interface PregnancyState {
   partnerId: string
@@ -348,6 +349,7 @@ export interface Resident {
   statusIcon: StatusIcon
   relationships: Record<string, Relationship>
   memories: Memory[]
+  reflections?: Reflection[]
   knownRumorIds: string[]
   workStreak: number
   appearance: ResidentAppearance

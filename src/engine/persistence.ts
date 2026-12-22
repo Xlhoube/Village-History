@@ -70,6 +70,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   const residents = raw.residents.map((r) => ({
     ...r,
     isClergy: r.isClergy ?? r.id === 'res_12',
+    reflections: Array.isArray(r.reflections) ? r.reflections : [],
   }))
 
   const fresh = createInitialLocations()

@@ -282,6 +282,10 @@ export function ResidentInspector({
         </button>
       ))}
 
+      {(resident.reflections?.length ?? 0) > 0 && (<>
+        <div className="section-heading">Reflexões</div>
+        {resident.reflections!.slice(0,3).map((r,i)=>(<div key={i} className={`memory-item ${r.sentiment>=2?'pos':r.sentiment<=-2?'neg':''}`}><div>“{r.text}”</div></div>))}
+      </>)}
       <div className="section-heading">Memórias Episódicas ({resident.memories.length})</div>
       {resident.memories.length === 0 ? (
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ainda sem memórias registadas.</div>

@@ -4,7 +4,7 @@
 import type { AwaySummary, SimulationConfig, WorldState } from '../types/simulation'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
-import { addMemory } from '../agents/memory'
+import { addMemory, reflectWeekly } from '../agents/memory'
 import { decayRelationships } from '../agents/relationships'
 import { decideNextAction, updateNeeds } from '../agents/utility'
 import { createInitialLocations } from '../world/locations'
@@ -158,6 +158,7 @@ export function stepTick(state: WorldState): void {
     decayRelationships(state)
     // Domingo à meia-noite (transição de domingo para segunda) publica a Gazeta semanal
     if (state.clock.weekday === 1) {
+      reflectWeekly(state)
       generateWeeklyNewspaper(state)
     }
   }
