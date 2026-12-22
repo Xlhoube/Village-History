@@ -2555,23 +2555,24 @@ function buildScene(
     // árvores a balancear, nuvens à deriva, pássaros — tudo ao vento
     const plan = ambientPlan(world, nowMs, reduced)
     if (!reduced) {
-      // balanço bem visível no telemóvel, de dia e de noite e mesmo
-      // com vento fraco: amplitude com piso generoso (a rajada real
-      // só acrescenta), tronco inclina e a copa desloca-se ainda mais;
+      // balanço suave e natural: brisa leve mexe só um bocadinho,
+      // amplitude cresce de forma não-linear com a rajada real —
+      // só vento forte/tempestade abana a sério. Ritmo lento,
+      // tronco quase quieto e copa a deslocar-se um pouco mais;
       // a rajada atravessa a aldeia como uma onda (fase por posição).
       // O gust do ambientPlan não depende da hora — à noite balança igual.
-      const swayAmp = 0.07 + Math.max(plan.gust, 0.45) * 0.09
+      const swayAmp = 0.02 + Math.pow(Math.min(plan.gust, 1.3), 1.6) * 0.055
       for (const tree of trees) {
-        const wavePhase = t * 1.9 - tree.userData.swayX * 0.14 - tree.userData.swayY * 0.05
+        const wavePhase = t * 1.15 - tree.userData.swayX * 0.14 - tree.userData.swayY * 0.05
         const bend = Math.sin(wavePhase + tree.userData.sway) * swayAmp
         tree.rotation.z = bend
-        tree.rotation.x = Math.cos(wavePhase * 0.82 + tree.userData.sway * 1.7) * swayAmp * 0.7
+        tree.rotation.x = Math.cos(wavePhase * 0.82 + tree.userData.sway * 1.7) * swayAmp * 0.45
         const crowns = tree.userData.crowns as { mesh: THREE.Mesh; bx: number; bz: number; lift: number }[]
         for (const crown of crowns) {
-          crown.mesh.position.x = crown.bx - bend * 3.6 * crown.lift
-          crown.mesh.position.z = crown.bz + Math.cos(wavePhase + tree.userData.sway) * swayAmp * 2.2 * crown.lift
-          crown.mesh.rotation.z = bend * 1.15 * crown.lift
-          crown.mesh.rotation.x = Math.sin(wavePhase * 0.82 + tree.userData.sway) * swayAmp * 0.8 * crown.lift
+          crown.mesh.position.x = crown.bx - bend * 2.0 * crown.lift
+          crown.mesh.position.z = crown.bz + Math.cos(wavePhase + tree.userData.sway) * swayAmp * 1.2 * crown.lift
+          crown.mesh.rotation.z = bend * 0.8 * crown.lift
+          crown.mesh.rotation.x = Math.sin(wavePhase * 0.82 + tree.userData.sway) * swayAmp * 0.5 * crown.lift
         }
       }
       for (const flag of flagMeshes) {

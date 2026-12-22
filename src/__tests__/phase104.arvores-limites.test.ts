@@ -8,9 +8,9 @@ const three = readFileSync('src/components/ThreeMap.tsx', 'utf8')
 const ambient = readFileSync('src/world/renderer/ambient.ts', 'utf8')
 
 describe('phase104 árvores visíveis e limites sem cinzento', () => {
-  it('balanço com piso generoso, copa desloca-se muito, dia e noite', () => {
-    expect(three).toContain('const swayAmp = 0.07 + Math.max(plan.gust, 0.45) * 0.09')
-    expect(three).toContain('crown.mesh.position.x = crown.bx - bend * 3.6 * crown.lift')
+  it('balanço suave natural, copa desloca-se um pouco, dia e noite', () => {
+    expect(three).toContain('const swayAmp = 0.02 + Math.pow(Math.min(plan.gust, 1.3), 1.6) * 0.055')
+    expect(three).toContain('crown.mesh.position.x = crown.bx - bend * 2.0 * crown.lift')
     expect(three).toContain('crown.mesh.rotation.x =')
     // gust não depende da hora: à noite o balanço é o mesmo
     expect(ambient).toContain('clamp(w.windKmh / 38, 0.12, 1.15)')

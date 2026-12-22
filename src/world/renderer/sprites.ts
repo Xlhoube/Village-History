@@ -714,7 +714,7 @@ function drawStatusBadge(ctx: CanvasRenderingContext2D, x: number, y: number, ic
 export function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, seed = 0, season = 'primavera', timeMs = 0, reducedMotion = false, wind = 0.45): void {
   // copa a balançar com rajadas: amplitude cresce com o vento real
   const sway = reducedMotion ? 0
-    : Math.sin(timeMs / 1150 + seed * 1.7) * (1.1 + wind * 2.6) + Math.sin(timeMs / 430 + seed * 3.1) * wind * 0.9 + wind * 1.6
+    : Math.sin(timeMs / 1600 + seed * 1.7) * (0.45 + Math.pow(Math.min(wind, 1.3), 1.6) * 1.9) + Math.sin(timeMs / 650 + seed * 3.1) * wind * 0.35 + wind * 0.7
   const s = 0.85 + ((seed * 37) % 40) / 100
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s)
   ctx.fillStyle = 'rgba(20,40,30,0.24)'
