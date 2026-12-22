@@ -1,7 +1,7 @@
-// Aldeia Viva — simulação no servidor (opt-in), núcleo testável.
+// Aldeia Viva — simulação no servidor (sempre ativa), núcleo testável.
 //
 // Uma corrida (agendada de hora em hora, ver vercel.json "schedules")
-// avança cada aldeia com opt-in pelo tempo real devido desde a âncora
+// avança TODAS as aldeias da nuvem pelo tempo real devido desde a âncora
 // do estado: 1 hora real = 1 dia simulado. O motor é o mesmo do
 // cliente, empacotado em api/_engine.mjs (src/engine/serverSim.ts).
 //
@@ -18,7 +18,8 @@
 //
 // Limites gratuitos: poucas aldeias por corrida, teto de ticks por
 // aldeia, orçamento de tempo da invocação, push com o anti-spam já
-// existente. Sem opt-in (defeito), a aldeia nunca é tocada.
+// existente. Não há opt-in nem interruptor: a aldeia está sempre viva
+// e a evoluir, mesmo com a app fechada durante dias.
 
 import { randomUUID } from 'node:crypto'
 import { isRecord, type EnvLike } from './_brain.js'
@@ -109,7 +110,7 @@ async function advanceOne(
     `UPDATE aldeias
         SET sim_lock_token = $2,
             sim_lock_until = now() + ($3 || ' minutes')::interval
-      WHERE id = $1 AND server_sim_enabled = true AND revision = $4
+      WHERE id = $1 AND revision = $4
         AND (sim_lock_until IS NULL OR sim_lock_until < now())
       RETURNING id, name, revision, state`,
     [candidate.id, lockToken, String(SERVER_SIM_LOCK_MINUTES), candidate.revision],
@@ -142,8 +143,8 @@ async function advanceOne(
     const anchor = typeof state.lastRealTimestampMs === 'number'
       ? Math.floor(state.lastRealTimestampMs)
       : null
-    // Gravação condicional: revisão reclamada + lock nosso + opt-in
-    // ainda ativo. Se um aparelho gravou entretanto, descartar.
+    // Gravação condicional: revisão reclamada + lock nosso. Se um
+    // aparelho gravou entretanto, descartar.
     const saved = (await run(
       `UPDATE aldeias SET
          name = $3, population = $4, state = $5::jsonb,
@@ -152,7 +153,6 @@ async function advanceOne(
          last_server_sim_at = now(),
          sim_lock_token = NULL, sim_lock_until = NULL
        WHERE id = $1 AND revision = $2 AND sim_lock_token = $9
-         AND server_sim_enabled = true
        RETURNING revision`,
       [
         candidate.id,
@@ -208,12 +208,25 @@ export async function runServerSimulation(
     examined: 0, advanced: 0, ticksRun: 0, pushSent: 0, results: [],
   }
 
+  // Migração suave das aldeias antigas: quem nunca ligou o antigo
+  // opt-in pode não ter âncora em last_real_ts — repô-la do estado e
+  // marcar a coluna legada como ativa. Best-effort: se falhar, as
+  // aldeias com âncora avançam na mesma e a próxima corrida repete.
+  try {
+    await run(
+      `UPDATE aldeias SET server_sim_enabled = true,
+              last_real_ts = COALESCE(last_real_ts,
+                CASE WHEN state->>'lastRealTimestampMs' ~ '^[0-9]{10,}$'
+                     THEN (state->>'lastRealTimestampMs')::bigint END)
+        WHERE server_sim_enabled = false OR last_real_ts IS NULL`,
+    )
+  } catch { /* próxima corrida tenta outra vez */ }
+
   let candidates: Candidate[] = []
   try {
     const { rows } = await run(
       `SELECT id, revision FROM aldeias
-        WHERE server_sim_enabled = true
-          AND last_real_ts IS NOT NULL
+        WHERE last_real_ts IS NOT NULL
           AND last_real_ts < $1
           AND (sim_lock_until IS NULL OR sim_lock_until < now())
         ORDER BY last_real_ts ASC

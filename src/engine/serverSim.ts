@@ -1,4 +1,4 @@
-// Simulação no servidor (opt-in): o mesmo motor puro do cliente,
+// Simulação no servidor (sempre ativa): o mesmo motor puro do cliente,
 // empacotado para a função serverless (api/_engine.mjs, gerado por
 // `npm run build:engine` a partir deste ficheiro).
 //

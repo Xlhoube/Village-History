@@ -1,16 +1,17 @@
-// Aldeia Viva — /api/simulacao (simulação no servidor, opt-in)
+// Aldeia Viva — /api/simulacao (simulação no servidor, sempre ativa)
 //
 // GET  /api/simulacao  -> uma corrida do agendamento (vercel.json
-//      "schedules", de hora em hora): avança as aldeias com opt-in
-//      pelo tempo real devido e manda push dos eventos especiais.
+//      "schedules", de hora em hora): avança todas as aldeias da
+//      nuvem pelo tempo real devido e manda push dos eventos especiais.
 //      Se CRON_SECRET estiver nas env vars, exige
 //      Authorization: Bearer <CRON_SECRET> (a Vercel envia-o nos
 //      disparos agendados). Sem segredo, o disparo é inofensivo por
-//      desenho: só avança tempo devido de aldeias com opt-in, com
-//      lock, tetos e rate limit — disparar cedo/repetido não inventa
-//      tempo nem toca em aldeias sem opt-in.
+//      desenho: só avança tempo devido, com lock, tetos e rate
+//      limit — disparar cedo/repetido não inventa tempo.
 // POST /api/simulacao { action: 'estado'|'ativar'|'desativar',
-//      villageId, token } -> opt-in da própria aldeia (token do dono).
+//      villageId, token } -> estado da própria aldeia (token do
+//      dono). Não há interruptor: 'desativar' de versões antigas da
+//      app é aceite mas ignorado — a aldeia está sempre viva.
 //
 // Sem DATABASE_URL: configured:false e tudo continua local (o
 // catch-up do aparelho ao reabrir cobre a ausência, como antes).
@@ -69,7 +70,7 @@ async function handleRun(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pro
   })
 }
 
-async function handleOptIn(run: SqlRunner, req: ApiRequest, res: ApiResponse): Promise<void> {
+async function handleStatus(run: SqlRunner, req: ApiRequest, res: ApiResponse): Promise<void> {
   const body = readJsonBody(req, 65_536)
   const action = body?.action
   const villageId = body?.villageId
@@ -99,17 +100,16 @@ async function handleOptIn(run: SqlRunner, req: ApiRequest, res: ApiResponse): P
     return
   }
 
-  let enabled = village.server_sim_enabled === true
-  if (action !== 'estado') {
-    enabled = action === 'ativar'
-    const anchor = Number(village.anchor)
-    await run(
-      `UPDATE aldeias SET server_sim_enabled = $2,
-              last_real_ts = COALESCE(last_real_ts, $3)
-        WHERE id = $1`,
-      [villageId, enabled, Number.isFinite(anchor) && anchor > 0 ? Math.floor(anchor) : null],
-    )
-  }
+  // Sempre ativa: qualquer ação (incl. 'desativar' de apps antigas)
+  // confirma o estado e repõe a âncora legada, sem desligar nada.
+  const anchor = Number(village.anchor)
+  await run(
+    `UPDATE aldeias SET server_sim_enabled = true,
+            last_real_ts = COALESCE(last_real_ts, $2)
+      WHERE id = $1`,
+    [villageId, Number.isFinite(anchor) && anchor > 0 ? Math.floor(anchor) : null],
+  )
+  const enabled = true
   sendJson(res, 200, {
     ok: true, configured: true, enabled,
     lastServerSimAt: typeof village.last_server_sim_at === 'string'
@@ -133,7 +133,7 @@ export async function handleSimulacao(
       return
     }
     if (req.method === 'POST') {
-      // Opt-in é ação do dono a partir da app: mesma origem dos outros POST.
+      // Estado é ação do dono a partir da app: mesma origem dos outros POST.
       if (!isRequestAllowed(req, getBrainConfig())) {
         sendJson(res, 403, { ok: false, error: 'forbidden_origin' })
         return
@@ -142,7 +142,7 @@ export async function handleSimulacao(
         sendJson(res, 429, { ok: false, configured: true, error: 'rate_limited' })
         return
       }
-      await handleOptIn(run, req, res)
+      await handleStatus(run, req, res)
       return
     }
     sendJson(res, 405, { ok: false, configured: true, error: 'method_not_allowed' })

@@ -14,13 +14,9 @@ import {
   type NotificationPrefs, type SpecialEventType,
 } from '../notifications'
 import {
-  ensurePushSubscription, fetchPushPublicKey, identityForWorld, pushSupported,
+  ensurePushSubscription, fetchPushPublicKey, pushSupported,
   removePushSubscription, sendTestPush, syncPushPrefs,
 } from '../push'
-import {
-  fetchServerSimStatus, readRevision, saveCloudVillage, setServerSimEnabled,
-  type ServerSimStatus,
-} from '../engine/cloud'
 
 interface ConfigModalProps {
   world: WorldState
@@ -112,41 +108,6 @@ export function ConfigModal({
       : status === 'local'
         ? 'Servidor push indisponível — sem teste.'
         : 'Teste não entregue — confirma que o push está ativo neste aparelho.')
-  }
-  // Simulação no servidor (opt-in, desligada por defeito): aplicada de
-  // imediato como as notificações — é uma escolha sobre a aldeia na
-  // nuvem, não um rascunho do modal.
-  const [serverSim, setServerSim] = useState<ServerSimStatus | null>(null)
-  const [serverSimMsg, setServerSimMsg] = useState<string | null>(null)
-  const [serverSimBusy, setServerSimBusy] = useState(false)
-  useEffect(() => {
-    void fetchServerSimStatus(identityForWorld(world)).then(setServerSim)
-      .catch(() => setServerSim(null))
-    // Só no abrir do modal; world muda a cada tick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const toggleServerSim = async (enabled: boolean) => {
-    setServerSimBusy(true)
-    setServerSimMsg(null)
-    try {
-      const identity = identityForWorld(world)
-      let status = await setServerSimEnabled(identity, enabled)
-      if (!status) {
-        // Aldeia ainda não sincronizada: sobe-a e repete.
-        await saveCloudVillage(identity, world, readRevision()).catch(() => null)
-        status = await setServerSimEnabled(identity, enabled)
-      }
-      if (status) {
-        setServerSim(status)
-        setServerSimMsg(status.enabled
-          ? '✅ Ligado: o servidor avança a aldeia 1 dia por hora real, mesmo com a app fechada durante dias.'
-          : 'Desligado: a aldeia só avança nos teus aparelhos (com catch-up ao reabrir).')
-      } else {
-        setServerSimMsg('Não consegui falar com o servidor — a aldeia continua como estava.')
-      }
-    } finally {
-      setServerSimBusy(false)
-    }
   }
   const handleTestWeather = async () => {
     setWeatherTesting(true)
@@ -342,27 +303,6 @@ export function ConfigModal({
                   <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{pushMsg}</span>
                 )}
               </>
-            )}
-          </div>
-          <div className="info-label" style={{ marginBottom: 6 }}>🌙 Aldeia viva no servidor</div>
-          <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-            <label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
-              <input type="checkbox"
-                checked={serverSim?.enabled === true}
-                disabled={serverSimBusy || serverSim?.configured === false}
-                onChange={(e) => void toggleServerSim(e.target.checked)} />
-              Avançar a aldeia no servidor mesmo com a app fechada
-            </label>
-            <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-              {serverSim?.configured === false
-                ? 'Servidor/nuvem indisponível: a aldeia avança nos aparelhos, com catch-up ao reabrir.'
-                : 'Desligado por defeito. Ligado, o servidor avança a aldeia 1 dia por hora real (de hora em hora) e manda push dos eventos especiais, mesmo com tudo fechado durante dias. Com a app aberta, o aparelho continua a mandar — o servidor só avança o tempo devido, nunca a dobrar.'}
-              {serverSim?.enabled && serverSim.lastServerSimAt
-                ? ` Último avanço do servidor: ${new Date(serverSim.lastServerSimAt).toLocaleString('pt-PT')}.`
-                : ''}
-            </span>
-            {serverSimMsg && (
-              <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{serverSimMsg}</span>
             )}
           </div>
           <div className="info-label" style={{ marginBottom: 6 }}>🎧 Som ambiente da aldeia</div>

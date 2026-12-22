@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.69",
+  "version": "2026.12.22.70",
   "notes": [
-    "Definições mais simples: saíram residentes iniciais, natalidade, mortalidade, eventos e prazos de teste — a aldeia trata disso sozinha."
+    "A aldeia está sempre viva: saiu o interruptor do servidor — todas as aldeias evoluem 1 dia por hora real, mesmo com a app fechada, sem avançar a dobrar."
   ]
 }

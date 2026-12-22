@@ -165,7 +165,7 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
       sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
       return
     }
-    // Outro aparelho (ou o servidor, no opt-in) gravou entretanto e
+    // Outro aparelho (ou o servidor) gravou entretanto e
     // vai à frente ou empatado com outra história: não esmagar.
     // O aparelho recebe 409, adota a nuvem e continua daí — é o que
     // impede o mesmo período de avançar a dobrar nos dois lados.
@@ -235,7 +235,7 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
       totalTicks,
       typeof profile.demonym === 'string' ? profile.demonym.slice(0, 40) : null,
       // Âncora real do estado: candidata à simulação no servidor
-      // (opt-in) só quando estiver atrasada face ao relógio real.
+      // (sempre ativa) quando estiver atrasada face ao relógio real.
       typeof state.lastRealTimestampMs === 'number' &&
         Number.isFinite(state.lastRealTimestampMs) && state.lastRealTimestampMs > 0
         ? Math.floor(state.lastRealTimestampMs)

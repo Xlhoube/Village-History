@@ -1,6 +1,6 @@
-// Simulação no servidor (opt-in): motor puro avança só o tempo real
-// devido, lock anti-duplo-avanço, conflito com aparelho descarta,
-// push dos eventos especiais, handler agendável + opt-in com token.
+// Simulação no servidor (sempre ativa, sem interruptor): motor puro
+// avança só o tempo real devido, lock anti-duplo-avanço, conflito com
+// aparelho descarta, push dos eventos especiais, handler agendável.
 import { describe, expect, it, beforeEach } from 'vitest'
 import vercelJson from '../../vercel.json?raw'
 import configModal from '../components/ConfigModal.tsx?raw'
@@ -89,10 +89,20 @@ function fakeDb(villages: FakeVillage[]) {
   const run: SqlRunner = async (query, params = []) => {
     const q = query.replace(/\s+/g, ' ')
     if (q.startsWith('CREATE') || q.startsWith('ALTER')) return { rows: [] }
+    if (q.startsWith('UPDATE aldeias SET server_sim_enabled = true')) {
+      for (const v of villages) {
+        v.enabled = true
+        if (v.lastRealTs === null) {
+          const anchor = (v.state as { lastRealTimestampMs?: number }).lastRealTimestampMs
+          if (typeof anchor === 'number') v.lastRealTs = anchor
+        }
+      }
+      return { rows: [] }
+    }
     if (q.startsWith('SELECT id, revision FROM aldeias')) {
       const idleBefore = Number(params[0])
       const rows = villages
-        .filter((v) => v.enabled && v.lastRealTs !== null && v.lastRealTs < idleBefore &&
+        .filter((v) => v.lastRealTs !== null && v.lastRealTs < idleBefore &&
           (v.lockUntilMs === null || v.lockUntilMs < NOW))
         .sort((a, b) => (a.lastRealTs ?? 0) - (b.lastRealTs ?? 0))
         .slice(0, Number(params[1]))
@@ -101,7 +111,7 @@ function fakeDb(villages: FakeVillage[]) {
     }
     if (q.startsWith('UPDATE aldeias SET sim_lock_token = $2')) {
       const v = byId.get(String(params[0]))
-      if (!v || !v.enabled || v.revision !== Number(params[3]) ||
+      if (!v || v.revision !== Number(params[3]) ||
           (v.lockUntilMs !== null && v.lockUntilMs >= NOW)) return { rows: [] }
       v.lockToken = String(params[1])
       v.lockUntilMs = NOW + Number(params[2]) * 60_000
@@ -115,7 +125,7 @@ function fakeDb(villages: FakeVillage[]) {
     if (q.startsWith('UPDATE aldeias SET name = $3')) {
       const v = byId.get(String(params[0]))
       if (!v || state.conflictOnSave || v.revision !== Number(params[1]) ||
-          v.lockToken !== String(params[8]) || !v.enabled) return { rows: [] }
+          v.lockToken !== String(params[8])) return { rows: [] }
       v.state = JSON.parse(String(params[4])) as Record<string, unknown>
       v.totalTicks = Number(params[6])
       v.lastRealTs = params[7] === null ? null : Number(params[7])
@@ -146,11 +156,11 @@ function fakeDb(villages: FakeVillage[]) {
         }],
       }
     }
-    if (q.startsWith('UPDATE aldeias SET server_sim_enabled')) {
+    if (q.startsWith('UPDATE aldeias SET server_sim_enabled = true,')) {
       const v = byId.get(String(params[0]))
       if (v) {
-        v.enabled = params[1] === true
-        if (v.lastRealTs === null && params[2] !== null) v.lastRealTs = Number(params[2])
+        v.enabled = true
+        if (v.lastRealTs === null && params[1] !== null) v.lastRealTs = Number(params[1])
       }
       return { rows: [] }
     }
@@ -221,18 +231,22 @@ describe('corrida do servidor (Neon simulada)', () => {
     __resetVapidCacheForTests()
   })
 
-  it('só avança aldeias com opt-in; sem opt-in fica intacta', async () => {
+  it('avança todas as aldeias, mesmo as que nunca ligaram o antigo opt-in', async () => {
     const on = fakeVillage('aldeia_on', 2, true)
     const off = fakeVillage('aldeia_off', 2, false)
-    const db = fakeDb([on, off])
+    // Aldeia antiga sem âncora gravada: a migração repõe-na do estado.
+    const semAncora = fakeVillage('aldeia_sem_ancora', 2, false)
+    semAncora.lastRealTs = null
+    const db = fakeDb([on, off, semAncora])
     const result = await runServerSimulation(db.run, { nowMs: NOW })
-    expect(result.advanced).toBe(1)
-    expect(result.ticksRun).toBe(48)
-    expect(on.totalTicks).toBe(48)
-    expect(on.revision).toBe(6)
-    expect(on.lockToken).toBeNull()
-    expect(off.totalTicks).toBe(0)
-    expect(off.revision).toBe(5)
+    expect(result.advanced).toBe(3)
+    expect(result.ticksRun).toBe(144)
+    for (const v of [on, off, semAncora]) {
+      expect(v.totalTicks).toBe(48)
+      expect(v.revision).toBe(6)
+      expect(v.lockToken).toBeNull()
+      expect(v.enabled).toBe(true)
+    }
     // Repetir no mesmo instante não avança a dobrar.
     const again = await runServerSimulation(db.run, { nowMs: NOW })
     expect(again.advanced).toBe(0)
@@ -306,7 +320,7 @@ describe('handler /api/simulacao', () => {
     expect(JSON.stringify(body)).not.toContain('aldeia_cron')
   })
 
-  it('opt-in exige token do dono e liga/desliga', async () => {
+  it('estado exige token do dono e nunca desliga (nem com desativar antigo)', async () => {
     const v = fakeVillage('aldeia_optin', 0, false)
     const db = fakeDb([v])
     const bad = fakeRes()
@@ -315,7 +329,6 @@ describe('handler /api/simulacao', () => {
       body: { action: 'ativar', villageId: 'aldeia_optin', token: 'segredo_errado_abcdefghijklmnop' },
     }), bad.res, db.run)
     expect(bad.out.status).toBe(403)
-    expect(v.enabled).toBe(false)
 
     const good = fakeRes()
     await handleSimulacao(req({
@@ -331,7 +344,9 @@ describe('handler /api/simulacao', () => {
       method: 'POST',
       body: { action: 'desativar', villageId: 'aldeia_optin', token: TOKEN },
     }), off.res, db.run)
-    expect(v.enabled).toBe(false)
+    // 'desativar' de uma app antiga é aceite mas ignorado.
+    expect((off.out.body as { enabled: boolean }).enabled).toBe(true)
+    expect(v.enabled).toBe(true)
   })
 
   it('sem Neon devolve configured:false (fallback local)', async () => {
@@ -341,14 +356,17 @@ describe('handler /api/simulacao', () => {
     expect((out.body as { configured: boolean }).configured).toBe(false)
   })
 
-  it('agendamento horário no vercel.json e toggle nas Definições', () => {
+  it('agendamento horário no vercel.json e sem interruptor nas Definições', () => {
     const cfg = JSON.parse(vercelJson) as {
       schedules?: Record<string, { schedule: string; path: string }>
     }
     const schedule = cfg.schedules?.['aldeia-viva-servidor']
     expect(schedule?.schedule).toBe('0 * * * *')
     expect(schedule?.path).toBe('/api/simulacao')
-    expect(configModal).toContain('Aldeia viva no servidor')
-    expect(configModal).toContain('Desligado por defeito')
+    expect(configModal).not.toContain('Aldeia viva no servidor')
+    expect(configModal).not.toContain('Desligado por defeito')
+    expect(configModal).not.toContain('Avançar a aldeia no servidor')
+    // O ritmo continua explicado: sempre, mesmo com a app fechada.
+    expect(configModal).toContain('1 hora real = 1 dia na aldeia')
   })
 })
