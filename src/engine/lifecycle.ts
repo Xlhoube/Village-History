@@ -64,7 +64,8 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
           valence: -5,
           locationId: r.homeId,
         })
-        addDiaryEntry(state, {
+        // Diário só para casos notáveis (senão inunda: 200+ entradas em 2 anos)
+        if (r.sicknessSeverity >= 2 || r.age >= 65 || r.lifeStage === 'bebe') addDiaryEntry(state, {
           category: 'saude',
           title: `${r.firstName} adoeceu`,
           text: `${r.name} não se sentiu bem e precisa de descanso ou visita ao Centro de Saúde.`,

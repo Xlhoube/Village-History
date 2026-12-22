@@ -43,6 +43,15 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       s.dailyExpenses = 0
       s.todayCustomerIds = []
 
+      // Custos fixos diários (renda, luz, consumíveis externos): sem isto a caixa
+      // dos serviços crescia sem limite (café com 258 mil € em 2 anos).
+      if (!s.permanentlyClosed && s.type !== 'igreja') {
+        const overhead = s.type === 'cafe' || s.type === 'mercado' ? 42 : s.type === 'autocarro' ? 30 : 22
+        const paid = Math.min(overhead, Math.max(0, s.cash))
+        s.cash -= paid
+        s.dailyExpenses += paid
+      }
+
       // Ajuste dinâmico suave de preços/apoios para evitar que serviços fiquem presos a 0€
       if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type)) {
         if (s.cash < 150) {
@@ -293,7 +302,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       const srv = byId.get(resident.workplaceServiceId)
       if (srv && srv.isOpen) {
         if (srv.ownerId === resident.id) {
-          const draw = srv.cash > 260 ? 5.5 : 1.5
+          const draw = srv.cash > 8000 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5
           if (srv.cash >= draw) {
             srv.cash -= draw
             srv.dailyExpenses += draw

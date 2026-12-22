@@ -154,7 +154,10 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
     if (state.clock.totalTicks >= v.departureTick) {
       state.visitors = state.visitors.filter(x=>x.id!==v.id)
       const host = v.hostResidentId ? state.residents.find(r=>r.id===v.hostResidentId) ?? null : null
-      const stayChance = v.kind==='noivo'?0.35:v.kind==='parente'?0.08:v.kind==='musico'?0.12:v.kind==='circo'?0.05:0.03
+      const baseStay = v.kind==='noivo'?0.12:v.kind==='parente'?0.02:v.kind==='musico'?0.03:v.kind==='circo'?0.01:0.008
+      // Aldeia cheia absorve menos gente nova (habitação/escala): 14->55 em 2 anos era absurdo
+      const livingPop = state.residents.filter(r=>r.alive&&!r.emigrated).length
+      const stayChance = baseStay * Math.min(1, Math.max(0.12, 26 / Math.max(1, livingPop)))
       if (chance(state, stayChance)) { convertToResident(state,v,host); continue }
       v.promiseToReturn = chance(state,0.55)
       addDiaryEntry(state,{category:'visitante',title:`${v.name} partiu de ${v.transport}`,
