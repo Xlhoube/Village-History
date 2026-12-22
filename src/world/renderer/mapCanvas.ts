@@ -745,27 +745,28 @@ export class VillageCanvasController {
     const t = tile.getContext('2d')
     if (!t) return tile
     t.fillStyle = this.grassColor(world); t.fillRect(0, 0, 256, 256)
-    // faixas de relva cortada, muito suaves
-    t.fillStyle = 'rgba(255,255,240,0.05)'
+    // Relva limpa e natural: manchas largas e muito suaves de tom, sem
+    // grão/pontilhado — o ruído fino lia-se como lixo na lente, sobretudo
+    // no telemóvel com o mapa afastado.
+    t.fillStyle = 'rgba(255,255,240,0.035)'
     for (let y = 0; y < 256; y += 64) t.fillRect(0, y, 256, 32)
-    // grão fino determinístico (nada de manchas grandes)
-    for (let i = 0; i < 1100; i++) {
+    for (let i = 0; i < 22; i++) {
       const gx = hash(i * 13 + 5) * 256, gy = hash(i * 17 + 6) * 256
-      t.fillStyle = i % 4 === 0 ? 'rgba(60,110,55,0.20)' : 'rgba(255,255,230,0.10)'
-      t.fillRect(gx, gy, 2.2, 1.4)
+      const rx = 34 + hash(i * 19 + 7) * 52, ry = 16 + hash(i * 23 + 8) * 26
+      t.fillStyle = i % 2 === 0 ? 'rgba(70,120,62,0.032)' : 'rgba(255,255,235,0.028)'
+      // desenhar também nas bordas opostas para o padrão repetir sem costura
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        t.beginPath(); t.ellipse(gx + ox, gy + oy, rx, ry, hash(i * 29) * 0.8 - 0.4, 0, Math.PI * 2); t.fill()
+      }
     }
-    // tufos
-    t.strokeStyle = 'rgba(70,125,65,0.5)'; t.lineWidth = 1.1; t.lineCap = 'round'
-    for (let i = 0; i < 220; i++) {
+    // tufos raros e discretos, só para sugerir textura de perto
+    t.strokeStyle = 'rgba(70,125,65,0.26)'; t.lineWidth = 1; t.lineCap = 'round'
+    for (let i = 0; i < 34; i++) {
       const gx = 4 + hash(i * 29 + 3) * 248, gy = 6 + hash(i * 31 + 4) * 246
       t.beginPath()
-      t.moveTo(gx, gy); t.lineTo(gx - 1.8, gy - 4.6)
-      t.moveTo(gx + 2, gy); t.lineTo(gx + 3.4, gy - 4.2)
+      t.moveTo(gx, gy); t.lineTo(gx - 1.4, gy - 3.8)
+      t.moveTo(gx + 2, gy); t.lineTo(gx + 3, gy - 3.4)
       t.stroke()
-      if (world.clock.season !== 'inverno' && i % 11 === 0) {
-        t.fillStyle = ['#ffffff', '#fbbf24', '#f9a8d4'][i % 3]
-        t.beginPath(); t.arc(gx + 5, gy - 3, 1.7, 0, Math.PI * 2); t.fill()
-      }
     }
     return tile
   }

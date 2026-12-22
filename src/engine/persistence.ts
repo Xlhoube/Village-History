@@ -124,11 +124,38 @@ export function migrateWorldState(raw: WorldState): WorldState {
     return resident
   })
 
-  const fresh = createInitialLocations()
-  const locations = [...raw.locations]
-  for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
-  const edges = [...(raw.edges ?? [])]
-  for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
+  // Aldeia de colonos (founding): os edifícios que ainda não nasceram NÃO
+  // são "em falta" — repô-los aqui fazia a aldeia nova acordar completa
+  // ao recarregar/sincronizar. Só se mantêm praça, casas e edifícios de
+  // serviços que já existem; isto também repara saves já contaminados
+  // pela migração antiga. Aldeias clássicas mantêm a reposição habitual.
+  const isFounding = Boolean(raw.villageProfile?.founding)
+  let locations = [...raw.locations]
+  let edges = [...(raw.edges ?? [])]
+  if (isFounding) {
+    const serviceLocIds = new Set((raw.services ?? []).map((s) => s.locationId))
+    const homeIds = new Set(residents.map((r) => r.homeId))
+    const foundedYear = raw.villageProfile?.foundedYear ?? raw.clock.year
+    locations = locations.filter((l) =>
+      l.id === 'praca' || serviceLocIds.has(l.id) || homeIds.has(l.id) ||
+      // casas legítimas: as 2 iniciais ou construídas já na era da aldeia
+      // (as do template clássico têm builtYear antigo e ninguém lá mora)
+      (l.type === 'casa' && (l.id === 'casa_1' || l.id === 'casa_2' ||
+        (l.residentIds ?? []).some((id) => residents.some((r) => r.id === id)) ||
+        (l.builtYear ?? 0) >= foundedYear)))
+    const kept = new Set(locations.map((l) => l.id))
+    edges = edges.filter((e) => kept.has(e.from) && kept.has(e.to))
+    for (const r of residents) {
+      if (!kept.has(r.locationId)) r.locationId = kept.has(r.homeId) ? r.homeId : 'praca'
+      if (r.targetLocationId && !kept.has(r.targetLocationId)) {
+        r.targetLocationId = kept.has(r.homeId) ? r.homeId : 'praca'
+      }
+    }
+  } else {
+    const fresh = createInitialLocations()
+    for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
+    for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
+  }
   const migrated: WorldState = {
     ...raw,
     // Saves muito antigos sem dimensões do mapa: sem isto a câmara

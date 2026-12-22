@@ -32,7 +32,7 @@ export function ambientPlan(world: WorldState, now: number, reducedMotion = fals
   const gust = reducedMotion ? 0
     : clamp(w.windKmh / 38, 0.12, 1.15) * (0.72 + 0.28 * Math.sin(now / 2600) + 0.18 * Math.sin(now / 913 + 2))
   if (reducedMotion) {
-    return { gust: 0, birds: 0, gulls: 0, butterflies: 0, leaves: 0, fireflies: 0, chickens: day ? 3 : 0, grassTufts: 70 }
+    return { gust: 0, birds: 0, gulls: 0, butterflies: 0, leaves: 0, fireflies: 0, chickens: day ? 3 : 0, grassTufts: 26 }
   }
   return {
     gust,
@@ -43,7 +43,7 @@ export function ambientPlan(world: WorldState, now: number, reducedMotion = fals
     leaves: calm || w.windKmh > 18 ? (season === 'outono' ? 18 : season === 'primavera' ? 12 : 9) : 0,
     fireflies: dusk && calm && w.temperature >= 14 && season !== 'inverno' ? 12 : 0,
     chickens: day ? 4 : 0,
-    grassTufts: 110,
+    grassTufts: 42,
   }
 }
 
@@ -67,17 +67,17 @@ export function drawGrassWind(
     if (biome === 'costa' && gx < 15.5 * TILE) continue
     const wave = Math.sin(t / 480 + gx / 40 + gy / 80) * (2.6 + plan.gust * 5.2)
     const bend = wave + plan.gust * 2.6
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(62,116,58,0.75)' : 'rgba(84,140,72,0.65)'
-    ctx.lineWidth = 2.1
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(62,116,58,0.42)' : 'rgba(84,140,72,0.34)'
+    ctx.lineWidth = 1.5
     ctx.beginPath()
     for (let b = -1; b <= 1; b++) {
       ctx.moveTo(gx + b * 2.2, gy)
-      ctx.quadraticCurveTo(gx + b * 2.6 + bend * 0.5, gy - 6, gx + b * 3.6 + bend, gy - 11 - Math.abs(b) * 1.6)
+      ctx.quadraticCurveTo(gx + b * 2.6 + bend * 0.5, gy - 6, gx + b * 3.2 + bend, gy - 8.5 - Math.abs(b) * 1.2)
     }
     ctx.stroke()
-    if (season !== 'inverno' && i % 9 === 0) {
+    if (season !== 'inverno' && i % 17 === 0) {
       ctx.fillStyle = ['#ffffff', '#fbbf24', '#f9a8d4', '#c4b5fd'][i % 4]
-      ctx.beginPath(); ctx.arc(gx + bend, gy - 8.5, 1.9, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.arc(gx + bend, gy - 7, 1.5, 0, Math.PI * 2); ctx.fill()
     }
   }
   ctx.restore()
