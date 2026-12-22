@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.56",
+  "version": "2026.12.22.57",
   "notes": [
-    "Edifícios com identidade no mapa 3D: o posto de luz é agora uma subestação a sério (transformador, isoladores, cabos e vedação), a água tem depósito com escada e válvula, e cada serviço e casa ganhou o seu detalhe — toldos, montra da padaria, ambulância, baloiço da escola, chaminés e jardins."
+    "Mapa sem botões de navegação: os dedos chegam — arrasta para navegar, pinça ou duplo toque para zoom; no computador, roda do rato e teclado continuam a funcionar."
   ]
 }

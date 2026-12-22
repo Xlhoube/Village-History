@@ -29,12 +29,13 @@ describe('phase97 mapa Three.js com movimento', () => {
     expect(three).toContain('requestAnimationFrame(tick)')
   })
 
-  it('navegação clássica: arrastar, pinça, roda, botões, toque, teclado', () => {
+  it('navegação clássica: arrastar, pinça, roda, toque, teclado — sem botões', () => {
     expect(three).toContain('onPointerDown')
     expect(three).toContain('setPointerCapture')
     expect(three).toContain('dist / pinchRef.current')
     expect(three).toContain("addEventListener('wheel'")
-    expect(three).toContain('zoomButtons(1.45)')
+    expect(three).not.toContain('canvas-map-zoom')
+    expect(three).toContain('pinça ou roda para zoom')
     expect(three).toContain('pickAt(e.clientX, e.clientY)')
     expect(three).toContain('Arrasta para navegar')
   })

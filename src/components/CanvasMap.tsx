@@ -1,6 +1,6 @@
 // Mapa 2D leve da aldeia (Canvas): arte ilustrada
 // do renderer clássico e a navegação que o Silvio conhece — arrastar
-// move já, pinça/roda/botões fazem zoom suave, toque curto seleciona.
+// move já, pinça/roda fazem zoom suave, toque curto seleciona.
 // Serve a nossa aldeia e as visitas (só leitura) com o mesmo desenho.
 import { useEffect, useRef } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
@@ -23,7 +23,7 @@ interface Props {
   onSelectResident: (id: string) => void
   onSelectLocation: (id: string) => void
   onStopFollow?: () => void
-  /** Botão ⌂: devolver true se tratou (ex.: alternar cover/fit). */
+  /** Tecla 0/duplo toque: devolver true se tratou (ex.: alternar cover/fit). */
   onHome?: () => boolean
   /** Título sobre o mapa (omissão: nome · bioma · tempo da aldeia). */
   title?: string
@@ -139,7 +139,7 @@ export function CanvasMap({
     return () => timers.forEach(clearTimeout)
   }, [cover]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const zoomButtons = (factor: number) => {
+  const zoomCenter = (factor: number) => {
     const wrap = wrapRef.current
     if (!wrap || !ctrlRef.current) return
     const rect = wrap.getBoundingClientRect()
@@ -159,13 +159,13 @@ export function CanvasMap({
       ref={wrapRef}
       className="canvas-map-wrap"
       role="application"
-      aria-label={`${label}. Arrasta para navegar, pinça ou botões +/− para zoom, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
+      aria-label={`${label}. Arrasta para navegar, pinça ou roda para zoom, duplo toque aproxima ou volta à aldeia inteira, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
       tabIndex={0}
       onKeyDown={(e) => {
         const ctrl = ctrlRef.current
         if (!ctrl) return
-        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomButtons(1.3) }
-        else if (e.key === '-') { e.preventDefault(); zoomButtons(1 / 1.3) }
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.3) }
+        else if (e.key === '-') { e.preventDefault(); zoomCenter(1 / 1.3) }
         else if (e.key === '0') { e.preventDefault(); home() }
         else if (e.key.startsWith('Arrow')) {
           e.preventDefault()
@@ -244,15 +244,9 @@ export function CanvasMap({
         {title ?? `${biome.icon} ${world.villageName} · ${biome.label} · 🌱 ${villageTimeLabelOf(world)}`}
       </span>
     </div>
-    {/* Botões FORA da área do mapa: não tapam a aldeia e nenhum
-        arrasto/captura de ponteiro do mapa lhes rouba o toque. */}
+    {/* Só a dica: navegação pelos dedos/roda/teclado, sem botões. */}
     <div className="canvas-map-toolbar">
-      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou botões +/− para zoom</span>
-      <div className="canvas-map-zoom" role="group" aria-label="Zoom do mapa">
-        <button type="button" onClick={() => zoomButtons(1.45)} aria-label="Aproximar mapa" title="Aproximar">+</button>
-        <button type="button" onClick={() => zoomButtons(1 / 1.45)} aria-label="Afastar mapa" title="Afastar">−</button>
-        <button type="button" onClick={home} aria-label="Ver aldeia inteira" title="Ver aldeia inteira">⌂</button>
-      </div>
+      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom</span>
     </div>
     </div>
   )

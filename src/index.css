@@ -1196,9 +1196,8 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 /* Mapa 2D leve (Canvas, sem WebGL) */
 .junta-request{position:sticky;top:8px;z-index:40;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 
-/* Shell = mapa + barra de controlos por baixo. Os botões +/−/⌂ vivem
-   na barra, fora da área de arrasto: não tapam a aldeia e o toque
-   chega-lhes sempre (sem captura de ponteiro do mapa a roubá-lo). */
+/* Shell = mapa + dica por baixo. Sem botões de navegação: dedos,
+   roda do rato e teclado chegam (pedido do Silvio, 22 dez noite). */
 .canvas-map-shell{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-surface)}
 .canvas-map-wrap{touch-action:none;overscroll-behavior:contain;position:relative;width:100%;flex:1 1 auto;min-height:0;background:#8db379;overflow:hidden;cursor:grab;outline:none}
 .canvas-map-wrap:active{cursor:grabbing}
@@ -1206,12 +1205,9 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .canvas-map{display:block;width:100%;height:100%}
 .canvas-map-title{position:absolute;top:8px;left:8px;z-index:5;max-width:min(72%,420px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;font-weight:700;color:#23401f;background:rgba(252,250,246,.88);border-radius:999px;padding:4px 10px;pointer-events:none;box-shadow:var(--shadow-sm)}
 .canvas-map-toolbar{flex:none;display:flex;align-items:center;gap:8px;padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));background:var(--bg-surface);border-top:1px solid var(--border)}
-.canvas-map-zoom{display:flex;flex-direction:row;gap:6px;margin-left:auto;flex:none}
-.canvas-map-zoom button{width:44px;height:44px;border-radius:999px;border:1px solid var(--border-strong);background:rgba(252,250,246,.94);color:var(--text-primary);font-size:1.15rem;font-weight:700;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:var(--shadow-sm);touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
-.canvas-map-zoom button:active{background:var(--bg-muted);transform:scale(.94)}
 .canvas-map-hint{font-size:.72rem;font-weight:600;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-/* Altura extra para a barra de controlos, para a aldeia não encolher. */
-.map-overlay-bottom{bottom:60px}
+/* Altura extra para a dica por baixo do mapa. */
+.map-overlay-bottom{bottom:36px}
 .map-viewport{aspect-ratio:64/47}
 .visit-map{aspect-ratio:64/47}
 @media (max-width:640px){.canvas-map-title{max-width:62%}.map-viewport{aspect-ratio:64/51}.visit-map{aspect-ratio:64/51}}

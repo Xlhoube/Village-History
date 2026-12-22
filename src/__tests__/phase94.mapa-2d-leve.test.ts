@@ -19,7 +19,7 @@ describe('phase94 mapa 2D leve, navegação clássica', () => {
     expect(readFileSync('package.json', 'utf8')).not.toContain('unpack-godot')
   })
 
-  it('arrastar faz pan já; pinça, roda e botões fazem zoom; toque seleciona', () => {
+  it('arrastar faz pan já; pinça e roda fazem zoom; toque seleciona', () => {
     expect(canvas).toContain('onPointerDown')
     expect(canvas).toContain('setPointerCapture')
     expect(canvas).toContain('pointersRef')
@@ -27,12 +27,11 @@ describe('phase94 mapa 2D leve, navegação clássica', () => {
     expect(canvas).toContain('dist / pinchRef.current') // pinça
     expect(canvas).toContain("addEventListener('wheel'")
     expect(canvas).toContain('passive: false')
-    expect(canvas).toContain('zoomButtons(1.45)')
-    expect(canvas).toContain('zoomButtons(1 / 1.45)')
+    expect(canvas).not.toContain('canvas-map-zoom')
     expect(canvas).toContain('pickAt(e.clientX, e.clientY)')
     expect(canvas).toContain('Arrasta para navegar')
     expect(css).toContain('.canvas-map-wrap{touch-action:none')
-    expect(css).toContain('.canvas-map-zoom button{width:44px;height:44px')
+    expect(css).not.toContain('.canvas-map-zoom')
   })
 
   it('teclado também navega (+/−/0/setas)', () => {

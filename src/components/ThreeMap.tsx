@@ -1,7 +1,6 @@
 // Mapa Three.js da aldeia: cena 3D leve (sem downloads pesados),
 // colonos/visitantes/animais/água sempre em movimento e a navegação
-// clássica que o Silvio conhece — arrastar faz pan já, pinça/roda/
-// botões fazem zoom suave, toque curto seleciona. Serve a nossa
+// clássica que o Silvio conhece — arrastar faz pan já, pinça/roda fazem zoom suave, toque curto seleciona. Serve a nossa
 // aldeia e as visitas (só leitura) com o mesmo desenho. Se o WebGL
 // falhar (contexto perdido, sem suporte), cai para o mapa 2D leve.
 import { useEffect, useRef, useState } from 'react'
@@ -145,7 +144,7 @@ export function ThreeMap(props: Props) {
   if (failed) return <CanvasMap {...props} />
 
   const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
-  const zoomButtons = (factor: number) => {
+  const zoomCenter = (factor: number) => {
     const wrap = wrapRef.current
     if (!wrap || !apiRef.current) return
     const rect = wrap.getBoundingClientRect()
@@ -163,13 +162,13 @@ export function ThreeMap(props: Props) {
         ref={wrapRef}
         className="canvas-map-wrap"
         role="application"
-        aria-label={`${label}. Arrasta para navegar, pinça ou botões +/− para zoom, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
+        aria-label={`${label}. Arrasta para navegar, pinça ou roda para zoom, duplo toque aproxima ou volta à aldeia inteira, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
         tabIndex={0}
         onKeyDown={(e) => {
           const api = apiRef.current
           if (!api) return
-          if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomButtons(1.3) }
-          else if (e.key === '-') { e.preventDefault(); zoomButtons(1 / 1.3) }
+          if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.3) }
+          else if (e.key === '-') { e.preventDefault(); zoomCenter(1 / 1.3) }
           else if (e.key === '0') { e.preventDefault(); home() }
           else if (e.key.startsWith('Arrow')) {
             e.preventDefault()
@@ -248,12 +247,7 @@ export function ThreeMap(props: Props) {
         </span>
       </div>
       <div className="canvas-map-toolbar">
-        <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou botões +/− para zoom</span>
-        <div className="canvas-map-zoom" role="group" aria-label="Zoom do mapa">
-          <button type="button" onClick={() => zoomButtons(1.45)} aria-label="Aproximar mapa" title="Aproximar">+</button>
-          <button type="button" onClick={() => zoomButtons(1 / 1.45)} aria-label="Afastar mapa" title="Afastar">−</button>
-          <button type="button" onClick={home} aria-label="Ver aldeia inteira" title="Ver aldeia inteira">⌂</button>
-        </div>
+        <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom</span>
       </div>
     </div>
   )
