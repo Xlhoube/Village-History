@@ -28,11 +28,11 @@ describe('phase103 nuvens, ondas e árvores a balancear', () => {
   })
 
   it('árvores balanceiam bem visível, copa mais do que o tronco', () => {
-    expect(three).toContain('const swayAmp = 0.035 + plan.gust * 0.075')
+    expect(three).toContain('const swayAmp = 0.07 + Math.max(plan.gust, 0.45) * 0.09')
     expect(three).toContain('userData.crowns')
-    expect(three).toContain('crown.mesh.position.x = crown.bx - bend * 2.4 * crown.lift')
+    expect(three).toContain('crown.mesh.position.x = crown.bx - bend * 3.6 * crown.lift')
     // rajada atravessa a aldeia como onda (fase por posição)
-    expect(three).toContain('t * 1.6 - tree.userData.swayX * 0.14')
+    expect(three).toContain('t * 1.9 - tree.userData.swayX * 0.14')
   })
 
   it('respeita reduced-motion: sem animação nova fora do guarda', () => {

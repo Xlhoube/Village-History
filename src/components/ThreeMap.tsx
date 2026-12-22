@@ -305,7 +305,7 @@ function buildScene(
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(42, 1.4, 0.1, 400)
+  const camera = new T.PerspectiveCamera(42, 1.4, 0.1, 800)
 
   const world0 = hooks.getWorld()
   const MW = world0.mapWidth || 64
@@ -504,9 +504,12 @@ function buildScene(
   const groundColors: Record<string, string> = {
     costa: '#8db379', montanha: '#93a97e', planicie: '#a9bd6d', floresta: '#6f9a5e',
   }
+  // horizonte largo: o plano vai muito para lá da aldeia em todas as
+  // direções, por isso arrastar/zoom nunca revela o fim do terreno
+  // (era essa a zona cinzenta/céu vazio nos limites do mapa)
   const ground = new T.Mesh(
-    new T.PlaneGeometry(MW + 60, MH + 60),
-    texMat('relva', groundColors[biome] ?? '#8db379', 20, 15, 1),
+    new T.PlaneGeometry(MW + 460, MH + 380),
+    texMat('relva', groundColors[biome] ?? '#8db379', 72, 58, 1),
   )
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
@@ -519,9 +522,9 @@ function buildScene(
     : biome === 'floresta' ? ['#5d8a4e', '#7ba868', '#4f7a44']
     : biome === 'montanha' ? ['#a8b58a', '#8a9a72', '#b5bd93']
     : ['#7fa86b', '#9cc084', '#86b06f']
-  for (let i = 0; i < 90; i++) {
-    const px = hash01(i * 3 + 1) * (MW + 24) - 12
-    const py = hash01(i * 7 + 2) * (MH + 24) - 12
+  for (let i = 0; i < 170; i++) {
+    const px = hash01(i * 3 + 1) * (MW + 170) - 85
+    const py = hash01(i * 7 + 2) * (MH + 150) - 75
     if (biome === 'costa' && px < 13) continue
     const p = new T.Mesh(
       new T.CircleGeometry(1.6 + hash01(i * 11) * 3.4, 18),
@@ -538,30 +541,30 @@ function buildScene(
   let waterTex: THREE.CanvasTexture | null = null
   let foamStrip: THREE.Mesh | null = null
   if (biome === 'costa') {
-    waterTex = tex('agua', 3, 6)
+    waterTex = tex('agua', 20, 64)
     water = new T.Mesh(
-      new T.PlaneGeometry(26, MH + 60, 24, 40),
+      new T.PlaneGeometry(170, MH + 380, 24, 40),
       new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.94 }),
     )
     water.rotation.x = -Math.PI / 2
-    water.position.set(gx(10) - 13, 0.02, 0)
+    water.position.set(gx(10) - 85, 0.02, 0) // mar até ao horizonte, sem fim visível
     scene.add(water)
-    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 60), texMat('areia', '#e8d29a', 2, 26, 1))
+    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 380), texMat('areia', '#e8d29a', 2, 64, 1))
     sand.rotation.x = -Math.PI / 2
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
     scene.add(sand)
     // espuma da rebentação: faixa branca a avançar/recuar na areia
-    foamStrip = new T.Mesh(new T.PlaneGeometry(1.5, MH + 60),
+    foamStrip = new T.Mesh(new T.PlaneGeometry(1.5, MH + 380),
       new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }))
     foamStrip.rotation.x = -Math.PI / 2
     foamStrip.position.set(gx(10.3), 0.06, 0)
     scene.add(foamStrip)
   } else {
     // ribeiro a atravessar a aldeia, água a correr
-    waterTex = tex('agua', 1, 10)
+    waterTex = tex('agua', 1, 64)
     water = new T.Mesh(
-      new T.PlaneGeometry(2.2, MH + 30, 4, 40),
+      new T.PlaneGeometry(2.2, MH + 380, 4, 40),
       new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, transparent: true, opacity: 0.9 }),
     )
     water.rotation.x = -Math.PI / 2
@@ -645,6 +648,18 @@ function buildScene(
     if (biome === 'costa' && x < 15) continue
     if (insideLocation(x, y)) continue
     trees.push(treeAt(x, y, 0.8 + hash01(i * 19) * 0.7, biome !== 'planicie' && hash01(i * 23) > 0.35))
+  }
+  // arvoredo de fundo para lá dos limites: ao arrastar até à borda
+  // vê-se campo/pinhal a continuar, nunca um vazio cinzento
+  for (let i = 0; i < 72; i++) {
+    const side = hash01(i * 43 + 9)
+    let x: number, y: number
+    if (side < 0.38) { x = hash01(i * 3) * (MW + 36) - 18; y = -4 - hash01(i * 7) * 20 }
+    else if (side < 0.72) { x = hash01(i * 3) * (MW + 36) - 18; y = MH + 3 + hash01(i * 7) * 18 }
+    else if (side < 0.86) { x = MW + 3 + hash01(i * 3) * 18; y = hash01(i * 7) * MH }
+    else { x = -3 - hash01(i * 3) * 16; y = hash01(i * 7) * MH }
+    if (biome === 'costa' && x < 15) continue
+    trees.push(treeAt(x, y, 1 + hash01(i * 19) * 0.9, biome !== 'planicie' && hash01(i * 23) > 0.3))
   }
   if (biome === 'montanha') {
     for (let i = 0; i < 9; i++) {
@@ -2297,17 +2312,40 @@ function buildScene(
   }
   cam.dist = cam.targetDist = fitDist()
 
+  // Limites do pan: o alvo da câmara fica preso de forma a que a vista
+  // nunca fuja da aldeia para o vazio. Quanto mais afastado (zoom out),
+  // menos se pode arrastar; aproximado, pode-se percorrer a aldeia
+  // toda. O horizonte de terreno/água cobre o resto do enquadramento,
+  // por isso não aparece zona cinzenta em nenhum limite.
+  const clampCamGoal = (useDist = cam.targetDist) => {
+    const rect = wrap.getBoundingClientRect()
+    const aspect = clampN(rect.width / Math.max(1, rect.height), 0.4, 2.4)
+    const halfW = 0.54 * useDist * aspect
+    const north = 0.62 * useDist // a vista inclinada vê mais para norte
+    const south = 0.42 * useDist
+    const minX = gx(biome === 'costa' ? -6 : -8), maxX = gx(MW + 8)
+    const minZ = gz(-18), maxZ = gz(MH + 10)
+    const loX = Math.min(minX + halfW, maxX - halfW)
+    const hiX = Math.max(minX + halfW, maxX - halfW)
+    const loZ = Math.min(minZ + north, maxZ - south)
+    const hiZ = Math.max(minZ + north, maxZ - south)
+    cam.goal.x = clampN(cam.goal.x, Math.max(loX, gx(0)), Math.min(hiX, gx(MW)))
+    cam.goal.z = clampN(cam.goal.z, Math.max(loZ, gz(-2)), Math.min(hiZ, gz(MH + 2)))
+  }
+
   const raycaster = new T.Raycaster()
   hooks.registerApi({
     zoomAt: (_x, _y, f) => {
       cam.targetDist = clampN(cam.targetDist / f, 13, 95)
+      clampCamGoal()
       cam.userMoved = true
     },
     panBy: (dx, dy) => {
       const rect = wrap.getBoundingClientRect()
       const worldPerPx = (cam.dist * 1.05) / Math.max(1, rect.height)
-      cam.goal.x = clampN(cam.goal.x - dx * worldPerPx, gx(2), gx(MW - 2))
-      cam.goal.z = clampN(cam.goal.z - dy * worldPerPx * 1.25, gz(1), gz(MH - 1))
+      cam.goal.x -= dx * worldPerPx
+      cam.goal.z -= dy * worldPerPx * 1.25
+      clampCamGoal(Math.max(cam.dist, cam.targetDist))
       cam.userMoved = true
     },
     home,
@@ -2344,6 +2382,7 @@ function buildScene(
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     cam.targetDist = clampN(cam.targetDist * (e.deltaY < 0 ? 0.9 : 1.11), 13, 95)
+    clampCamGoal()
     cam.userMoved = true
   }
   wrap.addEventListener('wheel', onWheel, { passive: false })
@@ -2391,8 +2430,8 @@ function buildScene(
     const sunset = world.clock.dayPhase === 'por_do_sol' || world.clock.dayPhase === 'amanhecer'
     tmpColor.copy(skyNight).lerp(sunset ? skySunset : skyDay, Math.pow(light, 0.7))
     scene.background = tmpColor
-    scene.fog = new T.Fog(tmpColor.getHex(), 90, 220)
-    hemi.intensity = 0.25 + light * 0.85
+    scene.fog = new T.Fog(tmpColor.getHex(), 130, 380) // horizonte funde-se com o céu, sem banda cinzenta
+    hemi.intensity = 0.34 + light * 0.8
     sun.intensity = 0.12 + light * 1.7
     const sunA = Math.PI * (0.15 + (world.clock.sunProgress ?? 0.5) * 0.7)
     sun.position.set(Math.cos(sunA) * 60, 26 + light * 42, 34)
@@ -2469,19 +2508,23 @@ function buildScene(
     // árvores a balancear, nuvens à deriva, pássaros — tudo ao vento
     const plan = ambientPlan(world, nowMs, reduced)
     if (!reduced) {
-      // balanço bem visível: tronco inclina, copa desloca-se ainda mais,
-      // e a rajada atravessa a aldeia como uma onda (fase por posição)
-      const swayAmp = 0.035 + plan.gust * 0.075
+      // balanço bem visível no telemóvel, de dia e de noite e mesmo
+      // com vento fraco: amplitude com piso generoso (a rajada real
+      // só acrescenta), tronco inclina e a copa desloca-se ainda mais;
+      // a rajada atravessa a aldeia como uma onda (fase por posição).
+      // O gust do ambientPlan não depende da hora — à noite balança igual.
+      const swayAmp = 0.07 + Math.max(plan.gust, 0.45) * 0.09
       for (const tree of trees) {
-        const wavePhase = t * 1.6 - tree.userData.swayX * 0.14 - tree.userData.swayY * 0.05
+        const wavePhase = t * 1.9 - tree.userData.swayX * 0.14 - tree.userData.swayY * 0.05
         const bend = Math.sin(wavePhase + tree.userData.sway) * swayAmp
         tree.rotation.z = bend
-        tree.rotation.x = Math.cos(wavePhase * 0.82 + tree.userData.sway * 1.7) * swayAmp * 0.65
+        tree.rotation.x = Math.cos(wavePhase * 0.82 + tree.userData.sway * 1.7) * swayAmp * 0.7
         const crowns = tree.userData.crowns as { mesh: THREE.Mesh; bx: number; bz: number; lift: number }[]
         for (const crown of crowns) {
-          crown.mesh.position.x = crown.bx - bend * 2.4 * crown.lift
-          crown.mesh.position.z = crown.bz + Math.cos(wavePhase + tree.userData.sway) * swayAmp * 1.3 * crown.lift
-          crown.mesh.rotation.z = bend * 0.9 * crown.lift
+          crown.mesh.position.x = crown.bx - bend * 3.6 * crown.lift
+          crown.mesh.position.z = crown.bz + Math.cos(wavePhase + tree.userData.sway) * swayAmp * 2.2 * crown.lift
+          crown.mesh.rotation.z = bend * 1.15 * crown.lift
+          crown.mesh.rotation.x = Math.sin(wavePhase * 0.82 + tree.userData.sway) * swayAmp * 0.8 * crown.lift
         }
       }
       for (const flag of flagMeshes) {
@@ -2655,6 +2698,7 @@ function buildScene(
         cam.goal.x = agent.group.position.x
         cam.goal.z = agent.group.position.z
         if (cam.targetDist > 30) cam.targetDist = 30
+        clampCamGoal()
       }
     }
 
