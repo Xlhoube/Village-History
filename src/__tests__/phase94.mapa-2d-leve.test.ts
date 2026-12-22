@@ -58,7 +58,7 @@ describe('phase94 mapa 2D leve, navegação clássica', () => {
     expect(readFileSync('src/App.tsx', 'utf8')).toContain('junta-request')
     expect(css).toContain('.junta-request{position:sticky')
     const sw = readFileSync('public/sw.js', 'utf8')
-    expect(sw).toContain('aldeia-viva-v8')
+    expect(sw).toContain('aldeia-viva-v9')
     expect(sw).not.toContain('/godot/')
   })
 })

@@ -1,6 +1,7 @@
 import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { isAiEnabled } from '../engine/aiBrain'
+import { readMotionPref, writeMotionPref, systemReducedMotion, type MotionPref } from '../engine/motionPref'
 import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/musicPlayer'
@@ -55,6 +56,9 @@ export function ConfigModal({
   const [weatherTesting, setWeatherTesting] = useState(false)
   const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
   const [aiOn] = useState(isAiEnabled()) // interruptor vive no menu Cérebro/APIs
+  // Movimento do mapa: preferência do aparelho, aplicada de imediato.
+  const [motionPref, setMotionPref] = useState<MotionPref>(() => readMotionPref())
+  const changeMotionPref = (pref: MotionPref) => { setMotionPref(pref); writeMotionPref(pref) }
   // Rascunho local: nada (música, IA, config, nome) é guardado até «Aplicar».
   const [draftMusic, setDraftMusic] = useState<MusicPrefs>(music)
   const handleCancel = () => {
@@ -188,6 +192,30 @@ export function ConfigModal({
             <strong>1 hora real = 1 dia na aldeia</strong>, sempre — mesmo com a app fechada.
             Não há pausa, velocidades nem saltos de tempo: a essência é voltar mais tarde
             e descobrir o que mudou enquanto estiveste fora.
+          </div>
+        </div>
+
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>🎞️ Movimento do mapa</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
+            Nuvens, ondas, árvores, colonos e veículos a mexer.
+            {systemReducedMotion()
+              ? ' Este telemóvel está a pedir movimento reduzido (acessibilidade ou poupança de bateria) — por defeito a aldeia mexe na mesma; muda aqui se preferires.'
+              : ' Por defeito a aldeia mexe sempre.'}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {([['sempre', 'Sempre a mexer'], ['sistema', 'Seguir o telemóvel'], ['calmo', 'Calmo']] as [MotionPref, string][]).map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                className="btn"
+                aria-pressed={motionPref === value}
+                style={motionPref === value ? { fontWeight: 700, outline: '2px solid currentColor' } : undefined}
+                onClick={() => changeMotionPref(value)}
+              >
+                {text}
+              </button>
+            ))}
           </div>
         </div>
 

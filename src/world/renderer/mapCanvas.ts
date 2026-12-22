@@ -1,8 +1,9 @@
 // Controlador do Canvas 2D: terreno em cache + camadas vivas (mar, fumo, nuvens,
 // partículas), movimento com aceleração/separação, câmara e zoom suaves,
-// luz dia/noite contínua. Respeita prefers-reduced-motion.
+// luz dia/noite contínua. Movimento conforme a preferência da app (motionPref).
 
 import type { Location, Visitor, WorldState } from '../../types/simulation'
+import { mapReducedMotion } from '../../engine/motionPref'
 import { findPath } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
@@ -93,7 +94,7 @@ export class VillageCanvasController {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')!
-    this.reducedMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    this.reducedMotion = mapReducedMotion() // preferência da app; defeito: movimento sempre
     for (let i = 0; i < 170; i++) {
       this.particles.push({
         x: Math.random() * 1150, y: Math.random() * 720,

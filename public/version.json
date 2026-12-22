@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.61",
+  "version": "2026.12.22.62",
   "notes": [
-    "Árvores a balancear bem visível de dia e de noite, e mapa sem zona cinzenta ao arrastar até aos limites."
+    "Movimento garantido no telemóvel: a aldeia mexe sempre, mesmo se o aparelho pedir movimento reduzido (muda nas Definições se quiseres)."
   ]
 }

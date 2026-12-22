@@ -15,6 +15,7 @@ import { villageTimeLabelOf } from '../engine/generations'
 import { biomeById } from '../engine/biomes'
 import { juntaPresidentIdOf } from '../engine/government'
 import { CanvasMap } from './CanvasMap'
+import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 
 interface Props {
   world: WorldState
@@ -68,6 +69,12 @@ interface AnimalRig {
 export function ThreeMap(props: Props) {
   const { world, label, title } = props
   const [failed, setFailed] = useState(false)
+  const [motionTick, setMotionTick] = useState(0)
+  useEffect(() => {
+    const onPref = () => setMotionTick((n) => n + 1)
+    window.addEventListener(MOTION_PREF_EVENT, onPref)
+    return () => window.removeEventListener(MOTION_PREF_EVENT, onPref)
+  }, [])
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const apiRef = useRef<{
@@ -115,7 +122,7 @@ export function ThreeMap(props: Props) {
       apiRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [failed])
+  }, [failed, motionTick])
 
   // Foto do dia automática (mesma regra do mapa 2D).
   useEffect(() => {
@@ -299,7 +306,7 @@ function buildScene(
     }) => void
   },
 ): () => void {
-  const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const reduced = mapReducedMotion() // preferência da app; defeito: movimento sempre
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
   renderer.shadowMap.enabled = true
@@ -2402,6 +2409,14 @@ function buildScene(
   // ---- ciclo de animação: movimento contínuo, sempre
   let raf = 0
   let last = performance.now()
+  let lastFrameAt = performance.now()
+  // Qualidade adaptativa: se o telemóvel (poupança de bateria, calor)
+  // não aguenta, baixa resolução/sombras em vez de virar slideshow —
+  // movimento fluido vale mais do que píxeis.
+  const pixelSteps = [Math.min(2, window.devicePixelRatio || 1), 1.5, 1.15, 1]
+  let pixelStep = 0
+  let fpsWindowStart = performance.now()
+  let fpsFrames = 0
   let lastWorldKey = ''
   const skyDay = new T.Color('#bfe3f2')
   const skyNight = new T.Color('#16233d')
@@ -2410,8 +2425,21 @@ function buildScene(
 
   const tick = (nowMs: number) => {
     raf = requestAnimationFrame(tick)
-    const dt = clampN((nowMs - last) / 1000, 0.001, 0.05)
+    const dt = clampN((nowMs - last) / 1000, 0.001, 0.12) // velocidade real mesmo a FPS baixo
     last = nowMs
+    lastFrameAt = nowMs
+    fpsFrames++
+    if (nowMs - fpsWindowStart >= 2000) {
+      const fps = fpsFrames * 1000 / (nowMs - fpsWindowStart)
+      fpsWindowStart = nowMs
+      fpsFrames = 0
+      if (fps < 24 && pixelStep < pixelSteps.length - 1) {
+        pixelStep++
+        renderer.setPixelRatio(pixelSteps[pixelStep])
+        resize()
+        if (pixelStep >= 2) sun.castShadow = false // sombras fora: movimento primeiro
+      }
+    }
     const t = nowMs / 1000
     const world = hooks.getWorld()
     const p = hooks.getProps()
@@ -2721,8 +2749,25 @@ function buildScene(
   }
   raf = requestAnimationFrame(tick)
 
+  // Watchdog: se o rAF parar com a página visível (PWA em segundo
+  // plano, poupança de bateria, browser a suspender), retoma já —
+  // nunca ficar com a aldeia congelada a olhar para o utilizador.
+  const restartLoop = () => {
+    cancelAnimationFrame(raf)
+    last = performance.now()
+    lastFrameAt = last
+    raf = requestAnimationFrame(tick)
+  }
+  const watchdog = window.setInterval(() => {
+    if (document.visibilityState === 'visible' && performance.now() - lastFrameAt > 1500) restartLoop()
+  }, 1000)
+  const onVisibility = () => { if (document.visibilityState === 'visible') restartLoop() }
+  document.addEventListener('visibilitychange', onVisibility)
+
   return () => {
     cancelAnimationFrame(raf)
+    window.clearInterval(watchdog)
+    document.removeEventListener('visibilitychange', onVisibility)
     ro.disconnect()
     wrap.removeEventListener('wheel', onWheel)
     scene.traverse((o) => {
