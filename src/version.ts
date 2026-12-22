@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.70'
+export const APP_VERSION = '2026.12.22.71'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'A aldeia está sempre viva: saiu o interruptor do servidor — todas as aldeias evoluem 1 dia por hora real, mesmo com a app fechada, sem avançar a dobrar.',
+    'Governo Local: nova lista simples com as preocupações dos habitantes, mantendo saldo, entradas, saídas e pedido pendente.',
   ],
 }

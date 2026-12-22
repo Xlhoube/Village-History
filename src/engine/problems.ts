@@ -186,6 +186,90 @@ export function stepVillageProblems(state: WorldState, newDay: boolean): Village
   return active
 }
 
+export interface ResidentConcern {
+  id: string
+  title: string
+  detail: string
+  severity: 1 | 2 | 3
+}
+
+/** Preocupações atuais dos habitantes, em linguagem simples para a Junta.
+ *  Junta as pressões sistémicas às necessidades concretas das pessoas,
+ *  sem repetir o mesmo assunto duas vezes. */
+export function residentConcerns(state: WorldState): ResidentConcern[] {
+  const living = state.residents.filter((r) => r.alive && !r.emigrated)
+  const concerns: ResidentConcern[] = []
+
+  // Numa aldeia em fundação, água/luz/saúde são a preocupação maior.
+  if (state.villageProfile?.founding) {
+    const has = (id: string) => state.services.some((s) => s.id === id && !s.permanentlyClosed)
+    const missing = [
+      ...(!has('srv_agua') ? ['água'] : []),
+      ...(!has('srv_luz') ? ['luz'] : []),
+      ...(!has('srv_saude') ? ['saúde'] : []),
+    ]
+    if (missing.length) {
+      concerns.push({
+        id: 'servicos-minimos',
+        title: 'Faltam serviços mínimos',
+        detail: `Ainda não há ${missing.join(', ')} na aldeia.`,
+        severity: 3,
+      })
+    }
+  }
+
+  const sick = living.filter((r) => r.isSick)
+  if (sick.length) {
+    concerns.push({
+      id: 'doentes',
+      title: sick.length === 1 ? 'Um habitante está doente' : `${sick.length} habitantes estão doentes`,
+      detail: sick.slice(0, 3).map((r) => r.firstName).join(', ') + (sick.length > 3 ? '…' : ''),
+      severity: sick.some((r) => r.sicknessSeverity >= 2) || sick.length >= 3 ? 3 : 2,
+    })
+  }
+
+  const hungry = living.filter((r) => r.needs.fome < 35)
+  if (hungry.length) {
+    concerns.push({
+      id: 'fome',
+      title: hungry.length === 1 ? 'Um habitante tem fome' : `${hungry.length} habitantes têm fome`,
+      detail: 'Precisam de comida acessível na aldeia.',
+      severity: hungry.some((r) => r.needs.fome < 18) ? 3 : 2,
+    })
+  }
+
+  const struggling = living.filter((r) => r.age >= 18 && (r.money < 100 || r.needs.dinheiro < 25))
+  if (struggling.length) {
+    concerns.push({
+      id: 'dinheiro',
+      title: struggling.length === 1 ? 'Um habitante está sem dinheiro' : `${struggling.length} habitantes estão sem dinheiro`,
+      detail: 'O orçamento de casa está muito apertado.',
+      severity: struggling.some((r) => r.money < 25) ? 3 : 2,
+    })
+  }
+
+  const unhappy = living.filter((r) => r.mood < -20)
+  if (unhappy.length >= 2) {
+    concerns.push({
+      id: 'animo',
+      title: `${unhappy.length} habitantes andam em baixo`,
+      detail: 'O ânimo geral precisa de atenção.',
+      severity: unhappy.some((r) => r.mood < -50) ? 2 : 1,
+    })
+  }
+
+  // Pressões da aldeia já detetadas (habitação, emprego, filas…).
+  for (const p of detectVillageProblems(state)) {
+    concerns.push({ id: p.id, title: p.title, detail: p.detail, severity: p.severity })
+  }
+
+  const seen = new Set<string>()
+  return concerns
+    .filter((c) => (seen.has(c.title) ? false : (seen.add(c.title), true)))
+    .sort((a, b) => b.severity - a.severity)
+    .slice(0, 5)
+}
+
 export function topVillageProblem(state: WorldState, kind?: VillageProblemKind): VillageProblem | null {
   const list = state.villageProblems ?? detectVillageProblems(state).map((d) => ({ ...d, sinceTick: state.clock.totalTicks, lastSeenTick: state.clock.totalTicks }))
   return list.find((p) => !kind || p.kind === kind) ?? null

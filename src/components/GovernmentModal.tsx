@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
 import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf } from '../engine/government'
+import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
 interface GovernmentModalProps {
@@ -12,8 +13,8 @@ interface GovernmentModalProps {
   onClose: () => void
 }
 
-/** Governo Local simples: saldo, entradas e saídas de dinheiro,
- *  o pedido pendente e a taxa de imposto. Nada mais. */
+/** Governo Local simples: preocupações dos habitantes, saldo,
+ *  entradas e saídas de dinheiro, pedido pendente e imposto. */
 export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: GovernmentModalProps) {
   const gov = ensureGovernment(world)
   const president = juntaPresident(world)
@@ -36,6 +37,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
       ]
   const entradas = ledger.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0)
   const saidas = -ledger.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0)
+  const concerns = residentConcerns(world)
 
   return (
     <Modal label="Governo Local" onClose={onClose}>
@@ -52,6 +54,26 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
           <X size={15} />
         </button>
+      </div>
+
+      {/* Preocupações dos habitantes: lista curta e direta */}
+      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
+        <strong style={{ fontSize: '0.95rem' }}>💬 Preocupações dos habitantes</strong>
+        {concerns.length === 0 ? (
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+            Sem preocupações de momento — os habitantes estão tranquilos.
+          </div>
+        ) : (
+          concerns.map((c) => (
+            <div key={c.id} style={{ display: 'flex', gap: 8, fontSize: '0.84rem' }}>
+              <span aria-hidden="true">{c.severity === 3 ? '🔴' : c.severity === 2 ? '🟠' : '🟡'}</span>
+              <span>
+                <strong>{c.title}.</strong>{' '}
+                <span style={{ color: 'var(--text-secondary)' }}>{c.detail}</span>
+              </span>
+            </div>
+          ))
+        )}
       </div>
 
       {/* Saldo + entradas/saídas */}
