@@ -4,6 +4,7 @@
 // mapa clássico já mostra (nomes, posições, edifícios, hora, tempo).
 import type { WorldState } from '../types/simulation'
 import { generationOf } from './generations'
+import { juntaPresidentIdOf } from './government'
 
 export type MapMode = 'godot' | 'classico'
 export const MAP_MODE_KEY = 'aldeia-map-mode'
@@ -20,7 +21,7 @@ export interface GodotLocation {
 }
 export interface GodotResident {
   id: string; name: string; x: number; y: number
-  action: string; status: string; gender: string; age: number
+  action: string; status: string; gender: string; age: number; president: boolean
 }
 export interface GodotState {
   name: string; generation: string; hour: number; phase: string
@@ -29,6 +30,7 @@ export interface GodotState {
 }
 
 export function buildGodotState(world: WorldState): GodotState {
+  const presidentId = juntaPresidentIdOf(world)
   const serviceByLocation = new Map(world.services.map((s) => [s.locationId, s]))
   return {
     name: world.villageName,
@@ -54,7 +56,7 @@ export function buildGodotState(world: WorldState): GodotState {
       .map((r) => ({
         id: r.id, name: r.firstName, x: r.x, y: r.y,
         action: r.currentAction, status: r.statusIcon,
-        gender: r.gender, age: r.age,
+        gender: r.gender, age: r.age, president: r.id === presidentId,
       })),
   }
 }

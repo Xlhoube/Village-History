@@ -26,6 +26,7 @@ import { SimulationBridge } from './engine/simBridge'
 import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
+import { PRESIDENT_LABEL, juntaPresidentIdOf } from './engine/government'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
@@ -1099,6 +1100,7 @@ export function App() {
                     <button type="button" key={r.id} className="list-item clickable" onClick={() => setSelectedResidentId(r.id)}>
                       <div>
                         <strong>{r.firstName}</strong>
+                        {r.id === juntaPresidentIdOf(world) && <span className="badge open" style={{ marginLeft: 6 }}>🏛️ {PRESIDENT_LABEL}</span>}
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
                       </div>
                       <span className="badge">{r.age}a</span>

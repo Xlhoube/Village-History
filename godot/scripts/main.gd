@@ -161,6 +161,7 @@ func _sync_people(residents: Array) -> void:
 			people[id]["target"] = target
 			people[id]["name"] = str(r.get("name", people[id]["name"]))
 			people[id]["status"] = str(r.get("status", "none"))
+			people[id]["president"] = bool(r.get("president", false))
 		else:
 			var h := absi(id.hash())
 			var female := str(r.get("gender", "")) == "F"
@@ -169,7 +170,7 @@ func _sync_people(residents: Array) -> void:
 				"name": str(r.get("name", "")), "tex": tex,
 				"pos": target, "target": target, "phase": rng.randf() * 4.0,
 				"facing": 1.0, "status": str(r.get("status", "none")),
-				"age": int(r.get("age", 30)),
+				"age": int(r.get("age", 30)), "president": bool(r.get("president", false)),
 			}
 	for id in people.keys():
 		if not seen.has(id):
@@ -436,7 +437,8 @@ func _draw_figure(c: Dictionary, walking: bool, scale: float) -> void:
 	draw_set_transform(base, 0.0, Vector2(c["facing"] * scale * v[0], scale * v[0]))
 	draw_texture_rect_region(c["tex"], Rect2(-32, -84, 64, 84), Rect2(frame * 64, 0, 64, 84))
 	draw_set_transform(v[1], 0.0, Vector2(v[0], v[0]))
-	_label(str(c["name"]), c["pos"] + Vector2(0, -100 + breathe))
+	var tag := str(c["name"]) + (" · Presidente da Junta" if bool(c.get("president", false)) else "")
+	_label(tag, c["pos"] + Vector2(0, -100 + breathe))
 
 func _draw_sea() -> void:
 	for k in 3:

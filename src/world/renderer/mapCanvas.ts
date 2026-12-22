@@ -16,6 +16,7 @@ import {
 } from './sprites'
 import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
 import { BILLBOARD_PANELS } from '../../engine/billboards'
+import { juntaPresidentIdOf } from '../../engine/government'
 import { mapGrowth } from './growth'
 import { ambientPlan, animalSpots, drawAnimal, drawBirds, drawButterflies, drawDriftingLeaves, drawFireflies, drawFlags, drawGrassWind } from './ambient'
 
@@ -617,6 +618,7 @@ export class VillageCanvasController {
       const baseY = (panel.y + 3.4) * TILE_SIZE
       items.push({ y: baseY, draw: () => this.drawBillboard(ctx, panel.x * TILE_SIZE, panel.y * TILE_SIZE, ad, lightsOn) })
     }
+    const presidentId = juntaPresidentIdOf(world)
     for (const spot of animalSpots(world, now, this.reducedMotion)) {
       items.push({ y: spot.y + 5, draw: () => drawAnimal(ctx, spot, now, this.reducedMotion) })
     }
@@ -631,7 +633,7 @@ export class VillageCanvasController {
       if (this.boardedBus.has(r.id)) continue // embarcou para Gaia
       items.push({
         y: vis.y + 6,
-        draw: () => drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving, vis, this.reducedMotion),
+        draw: () => drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving, vis, this.reducedMotion, r.id === presidentId),
       })
     }
     for (const v of world.visitors ?? []) {

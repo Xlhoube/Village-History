@@ -25,10 +25,10 @@ describe('Definições: Cancelar descarta alterações não guardadas', () => {
   })
 
   it('pré-visualização não guarda; cancelar repõe volume e estado a tocar', () => {
-    const preview = app.slice(app.indexOf('const previewMusicPrefs'), app.indexOf('// A música segue a aldeia'))
+    const preview = app.slice(app.indexOf('const previewMusicPrefs'), app.indexOf('const cancelMusicPreview') + 400)
     expect(preview).not.toContain('storeMusicPrefs')
     expect(preview).not.toContain('setMusic(')
-    expect(preview).toContain('wasRunning: engine.isRunning')
+    expect(preview).toContain('wasRunning: Boolean(fileAudioRef.current')
     expect(preview).toContain('syncMusicPlayback(snap.prefs)')
     expect(preview).toContain('snap.wasRunning && snap.prefs.enabled')
   })

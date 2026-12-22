@@ -34,14 +34,28 @@ export function taxSatisfactionTarget(rate: number): number {
 
 /** Presidente da Junta; se ainda não houve eleição, preside interinamente
  *  o adulto mais velho (registado para a UI mostrar sempre um rosto). */
-export function juntaPresident(state: WorldState): Resident | null {
+export const PRESIDENT_LABEL = 'Presidente da Junta'
+
+/** Id do presidente, sem mutar o estado: eleito válido, ou interino
+ *  (adulto mais velho) enquanto não houve eleição. Fonte única para
+ *  lista, ficha, mapa e Governo mostrarem sempre a mesma pessoa. */
+export function juntaPresidentIdOf(state: WorldState): string | null {
   const elected = state.residents.find((r) => r.id === state.juntaPresidentId && r.alive && !r.emigrated)
-  if (elected) return elected
+  if (elected) return elected.id
   const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25 && !r.isClergy)
   if (adults.length === 0) return null
-  const interim = [...adults].sort((a, b) => b.age - a.age || a.id.localeCompare(b.id))[0]
-  state.juntaPresidentId = interim.id
-  return interim
+  return [...adults].sort((a, b) => b.age - a.age || a.id.localeCompare(b.id))[0].id
+}
+
+export function isJuntaPresident(state: WorldState, residentId: string): boolean {
+  return juntaPresidentIdOf(state) === residentId
+}
+
+export function juntaPresident(state: WorldState): Resident | null {
+  const id = juntaPresidentIdOf(state)
+  if (!id) return null
+  state.juntaPresidentId = id
+  return state.residents.find((r) => r.id === id) ?? null
 }
 
 /** Garante o estado do Governo Local, migrando saves antigos:

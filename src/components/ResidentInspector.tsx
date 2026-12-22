@@ -2,6 +2,7 @@ import { Crosshair, X } from 'lucide-react'
 import { temperamentLabel } from '../agents/personality'
 import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
+import { PRESIDENT_LABEL, isJuntaPresident } from '../engine/government'
 
 interface ResidentInspectorProps {
   resident: Resident
@@ -42,7 +43,7 @@ export function ResidentInspector({
   const home = world.locations.find((l) => l.id === resident.homeId)
   const workplace = world.services.find((s) => s.id === resident.workplaceServiceId)
   const loc = world.locations.find((l) => l.id === resident.locationId)
-  const isPresident = world.juntaPresidentId === resident.id
+  const isPresident = resident.alive && isJuntaPresident(world, resident.id)
 
   const topRelations = Object.values(resident.relationships)
     .map((rel) => ({ rel, other: world.residents.find((r) => r.id === rel.targetId) }))
@@ -101,7 +102,7 @@ export function ResidentInspector({
             {resident.isSick && <span className="badge closed">Doente</span>}
             {resident.griefTicksLeft > 0 && <span className="badge warm">Em luto</span>}
             {resident.pregnancy && <span className="badge warm">Grávida ({resident.pregnancy.monthsRemaining}m)</span>}
-            {isPresident && <span className="badge open">Presidente da Junta</span>}
+            {isPresident && <span className="badge open">🏛️ {PRESIDENT_LABEL}</span>}
           </div>
         </div>
         <button type="button" className="zoom-btn" onClick={onClose} title="Fechar ficha" aria-label="Fechar ficha">

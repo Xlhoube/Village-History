@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { TEMPERAMENT_LABELS } from '../agents/personality'
 import { Modal } from './Modal'
 import type { NewResidentInput, Temperament, WorldState } from '../types/simulation'
+import { PRESIDENT_LABEL, juntaPresidentIdOf } from '../engine/government'
 
 interface ResidentsListProps {
   world: WorldState
@@ -28,13 +29,15 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
     lifeGoal: `Viver bem em ${world.villageName}`,
   })
 
+  const presidentId = juntaPresidentIdOf(world)
   const filtered = world.residents.filter((r) => {
     if (filter === 'vivos' && !r.alive) return false
     if (filter === 'falecidos' && r.alive) return false
     if (
       query &&
       !r.name.toLowerCase().includes(query.toLowerCase()) &&
-      !r.profession.toLowerCase().includes(query.toLowerCase())
+      !r.profession.toLowerCase().includes(query.toLowerCase()) &&
+      !(r.id === presidentId && PRESIDENT_LABEL.toLowerCase().includes(query.toLowerCase()))
     ) {
       return false
     }
@@ -89,8 +92,11 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
                     {r.age} anos · {r.profession}
                   </div>
                 </div>
-                <span className={`badge ${r.alive ? 'blue' : 'closed'}`}>
-                  {r.alive ? TEMPERAMENT_LABELS[r.temperament] : `† ${r.deathYear}`}
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                  {r.id === presidentId && r.alive && <span className="badge open">🏛️ {PRESIDENT_LABEL}</span>}
+                  <span className={`badge ${r.alive ? 'blue' : 'closed'}`}>
+                    {r.alive ? TEMPERAMENT_LABELS[r.temperament] : `† ${r.deathYear}`}
+                  </span>
                 </span>
               </div>
 

@@ -410,6 +410,7 @@ export function drawResidentSprite(
   isMoving: boolean,
   motion?: SpriteMotion,
   reducedMotion = false,
+  isPresident = false,
 ): void {
   const isChild = r.lifeStage === 'crianca' || r.lifeStage === 'bebe'
   const isElder = r.lifeStage === 'idoso' || r.age >= 72
@@ -591,6 +592,16 @@ export function drawResidentSprite(
   }
   ctx.restore()
 
+  if (isPresident) {
+    ctx.save()
+    ctx.font = '700 8.5px system-ui, sans-serif'; ctx.textAlign = 'center'
+    const label = '🏛️ Presidente da Junta'
+    const tw = ctx.measureText(label).width + 10
+    ctx.fillStyle = 'rgba(47,111,85,0.92)'
+    rr(ctx, px - tw / 2, py - (isChild ? 40 : 48) + bob, tw, 13, 6.5); ctx.fill()
+    ctx.fillStyle = '#ffffff'; ctx.fillText(label, px, py - (isChild ? 30.5 : 38.5) + bob)
+    ctx.restore()
+  }
   if (r.statusIcon !== 'none' || r.isSick) {
     const icon: StatusIcon = r.isSick ? 'sick' : r.statusIcon
     const floatY = reducedMotion ? 0 : Math.sin(timeMs / 620 + px) * 1.6

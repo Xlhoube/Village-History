@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident } from '../engine/government'
+import { PRESIDENT_LABEL, TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident } from '../engine/government'
 import type { WorldState } from '../types/simulation'
 import { detectVillageProblems } from '../engine/problems'
 import { demonymOf } from '../engine/biomes'
@@ -31,7 +31,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           </h2>
           <div className="panel-subtitle">
             Junta de Freguesia de {world.villageName} · terra dos {demonymOf(world)}
-            {president ? ` · Presidente: ${president.name}` : ''}
+            {president ? ` · ${PRESIDENT_LABEL}: ${president.name}` : ''}
           </div>
         </div>
         <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
