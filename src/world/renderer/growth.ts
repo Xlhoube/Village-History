@@ -1,0 +1,54 @@
+// Crescimento visual do mapa por fases.
+//
+// Uma aldeia fundada por colonos começa só com praça e 2 casas: nada de
+// campo de futebol, painéis publicitários, candeeiros ou passeio marítimo
+// no primeiro dia. A infraestrutura surge com a evolução (população e
+// serviços aprovados pela Junta); os caminhos já nascem dos edifícios
+// (edges casa→praça e serviço→praça). Aldeias clássicas/existentes, sem
+// villageProfile.founding, mantêm tudo como sempre esteve.
+import type { WorldState } from '../../types/simulation'
+
+export interface MapGrowth {
+  /** 0 fundação · 1 primeiros serviços · 2 aldeia a crescer · 3 consolidada */
+  phase: 0 | 1 | 2 | 3
+  /** Quantos candeeiros (dos 9) já foram instalados, junto aos caminhos. */
+  lamps: number
+  fountain: boolean
+  gardens: boolean
+  football: boolean
+  promenade: boolean
+  umbrellas: boolean
+  /** Trilhos de terra a sair da aldeia (fundo fora do mapa). */
+  trails: boolean
+  /** Painéis publicitários: só com Oficina Gráfica aberta. */
+  billboards: boolean
+}
+
+const FULL: MapGrowth = {
+  phase: 3, lamps: 9, fountain: true, gardens: true, football: true,
+  promenade: true, umbrellas: true, trails: true, billboards: true,
+}
+
+export function mapGrowth(world: WorldState): MapGrowth {
+  if (!world.villageProfile?.founding) return FULL
+  const pop = world.residents.filter((r) => r.alive && !r.emigrated).length
+  const services = world.services.filter((s) => !s.permanentlyClosed)
+  const hasGrafica = services.some((s) => s.id === 'srv_grafica')
+  const phase: MapGrowth['phase'] =
+    pop >= 14 || services.length >= 5 ? 3
+    : pop >= 10 || services.length >= 3 ? 2
+    : pop >= 6 || services.length >= 1 ? 1
+    : 0
+  return {
+    phase,
+    // Candeeiros acompanham os caminhos: primeiro os da praça, depois o resto.
+    lamps: phase === 0 ? 0 : phase === 1 ? 3 : phase === 2 ? 6 : 9,
+    fountain: phase >= 1,
+    gardens: phase >= 1,
+    football: phase >= 3,
+    promenade: phase >= 2,
+    umbrellas: phase >= 2,
+    trails: phase >= 1,
+    billboards: hasGrafica,
+  }
+}

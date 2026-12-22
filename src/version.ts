@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.19'
+export const APP_VERSION = '2026.12.22.20'
 
 export interface VersionInfo {
   version: string
@@ -12,8 +12,8 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Os anos da aldeia contam-se agora por gerações: 1.ª geração, ano 1…25, depois a 2.ª, e assim por diante.',
-    'A geração aparece na barra do topo, na página de entrada, na Gazeta e em cada entrada da crónica.',
-    'De 25 em 25 anos, a mudança de geração fica registada como marco no diário da aldeia.',
+    'Aldeia fundada por colonos começa só com praça e 2 casas: sem campo de futebol, painéis publicitários, candeeiros nem passeio marítimo no primeiro dia.',
+    'A infraestrutura surge com o crescimento: hortas e fonte com os primeiros serviços, passeio e candeeiros a seguir, campo de jogos na aldeia consolidada.',
+    'Os painéis publicitários só aparecem quando a Oficina Gráfica abrir; os caminhos nascem dos edifícios.',
   ],
 }

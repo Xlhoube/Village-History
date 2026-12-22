@@ -16,6 +16,7 @@ import {
 } from './sprites'
 import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
 import { BILLBOARD_PANELS } from '../../engine/billboards'
+import { mapGrowth } from './growth'
 
 export const TILE_SIZE = 16
 /** Costa partilhada mapa/fundo: os mesmos x dentro e fora da aldeia,
@@ -563,16 +564,17 @@ export class VillageCanvasController {
       if (loc.type === 'praia' || loc.type === 'praca') continue
       items.push({ y: locationDepthY(loc, TILE_SIZE), draw: () => this.drawLocation(ctx, loc, lightsOn, world) })
     }
-    for (const [lx, ly] of LAMPS) {
+    const growth = mapGrowth(world)
+    for (const [lx, ly] of LAMPS.slice(0, growth.lamps)) {
       items.push({ y: ly * TILE_SIZE, draw: () => drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, false, now, this.reducedMotion) })
     }
     const praca = world.locations.find((l) => l.id === 'praca')
-    if (praca) {
+    if (praca && growth.fountain) {
       const cy = (praca.y + praca.h / 2) * TILE_SIZE
       items.push({ y: cy + 13, draw: () => this.drawFountain(ctx, praca, now) })
     }
     const beach = world.locations.find((l) => l.id === 'praia')
-    if (biomeOf(world) === 'costa' && beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
+    if (growth.umbrellas && biomeOf(world) === 'costa' && beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
       for (const spot of BEACH_UMBRELLAS) {
         items.push({ y: spot[1] * TILE_SIZE + 6, draw: () => this.drawUmbrella(ctx, spot) })
       }
@@ -605,7 +607,7 @@ export class VillageCanvasController {
       items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, trainPhase.phase !== 'parado', lightsOn, trainPhase.doorsOpen) })
     }
     // painéis publicitários da Oficina Gráfica (praia, estação, estrada)
-    for (const panel of BILLBOARD_PANELS) {
+    for (const panel of growth.billboards ? BILLBOARD_PANELS : []) {
       const ad = (world.billboards ?? []).find((b) => b.panelId === panel.id)
       const baseY = (panel.y + 3.4) * TILE_SIZE
       items.push({ y: baseY, draw: () => this.drawBillboard(ctx, panel.x * TILE_SIZE, panel.y * TILE_SIZE, ad, lightsOn) })
@@ -658,7 +660,7 @@ export class VillageCanvasController {
 
     // 4. luz, nuvens, meteorologia, halos dos candeeiros por cima da noite
     this.drawLighting(ctx, mapPxW, mapPxH, world, now, view)
-    if (lightsOn) for (const [lx, ly] of LAMPS) drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, true, now, this.reducedMotion)
+    if (lightsOn) for (const [lx, ly] of LAMPS.slice(0, growth.lamps)) drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, true, now, this.reducedMotion)
     this.drawWeather(ctx, mapPxW, mapPxH, dt, world, now, view)
 
     ctx.restore()
@@ -830,12 +832,12 @@ export class VillageCanvasController {
         const gy = vy + hash(i * 23 + 1) * vh
         ctx.beginPath(); ctx.arc(gx, gy, 1.4, 0, Math.PI * 2); ctx.fill()
       }
-      ctx.fillStyle = '#c9c0b2'; ctx.fillRect(COAST.promenade, vy, 13, vh)
+      if (mapGrowth(world).promenade) { ctx.fillStyle = '#c9c0b2'; ctx.fillRect(COAST.promenade, vy, 13, vh)
       ctx.strokeStyle = 'rgba(120,110,95,0.5)'; ctx.lineWidth = 1
       for (let y = Math.floor(vy / 16) * 16; y < vy + vh; y += 16) {
         ctx.beginPath(); ctx.moveTo(COAST.promenade, y); ctx.lineTo(COAST.promenade + 13, y); ctx.stroke()
       }
-      ctx.fillStyle = '#8a7f6d'; ctx.fillRect(COAST.promenade + 12, vy, 3, vh)
+      ctx.fillStyle = '#8a7f6d'; ctx.fillRect(COAST.promenade + 12, vy, 3, vh) }
     }
     // mar a continuar, com brilhos e espuma junto à areia (só costa)
     if (biomeOf(world) === 'costa' && vx < seaEdge) {
@@ -907,7 +909,7 @@ export class VillageCanvasController {
       [520, 0, 500, -260, 560, -560], [430, mapPxH, 470, mapPxH + 260, 420, mapPxH + 560],
       [mapPxW, 180, mapPxW + 280, 150, mapPxW + 580, 210],
     ]
-    for (const [color, width] of [['rgba(120,100,75,0.45)', 15], ['#d8c9ae', 12], ['#ece1cc', 7]] as [string, number][]) {
+    for (const [color, width] of (mapGrowth(world).trails ? [['rgba(120,100,75,0.45)', 15], ['#d8c9ae', 12], ['#ece1cc', 7]] : []) as [string, number][]) {
       ctx.strokeStyle = color; ctx.lineWidth = width
       for (const [x0, y0, cx, cy, x1, y1] of trails) {
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke()
@@ -940,7 +942,7 @@ export class VillageCanvasController {
 
   /** Terreno estático em cache: relva texturada, campos, areia, caminhos curvos, praça. */
   private terrain(world: WorldState, w: number, h: number): HTMLCanvasElement {
-    const key = `${biomeOf(world)}_${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}`
+    const key = `${biomeOf(world)}_${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}_g${mapGrowth(world).phase}`
     if (this.terrainCache && this.terrainKey === key) return this.terrainCache
     const canvas = document.createElement('canvas')
     canvas.width = w; canvas.height = h
@@ -950,11 +952,11 @@ export class VillageCanvasController {
     // relva: o MESMO padrão do fundo, na mesma origem do mundo
     const grass = ctx.createPattern(this.grassTile(world), 'repeat')
     ctx.fillStyle = grass ?? this.grassColor(world); ctx.fillRect(0, 0, w, h)
-    // leiras/campos a este
-    ctx.fillStyle = 'rgba(190,160,90,0.20)'
+    // leiras/campos a este (só quando já há hortas cultivadas)
+    if (mapGrowth(world).gardens) { ctx.fillStyle = 'rgba(190,160,90,0.20)'
     ctx.save(); ctx.translate(w - 150, 26); ctx.rotate(0.06); ctx.fillRect(0, 0, 132, 74); ctx.restore()
     ctx.strokeStyle = 'rgba(150,120,60,0.35)'; ctx.lineWidth = 2
-    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(w - 146, 36 + i * 12); ctx.lineTo(w - 22, 30 + i * 12); ctx.stroke() }
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(w - 146, 36 + i * 12); ctx.lineTo(w - 22, 30 + i * 12); ctx.stroke() } }
 
     if (biomeOf(world) !== 'costa') this.drawBiomeWest(ctx, world, h)
     // areia com textura e dunas (só costa)
@@ -969,11 +971,11 @@ export class VillageCanvasController {
     for (let i = 0; i < 9; i++) {
       ctx.beginPath(); ctx.ellipse(seaW + sandW - 4, 30 + i * 74, 17, 9, 0.2, 0, Math.PI * 2); ctx.fill()
     }
-    // passeio marítimo
-    ctx.fillStyle = '#c9c0b2'; ctx.fillRect(seaW + sandW + 8, 0, 13, h)
+    // passeio marítimo (infraestrutura: surge com o crescimento)
+    if (mapGrowth(world).promenade) { ctx.fillStyle = '#c9c0b2'; ctx.fillRect(seaW + sandW + 8, 0, 13, h)
     ctx.strokeStyle = 'rgba(120,110,95,0.5)'; ctx.lineWidth = 1
     for (let y = 0; y < h; y += 16) { ctx.beginPath(); ctx.moveTo(seaW + sandW + 8, y); ctx.lineTo(seaW + sandW + 21, y); ctx.stroke() }
-    ctx.fillStyle = '#8a7f6d'; ctx.fillRect(seaW + sandW + 20, 0, 3, h)
+    ctx.fillStyle = '#8a7f6d'; ctx.fillRect(seaW + sandW + 20, 0, 3, h) }
 
     // mar base (animação por cima)
     const sea = ctx.createLinearGradient(-600, 0, seaW, 0)
@@ -1012,12 +1014,16 @@ export class VillageCanvasController {
       }
     }
     // trilho de terra onde na costa fica o passeio marítimo
-    ctx.fillStyle = '#d8c9ae'; ctx.fillRect(westW + 8, 0, 13, h)
+    if (mapGrowth(world).promenade) { ctx.fillStyle = '#d8c9ae'; ctx.fillRect(westW + 8, 0, 13, h) }
   }
 
-  /** Sudeste vivo: hortas, parque e campo de jogos (antes era relva vazia). */
+  /** Sudeste por fases: hortas com os primeiros serviços, campo de
+   *  jogos só na aldeia consolidada. Na fundação é só relva/campo. */
   private drawSouthEast(ctx: CanvasRenderingContext2D, world: WorldState, w: number, h: number): void {
+    const growth = mapGrowth(world)
+    if (!growth.gardens && !growth.football) { void w; void h; return }
     const T = TILE_SIZE
+    if (growth.gardens) {
     // Hortas comunitárias (leiras com culturas, estufa e vedação)
     const hx = 42.5 * T, hy = 36.2 * T, hw = 10.5 * T, hh = 4.6 * T
     ctx.fillStyle = 'rgba(122,92,58,0.55)'
@@ -1044,6 +1050,8 @@ export class VillageCanvasController {
     ctx.beginPath(); ctx.roundRect(gx, gy, 42, 25, 9); ctx.fill()
     ctx.strokeStyle = 'rgba(90,140,160,0.8)'; ctx.lineWidth = 1.6; ctx.stroke()
     ctx.beginPath(); ctx.moveTo(gx + 14, gy + 2); ctx.lineTo(gx + 14, gy + 24); ctx.moveTo(gx + 28, gy + 2); ctx.lineTo(gx + 28, gy + 24); ctx.stroke()
+    }
+    if (growth.football) {
     // Campo de jogos / parque a este das hortas
     const fx = 54 * T, fy = 33.4 * T, fw = 9.2 * T, fh = 7.4 * T
     ctx.fillStyle = world.clock.season === 'verao' ? '#7fae5f' : '#6f9e63'
@@ -1069,8 +1077,9 @@ export class VillageCanvasController {
     ctx.strokeStyle = 'rgba(216,201,174,0.95)'; ctx.lineWidth = 9; ctx.lineCap = 'round'
     ctx.beginPath(); ctx.moveTo(50 * T, 35.4 * T); ctx.quadraticCurveTo(52.4 * T, 36.6 * T, fx + 4, fy + fh / 2); ctx.stroke()
     ctx.fillStyle = '#7a5a41'
-    for (const [bx, by] of [[fx + 18, fy - 8], [fx + fw - 34, fy - 8], [hx + 20, hy - 9]] as const) {
+    for (const [bx, by] of [[fx + 18, fy - 8], [fx + fw - 34, fy - 8]] as const) {
       ctx.fillRect(bx, by, 16, 4); ctx.fillRect(bx + 1, by + 4, 3, 6); ctx.fillRect(bx + 12, by + 4, 3, 6)
+    }
     }
     void w; void h
   }
@@ -1152,6 +1161,7 @@ export class VillageCanvasController {
     ctx.restore()
     ctx.strokeStyle = '#b7a582'; ctx.lineWidth = 3
     ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke()
+    if (mapGrowth(world).phase === 0) return // praça de fundação: só o largo
     // canteiros nos cantos
     for (const [cx, cy] of [[x + 18, y + 16], [x + w - 18, y + 16], [x + 18, y + h - 16], [x + w - 18, y + h - 16]] as const) {
       ctx.fillStyle = '#5d8a5e'
