@@ -1189,3 +1189,13 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .music-btn{width:38px;height:38px}
 }
 @media (max-width:380px){.music-volume{display:none}.music-track{max-width:44px}}
+
+/* Mapa Godot embutido + alternador Godot/Clássico */
+.godot-map-wrap{position:relative;width:min(100%,calc(min(68vh,640px) * 64 / 42));margin-inline:auto;aspect-ratio:64/42;background:#8db379;overflow:hidden}
+.godot-map-frame{display:block;width:100%;height:100%;border:0}
+.godot-map-loading{position:absolute;inset:auto 10px 10px 10px;background:rgba(252,250,246,.94);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:6px 10px;font-size:.8rem;font-weight:600;text-align:center}
+.map-mode-toggle{display:inline-flex;gap:2px;background:var(--bg-muted);border:1px solid var(--border);border-radius:999px;padding:2px}
+.map-mode-toggle button{border:0;background:transparent;border-radius:999px;padding:4px 10px;font-size:.78rem;font-weight:600;cursor:pointer;color:var(--text-secondary);min-height:32px}
+.map-mode-toggle button.active{background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--shadow-sm)}
+.map-godot-notice{color:var(--terracota);font-weight:600}
+@media (max-width:640px){.godot-map-wrap{width:100%}}

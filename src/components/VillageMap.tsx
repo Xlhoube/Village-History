@@ -5,6 +5,8 @@ import '../fullscreen.css'
 import { WEATHER_LABELS } from '../engine/weather'
 import { simulatedClockProgress } from '../engine/config'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
+import { GodotMap } from './GodotMap'
+import { MAP_MODE_KEY, parseMapMode, type MapMode } from '../engine/godotMap'
 
 interface VillageMapProps {
   world: WorldState
@@ -40,6 +42,17 @@ export function VillageMap({
     moved: false,
   })
   const [dismissedEvents, setDismissedEvents] = useState<Set<string>>(new Set())
+  // Mapa Godot (estado real) ou clássico (canvas). Preferência guardada;
+  // se o Godot falhar, cai para o clássico e avisa no rodapé.
+  const [mapMode, setMapMode] = useState<MapMode>(() => {
+    try { return parseMapMode(localStorage.getItem(MAP_MODE_KEY)) } catch { return 'godot' }
+  })
+  const [godotNotice, setGodotNotice] = useState<string | null>(null)
+  const chooseMapMode = (mode: MapMode) => {
+    setMapMode(mode)
+    setGodotNotice(null)
+    try { localStorage.setItem(MAP_MODE_KEY, mode) } catch { /* sem storage */ }
+  }
   const cardRef = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const nativeFsRef = useRef(false)
@@ -146,8 +159,9 @@ export function VillageMap({
       ctrl.stop()
       controllerRef.current = null
     }
+    // Remonta ao voltar do Godot para o clássico (canvas novo).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [mapMode])
 
   useEffect(() => {
     controllerRef.current?.setWorld(world)
@@ -245,6 +259,14 @@ export function VillageMap({
 
   return (
     <div ref={cardRef} className={`map-card${fullscreen ? ' map-fullscreen' : ''}`} id="mapa-vivo">
+      {mapMode === 'godot' ? (
+        <GodotMap
+          world={world}
+          onSelectResident={onSelectResident}
+          onSelectLocation={onSelectLocation}
+          onFallback={(reason) => { setGodotNotice(reason); chooseMapMode('classico'); setGodotNotice(reason) }}
+        />
+      ) : (
       <div
         ref={containerRef}
         className="map-viewport"
@@ -366,13 +388,19 @@ export function VillageMap({
           )}
         </div>
       </div>
+      )}
 
       <div className="map-footer">
         <span>
           <strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
           serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas
         </span>
-        <span><span aria-hidden="true" style={{color:'#2f9e44'}}>●</span> aberto · <span aria-hidden="true" style={{color:'#c92a2a'}}>●</span> fechado · Toca num residente ou edifício · Arrasta para mover</span>
+        <span className="map-mode-toggle" role="group" aria-label="Tipo de mapa">
+          <button type="button" className={mapMode === 'godot' ? 'active' : ''} aria-pressed={mapMode === 'godot'} onClick={() => chooseMapMode('godot')}>🎮 Godot</button>
+          <button type="button" className={mapMode === 'classico' ? 'active' : ''} aria-pressed={mapMode === 'classico'} onClick={() => chooseMapMode('classico')}>🗺️ Clássico</button>
+        </span>
+        <span><span aria-hidden="true" style={{color:'#2f9e44'}}>●</span> aberto · <span aria-hidden="true" style={{color:'#c92a2a'}}>●</span> fechado · Toca num residente ou edifício{mapMode === 'classico' ? ' · Arrasta para mover' : ''}</span>
+        {godotNotice && <span role="status" className="map-godot-notice">{godotNotice}</span>}
       </div>
     </div>
   )

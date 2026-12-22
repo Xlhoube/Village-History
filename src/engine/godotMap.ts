@@ -1,0 +1,77 @@
+// Ponte React <-> mapa Godot (iframe /godot/, mesma origem).
+// O motor continua em TypeScript; o Godot só desenha este resumo e
+// devolve cliques por postMessage. Sem dados sensíveis: só o que o
+// mapa clássico já mostra (nomes, posições, edifícios, hora, tempo).
+import type { WorldState } from '../types/simulation'
+import { generationOf } from './generations'
+
+export type MapMode = 'godot' | 'classico'
+export const MAP_MODE_KEY = 'aldeia-map-mode'
+
+export function parseMapMode(raw: string | null): MapMode {
+  return raw === 'classico' ? 'classico' : 'godot'
+}
+
+export interface GodotLocation {
+  id: string; name: string; type: string
+  x: number; y: number; w: number; h: number
+  doorX: number; doorY: number
+  open: boolean | null; facade: string | null; outdoor: boolean
+}
+export interface GodotResident {
+  id: string; name: string; x: number; y: number
+  action: string; status: string; gender: string; age: number
+}
+export interface GodotState {
+  name: string; generation: string; hour: number; phase: string
+  weather: string; biome: string; mapWidth: number; mapHeight: number
+  locations: GodotLocation[]; residents: GodotResident[]
+}
+
+export function buildGodotState(world: WorldState): GodotState {
+  const serviceByLocation = new Map(world.services.map((s) => [s.locationId, s]))
+  return {
+    name: world.villageName,
+    generation: generationOf(world).label,
+    hour: world.clock.hour,
+    phase: world.clock.dayPhase,
+    weather: world.weather.condition,
+    biome: world.villageProfile?.biome ?? world.config.biome ?? 'costa',
+    mapWidth: world.mapWidth || 64,
+    mapHeight: world.mapHeight || 42,
+    locations: world.locations.map((l) => {
+      const svc = l.serviceId ? world.services.find((s) => s.id === l.serviceId)
+        : serviceByLocation.get(l.id)
+      return {
+        id: l.id, name: l.name, type: l.type,
+        x: l.x, y: l.y, w: l.w, h: l.h, doorX: l.doorX, doorY: l.doorY,
+        open: svc ? svc.isOpen && !svc.permanentlyClosed : null,
+        facade: l.facadeColor ?? null, outdoor: l.isOutdoor,
+      }
+    }),
+    residents: world.residents
+      .filter((r) => r.alive && !r.emigrated)
+      .map((r) => ({
+        id: r.id, name: r.firstName, x: r.x, y: r.y,
+        action: r.currentAction, status: r.statusIcon,
+        gender: r.gender, age: r.age,
+      })),
+  }
+}
+
+export type GodotMessage =
+  | { type: 'ready' }
+  | { type: 'click'; kind: 'resident' | 'location'; id: string }
+
+/** Valida mensagens vindas do iframe Godot (nunca confiar no payload). */
+export function parseGodotMessage(data: unknown): GodotMessage | null {
+  if (!data || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  if (d.type === 'aldeia-godot-ready') return { type: 'ready' }
+  if (d.type === 'aldeia-godot-click'
+    && (d.kind === 'resident' || d.kind === 'location')
+    && typeof d.id === 'string' && d.id.length > 0 && d.id.length < 80) {
+    return { type: 'click', kind: d.kind, id: d.id }
+  }
+  return null
+}
