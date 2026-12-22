@@ -5,6 +5,8 @@ import {
   CloudRain,
   Download,
   FastForward,
+  Home,
+  Menu,
   Monitor,
   Moon,
   Pause,
@@ -16,10 +18,10 @@ import {
   Upload,
   Volume2,
   VolumeX,
-  Home,
   Waves,
+  X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
 import { WEATHER_LABELS } from '../engine/weather'
@@ -62,6 +64,14 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
   }
 }
 
+/**
+ * Barra superior em duas linhas com papéis claros:
+ *  1. identidade da aldeia + estado (data/hora, tempo) + Menu
+ *  2. controlos do tempo (velocidade e saltos) + Mão do Destino
+ * Tudo o resto (Entrada, Música, Tema, Instalar, Exportar/Importar,
+ * Definições) vive no Menu, agrupado por secções — em vez de uma
+ * fila única de botões espalhados.
+ */
 export function TopBar({
   world,
   speed,
@@ -93,14 +103,44 @@ export function TopBar({
         ? '1:1'
         : 'Teste'
 
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuWrapRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Fechar o Menu: clique fora ou Esc (devolvendo o foco ao botão).
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!menuWrapRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        menuButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  /** Ações que saem da barra fecham o Menu primeiro. */
+  const runAndClose = (action: () => void) => () => {
+    setMenuOpen(false)
+    action()
+  }
+
   return (
     <header className="topbar">
-      <div className="brand-row">
+      <div className="topbar-main">
         <div className="brand-group">
           <div className="brand-mark" aria-hidden="true">
             <Waves size={18} />
           </div>
-          <div>
+          <div className="brand-text">
             <h1 className="brand-title">{world.villageName}</h1>
             <div className="brand-subtitle">
               Aldeia Viva · {timeModeLabel}
@@ -116,15 +156,16 @@ export function TopBar({
               <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
             </span>
           </span>
-          <span className="metric-chip hide-xs" title="Estação e fase do dia">
+          <span className="metric-chip hide-md" title="Estação e fase do dia">
             {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
           </span>
           <span
-            className="metric-chip"
-            title={`Vento: ${Math.round(weather.windKmh)} km/h · Fonte: ${weather.source === 'open-meteo' ? 'Open-Meteo' : 'Simulado'}`}
+            className="metric-chip weather-chip"
+            title={`${WEATHER_LABELS[weather.condition]} · Vento: ${Math.round(weather.windKmh)} km/h · Fonte: ${weather.source === 'open-meteo' ? 'Open-Meteo' : 'Simulado'}`}
           >
             <WeatherIcon condition={weather.condition} />
-            {WEATHER_LABELS[weather.condition]} · {Math.round(weather.temperature)}°C
+            <span className="weather-label">{WEATHER_LABELS[weather.condition]} · </span>
+            {Math.round(weather.temperature)}°C
           </span>
           {clock.activeHoliday && (
             <span className="metric-chip holiday">
@@ -133,9 +174,91 @@ export function TopBar({
             </span>
           )}
         </div>
+
+        <div className="topbar-menu-wrap" ref={menuWrapRef}>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="btn menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="topbar-menu"
+            aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+            title="Menu"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
+            <span className="menu-toggle-label">Menu</span>
+          </button>
+
+          {menuOpen && (
+            <div id="topbar-menu" className="topbar-menu" aria-label="Menu da aldeia">
+              <div className="menu-section" role="group" aria-label="Aldeia">
+                <span className="menu-section-title" aria-hidden="true">Aldeia</span>
+                <button type="button" className="menu-item" onClick={runAndClose(onOpenLanding)}>
+                  <Home size={16} aria-hidden="true" />
+                  <span>Entrada</span>
+                  <span className="menu-item-meta">Página inicial</span>
+                </button>
+                <button id="config-btn" type="button" className="menu-item" onClick={runAndClose(onOpenConfig)}>
+                  <Settings size={16} aria-hidden="true" />
+                  <span>Definições</span>
+                  <span className="menu-item-meta">E reiniciar</span>
+                </button>
+              </div>
+
+              <div className="menu-section" role="group" aria-label="Som e aspeto">
+                <span className="menu-section-title" aria-hidden="true">Som e aspeto</span>
+                <button
+                  type="button"
+                  className="menu-item"
+                  aria-pressed={musicEnabled}
+                  onClick={onToggleMusic}
+                >
+                  {musicEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+                  <span>Música ambiente</span>
+                  <span className="menu-item-meta">{musicEnabled ? 'Ligada' : 'Desligada'}</span>
+                </button>
+                <div className="menu-theme">
+                  <span className="menu-theme-label">Tema</span>
+                  <div className="theme-bar" role="group" aria-label="Tema da página">
+                    {THEME_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
+                        aria-pressed={theme === opt.value}
+                        aria-label={`Tema ${opt.label.toLowerCase()}`}
+                        title={`Tema ${opt.label.toLowerCase()}`}
+                        onClick={() => onThemeChange(opt.value)}
+                      >
+                        {opt.value === 'sistema' ? <Monitor size={13} /> : opt.value === 'claro' ? <Sun size={13} /> : <Moon size={13} />}
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="menu-section" role="group" aria-label="App e dados">
+                <span className="menu-section-title" aria-hidden="true">App e dados</span>
+                <InstallButton compact />
+                <button id="export-btn" type="button" className="menu-item" onClick={runAndClose(onExport)}>
+                  <Download size={16} aria-hidden="true" />
+                  <span>Exportar</span>
+                  <span className="menu-item-meta">Guardar JSON</span>
+                </button>
+                <button id="import-btn" type="button" className="menu-item" onClick={runAndClose(onOpenImport)}>
+                  <Upload size={16} aria-hidden="true" />
+                  <span>Importar</span>
+                  <span className="menu-item-meta">Abrir JSON</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="controls-group">
+      <div className="time-controls">
         <div className="speed-bar" role="group" aria-label="Velocidade da simulação">
           {([0, 1, 4, 16] as SimSpeed[]).map((s) => (
             <button
@@ -144,6 +267,7 @@ export function TopBar({
               type="button"
               className={`speed-btn ${speed === s ? 'active' : ''}`}
               aria-pressed={speed === s}
+              aria-label={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
               onClick={() => onSpeedChange(s)}
               title={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
             >
@@ -153,58 +277,22 @@ export function TopBar({
           ))}
         </div>
 
-        <button id="step-1h-btn" type="button" className="btn" onClick={() => onStepHours(1)} title="Avançar uma hora" aria-label="Avançar uma hora">
-          +1h
-        </button>
-        <button id="step-1d-btn" type="button" className="btn" onClick={() => onStepHours(24)} title="Avançar um dia" aria-label="Avançar um dia">
-          +1 dia
-        </button>
-        <button id="step-1w-btn" type="button" className="btn" onClick={() => onStepHours(24 * 7)} title="Avançar uma semana" aria-label="Avançar uma semana">
-          +1 sem
-        </button>
-
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino" aria-label="Mão do Destino">
-          <Sparkles size={13} />
-          <span>Destino ({world.destiny.points})</span>
-        </button>
-        <button id="export-btn" type="button" className="btn" onClick={onExport} title="Exportar JSON" aria-label="Exportar JSON">
-          <Download size={13} />
-          <span className="btn-label">Exportar</span>
-        </button>
-        <button id="import-btn" type="button" className="btn" onClick={onOpenImport} title="Importar JSON" aria-label="Importar JSON">
-          <Upload size={13} />
-          <span className="btn-label">Importar</span>
-        </button>
-        <div className="theme-bar" role="group" aria-label="Tema da página">
-          {THEME_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
-              aria-pressed={theme === opt.value}
-              aria-label={`Tema ${opt.label.toLowerCase()}`}
-              title={`Tema ${opt.label.toLowerCase()}`}
-              onClick={() => onThemeChange(opt.value)}
-            >
-              {opt.value === 'sistema' ? <Monitor size={13} /> : opt.value === 'claro' ? <Sun size={13} /> : <Moon size={13} />}
-              <span className="btn-label">{opt.label}</span>
-            </button>
-          ))}
+        <div className="step-bar" role="group" aria-label="Avançar o tempo">
+          <button id="step-1h-btn" type="button" className="step-btn" onClick={() => onStepHours(1)} title="Avançar uma hora" aria-label="Avançar uma hora">
+            +1h
+          </button>
+          <button id="step-1d-btn" type="button" className="step-btn" onClick={() => onStepHours(24)} title="Avançar um dia" aria-label="Avançar um dia">
+            +1 dia
+          </button>
+          <button id="step-1w-btn" type="button" className="step-btn" onClick={() => onStepHours(24 * 7)} title="Avançar uma semana" aria-label="Avançar uma semana">
+            +1 sem
+          </button>
         </div>
-        <button type="button" className="btn" onClick={onToggleMusic} aria-pressed={musicEnabled}
-          title={musicEnabled ? 'Desligar música ambiente' : 'Ligar música ambiente'}
-          aria-label={musicEnabled ? 'Desligar música ambiente' : 'Ligar música ambiente'}>
-          {musicEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
-          <span className="btn-label">Música</span>
-        </button>
-        <InstallButton compact />
-        <button type="button" className="btn" onClick={onOpenLanding} title="Voltar à página de entrada" aria-label="Voltar à página de entrada">
-          <Home size={13} />
-          <span className="btn-label">Entrada</span>
-        </button>
-        <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar" aria-label="Definições e reiniciar">
-          <Settings size={13} />
-          <span className="btn-label">Definições</span>
+
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino" aria-label={`Mão do Destino, ${world.destiny.points} pontos`}>
+          <Sparkles size={14} aria-hidden="true" />
+          <span className="destiny-label">Destino</span>
+          <span className="destiny-points" aria-hidden="true">{world.destiny.points}</span>
         </button>
       </div>
     </header>
