@@ -317,8 +317,175 @@ function buildScene(
 
   const mat = (color: string | number, rough = 0.9) =>
     new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0 })
-  const box = (w: number, h: number, d: number, color: string | number) => {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat(color))
+
+  // ---- texturas procedurais leves (canvas 128px, sem downloads):
+  // telhas, parede caiada, pedra, madeira, relva, areia, terra,
+  // folha e água. Desenhadas claras para a cor do material as tingir
+  // (cada casa mantém a sua cor de fachada/telhado) e partilhadas
+  // por cache — no telemóvel são meia dúzia de texturas pequenas.
+  type TexKind = 'telhas' | 'parede' | 'pedra' | 'madeira' | 'relva' | 'areia' | 'terra' | 'folha' | 'agua'
+  const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+  const texBase = new Map<TexKind, THREE.CanvasTexture>()
+  const texCache = new Map<string, THREE.CanvasTexture>()
+  const speckle = (
+    g: CanvasRenderingContext2D, size: number, n: number, seed: number,
+    colors: string[], rMin: number, rMax: number,
+  ) => {
+    for (let i = 0; i < n; i++) {
+      const x = hash01(seed + i * 3.1) * size
+      const y = hash01(seed + i * 7.7) * size
+      const r = rMin + hash01(seed + i * 13.3) * (rMax - rMin)
+      g.fillStyle = colors[i % colors.length]
+      // cópias nos bordos para a textura repetir sem costura
+      for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+        g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill()
+      }
+    }
+  }
+  const drawTexture = (kind: TexKind): THREE.CanvasTexture => {
+    const size = kind === 'agua' ? 256 : 128
+    const c = document.createElement('canvas'); c.width = size; c.height = size
+    const g = c.getContext('2d')!
+    if (kind === 'telhas') {
+      g.fillStyle = '#d9c6b4'; g.fillRect(0, 0, size, size)
+      const rowH = 16, tileW = 16
+      for (let row = 0; row < size / rowH; row++) {
+        const y = row * rowH
+        const off = row % 2 ? tileW / 2 : 0
+        for (let x = -tileW; x < size + tileW; x += tileW) {
+          const grad = g.createLinearGradient(x + off, 0, x + off + tileW, 0)
+          grad.addColorStop(0, 'rgba(80,40,25,0.42)')
+          grad.addColorStop(0.45, 'rgba(255,244,230,0.38)')
+          grad.addColorStop(1, 'rgba(80,40,25,0.42)')
+          g.fillStyle = grad
+          g.fillRect(x + off, y, tileW, rowH)
+        }
+        g.fillStyle = 'rgba(70,35,20,0.5)'; g.fillRect(0, y + rowH - 3, size, 3)
+        g.fillStyle = 'rgba(255,250,240,0.35)'; g.fillRect(0, y, size, 2)
+      }
+      speckle(g, size, 90, 11, ['rgba(90,50,30,0.16)', 'rgba(255,240,220,0.16)'], 0.6, 1.8)
+    } else if (kind === 'parede') {
+      g.fillStyle = '#f4ecdc'; g.fillRect(0, 0, size, size)
+      speckle(g, size, 46, 21, ['rgba(190,170,140,0.13)', 'rgba(255,255,255,0.20)', 'rgba(160,145,120,0.10)'], 5, 17)
+      speckle(g, size, 260, 23, ['rgba(150,130,105,0.14)', 'rgba(255,255,255,0.22)'], 0.5, 1.4)
+      g.strokeStyle = 'rgba(150,130,105,0.16)'; g.lineWidth = 1
+      for (let i = 0; i < 5; i++) {
+        const x = hash01(29 + i * 7) * size
+        g.beginPath(); g.moveTo(x, hash01(31 + i) * size)
+        g.lineTo(x + 6 - hash01(37 + i) * 12, hash01(31 + i) * size + 26); g.stroke()
+      }
+    } else if (kind === 'pedra') {
+      g.fillStyle = '#b9b4aa'; g.fillRect(0, 0, size, size)
+      const rowH = 32, blockW = 42
+      for (let row = 0; row < size / rowH; row++) {
+        const y = row * rowH
+        const off = row % 2 ? -blockW / 2 : 0
+        for (let x = off; x < size; x += blockW) {
+          const shade = 0.88 + hash01(row * 17 + x) * 0.2
+          g.fillStyle = `rgb(${Math.round(205 * shade)},${Math.round(200 * shade)},${Math.round(190 * shade)})`
+          g.fillRect(x + 2, y + 2, blockW - 4, rowH - 4)
+        }
+      }
+      speckle(g, size, 320, 41, ['rgba(90,85,75,0.18)', 'rgba(255,255,255,0.20)'], 0.5, 1.6)
+    } else if (kind === 'madeira') {
+      g.fillStyle = '#cdb59a'; g.fillRect(0, 0, size, size)
+      const plankW = 32
+      for (let x = 0; x < size; x += plankW) {
+        g.fillStyle = `rgba(120,82,50,${0.08 + hash01(x) * 0.1})`
+        g.fillRect(x, 0, plankW, size)
+        g.fillStyle = 'rgba(70,45,25,0.55)'; g.fillRect(x, 0, 2, size)
+        g.strokeStyle = 'rgba(110,75,45,0.35)'; g.lineWidth = 1.2
+        for (let i = 0; i < 5; i++) {
+          const gx0 = x + 5 + hash01(x + i * 7) * (plankW - 10)
+          g.beginPath(); g.moveTo(gx0, 0)
+          g.bezierCurveTo(gx0 + 3, size * 0.33, gx0 - 3, size * 0.66, gx0 + 1, size)
+          g.stroke()
+        }
+        const kx = x + plankW / 2, ky = hash01(x * 3 + 5) * size
+        g.strokeStyle = 'rgba(90,58,32,0.5)'
+        g.beginPath(); g.ellipse(kx, ky, 4, 6, 0, 0, Math.PI * 2); g.stroke()
+        g.fillStyle = 'rgba(60,45,35,0.7)'
+        g.beginPath(); g.arc(x + plankW / 2, 7, 1.8, 0, Math.PI * 2); g.fill()
+        g.beginPath(); g.arc(x + plankW / 2, size - 7, 1.8, 0, Math.PI * 2); g.fill()
+      }
+    } else if (kind === 'relva' || kind === 'folha') {
+      g.fillStyle = kind === 'relva' ? '#e4edcb' : '#dde8c4'; g.fillRect(0, 0, size, size)
+      speckle(g, size, kind === 'folha' ? 130 : 60, 51,
+        ['rgba(110,150,80,0.22)', 'rgba(70,115,55,0.20)', 'rgba(190,215,150,0.25)'],
+        kind === 'folha' ? 4 : 6, kind === 'folha' ? 10 : 16)
+      g.lineWidth = 1.4
+      for (let i = 0; i < (kind === 'relva' ? 520 : 160); i++) {
+        const x = hash01(53 + i * 3.3) * size
+        const y = hash01(59 + i * 7.1) * size
+        g.strokeStyle = i % 3 ? 'rgba(85,130,60,0.4)' : 'rgba(175,205,130,0.45)'
+        g.beginPath(); g.moveTo(x, y)
+        g.lineTo(x + 2 - hash01(61 + i) * 4, y - 4 - hash01(67 + i) * 5); g.stroke()
+      }
+    } else if (kind === 'areia' || kind === 'terra') {
+      g.fillStyle = kind === 'areia' ? '#f6ead0' : '#eadfc4'; g.fillRect(0, 0, size, size)
+      speckle(g, size, 420, 71,
+        kind === 'areia'
+          ? ['rgba(205,175,120,0.25)', 'rgba(255,255,255,0.35)', 'rgba(180,150,105,0.18)']
+          : ['rgba(170,145,105,0.28)', 'rgba(255,250,235,0.3)', 'rgba(140,118,88,0.22)'],
+        0.5, 1.7)
+      if (kind === 'areia') {
+        g.strokeStyle = 'rgba(205,175,120,0.28)'; g.lineWidth = 2.5
+        for (let i = 0; i < 7; i++) {
+          const y = (i / 7) * size + 6
+          g.beginPath()
+          for (let x = 0; x <= size; x += 8) g.lineTo(x, y + Math.sin((x / size) * Math.PI * 4 + i) * 3)
+          g.stroke()
+        }
+      } else {
+        speckle(g, size, 36, 73, ['rgba(150,138,120,0.5)', 'rgba(190,178,155,0.55)'], 2, 4.5)
+      }
+    } else {
+      // água: fundo azul com manchas de profundidade, espuma e brilhos
+      g.fillStyle = '#2e7fb8'; g.fillRect(0, 0, size, size)
+      speckle(g, size, 42, 83, ['rgba(20,90,140,0.30)', 'rgba(70,160,205,0.26)', 'rgba(35,115,170,0.30)'], 18, 52)
+      g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 3; g.lineCap = 'round'
+      for (let i = 0; i < 34; i++) {
+        const x = hash01(89 + i * 13) * size
+        const y = hash01(97 + i * 29) * size
+        const r = 12 + hash01(101 + i * 7) * 24
+        for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+          g.beginPath(); g.arc(x + ox, y + oy, r, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke()
+        }
+      }
+      speckle(g, size, 130, 103, ['rgba(255,255,255,0.5)', 'rgba(200,235,255,0.45)'], 0.6, 1.8)
+    }
+    const tex = new T.CanvasTexture(c)
+    tex.wrapS = tex.wrapT = T.RepeatWrapping
+    tex.colorSpace = T.SRGBColorSpace
+    tex.anisotropy = maxAniso
+    tex.userData.shared = true
+    return tex
+  }
+  const tex = (kind: TexKind, rx = 1, ry = 1): THREE.CanvasTexture => {
+    const key = `${kind}:${rx.toFixed(2)}x${ry.toFixed(2)}`
+    const cached = texCache.get(key)
+    if (cached) return cached
+    let base = texBase.get(kind)
+    if (!base) { base = drawTexture(kind); texBase.set(kind, base) }
+    const clone = base.clone()
+    clone.repeat.set(rx, ry)
+    clone.needsUpdate = true
+    clone.userData.shared = true
+    texCache.set(key, clone)
+    return clone
+  }
+  const texMat = (kind: TexKind, color: string | number, rx = 1, ry = 1, rough = 0.92) =>
+    new T.MeshStandardMaterial({
+      map: tex(kind, rx, ry), color, roughness: rough, metalness: 0,
+      bumpMap: tex(kind, rx, ry), bumpScale: kind === 'agua' || kind === 'relva' ? 0 : 0.35,
+    })
+  const box = (w: number, h: number, d: number, color: string | number, kind?: TexKind) => {
+    const m = new T.Mesh(
+      new T.BoxGeometry(w, h, d),
+      kind
+        ? texMat(kind, color, Math.max(1, Math.round(w / 2.2)), Math.max(1, Math.round(h / 2.2)))
+        : mat(color),
+    )
     m.castShadow = true; m.receiveShadow = true
     return m
   }
@@ -340,7 +507,7 @@ function buildScene(
   }
   const ground = new T.Mesh(
     new T.PlaneGeometry(MW + 60, MH + 60),
-    mat(groundColors[biome] ?? '#8db379', 1),
+    texMat('relva', groundColors[biome] ?? '#8db379', 20, 15, 1),
   )
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
@@ -359,7 +526,7 @@ function buildScene(
     if (biome === 'costa' && px < 13) continue
     const p = new T.Mesh(
       new T.CircleGeometry(1.6 + hash01(i * 11) * 3.4, 18),
-      mat(patchColors[i % patchColors.length], 1),
+      texMat('relva', patchColors[i % patchColors.length], 2, 2, 1),
     )
     p.rotation.x = -Math.PI / 2
     p.position.set(gx(px), -0.03 + (i % 5) * 0.004, gz(py))
@@ -370,42 +537,26 @@ function buildScene(
   // ---- água animada (mar na costa; ribeiro nos outros biomas)
   let water: THREE.Mesh | null = null
   let waterTex: THREE.CanvasTexture | null = null
-  const makeWaterTexture = () => {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 256
-    const g = c.getContext('2d')!
-    g.fillStyle = '#2e7fb8'; g.fillRect(0, 0, 256, 256)
-    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 3
-    for (let i = 0; i < 26; i++) {
-      const y = hash01(i * 13) * 256
-      const x = hash01(i * 29) * 256
-      g.beginPath(); g.arc(x, y, 14 + hash01(i * 7) * 22, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke()
-    }
-    const tex = new T.CanvasTexture(c)
-    tex.wrapS = tex.wrapT = T.RepeatWrapping
-    tex.colorSpace = T.SRGBColorSpace
-    return tex
-  }
-  waterTex = makeWaterTexture()
   if (biome === 'costa') {
-    waterTex.repeat.set(3, 6)
+    waterTex = tex('agua', 3, 6)
     water = new T.Mesh(
       new T.PlaneGeometry(26, MH + 60, 24, 40),
-      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.94 }),
+      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.94 }),
     )
     water.rotation.x = -Math.PI / 2
     water.position.set(gx(10) - 13, 0.02, 0)
     scene.add(water)
-    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 60), mat('#e8d29a', 1))
+    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 60), texMat('areia', '#e8d29a', 2, 26, 1))
     sand.rotation.x = -Math.PI / 2
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
     scene.add(sand)
   } else {
     // ribeiro a atravessar a aldeia, água a correr
-    waterTex.repeat.set(1, 10)
+    waterTex = tex('agua', 1, 10)
     water = new T.Mesh(
       new T.PlaneGeometry(2.2, MH + 30, 4, 40),
-      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.35, transparent: true, opacity: 0.9 }),
+      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, transparent: true, opacity: 0.9 }),
     )
     water.rotation.x = -Math.PI / 2
     water.rotation.z = 0.12
@@ -418,21 +569,21 @@ function buildScene(
   const scenery = new T.Group(); scene.add(scenery)
   const treeAt = (x: number, y: number, s: number, pine: boolean) => {
     const g = new T.Group()
-    const trunk = box(0.22 * s, 0.9 * s, 0.22 * s, '#6b4a2f')
+    const trunk = box(0.22 * s, 0.9 * s, 0.22 * s, '#8a6544', 'madeira')
     trunk.position.y = 0.45 * s; g.add(trunk)
     if (pine) {
       for (let i = 0; i < 3; i++) {
-        const cone = new T.Mesh(new T.ConeGeometry((1.05 - i * 0.26) * s, 1.5 * s, 8), mat('#2f6b3a'))
+        const cone = new T.Mesh(new T.ConeGeometry((1.05 - i * 0.26) * s, 1.5 * s, 8), texMat('folha', '#3d7d47', 3, 2))
         cone.position.y = (1.25 + i * 0.72) * s
         cone.castShadow = true
         g.add(cone)
       }
     } else {
-      const blob = new T.Mesh(new T.IcosahedronGeometry(1.05 * s, 1), mat(biome === 'planicie' ? '#7d9b4a' : '#4e8a45'))
+      const blob = new T.Mesh(new T.IcosahedronGeometry(1.05 * s, 1), texMat('folha', biome === 'planicie' ? '#8aa855' : '#5b9a4f', 3, 2))
       blob.position.y = 1.75 * s
       blob.castShadow = true
       g.add(blob)
-      const blob2 = new T.Mesh(new T.IcosahedronGeometry(0.7 * s, 1), mat('#5d9a50'))
+      const blob2 = new T.Mesh(new T.IcosahedronGeometry(0.7 * s, 1), texMat('folha', '#6cab5c', 3, 2))
       blob2.position.set(0.55 * s, 1.35 * s, 0.3 * s)
       blob2.castShadow = true
       g.add(blob2)
@@ -461,11 +612,11 @@ function buildScene(
     for (let i = 0; i < 9; i++) {
       const x = 4 + i * 7.5 + hash01(i * 3) * 3
       const h = 7 + hash01(i * 7) * 6
-      const peak = new T.Mesh(new T.ConeGeometry(5.5 + hash01(i * 11) * 3, h, 7), mat('#7d8a94', 1))
+      const peak = new T.Mesh(new T.ConeGeometry(5.5 + hash01(i * 11) * 3, h, 7), texMat('pedra', '#8b98a2', 5, 3, 1))
       peak.position.set(gx(x), h / 2 - 0.4, gz(-6 - hash01(i * 13) * 5))
       peak.castShadow = true
       scenery.add(peak)
-      const snow = new T.Mesh(new T.ConeGeometry(2.1, h * 0.34, 7), mat('#ffffff', 0.7))
+      const snow = new T.Mesh(new T.ConeGeometry(2.1, h * 0.34, 7), texMat('areia', '#ffffff', 3, 2, 0.7))
       snow.position.set(gx(x), h - h * 0.17 - 0.4, peak.position.z)
       scenery.add(snow)
     }
@@ -474,7 +625,7 @@ function buildScene(
     for (let i = 0; i < 7; i++) {
       const field = new T.Mesh(
         new T.PlaneGeometry(9 + hash01(i * 3) * 7, 5 + hash01(i * 7) * 4),
-        mat(i % 2 ? '#cdb45c' : '#93b356', 1),
+        texMat('relva', i % 2 ? '#d8bf66' : '#9fbf5e', 5, 3, 1),
       )
       field.rotation.x = -Math.PI / 2
       field.rotation.z = hash01(i * 11) * 0.5 - 0.25
@@ -538,14 +689,14 @@ function buildScene(
     pathKey = key
     if (pathGroup) { scene.remove(pathGroup); disposeGroup(T, pathGroup) }
     pathGroup = new T.Group()
-    const pathMat = mat('#d9c49a', 1)
     for (const edge of world.edges) {
       const pts = edge.waypoints
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1]
         const len = Math.hypot(b.x - a.x, b.y - a.y)
         if (len < 0.05) continue
-        const seg = new T.Mesh(new T.PlaneGeometry(len + 0.9, 0.95), pathMat)
+        const seg = new T.Mesh(new T.PlaneGeometry(len + 0.9, 0.95),
+          texMat('terra', '#e2cda2', Math.max(1, Math.min(8, Math.round(len / 1.6))), 1, 1))
         seg.rotation.x = -Math.PI / 2
         seg.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x)
         seg.position.set(gx((a.x + b.x) / 2), 0.015, gz((a.y + b.y) / 2))
@@ -572,7 +723,8 @@ function buildScene(
     const geo = new T.ExtrudeGeometry(shape, { depth: w + 0.5, bevelEnabled: false })
     geo.translate(0, 0, -(w + 0.5) / 2)
     geo.rotateY(Math.PI / 2)
-    const m = new T.Mesh(geo, mat(color, 0.85))
+    // UV do extrude vem em unidades do mundo: repeat pequeno = telha à escala
+    const m = new T.Mesh(geo, texMat('telhas', color, 0.42, 0.42, 0.85))
     m.castShadow = true
     return m
   }
@@ -600,16 +752,16 @@ function buildScene(
       const open = svc ? svc.isOpen && !svc.permanentlyClosed : null
 
       if (loc.type === 'praca') {
-        const floor = new T.Mesh(new T.CircleGeometry(Math.max(loc.w, loc.h) * 0.62, 28), mat('#cfc4ae', 1))
+        const floor = new T.Mesh(new T.CircleGeometry(Math.max(loc.w, loc.h) * 0.62, 28), texMat('pedra', '#d8cdb6', 7, 7, 1))
         floor.rotation.x = -Math.PI / 2; floor.position.y = 0.03; floor.receiveShadow = true
         g.add(floor)
         // fonte com água animada
-        const basin = new T.Mesh(new T.CylinderGeometry(1.5, 1.7, 0.55, 18), mat('#9aa5ad'))
+        const basin = new T.Mesh(new T.CylinderGeometry(1.5, 1.7, 0.55, 18), texMat('pedra', '#aab4bc', 6, 1))
         basin.position.y = 0.28; basin.castShadow = true; g.add(basin)
         const fwater = new T.Mesh(new T.CircleGeometry(1.35, 18),
-          new T.MeshStandardMaterial({ color: '#3f9fd8', roughness: 0.25, transparent: true, opacity: 0.9 }))
+          new T.MeshStandardMaterial({ map: tex('agua', 1, 1), roughness: 0.25, transparent: true, opacity: 0.92 }))
         fwater.rotation.x = -Math.PI / 2; fwater.position.y = 0.52; g.add(fwater)
-        const pillar = new T.Mesh(new T.CylinderGeometry(0.16, 0.24, 1.1, 10), mat('#8b969e'))
+        const pillar = new T.Mesh(new T.CylinderGeometry(0.16, 0.24, 1.1, 10), texMat('pedra', '#98a3ab', 3, 1))
         pillar.position.y = 0.9; g.add(pillar)
         fountainJet = new T.Mesh(new T.ConeGeometry(0.55, 1.15, 12, 1, true),
           new T.MeshStandardMaterial({ color: '#bfe6f7', transparent: true, opacity: 0.55, roughness: 0.2, side: T.DoubleSide }))
@@ -625,17 +777,17 @@ function buildScene(
         // bancos + candeeiros
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2 + 0.4
-          const bench = box(1.5, 0.18, 0.45, '#8a5a34')
+          const bench = box(1.5, 0.18, 0.45, '#a06a3e', 'madeira')
           bench.position.set(Math.cos(a) * 3.1, 0.35, Math.sin(a) * 3.1)
           bench.rotation.y = -a
           g.add(bench)
         }
       } else if (loc.type === 'praia' || loc.type === 'pesca' || loc.type === 'cais') {
         if (loc.type === 'cais') {
-          const pier = box(loc.w, 0.35, 1.6, '#8a6a45')
+          const pier = box(loc.w, 0.35, 1.6, '#9c7a50', 'madeira')
           pier.position.y = 0.35; g.add(pier)
           for (let i = 0; i < 4; i++) {
-            const post = box(0.22, 0.9, 0.22, '#6e5436')
+            const post = box(0.22, 0.9, 0.22, '#7d5f3e', 'madeira')
             post.position.set(-loc.w / 2 + 0.6 + i * (loc.w - 1.2) / 3, 0.1, 0.6)
             g.add(post)
           }
@@ -646,26 +798,26 @@ function buildScene(
             umb.position.set((hash01(i * 7 + loc.x) - 0.5) * loc.w * 0.7, 1.35, (hash01(i * 11) - 0.5) * loc.h * 0.7)
             umb.castShadow = true
             g.add(umb)
-            const pole = box(0.07, 1.3, 0.07, '#f3ead8')
+            const pole = box(0.07, 1.3, 0.07, '#f3ead8', 'madeira')
             pole.position.set(umb.position.x, 0.65, umb.position.z)
             g.add(pole)
           }
         }
       } else if (loc.type === 'cemiterio') {
-        const lawn = box(loc.w, 0.12, loc.h, '#7d9a68'); lawn.position.y = 0.06; g.add(lawn)
+        const lawn = box(loc.w, 0.12, loc.h, '#8cab74', 'relva'); lawn.position.y = 0.06; g.add(lawn)
         for (let i = 0; i < 8; i++) {
-          const stone = box(0.42, 0.75 + hash01(i * 3) * 0.3, 0.12, '#c9ced2')
+          const stone = box(0.42, 0.75 + hash01(i * 3) * 0.3, 0.12, '#d3d8dc', 'pedra')
           stone.position.set(-loc.w / 2 + 0.8 + (i % 4) * (loc.w - 1.6) / 3, 0.45,
             -loc.h / 2 + 1 + Math.floor(i / 4) * (loc.h - 2))
           g.add(stone)
         }
-        const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), mat('#2c5a34'))
+        const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), texMat('folha', '#356b3e', 3, 3))
         cypress.position.set(loc.w / 2 - 0.7, 1.7, -loc.h / 2 + 0.7)
         cypress.castShadow = true; g.add(cypress)
       } else if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') {
-        const platform = box(loc.w, 0.3, loc.h * 0.7, '#b9b2a4')
+        const platform = box(loc.w, 0.3, loc.h * 0.7, '#c4bcac', 'pedra')
         platform.position.y = 0.15; g.add(platform)
-        const shelter = box(Math.min(4.5, loc.w * 0.6), 2.0, 1.8, loc.facadeColor ?? '#e8ddc8')
+        const shelter = box(Math.min(4.5, loc.w * 0.6), 2.0, 1.8, loc.facadeColor ?? '#e8ddc8', 'parede')
         shelter.position.y = 1.3; g.add(shelter)
         const roof = roofPrism(Math.min(4.5, loc.w * 0.6), 0.9, 2.0, '#a34a38')
         roof.position.y = 2.3; g.add(roof)
@@ -676,22 +828,22 @@ function buildScene(
             g.add(rail)
           }
           for (let i = 0; i < 16; i++) {
-            const tie = box(0.32, 0.06, 1.7, '#7a5c3e')
+            const tie = box(0.32, 0.06, 1.7, '#8a6a48', 'madeira')
             tie.position.set(-loc.w / 2 - 6 + i * (loc.w + 12) / 15, 0.05, loc.h * 0.55)
             g.add(tie)
           }
         }
       } else if (loc.type === 'agua') {
-        const tank = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, 2.6, 16), mat('#7fb3cc', 0.5))
+        const tank = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, 2.6, 16), texMat('parede', '#8dbdd6', 8, 2, 0.5))
         tank.position.y = 2.6; tank.castShadow = true; g.add(tank)
         for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) {
           const leg = box(0.22, 1.6, 0.22, '#5d6a72')
           leg.position.set(dx, 0.8, dz); g.add(leg)
         }
-        const cap = new T.Mesh(new T.ConeGeometry(1.95, 0.9, 16), mat('#4a7d99'))
+        const cap = new T.Mesh(new T.ConeGeometry(1.95, 0.9, 16), texMat('telhas', '#5b8daa', 6, 2))
         cap.position.y = 4.35; g.add(cap)
       } else if (loc.type === 'luz') {
-        const base = box(2.6, 2.2, 2.2, '#d8d2c2'); base.position.y = 1.1; g.add(base)
+        const base = box(2.6, 2.2, 2.2, '#d8d2c2', 'parede'); base.position.y = 1.1; g.add(base)
         const pole = box(0.18, 4.6, 0.18, '#5d6a72'); pole.position.set(1.8, 2.3, 0); g.add(pole)
         const cross = box(1.7, 0.14, 0.14, '#5d6a72'); cross.position.set(1.8, 4.3, 0); g.add(cross)
       } else {
@@ -702,14 +854,14 @@ function buildScene(
         const bd = Math.max(2.0, loc.h * 0.82)
         const bh = isApartment ? floors * 1.55 : loc.type === 'igreja' ? 4.4 : 2.5 + hash01(loc.x * 3 + loc.y) * 0.7
         const facade = loc.facadeColor ?? (loc.type === 'igreja' ? '#f6f1e4' : '#f3e9d4')
-        const bodyMesh = box(bw, bh, bd, facade)
+        const bodyMesh = box(bw, bh, bd, facade, 'parede')
         bodyMesh.position.y = bh / 2
         bodyMesh.userData.locationId = loc.id
         g.add(bodyMesh)
         pickables.push(bodyMesh)
         const roofColor = loc.accentColor ?? (loc.type === 'igreja' ? '#8a4a3a' : '#b0552f')
         if (isApartment) {
-          const slab = box(bw + 0.4, 0.28, bd + 0.4, '#9a8f7d')
+          const slab = box(bw + 0.4, 0.28, bd + 0.4, '#a89c88', 'pedra')
           slab.position.y = bh + 0.14; g.add(slab)
         } else {
           const roof = roofPrism(bw, loc.type === 'igreja' ? 1.7 : 1.25, bd, roofColor)
@@ -719,11 +871,11 @@ function buildScene(
           pickables.push(roof)
         }
         if (loc.type === 'igreja') {
-          const tower = box(1.5, 7.2, 1.5, '#f6f1e4')
+          const tower = box(1.5, 7.2, 1.5, '#f6f1e4', 'parede')
           tower.position.set(bw / 2 - 0.4, 3.6, 0)
           tower.userData.locationId = loc.id
           g.add(tower); pickables.push(tower)
-          const spire = new T.Mesh(new T.ConeGeometry(1.25, 2.4, 4), mat('#8a4a3a'))
+          const spire = new T.Mesh(new T.ConeGeometry(1.25, 2.4, 4), texMat('telhas', '#9a5542', 5, 3))
           spire.position.set(bw / 2 - 0.4, 8.4, 0)
           spire.rotation.y = Math.PI / 4
           spire.castShadow = true
@@ -734,7 +886,7 @@ function buildScene(
           crossH.position.set(bw / 2 - 0.4, 10.1, 0); g.add(crossH)
         }
         // porta + janelas (acendem à noite)
-        const door = box(0.75, 1.45, 0.1, '#6e4a2f')
+        const door = box(0.75, 1.45, 0.1, '#7d5636', 'madeira')
         door.position.set(clampN(gx(loc.doorX) - cx, -bw / 2 + 0.6, bw / 2 - 0.6), 0.73, bd / 2 + 0.03)
         g.add(door)
         const winMat = new T.MeshStandardMaterial({
@@ -751,7 +903,7 @@ function buildScene(
               isApartment ? 0.95 + r * 1.55 : bh * 0.58, bd / 2 + 0.03)
             g.add(win)
             if (isApartment) {
-              const balcony = box(1.05, 0.1, 0.5, '#cbbfa8')
+              const balcony = box(1.05, 0.1, 0.5, '#d6c8b0', 'pedra')
               balcony.position.set(win.position.x, win.position.y - 0.55, bd / 2 + 0.28)
               g.add(balcony)
             }
@@ -1245,8 +1397,13 @@ function buildScene(
       const mesh = o as THREE.Mesh
       mesh.geometry?.dispose?.()
       const m = mesh.material as THREE.Material | THREE.Material[] | undefined
-      if (Array.isArray(m)) m.forEach((x) => x.dispose())
-      else m?.dispose?.()
+      const kill = (x: THREE.Material) => {
+        const map = (x as THREE.MeshStandardMaterial).map
+        if (map && !map.userData.shared) map.dispose()
+        x.dispose()
+      }
+      if (Array.isArray(m)) m.forEach(kill)
+      else if (m) kill(m)
     })
     renderer.dispose()
   }
@@ -1258,7 +1415,14 @@ function disposeGroup(T: Three, group: THREE.Object3D) {
     const mesh = o as THREE.Mesh
     mesh.geometry?.dispose?.()
     const m = mesh.material as THREE.Material | THREE.Material[] | undefined
-    if (Array.isArray(m)) m.forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose?.(); x.dispose() })
-    else if (m) { (m as THREE.MeshStandardMaterial).map?.dispose?.(); m.dispose() }
+    // texturas procedurais são partilhadas (cache): não as deitar fora
+    // ao reconstruir edifícios/caminhos, senão têm de ser reenviadas à GPU
+    const kill = (x: THREE.Material) => {
+      const map = (x as THREE.MeshStandardMaterial).map
+      if (map && !map.userData.shared) map.dispose()
+      x.dispose()
+    }
+    if (Array.isArray(m)) m.forEach(kill)
+    else if (m) kill(m)
   })
 }

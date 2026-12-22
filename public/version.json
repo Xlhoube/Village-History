@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.54",
+  "version": "2026.12.22.55",
   "notes": [
-    "Mapa novo em Three.js: aldeia 3D com colonos a andar pelas ruas e a passear, cão/gato/galinhas, mar e fonte a mexer, nuvens e pássaros — navegação clássica (arrastar, pinça, botões) e, se o WebGL falhar no telemóvel, volta sozinho ao mapa 2D leve."
+    "Texturas no mapa 3D: telhas nos telhados, parede caiada nas casas, pedra na praça, madeira nas portas e no cais, relva, areia da praia e água com espuma — tudo leve para o telemóvel."
   ]
 }
