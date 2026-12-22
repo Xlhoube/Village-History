@@ -44,7 +44,7 @@ const ICONS := {
 
 var t := 0.0
 var village_name := "Valadares"
-var generation_label := "1.ª geração · ano 1"
+var generation_label := "1ª Gen, dia 1 ano 1"
 var colonists: Array[Dictionary] = []
 var scenery: Array[Dictionary] = []
 var birds: Array[Dictionary] = []

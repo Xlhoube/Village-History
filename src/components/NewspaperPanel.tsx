@@ -1,5 +1,6 @@
 import { Newspaper } from 'lucide-react'
 import type { WorldState } from '../types/simulation'
+import { generationLabelForDate } from '../engine/generations'
 
 interface NewspaperPanelProps {
   world: WorldState
@@ -37,7 +38,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
         <article key={ed.id} className="newspaper-sheet">
           <header className="newspaper-header">
             <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
-              Edição n.º {ed.editionNumber} · {ed.dateRange}
+              Edição n.º {ed.editionNumber} · Semana até {generationLabelForDate(world, ed.year, ed.month, ed.day)} · {String(ed.day).padStart(2, '0')}/{String(ed.month).padStart(2, '0')}/{ed.year}
             </div>
             <h2 className="newspaper-masthead">Gazeta de {ed.villageName}</h2>
           </header>

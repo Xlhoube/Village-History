@@ -2623,25 +2623,33 @@ function stepEducation(state, newDay) {
 	}
 	fillVacancies(state);
 }
-/** Ordinal feminino em pt-PT: 1.ª, 2.ª, … */
+/** Ordinal feminino em pt-PT: 1ª, 2ª, … */
 function ordinalGeneration(generation) {
-	return `${Math.max(1, Math.floor(generation))}.ª`;
+	return `${Math.max(1, Math.floor(generation))}ª`;
 }
-/**
-* Geração a partir do ano simulado atual e do ano simulado da fundação.
-* O ano da fundação é o ano 1 da 1.ª geração.
-*/
-function generationForYear(currentYear, foundedYear) {
-	const yearsSinceFounding = Math.max(1, Math.floor(currentYear) - Math.floor(foundedYear) + 1);
-	const generation = Math.floor((yearsSinceFounding - 1) / 25) + 1;
-	const yearInGeneration = (yearsSinceFounding - 1) % 25 + 1;
+function infoFor(yearsSinceFounding, dayInYear) {
+	const years = Math.max(1, Math.floor(yearsSinceFounding));
+	const day = Math.min(365, Math.max(1, Math.floor(dayInYear)));
+	const generation = Math.floor((years - 1) / 25) + 1;
+	const yearInGeneration = (years - 1) % 25 + 1;
+	const label = `${ordinalGeneration(generation)} Gen, dia ${day} ano ${yearInGeneration}`;
 	return {
 		generation,
 		yearInGeneration,
-		yearsSinceFounding,
-		label: `${ordinalGeneration(generation)} geração · ano ${yearInGeneration}`,
-		longLabel: `${ordinalGeneration(generation)} geração, ano ${yearInGeneration} (ano ${yearsSinceFounding} desde a fundação)`
+		yearsSinceFounding: years,
+		dayInYear: day,
+		daysSinceFounding: (years - 1) * 365 + day,
+		label,
+		longLabel: `${label} (ano ${years} desde a fundação)`
 	};
+}
+/**
+* Tempo da aldeia a partir dos ticks vividos (1 tick = 1 hora simulada).
+* Tick 0 é a fundação: «1ª Gen, dia 1 ano 1».
+*/
+function generationForTicks(totalTicks) {
+	const days = Math.floor(Math.max(0, totalTicks) / 24);
+	return infoFor(Math.floor(days / 365) + 1, days % 365 + 1);
 }
 /**
 * Ano simulado da fundação. Aldeias novas guardam-no no perfil; saves
@@ -2659,6 +2667,14 @@ function ensureFoundedYear(world) {
 	const year = foundedYearOf(world);
 	if (world.villageProfile && world.villageProfile.foundedYear !== year) world.villageProfile.foundedYear = year;
 	return year;
+}
+/**
+* Tempo da aldeia numa data do calendário simulado, derivado da
+* distância ao relógio atual (resumos/Gazeta antigos, sem tick guardado).
+*/
+function generationLabelForDate(world, year, month, day) {
+	const diffDays = Math.round((Date.UTC(world.clock.year, world.clock.month - 1, world.clock.day) - Date.UTC(year, month - 1, day)) / 864e5);
+	return generationForTicks(Math.max(0, world.clock.totalTicks - diffDays * 24)).label;
 }
 // src/engine/biomes.ts
 var BIOMES = [
@@ -5489,7 +5505,7 @@ function generateNeighborVillages(excludeFingerprint) {
 			hour: 10,
 			phase: "manha",
 			weather: "sol",
-			generation: "1.ª geração · ano 1",
+			generation: "1ª Gen, dia 1 ano 1",
 			wallPosts: n.posts.map(([author, text, likes]) => ({
 				author,
 				text,
@@ -7610,7 +7626,7 @@ function generateWeeklyNewspaper(state) {
 	const { clock } = state;
 	const minTick = Math.max(0, clock.totalTicks - 168);
 	const weekEntries = state.diary.filter((d) => d.tick >= minTick);
-	const highlights = weekEntries.filter((d) => d.isMilestone || d.category === "relacao" || d.category === "evento" || d.category === "destino" || d.category === "governo" || d.category === "economia" || d.category === "visitante").slice(0, 6).map((d) => `${d.title} (${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")})`);
+	const highlights = weekEntries.filter((d) => d.isMilestone || d.category === "relacao" || d.category === "evento" || d.category === "destino" || d.category === "governo" || d.category === "economia" || d.category === "visitante").slice(0, 6).map((d) => `${d.title} (${generationLabelForDate(state, d.year, d.month, d.day)})`);
 	const living = state.residents.filter((r) => r.alive && !r.emigrated);
 	const avgWealth = living.length > 0 ? Math.round(living.reduce((a, r) => a + r.money, 0) / living.length) : 0;
 	const openCount = state.services.filter((s) => !s.permanentlyClosed).length;
@@ -7622,7 +7638,7 @@ function generateWeeklyNewspaper(state) {
 		year: clock.year,
 		month: clock.month,
 		day: clock.day,
-		dateRange: `Semana até ${String(clock.day).padStart(2, "0")}/${String(clock.month).padStart(2, "0")}/${clock.year} · ${generationForYear(clock.year, foundedYearOf(state)).label}`,
+		dateRange: `Semana até ${generationForTicks(clock.totalTicks).label} · ${String(clock.day).padStart(2, "0")}/${String(clock.month).padStart(2, "0")}/${clock.year}`,
 		villageName: state.villageName,
 		leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
 		leadBody: milestone ? milestone.text : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
@@ -9700,9 +9716,9 @@ function stepTick(state) {
 	const prevYear = state.clock.year;
 	const prevMonth = state.clock.month;
 	const prevDay = state.clock.day;
-	const foundedYear = ensureFoundedYear(state);
-	const prevGeneration = generationForYear(prevYear, foundedYear).generation;
-	const { newDay, newMonth, newYear, holidayStarted, holidayPostponedNow } = advanceClock(state.clock, state.weather.isSevereStorm, state.weather.realSunriseHour, state.weather.realSunsetHour);
+	ensureFoundedYear(state);
+	const prevGeneration = generationForTicks(state.clock.totalTicks).generation;
+	const { newDay, newMonth, holidayStarted, holidayPostponedNow } = advanceClock(state.clock, state.weather.isSevereStorm, state.weather.realSunriseHour, state.weather.realSunsetHour);
 	if (newDay) {
 		generateDailySummary(state, prevYear, prevMonth, prevDay);
 		decayRelationships(state);
@@ -9711,8 +9727,8 @@ function stepTick(state) {
 		const staleNews = !lastEd || Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day) - Date.UTC(lastEd.year, lastEd.month - 1, lastEd.day) > 6912e5;
 		if (state.clock.weekday === 1 || staleNews) generateWeeklyNewspaper(state);
 	}
-	if (newYear) {
-		const gen = generationForYear(state.clock.year, foundedYear);
+	{
+		const gen = generationForTicks(state.clock.totalTicks);
 		if (gen.generation > prevGeneration) addDiaryEntry(state, {
 			category: "evolucao",
 			title: `Começa a ${ordinalGeneration(gen.generation)} geração de ${state.villageName}`,

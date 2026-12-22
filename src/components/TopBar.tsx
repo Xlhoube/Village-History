@@ -29,7 +29,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
-import { generationOf } from '../engine/generations'
+import { villageTimeLabelOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/musicPlayer'
@@ -154,17 +154,14 @@ export function TopBar({
         </div>
 
         <div className="status-strip">
-          <span className="metric-chip mono clock-chip" title="Relógio simulado (minutos a avançar; 1h real = 1 dia na aldeia)">
-            <span className="clock-date">{WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · </span><span className="clock-time">{simClock.label}</span>
+          <span className="metric-chip mono clock-chip" title={`Tempo da aldeia desde a fundação · calendário: ${WEEKDAY_SHORT[clock.weekday]} ${formatDateShort(clock)} · 1h real = 1 dia na aldeia`}>
+            <span>🌱 {villageTimeLabelOf(world)} · </span><span className="clock-time">{simClock.label}</span><span className="clock-date"> · {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)}</span>
             <span className="clock-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
             </span>
           </span>
           <span className="metric-chip hide-md" title="Estação e fase do dia">
             {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
-          </span>
-          <span className="metric-chip" title={generationOf(world).longLabel}>
-            🌱 {generationOf(world).label}
           </span>
           <span
             className="metric-chip weather-chip"

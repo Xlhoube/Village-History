@@ -357,11 +357,11 @@ export function publicSnapshot(state: Record<string, unknown>): Record<string, u
     }))
   const clock = isRecord(state.clock) ? state.clock : {}
   const weatherRec = isRecord(state.weather) ? state.weather : {}
-  const foundedYear = isFiniteNumber(profile.foundedYear) ? profile.foundedYear : null
-  const clockYear = isFiniteNumber(clock.year) ? clock.year : null
-  const yearsSince = foundedYear !== null && clockYear !== null
-    ? Math.max(1, Math.floor(clockYear) - Math.floor(foundedYear) + 1) : 1
-  const generation = `${Math.floor((yearsSince - 1) / 25) + 1}.ª geração · ano ${((yearsSince - 1) % 25) + 1}`
+  // Tempo da aldeia desde a fundação: «1ª Gen, dia 1 ano 1»
+  const totalDays = Math.floor(Math.max(0, isFiniteNumber(clock.totalTicks) ? clock.totalTicks : 0) / 24)
+  const yearsSince = Math.floor(totalDays / 365) + 1
+  const dayInYear = (totalDays % 365) + 1
+  const generation = `${Math.floor((yearsSince - 1) / 25) + 1}ª Gen, dia ${dayInYear} ano ${((yearsSince - 1) % 25) + 1}`
   const wallPosts = (Array.isArray(state.wallPosts) ? state.wallPosts : [])
     .filter(isRecord)
     .slice(0, 30)

@@ -40,7 +40,7 @@ import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
 import { stepInterVillage } from './interactions'
 import { stepFounding } from './founding'
-import { ensureFoundedYear, generationForYear, ordinalGeneration } from './generations'
+import { ensureFoundedYear, generationForTicks, ordinalGeneration } from './generations'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -235,9 +235,9 @@ export function stepTick(state: WorldState): void {
   const prevMonth = state.clock.month
   const prevDay = state.clock.day
 
-  const foundedYear = ensureFoundedYear(state)
-  const prevGeneration = generationForYear(prevYear, foundedYear).generation
-  const { newDay, newMonth, newYear, holidayStarted, holidayPostponedNow } = advanceClock(
+  ensureFoundedYear(state)
+  const prevGeneration = generationForTicks(state.clock.totalTicks).generation
+  const { newDay, newMonth, holidayStarted, holidayPostponedNow } = advanceClock(
     state.clock,
     state.weather.isSevereStorm,
     state.weather.realSunriseHour,
@@ -257,9 +257,9 @@ export function stepTick(state: WorldState): void {
     }
   }
 
-  // Mudança de geração (de 25 em 25 anos desde a fundação): marco na crónica.
-  if (newYear) {
-    const gen = generationForYear(state.clock.year, foundedYear)
+  // Mudança de geração (de 25 em 25 anos da aldeia): marco na crónica.
+  {
+    const gen = generationForTicks(state.clock.totalTicks)
     if (gen.generation > prevGeneration) {
       addDiaryEntry(state, {
         category: 'evolucao',

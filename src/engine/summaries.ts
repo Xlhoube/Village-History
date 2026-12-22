@@ -5,7 +5,7 @@ import { MAX_DAILY_SUMMARIES, MAX_NEWSPAPERS } from './config'
 import { eur } from '../format'
 import { WEATHER_LABELS } from './weather'
 import { demonymOf } from './biomes'
-import { generationForYear, foundedYearOf } from './generations'
+import { generationForTicks, generationLabelForDate } from './generations'
 
 /** Gera o resumo automático para o dia que acabou de terminar */
 export function generateDailySummary(state: WorldState, year: number, month: number, day: number): DailySummary {
@@ -96,7 +96,7 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
   const highlights = weekEntries
     .filter((d) => d.isMilestone || d.category === 'relacao' || d.category === 'evento' || (d.category === 'destino' || d.category === 'governo') || d.category === 'economia' || d.category === 'visitante')
     .slice(0, 6)
-    .map((d) => `${d.title} (${String(d.day).padStart(2, '0')}/${String(d.month).padStart(2, '0')})`)
+    .map((d) => `${d.title} (${generationLabelForDate(state, d.year, d.month, d.day)})`)
 
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
   const avgWealth = living.length > 0 ? Math.round(living.reduce((a, r) => a + r.money, 0) / living.length) : 0
@@ -110,7 +110,7 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
     year: clock.year,
     month: clock.month,
     day: clock.day,
-    dateRange: `Semana até ${String(clock.day).padStart(2, '0')}/${String(clock.month).padStart(2, '0')}/${clock.year} · ${generationForYear(clock.year, foundedYearOf(state)).label}`,
+    dateRange: `Semana até ${generationForTicks(clock.totalTicks).label} · ${String(clock.day).padStart(2, '0')}/${String(clock.month).padStart(2, '0')}/${clock.year}`,
     villageName: state.villageName,
     leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
     leadBody: milestone

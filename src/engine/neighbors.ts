@@ -101,7 +101,7 @@ export function generateNeighborVillages(excludeFingerprint?: string): NeighborV
           action: 'A passear pela aldeia', status: '🙂', president: i === 0,
         }
       }),
-      hour: 10, phase: 'manha', weather: 'sol', generation: '1.ª geração · ano 1',
+      hour: 10, phase: 'manha', weather: 'sol', generation: '1ª Gen, dia 1 ano 1',
       wallPosts: n.posts.map(([author, text, likes]) => ({ author, text, likes })),
       newspaper: { headline: n.headline, lines: n.lines },
     }

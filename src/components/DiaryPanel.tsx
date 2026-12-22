@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { groupDiaryEntries, visitorGroupSummary } from '../engine/diaryGroups'
 import { ACHIEVEMENT_DEFS } from '../engine/achievements'
 import { isLikelyBlankPhotoDataUrl } from '../engine/persistence'
-import { generationLabelForYear, generationOf } from '../engine/generations'
+import { generationLabelForDate, generationLabelForTick, generationOf } from '../engine/generations'
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 import { eur } from '../format'
 
@@ -98,9 +98,10 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
           </span>
           <strong>{entry.title}</strong>
         </div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-          {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
-          {String(entry.hour).padStart(2, '0')}:00 · {generationLabelForYear(world, entry.year)}
+        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+          title={`Calendário: ${String(entry.day).padStart(2, '0')}/${String(entry.month).padStart(2, '0')}/${entry.year}`}>
+          🌱 {generationLabelForTick(entry.tick)} · {String(entry.hour).padStart(2, '0')}:00
+          <span style={{ opacity: 0.75 }}> · {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}</span>
         </span>
       </div>
       <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
@@ -124,7 +125,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
 
       <section className="card" aria-label="Marcos da aldeia" style={{marginBottom:14}}>
         <h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements?.length ?? 0}/{ACHIEVEMENT_DEFS.length})</h3>
-        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai na {generationOf(world).longLabel} — cada geração dura 25 anos.</p>
+        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai em {generationOf(world).label} — cada geração dura 25 anos (365 dias por ano, desde a fundação).</p>
         <div style={{display:'grid',gap:8}}>
           {ACHIEVEMENT_DEFS.map(def=>{
             const unlocked=world.achievements?.some(a=>a.id===def.id)
@@ -192,8 +193,9 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                       <span className="badge">{CATEGORY_LABELS.visitante}</span>
                       <strong>Visitantes: {summary}</strong>
                     </div>
-                    <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                      {String(item.day).padStart(2, '0')}/{String(item.month).padStart(2, '0')}/{item.year}
+                    <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+                      title={`Calendário: ${String(item.day).padStart(2, '0')}/${String(item.month).padStart(2, '0')}/${item.year}`}>
+                      🌱 {generationLabelForTick(item.entries[0]?.tick ?? 0)}
                     </span>
                   </div>
                   <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -256,8 +258,9 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     <span className="badge blue">
                       {idx === 0 && !summaryDate ? 'Mais recente' : idx === 1 && !summaryDate ? 'Ontem' : s.dateKey}
                     </span>
-                    <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                      {String(s.day).padStart(2, '0')}/{String(s.month).padStart(2, '0')}/{s.year}
+                    <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+                      title={`Calendário: ${String(s.day).padStart(2, '0')}/${String(s.month).padStart(2, '0')}/${s.year}`}>
+                      🌱 {generationLabelForDate(world, s.year, s.month, s.day)}
                     </span>
                   </div>
                   <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{s.headline}</h3>

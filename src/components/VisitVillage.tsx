@@ -47,7 +47,7 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
         <header className="visit-head">
           <div>
             <strong>{def.icon} {village.name}</strong>
-            <span> {def.label} · {village.population} {village.demonym} · produz {village.specialties.join(', ')}</span>
+            <span> {def.label} · 🌱 {village.generation ?? '1ª Gen, dia 1 ano 1'} · {village.population} {village.demonym} · produz {village.specialties.join(', ')}</span>
           </div>
           <span className="visit-badge"><Eye size={13} /> Só leitura</span>
           <button type="button" className="btn visit-close-btn" onClick={onClose} aria-label="Terminar visita e voltar à lista de aldeias" title="Fechar visita">

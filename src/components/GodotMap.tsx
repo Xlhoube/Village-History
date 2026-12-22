@@ -3,6 +3,7 @@ import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { WEATHER_LABELS } from '../engine/weather'
 import { buildGodotState, parseGodotMessage, type GodotState } from '../engine/godotMap'
 import { APP_VERSION } from '../version'
+import { villageTimeLabelOf } from '../engine/generations'
 
 interface Props {
   /** Aldeia própria (com foto do dia)… */
@@ -86,7 +87,7 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
         lastPhotoKeyRef.current = dateKey
         cb.current.onCapturePhoto({
           id: `photo_${Date.now()}`, dateKey,
-          label: `${String(w.clock.day).padStart(2, '0')}/${String(w.clock.month).padStart(2, '0')}/${w.clock.year}`,
+           label: `${villageTimeLabelOf(w)} · ${String(w.clock.day).padStart(2, '0')}/${String(w.clock.month).padStart(2, '0')}/${w.clock.year}`,
           year: w.clock.year, month: w.clock.month, day: w.clock.day, dataUrl: msg.dataUrl,
           caption: `${w.villageName} · ${WEATHER_LABELS[w.weather.condition]}, ${Math.round(w.weather.temperature)}°C${w.clock.activeHoliday ? ` · ${w.clock.activeHoliday}` : ''}`,
         })

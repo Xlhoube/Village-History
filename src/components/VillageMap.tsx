@@ -4,6 +4,7 @@ import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import '../fullscreen.css'
 import { simulatedClockProgress } from '../engine/config'
 import { GodotMap } from './GodotMap'
+import { villageTimeLabelOf } from '../engine/generations'
 
 interface VillageMapProps {
   world: WorldState
@@ -72,7 +73,7 @@ export function VillageMap({ world, followResidentId, onSelectResident, onSelect
         {fullscreen && (
           <div className="map-fs-bar">
             <span className="map-fs-title">{world.villageName}</span>
-            <span className="map-fs-clock"><span className="map-fs-date">{String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}{' · '}</span>{simClock.label}</span>
+            <span className="map-fs-clock" title={`Calendário: ${String(world.clock.day).padStart(2, '0')}/${String(world.clock.month).padStart(2, '0')}/${world.clock.year}`}>🌱 {villageTimeLabelOf(world)}{' · '}{simClock.label}<span className="map-fs-date">{' · '}{String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}</span></span>
             <span className="map-fs-spacer" />
             <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Sair do ecrã inteiro"><Minimize size={14} /> Sair</button>
           </div>

@@ -88,7 +88,7 @@ export function parseGodotMessage(data: unknown): GodotMessage | null {
 export function buildGodotStateFromNeighbor(village: NeighborVillage): GodotState {
   return {
     name: village.name,
-    generation: village.generation ?? '1.ª geração · ano 1',
+    generation: village.generation ?? '1ª Gen, dia 1 ano 1',
     hour: village.hour ?? 10,
     phase: village.phase ?? 'manha',
     weather: village.weather ?? 'sol',
