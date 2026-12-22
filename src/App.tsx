@@ -517,6 +517,17 @@ export function App() {
         onOpenLanding={() => setShowLanding(true)}
       />
 
+      {world.pendingDecision && (
+        <section className="card" role="alertdialog" aria-label="Carta de decisão" style={{borderColor:'var(--accent,#b7791f)',margin:'10px 0'}}>
+          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🃏 Carta de decisão · Mão do Destino ({world.destiny.points} pontos)</div>
+          <h2 className="panel-title">{world.pendingDecision.title}</h2>
+          <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            <button type="button" className="btn primary" disabled={world.destiny.points<world.pendingDecision.cost} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−1 ponto)</button>
+            <button type="button" className="btn" onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}</button>
+          </div>
+        </section>
+      )}
       <nav className="nav-tabs" aria-label="Secções da aldeia">
         <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} aria-current={activeTab === 'mapa' ? 'page' : undefined} onClick={() => switchTab('mapa')}>
           <MapIcon size={15} /> Mapa Vivo

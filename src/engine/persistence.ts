@@ -97,6 +97,8 @@ export function migrateWorldState(raw: WorldState): WorldState {
     newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
     photos: Array.isArray(raw.photos) ? raw.photos : [],
     wallPosts: Array.isArray(raw.wallPosts) ? raw.wallPosts : [],
+    pendingDecision: raw.pendingDecision ?? null,
+    lastDecisionTick: raw.lastDecisionTick ?? -9999,
     destiny: raw.destiny ?? {
       points: 2,
       maxPoints: 3,

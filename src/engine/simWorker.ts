@@ -11,6 +11,7 @@ import type {
 } from '../types/simulation'
 import { MAX_PHOTOS, applySpeedChange, clockProgressAt, preserveStepProgress } from './config'
 import { invokeDestiny } from './destiny'
+import { resolveDecision } from './decisions'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
@@ -29,6 +30,7 @@ export type WorkerIncomingMessage =
   | { type: 'REMOVE_RESIDENT'; id: string }
   | { type: 'INVOKE_DESTINY'; action: DestinyAction }
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
+  | { type: 'RESOLVE_DECISION'; approve: boolean }
 
 let world: WorldState | null = null
 let timerId: ReturnType<typeof setInterval> | null = null
@@ -149,6 +151,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       emitState(null, res.message)
       break
     }
+    case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }
     case 'ADD_PHOTO': {
       if (!world) return
       if (!world.photos.some((p) => p.dateKey === msg.photo.dateKey)) {

@@ -11,6 +11,7 @@ import type {
 } from '../types/simulation'
 import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs, preserveStepProgress } from './config'
 import { invokeDestiny } from './destiny'
+import { resolveDecision } from './decisions'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
@@ -176,6 +177,10 @@ export class SimulationBridge {
     }
   }
 
+  resolveDecision(approve:boolean):void{
+    if(this.worker) this.worker.postMessage({type:'RESOLVE_DECISION',approve})
+    else if(this.fallbackWorld){const r=resolveDecision(this.fallbackWorld,approve);this.onState({...this.fallbackWorld},null,r.message)}
+  }
   addPhoto(photo: PhotoSnapshot): void {
     if (this.worker) this.worker.postMessage({ type: 'ADD_PHOTO', photo })
     else if (this.fallbackWorld && !this.fallbackWorld.photos.some((p) => p.dateKey === photo.dateKey)) {

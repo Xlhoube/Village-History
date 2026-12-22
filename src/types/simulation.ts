@@ -505,6 +505,7 @@ export interface Visitor {
 
 /** Estado de pontos e cooldown da Mão do Destino */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
+export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:'subsidio_servico'|'ajuda_residente'|'festa'|'visita'; targetId?:string; cost:number }
 export interface DestinyState {
   points: number
   maxPoints: number
@@ -643,4 +644,6 @@ export interface WorldState {
   lastStatsDayKey: string
   recentNews: string[]
   wallPosts?: WallPost[]
+  pendingDecision?: DecisionCard|null
+  lastDecisionTick?: number
 }
