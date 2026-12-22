@@ -50,7 +50,7 @@ export function VillageMap({
 
     const resize = () => {
       const rect = container.getBoundingClientRect()
-      const dpr = window.devicePixelRatio || 1
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.max(1, Math.floor(rect.width * dpr))
       canvas.height = Math.max(1, Math.floor(rect.height * dpr))
       ctrl.fitToViewport(rect.width, rect.height)

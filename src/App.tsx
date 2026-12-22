@@ -76,6 +76,7 @@ export function App() {
   const aiTriedRef = useRef<Set<string>>(new Set())
 
   const bridgeRef = useRef<SimulationBridge | null>(null)
+  const lastSaveRef = useRef(0)
   const latestWorldRef = useRef<WorldState | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -129,7 +130,12 @@ export function App() {
       if (!mounted) return
       latestWorldRef.current = nextWorld
       setWorld(nextWorld)
-      void saveWorld(nextWorld)
+      // Autosave com debounce (velocidades altas não escrevem MBs por tick);
+      // flush síncrono em beforeunload/visibilitychange continua a garantir.
+      if (Date.now() - lastSaveRef.current > 8000) {
+        lastSaveRef.current = Date.now()
+        void saveWorld(nextWorld)
+      }
       if (away) {
         // Primeira visita: sem modal "Enquanto estiveste fora"
         try {

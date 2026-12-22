@@ -41,6 +41,10 @@ export function migrateWorldState(raw: WorldState): WorldState {
   const config = {
     ...DEFAULT_CONFIG,
     ...raw.config,
+    // Probabilidade de doença antiga (0.0012/h) fazia cada adulto adoecer ~9x/ano
+    illnessProbability: (raw.config?.illnessProbability ?? 0) > 0.0006
+      ? DEFAULT_CONFIG.illnessProbability
+      : raw.config?.illnessProbability ?? DEFAULT_CONFIG.illnessProbability,
     // Saves antigos traziam Lisboa (38.72/-9.14) por defeito: corrigir para Valadares/Gaia.
     // Só quando o nome também é o antigo/defeito — uma localização escolhida pelo utilizador fica.
     weatherLocation: (() => {

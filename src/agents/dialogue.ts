@@ -318,7 +318,7 @@ export function generateContextualDialogue(
       },
     ]
     adjustRelationship(a, b, clock.totalTicks, {
-      romance: 15,
+      romance: 6,
       friendship: 6,
       promise: 'Encontro no Café Atlântico',
       promiseLocationId: 'cafe',
@@ -335,7 +335,7 @@ export function generateContextualDialogue(
         locationId: locId,
       })
     }
-    consequence = jealousy ? 'Romance +15 (despertou ciúmes!)' : 'Romance +15 e promessa de encontro'
+    consequence = jealousy ? 'Romance +6 (despertou ciúmes!)' : 'Romance +6 e promessa de encontro'
   }
   // 6. Memória longa (acontecimentos de há anos simulados!)
   else if (oldMem && chance(state, 0.35)) {

@@ -92,6 +92,9 @@ export function decayRelationships(state: WorldState): void {
       if (!rel.familyRole && rel.rivalry > 0 && idleTicks > 120) {
         rel.rivalry = Math.max(0, rel.rivalry - 1)
       }
+      if (!rel.familyRole && rel.romance > 0 && idleTicks > 120) {
+        rel.romance = Math.max(0, rel.romance - 1)
+      }
     }
   }
 }

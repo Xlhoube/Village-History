@@ -28,7 +28,7 @@ function getAvailableStaff(state: WorldState, service: Service): Resident[] {
   const ids = [service.ownerId, ...service.employeeIds].filter((x): x is string => Boolean(x))
   return ids
     .map((id) => state.residents.find((r) => r.id === id))
-    .filter((r): r is Resident => Boolean(r && r.alive && !r.emigrated && !r.isSick))
+    .filter((r): r is Resident => Boolean(r && r.alive && !r.emigrated && !(r.isSick && r.sicknessSeverity >= 2)))
 }
 
 /** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
@@ -55,7 +55,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       // Ajuste dinâmico suave de preços/apoios para evitar que serviços fiquem presos a 0€
       if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type)) {
         if (s.cash < 150) {
-          s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, 28) * 10) / 10
+          s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === 'autocarro' ? 5 : 28) * 10) / 10
           // Apoio municipal/encomenda extraordinária moderada para manter aldeia funcional
           if (s.cash < 40) {
             s.cash += 85
@@ -259,24 +259,26 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       grafica.cash -= 70
       grafica.dailyExpenses += 70
     }
-    if (clock.hour === 11 || clock.hour === 16) {
-      const orderValue = Math.round(nextInt(state, 32, 68) * touristsBonus)
+    if ((clock.hour === 11 || clock.hour === 16) && grafica.stock.papel.quantity >= 2) {
+      const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus)
       grafica.cash += orderValue
       grafica.dailyRevenue += orderValue
-      if (grafica.stock.papel.quantity >= 2) grafica.stock.papel.quantity -= 2
+      grafica.stock.papel.quantity -= 2
       recordCashFlow(state, orderValue)
     }
   }
 
   if (newDay) {
-    if (saude) {
-      saude.cash += 55
+    if (saude && clock.weekday === 1) {
+      saude.cash += 180
       if (saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20) {
         saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity)
         saude.cash -= 40
       }
     }
-    if (escola) escola.cash += 45
+    if (escola && clock.weekday === 1) escola.cash += 150
+    const igreja = byId.get('srv_igreja')
+    if (igreja && clock.weekday === 0) igreja.cash += 65 // donativos de domingo
     if (cafe && touristsBonus > 1) {
       const touristSpend = nextInt(state, 20, 48)
       cafe.cash += touristSpend

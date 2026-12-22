@@ -23,7 +23,7 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   /** Multiplicador da mortalidade natural em idades avançadas */
   mortalityRateMultiplier: 1.0,
   /** Probabilidade horária base de um residente adoecer (ajustada por tempo/idade) */
-  illnessProbability: 0.0012,
+  illnessProbability: 0.00025,
   /** Probabilidade diária de surgir um evento emergente na aldeia */
   eventProbability: 0.11,
   /** Probabilidade de um rumor se distorcer ao passar de boca em boca */

@@ -73,7 +73,7 @@ export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', fo
 
 function spendAt(state: WorldState, v: Visitor, serviceType: string, amount: number) {
   const svc = state.services.find(s => s.type === serviceType && !s.permanentlyClosed)
-  if (!svc || v.money < amount) return
+  if (!svc || !svc.isOpen || v.money < amount) return
   const highSeason = state.clock.month >= 6 && state.clock.month <= 8
   const paid = Math.round(amount * (highSeason ? 1.15 : 1) * 100)/100
   v.money -= paid; v.spent += paid; svc.cash += paid; svc.dailyRevenue += paid; svc.totalCustomers += 1
@@ -96,13 +96,17 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
     partnerId:null,isMarried:false,childIds:[],locationId:'praca',targetLocationId:'praca',x:v.x,y:v.y,currentPath:[],
     currentAction:'a instalar-se',statusIcon:'in_love',relationships:{},memories:[],knownRumorIds:[],workStreak:0,
     appearance:{skinTone:'#e2b48f',hairColor:'#3b2f2f',shirtColor:'#2f6f55',pantsColor:'#374151',hairStyle:v.gender==='F'?'comprido':'curto'},
-    educationLevel:2,
+    educationLevel:48,
   }
+  const romance = v.kind === 'noivo' && host && !host.isMarried && !host.isClergy ? 45 : 0
   if (host) {
-    resident.relationships[host.id] = { targetId:host.id, friendship:75, romance:45, rivalry:0, lastInteractionTick:state.clock.totalTicks }
-    host.relationships[resident.id] = { targetId:resident.id, friendship:75, romance:45, rivalry:0, lastInteractionTick:state.clock.totalTicks }
+    resident.relationships[host.id] = { targetId:host.id, friendship:75, romance, rivalry:0, lastInteractionTick:state.clock.totalTicks }
+    host.relationships[resident.id] = { targetId:resident.id, friendship:75, romance, rivalry:0, lastInteractionTick:state.clock.totalTicks }
   }
+  for (const r of state.residents) delete r.relationships[v.id]
   state.residents.push(resident)
+  const homeLoc = state.locations.find(l=>l.id===home)
+  if (homeLoc && !(homeLoc.residentIds ?? []).includes(resident.id)) homeLoc.residentIds = [...(homeLoc.residentIds ?? []), resident.id]
   addDiaryEntry(state,{category:'visitante',title:`${v.name} ficou para sempre`,text:`${v.name}, que viera de ${v.origin}, apaixonou-se pela aldeia${host?` e por ${host.firstName}`:''} e tornou-se residente de ${state.villageName}.`,residentIds:host?[host.id,resident.id]:[resident.id],locationId:'praca',isMilestone:true})
 }
 
@@ -159,6 +163,7 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
       const livingPop = state.residents.filter(r=>r.alive&&!r.emigrated).length
       const stayChance = baseStay * Math.min(1, Math.max(0.12, 26 / Math.max(1, livingPop)))
       if (chance(state, stayChance)) { convertToResident(state,v,host); continue }
+      for (const r of state.residents) delete r.relationships[v.id]
       v.promiseToReturn = chance(state,0.55)
       addDiaryEntry(state,{category:'visitante',title:`${v.name} partiu de ${v.transport}`,
         text:`${v.name} regressou a ${v.origin} depois de gastar ${Math.round(v.spent)}€ nos serviços locais.${v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
