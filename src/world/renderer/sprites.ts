@@ -412,7 +412,9 @@ export function drawResidentSprite(
   const vertical = motion?.vertical ?? 1
   const speedT = Math.min(1, (motion?.speed ?? (isMoving ? 60 : 0)) / 90)
   const swing = isMoving && !reducedMotion ? Math.sin(phase) : 0
-  const bob = reducedMotion ? 0 : isMoving ? Math.abs(Math.cos(phase)) * -2.2 * (0.5 + speedT * 0.7) : Math.sin(timeMs / 900 + px * 0.7) * 0.5
+  const bob = reducedMotion ? 0 : isMoving ? Math.abs(Math.cos(phase)) * -2.2 * (0.5 + speedT * 0.7)
+    : isChild ? -(Math.max(0, Math.sin(timeMs / 640 + px)) ** 3) * 3.4 // criança saltita
+    : Math.sin(timeMs / 900 + px * 0.7) * 0.55
   const lean = isMoving && !reducedMotion ? facing * 0.06 * speedT + (isElder ? facing * 0.05 : 0) : 0
 
   ctx.save()
@@ -478,9 +480,21 @@ export function drawResidentSprite(
     ctx.beginPath(); ctx.ellipse(2.5, -6, 5.6, 5, 0, 0, Math.PI * 2); ctx.fill()
   }
 
-  // braço da frente (+ acessório na mão)
+  // braço da frente (+ acessório na mão); parado, gesticula conforme o que faz
   ctx.strokeStyle = app.shirtColor; ctx.lineWidth = 4.4
-  const handX = 7.2 - armSwing * 0.8, handY = -4.5
+  let handX = 7.2 - armSwing * 0.8, handY = -4.5
+  if (!isMoving && !reducedMotion) {
+    const seedG = (px * 0.37 + py * 0.11) % 6.28
+    const wave = Math.sin(timeMs / 380 + seedG)
+    if (r.statusIcon === 'socializing') { handX = 9.6; handY = -13.5 + wave * 2.6 } // acena/conversa com a mão
+    else if (r.statusIcon === 'working') { handX = 9.2 + wave * 1.6; handY = -7.5 + Math.abs(Math.sin(timeMs / 300 + seedG)) * 3.4 } // martela/mexe
+    else if (r.statusIcon === 'eating') { handX = 5.4; handY = -13.8 + Math.max(0, Math.sin(timeMs / 520 + seedG)) * 3.2 } // mão à boca
+    else if (r.statusIcon === 'studying') { handX = 6.4; handY = -9.5 + Math.sin(timeMs / 900 + seedG) * 0.8 }
+    else if (r.statusIcon === 'praying') { handX = 3.4; handY = -11.5 }
+    else if (r.statusIcon === 'fishing') { handX = 10.4; handY = -8.6 + Math.sin(timeMs / 760 + seedG) * 1.8 } // segura a cana
+    else if (r.statusIcon === 'in_love') { handX = 8.8; handY = -12.6 + wave * 1.8 }
+    else { handX = 7.4 + Math.sin(timeMs / 1500 + seedG) * 1.1; handY = -4.5 + Math.sin(timeMs / 1100 + seedG * 2) * 1.3 } // respiração/gesto ocioso
+  }
   ctx.beginPath(); ctx.moveTo(5.4, -12.5); ctx.lineTo(handX, handY); ctx.stroke()
   ctx.fillStyle = app.skinTone
   ctx.beginPath(); ctx.arc(handX, handY + 0.5, 2.4, 0, Math.PI * 2); ctx.fill()
@@ -491,6 +505,15 @@ export function drawResidentSprite(
     ctx.strokeStyle = 'rgba(160,130,80,0.9)'; ctx.lineWidth = 1.1
     ctx.beginPath(); ctx.arc(handX + 3, handY + 5, 5.5, 0, Math.PI * 2); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(handX - 2, handY + 5); ctx.lineTo(handX + 8, handY + 5); ctx.moveTo(handX + 3, handY); ctx.lineTo(handX + 3, handY + 10); ctx.stroke()
+  }
+  if (!isMoving && r.statusIcon === 'fishing') { // cana com linha e boia a balançar
+    const tipX = handX + 15, tipY = handY - 13 + (reducedMotion ? 0 : Math.sin(timeMs / 760) * 1.8)
+    ctx.strokeStyle = '#7a5a41'; ctx.lineWidth = 1.7; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(handX - 3, handY + 3); ctx.lineTo(tipX, tipY); ctx.stroke()
+    ctx.strokeStyle = 'rgba(226,232,240,0.85)'; ctx.lineWidth = 0.9
+    ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.lineTo(tipX + 1.5, tipY + 15); ctx.stroke()
+    ctx.fillStyle = '#dc2626'
+    ctx.beginPath(); ctx.arc(tipX + 1.5, tipY + 15.6 + (reducedMotion ? 0 : Math.sin(timeMs / 500) * 1.1), 1.7, 0, Math.PI * 2); ctx.fill()
   }
   if (isElder) { // bengala
     ctx.strokeStyle = '#7a5a41'; ctx.lineWidth = 2
@@ -630,8 +653,10 @@ function drawStatusBadge(ctx: CanvasRenderingContext2D, x: number, y: number, ic
 }
 
 /** Árvore variada por semente: pinheiro marítimo, oliveira ou árvore de folha (outono dourado). */
-export function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, seed = 0, season = 'primavera', timeMs = 0, reducedMotion = false): void {
-  const sway = reducedMotion ? 0 : Math.sin(timeMs / 1400 + seed * 1.7) * 1.3
+export function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, seed = 0, season = 'primavera', timeMs = 0, reducedMotion = false, wind = 0.45): void {
+  // copa a balançar com rajadas: amplitude cresce com o vento real
+  const sway = reducedMotion ? 0
+    : Math.sin(timeMs / 1150 + seed * 1.7) * (1.1 + wind * 2.6) + Math.sin(timeMs / 430 + seed * 3.1) * wind * 0.9 + wind * 1.6
   const s = 0.85 + ((seed * 37) % 40) / 100
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s)
   ctx.fillStyle = 'rgba(20,40,30,0.24)'

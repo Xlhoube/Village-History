@@ -17,6 +17,7 @@ import {
 import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
 import { BILLBOARD_PANELS } from '../../engine/billboards'
 import { mapGrowth } from './growth'
+import { ambientPlan, animalSpots, drawAnimal, drawBirds, drawButterflies, drawDriftingLeaves, drawFireflies, drawFlags, drawGrassWind } from './ambient'
 
 export const TILE_SIZE = 16
 /** Costa partilhada mapa/fundo: os mesmos x dentro e fora da aldeia,
@@ -542,6 +543,10 @@ export class VillageCanvasController {
     ctx.drawImage(this.terrain(world, mapPxW, mapPxH), 0, 0)
     if (biomeOf(world) === 'costa') this.drawSeaAnimation(ctx, mapPxH, now, world, view)
     this.drawBackdropTrees(ctx, cssW, cssH, world, now)
+    // vida ambiente no chão: erva ao vento, folhas/pétalas, borboletas
+    drawGrassWind(ctx, world, now, view, this.reducedMotion)
+    drawDriftingLeaves(ctx, world, now, view, this.reducedMotion)
+    drawButterflies(ctx, world, now, view, this.reducedMotion)
     this.drawOutdoorDynamic(ctx, world, now, lightsOn)
 
     // 2. Painter's algorithm único: árvores, edifícios, fonte, guarda-sóis,
@@ -558,7 +563,7 @@ export class VillageCanvasController {
         x > (loc.x - 0.9) * TILE_SIZE && x < (loc.x + loc.w + 0.9) * TILE_SIZE &&
         y > (loc.y - 0.4) * TILE_SIZE && y < (loc.y + loc.h + 0.9) * TILE_SIZE)
       if (blocked) return
-      items.push({ y, draw: () => drawTree(ctx, x, y, i, world.clock.season, now, this.reducedMotion) })
+      items.push({ y, draw: () => drawTree(ctx, x, y, i, world.clock.season, now, this.reducedMotion, ambientPlan(world, now, this.reducedMotion).gust) })
     })
     for (const loc of world.locations) {
       if (loc.type === 'praia' || loc.type === 'praca') continue
@@ -612,6 +617,9 @@ export class VillageCanvasController {
       const baseY = (panel.y + 3.4) * TILE_SIZE
       items.push({ y: baseY, draw: () => this.drawBillboard(ctx, panel.x * TILE_SIZE, panel.y * TILE_SIZE, ad, lightsOn) })
     }
+    for (const spot of animalSpots(world, now, this.reducedMotion)) {
+      items.push({ y: spot.y + 5, draw: () => drawAnimal(ctx, spot, now, this.reducedMotion) })
+    }
     for (const r of world.residents) {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
@@ -646,8 +654,9 @@ export class VillageCanvasController {
     }
     items.sort((a, b) => a.y - b.y).forEach((i) => i.draw())
 
-    // fumo das chaminés por cima dos telhados
+    // fumo das chaminés por cima dos telhados + bandeiras a ondular
     this.drawSmoke(ctx, world, now)
+    drawFlags(ctx, world, now, this.reducedMotion)
 
     // Balões pequenos evitam os rótulos; depois os rótulos desenham-se por
     // cima de pessoas e balões (legíveis), e o letreiro da estação acima de tudo.
@@ -658,6 +667,9 @@ export class VillageCanvasController {
     for (const r of labelRects) this.drawLabel(ctx, r)
     this.drawStationSign(ctx, world)
 
+    // céu vivo: bandos, gaivotas e pirilampos antes da luz da noite
+    drawBirds(ctx, world, now, view, this.reducedMotion)
+    drawFireflies(ctx, world, now, view, this.reducedMotion)
     // 4. luz, nuvens, meteorologia, halos dos candeeiros por cima da noite
     this.drawLighting(ctx, mapPxW, mapPxH, world, now, view)
     if (lightsOn) for (const [lx, ly] of LAMPS.slice(0, growth.lamps)) drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, true, now, this.reducedMotion)
@@ -1333,12 +1345,13 @@ export class VillageCanvasController {
       if (loc.type === 'padaria' && srv && !srv.isOpen) continue
       const cx = houseVariant(loc.id).chimneySide > 0 ? (loc.x + loc.w) * TILE_SIZE - 21 : loc.x * TILE_SIZE + 19
       const cy = loc.y * TILE_SIZE + 2
-      for (let i = 0; i < 5; i++) {
-        const life = ((now / 2600 + i / 5 + hash(loc.x * 10 + loc.y)) % 1)
-        const x = cx + life * (10 + wind * 16) + Math.sin(now / 700 + i * 2) * 2
-        const y = cy - life * 30
-        ctx.fillStyle = `rgba(245,247,250,${0.42 * (1 - life)})`
-        ctx.beginPath(); ctx.arc(x, y, 3 + life * 7, 0, Math.PI * 2); ctx.fill()
+      const gust = ambientPlan(world, now).gust
+      for (let i = 0; i < 7; i++) {
+        const life = ((now / 2400 + i / 7 + hash(loc.x * 10 + loc.y)) % 1)
+        const x = cx + life * (12 + wind * 22 + gust * 14) + Math.sin(now / 620 + i * 2 + life * 5) * (1.5 + life * 3.5)
+        const y = cy - life * 38
+        ctx.fillStyle = `rgba(245,247,250,${0.46 * (1 - life)})`
+        ctx.beginPath(); ctx.ellipse(x, y, 3 + life * 8.5, 2.6 + life * 6, 0.3, 0, Math.PI * 2); ctx.fill()
       }
     }
   }
@@ -1499,7 +1512,7 @@ export class VillageCanvasController {
         const cx = vx + ((now / 1000 * speed + i * 330) % (vw + 420)) - 210
         const cy = vy + 60 + i * (vh / 4) + Math.sin(now / 5000 + i) * 18
         const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 150)
-        grad.addColorStop(0, 'rgba(50,70,60,0.13)'); grad.addColorStop(1, 'rgba(50,70,60,0)')
+        grad.addColorStop(0, 'rgba(50,70,60,0.17)'); grad.addColorStop(1, 'rgba(50,70,60,0)')
         ctx.fillStyle = grad
         ctx.beginPath(); ctx.ellipse(cx, cy, 155, 62, 0.25, 0, Math.PI * 2); ctx.fill()
       }
