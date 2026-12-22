@@ -130,7 +130,10 @@ export function App() {
   const syncToCloud = useCallback(async (state: WorldState, force = false) => {
     if (cloudBusyRef.current) return
     if (!force && Date.now() - lastCloudSaveRef.current < 60_000) return
-    const villageId = state.villageProfile?.id ?? cloudIdentityRef.current?.villageId ?? null
+    // A aldeia ligada manda: um perfil regenerado localmente não deve
+    // criar uma segunda linha na nuvem para a mesma aldeia.
+    const villageId = cloudIdentityRef.current?.villageId ?? readIdentity()?.villageId ??
+      state.villageProfile?.id ?? null
     const identity = ensureIdentity(villageId)
     cloudIdentityRef.current = identity
     cloudBusyRef.current = true

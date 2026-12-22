@@ -69,9 +69,14 @@ function asVillageRow(row: Record<string, unknown> | undefined): VillageRow | nu
 
 async function handleList(run: SqlRunner, res: ApiResponse): Promise<void> {
   const { rows } = await run(
+    // Uma aldeia por utilizador na lista: se um aparelho antigo criou
+    // uma linha duplicada, mostra-se só a mais recente de cada dono.
     `SELECT id, name, biome, population, specialties, lacks,
-            layout_fingerprint, updated_at
-       FROM aldeias ORDER BY updated_at DESC LIMIT 100`,
+            layout_fingerprint, updated_at FROM (
+       SELECT DISTINCT ON (owner_id) id, name, biome, population,
+              specialties, lacks, layout_fingerprint, updated_at
+         FROM aldeias ORDER BY owner_id, updated_at DESC
+     ) recentes ORDER BY updated_at DESC LIMIT 100`,
   )
   sendJson(res, 200, { ok: true, configured: true, villages: rows.map(summaryFromRow) })
 }
