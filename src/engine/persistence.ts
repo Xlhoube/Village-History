@@ -313,7 +313,29 @@ export function exportWorldJson(state: WorldState): void {
 /** Importa e migra um estado completo a partir de uma string JSON */
 export const MAX_IMPORT_BYTES = 12 * 1024 * 1024
 
-export function parseWorldJson(jsonText: string): WorldState {
+/**
+ * Um save importado não pode apagar nem renomear colonos da aldeia
+ * atual: cada habitante existente tem de continuar presente, com o
+ * mesmo nome. Para trocar de aldeia, apaga primeiro a atual.
+ */
+export function assertResidentIdentityPreserved(current: WorldState, incoming: WorldState): void {
+  const byId = new Map(incoming.residents.map((r) => [r.id, r]))
+  for (const r of current.residents) {
+    const next = byId.get(r.id)
+    if (!next) {
+      throw new Error(
+        `Importação recusada: ${r.name} desapareceria da aldeia. Os colonos não podem ser removidos; para trocar de aldeia, apaga primeiro a atual.`,
+      )
+    }
+    if (next.firstName !== r.firstName || next.lastName !== r.lastName || next.name !== r.name) {
+      throw new Error(
+        `Importação recusada: ${r.name} passaria a chamar-se ${next.name}. O nome dos colonos não pode ser mudado depois da fundação.`,
+      )
+    }
+  }
+}
+
+export function parseWorldJson(jsonText: string, current?: WorldState | null): WorldState {
   if (jsonText.length > MAX_IMPORT_BYTES) {
     throw new Error('Ficheiro demasiado grande para ser um save da Aldeia Viva.')
   }
@@ -323,5 +345,7 @@ export function parseWorldJson(jsonText: string): WorldState {
       'Formato inválido: o ficheiro precisa de conter clock, weather, locations, services, residents, diary e config.'
     )
   }
-  return migrateWorldState(parsed)
+  const migrated = migrateWorldState(parsed)
+  if (current) assertResidentIdentityPreserved(current, migrated)
+  return migrated
 }

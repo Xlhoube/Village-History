@@ -1,5 +1,4 @@
-import { Check, Crosshair, Pencil, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { Crosshair, X } from 'lucide-react'
 import { temperamentLabel } from '../agents/personality'
 import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
@@ -12,8 +11,6 @@ interface ResidentInspectorProps {
   onToggleFollow: () => void
   onSelectResident: (id: string) => void
   onSelectLocation: (id: string) => void
-  onRename: (id: string, firstName: string, lastName: string) => void
-  onRemove: (id: string) => void
 }
 
 const FAMILY_ROLE_LABELS: Record<string, string> = {
@@ -41,14 +38,7 @@ export function ResidentInspector({
   onToggleFollow,
   onSelectResident,
   onSelectLocation,
-  onRename,
-  onRemove,
 }: ResidentInspectorProps) {
-  const [editingName, setEditingName] = useState(false)
-  const [firstName, setFirstName] = useState(resident.firstName)
-  const [lastName, setLastName] = useState(resident.lastName)
-  const [confirmRemove, setConfirmRemove] = useState(false)
-
   const home = world.locations.find((l) => l.id === resident.homeId)
   const workplace = world.services.find((s) => s.id === resident.workplaceServiceId)
   const loc = world.locations.find((l) => l.id === resident.locationId)
@@ -87,43 +77,7 @@ export function ResidentInspector({
     <aside className="side-panel" id="resident-inspector">
       <div className="panel-header">
         <div style={{ flex: 1 }}>
-          {editingName ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  className="input"
-                  style={{ width: '50%', padding: '4px 7px' }}
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Nome"
-                />
-                <input
-                  className="input"
-                  style={{ width: '50%', padding: '4px 7px' }}
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Apelido"
-                />
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => {
-                    onRename(resident.id, firstName, lastName)
-                    setEditingName(false)
-                  }}
-                >
-                  <Check size={13} /> Guardar
-                </button>
-                <button type="button" className="btn" onClick={() => setEditingName(false)}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          ) : (
-            <h2 className="panel-title">{resident.name}</h2>
-          )}
+          <h2 className="panel-title">{resident.name}</h2>
           <div className="panel-subtitle">
             {resident.age} anos · {resident.profession} · competência {Math.round(skillOf(resident))}/100 ({skillTitle(resident)})
             {resident.education && (
@@ -164,33 +118,6 @@ export function ResidentInspector({
             aria-pressed={isFollowing}
           >
             <Crosshair size={13} /> {isFollowing ? 'A seguir' : 'Seguir'}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setFirstName(resident.firstName)
-            setLastName(resident.lastName)
-            setEditingName(true)
-          }}
-        >
-          <Pencil size={13} /> Renomear
-        </button>
-        {!confirmRemove ? (
-          <button type="button" className="btn danger" onClick={() => setConfirmRemove(true)}>
-            <Trash2 size={13} /> Remover
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn danger"
-            onClick={() => {
-              onRemove(resident.id)
-              onClose()
-            }}
-          >
-            Confirmar remoção
           </button>
         )}
       </div>

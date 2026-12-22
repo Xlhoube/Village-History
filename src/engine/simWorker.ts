@@ -21,7 +21,7 @@ import {
 } from './config'
 import { resolveDecision } from './decisions'
 import { setTaxRate } from './government'
-import { addCustomResident, removeResidentById } from './lifecycle'
+import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
 
@@ -32,9 +32,7 @@ export type WorkerIncomingMessage =
   | { type: 'UPDATE_CONFIG'; config: Partial<SimulationConfig> }
   | { type: 'APPLY_REAL_WEATHER'; reading: RealWeatherReading }
   | { type: 'SET_VILLAGE_NAME'; name: string }
-  | { type: 'RENAME_RESIDENT'; id: string; firstName: string; lastName: string }
   | { type: 'ADD_RESIDENT'; input: NewResidentInput }
-  | { type: 'REMOVE_RESIDENT'; id: string }
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
   | { type: 'RESOLVE_DECISION'; approve: boolean }
   | { type: 'SET_TAX_RATE'; rate: number }
@@ -135,26 +133,10 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       world.villageName = msg.name.trim() || 'Valadares'
       emitState()
       break
-    case 'RENAME_RESIDENT': {
-      if (!world) return
-      const res = world.residents.find((r) => r.id === msg.id)
-      if (!res) return
-      res.firstName = msg.firstName.trim() || res.firstName
-      res.lastName = msg.lastName.trim() || res.lastName
-      res.name = `${res.firstName} ${res.lastName}`
-      emitState(null, `Residente renomeado para ${res.name}.`)
-      break
-    }
     case 'ADD_RESIDENT': {
       if (!world) return
       const created = addCustomResident(world, msg.input)
       emitState(null, `${created.name} chegou à aldeia!`)
-      break
-    }
-    case 'REMOVE_RESIDENT': {
-      if (!world) return
-      removeResidentById(world, msg.id)
-      emitState(null, 'Residente removido da aldeia.')
       break
     }
     case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }

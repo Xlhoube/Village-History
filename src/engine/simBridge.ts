@@ -21,7 +21,7 @@ import {
 } from './config'
 import { resolveDecision } from './decisions'
 import { setTaxRate } from './government'
-import { addCustomResident, removeResidentById } from './lifecycle'
+import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
 
@@ -156,18 +156,6 @@ export class SimulationBridge {
     }
   }
 
-  renameResident(id: string, firstName: string, lastName: string): void {
-    if (this.worker) this.worker.postMessage({ type: 'RENAME_RESIDENT', id, firstName, lastName })
-    else if (this.fallbackWorld) {
-      const r = this.fallbackWorld.residents.find((x) => x.id === id)
-      if (r) {
-        r.firstName = firstName.trim() || r.firstName
-        r.lastName = lastName.trim() || r.lastName
-        r.name = `${r.firstName} ${r.lastName}`
-        this.onState({ ...this.fallbackWorld }, null, `Residente renomeado para ${r.name}.`)
-      }
-    }
-  }
 
   addResident(input: NewResidentInput): void {
     if (this.worker) this.worker.postMessage({ type: 'ADD_RESIDENT', input })
@@ -177,13 +165,6 @@ export class SimulationBridge {
     }
   }
 
-  removeResident(id: string): void {
-    if (this.worker) this.worker.postMessage({ type: 'REMOVE_RESIDENT', id })
-    else if (this.fallbackWorld) {
-      removeResidentById(this.fallbackWorld, id)
-      this.onState({ ...this.fallbackWorld }, null, 'Residente removido da aldeia.')
-    }
-  }
 
   setTaxRate(rate:number):void{
     if(this.worker) this.worker.postMessage({type:'SET_TAX_RATE',rate})

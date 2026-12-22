@@ -141,8 +141,9 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
       lifeGoal: 'Ver a aldeia florescer',
     })
     expect(state.residents.some((r) => r.id === custom.id && r.name === 'Silvio Moreira')).toBe(true)
-    expect(removeResidentById(state, custom.id)).toBe(true)
-    expect(state.residents.some((r) => r.id === custom.id)).toBe(false)
+    // Identidade imutável após a fundação: ninguém é removido.
+    expect(removeResidentById(state, custom.id)).toBe(false)
+    expect(state.residents.some((r) => r.id === custom.id)).toBe(true)
   })
 
   it('Governo Local: pontos antigos convertem em orçamento da Junta', () => {

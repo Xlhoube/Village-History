@@ -543,36 +543,23 @@ export function addCustomResident(state: WorldState, input: NewResidentInput): R
   return resident
 }
 
-/** Remove um residente da aldeia e limpa referências em casas e serviços */
-export function removeResidentById(state: WorldState, residentId: string): boolean {
-  const idx = state.residents.findIndex((r) => r.id === residentId)
-  if (idx === -1) return false
-  const target = state.residents[idx]
+/**
+ * Identidade imutável após a fundação: um colono/habitante não pode ser
+ * renomeado nem removido por UI, API ou importação. Os nomes só se
+ * escolhem/editam no menu de fundação, antes de a aldeia existir.
+ * (Morte/emigração da simulação não removem o registo — fica na história.)
+ */
+export function renameResidentById(
+  _state: WorldState,
+  _residentId: string,
+  _firstName: string,
+  _lastName: string,
+): boolean {
+  return false
+}
 
-  for (const loc of state.locations) {
-    if (loc.residentIds) loc.residentIds = loc.residentIds.filter((id) => id !== residentId)
-  }
-  for (const srv of state.services) {
-    srv.employeeIds = srv.employeeIds.filter((id) => id !== residentId)
-    if (srv.ownerId === residentId) srv.ownerId = null
-  }
-  for (const r of state.residents) {
-    if (r.partnerId === residentId) {
-      r.partnerId = null
-      r.isMarried = false
-    }
-    delete r.relationships[residentId]
-  }
-  if (state.juntaPresidentId === residentId) state.juntaPresidentId = null
-  state.residents.splice(idx, 1)
-
-  addDiaryEntry(state, {
-    category: 'evolucao',
-    title: `${target.name} partiu de ${state.villageName}`,
-    text: `${target.name} foi removido da população ativa da aldeia.`,
-    isMilestone: true,
-  })
-  return true
+export function removeResidentById(_state: WorldState, _residentId: string): boolean {
+  return false
 }
 
 function findHeir(state: WorldState, r: Resident): Resident | null {

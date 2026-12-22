@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.31'
+export const APP_VERSION = '2026.12.22.32'
 
 export interface VersionInfo {
   version: string
@@ -12,7 +12,7 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'A música agora muda sozinha conforme a altura da aldeia: «Aldeia de dia» durante o dia, «Aldeia à noite» a partir das 21h e «Festa na praça» em dias de festa ou feriado — com transição suave entre faixas.',
-    'No player da barra, o botão do relógio liga/desliga o modo automático; escolher a próxima faixa à mão sobrepõe-se ao automático até voltares a ligá-lo.',
+    'Os colonos são imutáveis depois da fundação: já não é possível mudar o nome nem remover um habitante na ficha, nem por importação de um save.',
+    'Os nomes continuam a escolher-se e editar-se no menu de fundação, antes de a aldeia ser criada.',
   ],
 }
