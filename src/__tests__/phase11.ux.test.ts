@@ -8,7 +8,7 @@ import residents from '../components/ResidentsList.tsx?raw'
 import serviceInspector from '../components/ServiceInspector.tsx?raw'
 import services from '../components/ServicesPanel.tsx?raw'
 import visitors from '../components/VisitorsPanel.tsx?raw'
-import css from '../index.css?raw'
+import css from '../index.css?inline'
 
 describe('Fase 11 — UX/acessibilidade', () => {
   it('modal partilhado tem Esc, aria-modal e contenção de foco', () => {
