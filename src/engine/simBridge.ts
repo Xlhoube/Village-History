@@ -9,7 +9,7 @@ import type {
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS, getEffectiveTickMs } from './config'
+import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs } from './config'
 import { invokeDestiny } from './destiny'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -62,20 +62,24 @@ export class SimulationBridge {
     if (!this.fallbackWorld || this.fallbackWorld.isPaused || this.fallbackWorld.speed === 0) return
     const tickMs = getEffectiveTickMs(this.fallbackWorld.config, this.fallbackWorld.speed)
     if (!tickMs) return
-    this.fallbackTimer = setInterval(() => {
+    const tick = () => {
       if (!this.fallbackWorld || this.fallbackWorld.isPaused) return
       stepTick(this.fallbackWorld)
+      this.fallbackWorld.clockProgressFrozen = 0
       this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.onState({ ...this.fallbackWorld })
-    }, tickMs)
+    }
+    const remaining = Math.max(60, Math.floor(tickMs * (1 - clockProgressAt(this.fallbackWorld, Date.now()))))
+    this.fallbackTimer = setTimeout(() => {
+      tick()
+      this.fallbackTimer = setInterval(tick, tickMs)
+    }, remaining) as unknown as ReturnType<typeof setInterval>
   }
 
   setSpeed(speed: SimSpeed): void {
     if (this.worker) this.worker.postMessage({ type: 'SET_SPEED', speed })
     else if (this.fallbackWorld) {
-      this.fallbackWorld.speed = speed
-      this.fallbackWorld.isPaused = speed === 0
-      this.fallbackWorld.lastRealTimestampMs = Date.now()
+      applySpeedChange(this.fallbackWorld, speed, Date.now())
       this.restartFallbackTimer()
       this.onState({ ...this.fallbackWorld })
     }
@@ -85,6 +89,7 @@ export class SimulationBridge {
     if (this.worker) this.worker.postMessage({ type: 'STEP_HOURS', hours })
     else if (this.fallbackWorld) {
       stepTicks(this.fallbackWorld, hours)
+      this.fallbackWorld.clockProgressFrozen = 0
       this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.onState({ ...this.fallbackWorld })
     }

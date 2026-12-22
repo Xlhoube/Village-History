@@ -23,7 +23,7 @@ export interface VisualMotion {
   /** true quando o alvo atual é um waypoint de passagem (sem abrandar) */
   throughWaypoint: boolean
   /** Transição cronometrada (ex.: +1h): interpolação garantida em ~2s. */
-  transition: { points: { x: number; y: number }[]; lengths: number[]; total: number; elapsed: number; duration: number } | null
+  transition: { points: { x: number; y: number }[]; lengths: number[]; total: number; elapsed: number; duration: number; hold: number } | null
 }
 
 export function createMotion(x: number, y: number): VisualMotion {
@@ -148,7 +148,9 @@ export function startTimedTransition(
     const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
     lengths.push(len); total += len
   }
-  m.transition = { points: pts, lengths, total, elapsed: 0, duration }
+  // hold inicial: a primeira frame (e ~0,3s) fica na posição antiga —
+  // sem isto, screenshots logo após +1h pareciam teleporte.
+  m.transition = { points: pts, lengths, total, elapsed: 0, duration, hold: Math.min(0.32, duration * 0.16) }
   m.route = pts.slice(1)
   const last = pts[pts.length - 1]
   m.targetX = last.x; m.targetY = last.y
@@ -161,7 +163,7 @@ export function stepTimedTransition(m: VisualMotion, dt: number): boolean {
   if (!tr) return false
   const prevX = m.x, prevY = m.y
   tr.elapsed += Math.max(0, dt)
-  const raw = clamp(tr.elapsed / tr.duration, 0, 1)
+  const raw = clamp((tr.elapsed - tr.hold) / Math.max(0.01, tr.duration - tr.hold), 0, 1)
   const eased = raw * raw * (3 - 2 * raw) // ease-in-out suave
   let remaining = eased * tr.total
   let pos = tr.points[tr.points.length - 1]

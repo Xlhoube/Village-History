@@ -85,15 +85,49 @@ export const MAP_HEIGHT = 42
  * desde o último tick. A 1x (1h real = 1 dia), cada minuto simulado são
  * 2,5s reais — o relógio mexe visivelmente sem mudar o ritmo base.
  */
+type ClockWorld = {
+  clock: { hour: number }; config: SimulationConfig; speed: SimSpeed
+  isPaused: boolean; lastRealTimestampMs: number; clockProgressFrozen?: number
+}
+
+/** Progresso atual (0..1) dentro da hora simulada; em pausa, o congelado. */
+export function clockProgressAt(world: ClockWorld, nowMs: number): number {
+  if (world.isPaused || world.speed === 0) {
+    return Math.min(0.999, Math.max(0, world.clockProgressFrozen ?? 0))
+  }
+  const tickMs = getEffectiveTickMs(world.config, world.speed)
+  if (!tickMs || world.lastRealTimestampMs <= 0) return 0
+  const elapsed = Math.min(Math.max(0, nowMs - world.lastRealTimestampMs), tickMs - 1)
+  return elapsed / tickMs
+}
+
+/**
+ * Muda velocidade/pausa sem o relógio recuar: congela os minutos ao pausar
+ * (17:02 continua 17:02) e retoma do mesmo ponto ao despausar/mudar ritmo.
+ */
+export function applySpeedChange(
+  world: ClockWorld & { speed: SimSpeed; isPaused: boolean },
+  nextSpeed: SimSpeed,
+  nowMs: number,
+): void {
+  const progress = clockProgressAt(world, nowMs)
+  world.speed = nextSpeed
+  world.isPaused = nextSpeed === 0
+  if (world.isPaused) {
+    world.clockProgressFrozen = progress
+    world.lastRealTimestampMs = nowMs
+  } else {
+    const tickMs = getEffectiveTickMs(world.config, nextSpeed) ?? 0
+    world.lastRealTimestampMs = nowMs - Math.floor(progress * tickMs)
+    world.clockProgressFrozen = 0
+  }
+}
+
 export function simulatedClockProgress(
-  world: { clock: { hour: number }; config: SimulationConfig; speed: SimSpeed; isPaused: boolean; lastRealTimestampMs: number },
+  world: ClockWorld,
   nowMs: number,
 ): { hour: number; minute: number; progress: number; label: string } {
-  const tickMs = world.isPaused ? null : getEffectiveTickMs(world.config, world.speed)
-  const elapsed = tickMs && world.lastRealTimestampMs > 0
-    ? Math.min(Math.max(0, nowMs - world.lastRealTimestampMs), tickMs - 1)
-    : 0
-  const progress = tickMs ? elapsed / tickMs : 0
+  const progress = clockProgressAt(world, nowMs)
   const minute = Math.min(59, Math.floor(progress * 60))
   const hour = world.clock.hour
   return {

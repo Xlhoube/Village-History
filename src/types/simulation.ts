@@ -601,6 +601,8 @@ export interface WorldState {
   speed: SimSpeed
   /** Último instante real (ms) processado para catch-up offline */
   lastRealTimestampMs: number
+  /** Progresso (0..1) dentro da hora simulada, congelado em pausa */
+  clockProgressFrozen?: number
   clock: SimClock
   weather: WeatherState
   mapWidth: number

@@ -150,7 +150,7 @@ export function sanitizeWaypoint(pt: Pt, locations: Location[], tile = 16): Pt {
     const px = loc.x * tile, py = loc.y * tile
     const w = loc.w * tile, h = loc.h * tile
     if (pt.x > px + 4 && pt.x < px + w - 4 && pt.y > py + 4 && pt.y < py + h - 2) {
-      return { x: clamp(pt.x, px + 10, px + w - 10), y: py + h + 9 }
+      return { x: clamp(pt.x, px + 10, px + w - 10), y: py + h + 24 }
     }
   }
   return pt
@@ -162,86 +162,100 @@ export function pushOutOfFountain(pt: Pt, locations: Location[], tile = 16): Pt 
   return sanitizeWaypoint(pt, locations, tile)
 }
 
-function segmentHitsRect(a: Pt, b: Pt, left: number, top: number, right: number, bottom: number): boolean {
-  // amostragem densa: simples, determinística e suficiente para rotas visuais
-  const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6))
-  for (let i = 0; i <= steps; i++) {
-    const x = a.x + ((b.x - a.x) * i) / steps
-    const y = a.y + ((b.y - a.y) * i) / steps
-    if (x > left && x < right && y > top && y < bottom) return true
-  }
-  return false
-}
-
 /**
  * Insere desvios numa rota visual para ninguém atravessar a fonte nem
  * edifícios fechados: contorna a fonte em arco e passa à frente (sul) das
  * fachadas, em vez de cortar telhados em linha reta entre waypoints.
  */
 export function routeAroundObstacles(points: Pt[], locations: Location[], tile = 16): Pt[] {
-  let pts = points.map((p) => sanitizeWaypoint(p, locations, tile))
+  const pts = points.map((p) => sanitizeWaypoint(p, locations, tile))
+  if (pts.length < 2) return pts
   const praca = locations.find((l) => l.type === 'praca')
-  if (praca) {
-    const cx = (praca.x + praca.w / 2) * tile
-    const cy = (praca.y + praca.h / 2) * tile
-    const rx = 56, ry = 56 / 1.35
-    const out: Pt[] = []
-    for (let i = 0; i < pts.length; i++) {
-      if (i > 0) {
-        const a = pts[i - 1], b = pts[i]
-        const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6))
-        let hits = false
-        for (let k = 0; k <= steps; k++) {
-          const x = a.x + ((b.x - a.x) * k) / steps
-          const y = a.y + ((b.y - a.y) * k) / steps
-          if (Math.hypot(x - cx, (y - cy) * 1.35) < 54) { hits = true; break }
-        }
-        if (hits) {
-          const midY = (a.y + b.y) / 2
-          const side = midY >= cy ? 1 : -1 // contorna pelo lado de onde vem
-          const a0 = Math.atan2((a.y - cy) / ry, (a.x - cx) / rx)
-          const a1 = Math.atan2((b.y - cy) / ry, (b.x - cx) / rx)
-          // arco curto pelo lado escolhido
-          let sweep = a1 - a0
-          while (sweep > Math.PI) sweep -= Math.PI * 2
-          while (sweep < -Math.PI) sweep += Math.PI * 2
-          if (side > 0 && Math.sin(a0 + sweep / 2) < 0) sweep += sweep > 0 ? -Math.PI * 2 : Math.PI * 2
-          if (side < 0 && Math.sin(a0 + sweep / 2) > 0) sweep += sweep > 0 ? -Math.PI * 2 : Math.PI * 2
-          for (let k = 1; k <= 5; k++) {
-            const ang = a0 + (sweep * k) / 6
-            out.push({ x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry })
-          }
-        }
+  const fountain = praca
+    ? { cx: (praca.x + praca.w / 2) * tile, cy: (praca.y + praca.h / 2) * tile }
+    : null
+  // Zona proibida de cada edifício fechado, incluindo o rótulo acima do
+  // telhado — ninguém atravessa telhados nem fica com os pés sobre rótulos
+  // (ex.: Mercado da Maré).
+  const rects = locations
+    .filter((loc) => !loc.isOutdoor && loc.type !== 'praca' && loc.type !== 'praia' &&
+      loc.type !== 'estacao_comboio' && loc.type !== 'cais' &&
+      loc.type !== 'cemiterio' && loc.type !== 'paragem_autocarro')
+    .map((loc) => ({
+      left: loc.x * tile - 9, right: (loc.x + loc.w) * tile + 9,
+      top: loc.y * tile - 22, bottom: (loc.y + loc.h) * tile + 12,
+    }))
+  // Livre se não atravessa nenhuma zona; sair de uma zona onde já se está
+  // (âncora/passeio junto a um edifício vizinho) ou entrar no destino é
+  // permitido — só o miolo do segmento dentro da zona é proibido.
+  const segmentFree = (a: Pt, b: Pt): boolean => {
+    const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 5))
+    const insideAt = (inside: (x: number, y: number) => boolean): boolean => {
+      let seenOutside = false
+      for (let k = 0; k <= steps; k++) {
+        const x = a.x + ((b.x - a.x) * k) / steps
+        const y = a.y + ((b.y - a.y) * k) / steps
+        if (inside(x, y)) {
+          if (seenOutside && k < steps) return true // atravessa o miolo
+          if (seenOutside && k === steps) return false // só o destino dentro
+        } else seenOutside = true
       }
-      out.push(pts[i])
+      return false
     }
-    pts = out
+    if (fountain && insideAt((x, y) => Math.hypot(x - fountain.cx, (y - fountain.cy) * 1.35) < 52)) return false
+    return rects.every((r) => !insideAt((x, y) => x > r.left && x < r.right && y > r.top && y < r.bottom))
   }
-  for (const loc of locations) {
-    if (loc.isOutdoor || loc.type === 'praca' || loc.type === 'praia' || loc.type === 'estacao_comboio' || loc.type === 'cais' || loc.type === 'cemiterio' || loc.type === 'paragem_autocarro') continue
-    const left = loc.x * tile - 7, right = (loc.x + loc.w) * tile + 7
-    const top = loc.y * tile - 4, bottom = (loc.y + loc.h) * tile + 10
-    const out: Pt[] = []
-    for (let i = 0; i < pts.length; i++) {
-      if (i > 0 && segmentHitsRect(pts[i - 1], pts[i], left, top, right, bottom)) {
-        const a = pts[i - 1], b = pts[i]
-        const frontY = (loc.y + loc.h) * tile + 22
-        const firstX = a.x <= b.x ? left - 10 : right + 10
-        const secondX = a.x <= b.x ? right + 10 : left - 10
-        // só desvia se os extremos não forem a própria âncora à porta
-        if (!(a.y >= frontY - 4 && b.y >= frontY - 4)) {
-          // contorna pelo lado (vertical fora da fachada) e só depois à frente
-          out.push(
-            { x: firstX, y: a.y }, { x: firstX, y: frontY },
-            { x: secondX, y: frontY }, { x: secondX, y: b.y },
-          )
-        }
+
+  // Grafo de visibilidade: extremos + cantos das zonas proibidas + anel da
+  // fonte. Dijkstra escolhe o caminho curto que não atravessa nada — sem as
+  // oscilações de desvios sucessivos entre edifícios vizinhos.
+  const routeSegment = (a: Pt, b: Pt): Pt[] => {
+    if (segmentFree(a, b)) return [a, b]
+    const nodes: Pt[] = [a, b]
+    for (const r of rects) {
+      nodes.push(
+        { x: r.left - 7, y: r.top - 7 }, { x: r.right + 7, y: r.top - 7 },
+        { x: r.left - 7, y: r.bottom + 13 }, { x: r.right + 7, y: r.bottom + 13 },
+      )
+    }
+    if (fountain) {
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2
+        nodes.push({ x: fountain.cx + Math.cos(ang) * 58, y: fountain.cy + (Math.sin(ang) * 58) / 1.35 })
       }
-      out.push(pts[i])
     }
-    pts = out
+    const n = nodes.length
+    const dist = new Array<number>(n).fill(Infinity)
+    const prev = new Array<number>(n).fill(-1)
+    const done = new Array<boolean>(n).fill(false)
+    dist[0] = 0
+    for (let iter = 0; iter < n; iter++) {
+      let u = -1
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < (u === -1 ? Infinity : dist[u])) u = i
+      if (u === -1 || u === 1) break
+      done[u] = true
+      for (let v = 0; v < n; v++) {
+        if (v === u || done[v]) continue
+        if (!segmentFree(nodes[u], nodes[v])) continue
+        const w = dist[u] + Math.hypot(nodes[v].x - nodes[u].x, nodes[v].y - nodes[u].y)
+        if (w < dist[v]) { dist[v] = w; prev[v] = u }
+      }
+    }
+    if (!Number.isFinite(dist[1])) return [a, b]
+    const path: Pt[] = []
+    for (let cur = 1; cur !== -1; cur = prev[cur]) path.unshift(nodes[cur])
+    return path
   }
-  return pts
+
+  const out: Pt[] = [pts[0]]
+  for (let i = 1; i < pts.length; i++) {
+    const seg = routeSegment(pts[i - 1], pts[i])
+    for (const p of seg.slice(1)) {
+      const last = out[out.length - 1]
+      if (Math.hypot(p.x - last.x, p.y - last.y) > 1) out.push(p)
+    }
+  }
+  return out
 }
 
 export interface BubbleRect { x: number; top: number; w: number; h: number }
@@ -327,17 +341,18 @@ export function wrapBubbleText(
 export interface Camera { scale: number; offsetX: number; offsetY: number }
 
 /** Escala que mostra a aldeia inteira (mar + estação) no viewport. */
-export function fitScale(viewW: number, viewH: number, mapW: number, mapH: number, margin = 0): number {
+export function fitScale(viewW: number, viewH: number, mapW: number, mapH: number, margin = 0, extraRight = 0): number {
   if (viewW <= 0 || viewH <= 0) return 1
-  return Math.min(viewW / (mapW + margin * 2), viewH / (mapH + margin * 2))
+  return Math.min(viewW / (mapW + margin * 2 + extraRight), viewH / (mapH + margin * 2))
 }
 
 /** Enquadramento com margem de relva à volta do mundo (estação não cola ao bordo). */
-export function fitCamera(viewW: number, viewH: number, mapW: number, mapH: number, margin = 30): Camera {
-  const scale = fitScale(viewW, viewH, mapW, mapH, margin)
+export function fitCamera(viewW: number, viewH: number, mapW: number, mapH: number, margin = 30, extraRight = 0): Camera {
+  const scale = fitScale(viewW, viewH, mapW, mapH, margin, extraRight)
   return {
     scale,
-    offsetX: (viewW - mapW * scale) / 2,
+    // margem extra à direita: a estação (bordo este) não fica colada à margem
+    offsetX: (viewW - extraRight - mapW * scale) / 2,
     offsetY: (viewH - mapH * scale) / 2,
   }
 }

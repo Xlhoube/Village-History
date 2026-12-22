@@ -951,3 +951,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .event-banner{font-size:.72rem; padding:4px 8px}
   .follow-banner{max-width:72%}
 }
+
+/* Quarta ronda visual: zoom sobre o mar (esquerda, a meio), sem tapar
+   placa VALADARES/plataforma nem o campo de futebol (sudeste). */
+.map-zoom{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:4;flex-direction:column}

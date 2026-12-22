@@ -143,7 +143,11 @@ export class VillageCanvasController {
       const prevLoc = this.agentLoc.get(id)
       if (prevLoc !== locId) {
         this.routeTo(world, existing, id, locId, anchor, tickDelta)
-      } else if (tickDelta >= 1 && Math.hypot(anchor.x - existing.x, anchor.y - existing.y) > 7) {
+      } else if (existing.transition && Math.hypot(anchor.x - existing.targetX, anchor.y - existing.targetY) < 14) {
+        // Atualização sem tick novo (foto/meteorologia) com o mesmo destino:
+        // NÃO reiniciar nem encurtar a transição em curso.
+        return
+      } else if (tickDelta >= 1 && Math.hypot(anchor.x - existing.x, anchor.y - existing.y) > 2.5) {
         // Mesmo local, slot novo após +1h: desloca-se a andar (~2s), não salta
         // nem cai logo no passeio ocioso.
         this.routeTo(world, existing, id, locId, anchor, tickDelta)
@@ -253,7 +257,7 @@ export class VillageCanvasController {
       return
     }
     this.userAdjustedCamera = false
-    const fit = fitCamera(width, height, mapPxW, mapPxH, 30)
+    const fit = fitCamera(width, height, mapPxW, mapPxH, 30, 24)
     this.targetScale = fit.scale
     this.targetOffsetX = fit.offsetX
     this.targetOffsetY = fit.offsetY
@@ -275,7 +279,7 @@ export class VillageCanvasController {
   /** Zoom suave centrado num ponto do ecrã (botões, roda e pinça). */
   zoomAt(cx: number, cy: number, factor: number): void {
     if (!this.world) return
-    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 30)
+    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 30, 24)
     const next = clamp(this.targetScale * factor, minScale, 2.8)
     const wx = (cx - this.targetOffsetX) / this.targetScale
     const wy = (cy - this.targetOffsetY) / this.targetScale

@@ -91,6 +91,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     isPaused: raw.isPaused ?? false,
     speed: raw.speed ?? 1,
     lastRealTimestampMs: raw.lastRealTimestampMs ?? now,
+    clockProgressFrozen: typeof raw.clockProgressFrozen === 'number' ? raw.clockProgressFrozen : 0,
     dailySummaries: Array.isArray(raw.dailySummaries) ? raw.dailySummaries : [],
     newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
     photos: Array.isArray(raw.photos) ? raw.photos : [],

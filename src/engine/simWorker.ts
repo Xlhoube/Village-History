@@ -9,7 +9,7 @@ import type {
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS } from './config'
+import { MAX_PHOTOS, applySpeedChange, clockProgressAt } from './config'
 import { invokeDestiny } from './destiny'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -41,6 +41,7 @@ function emitState(awaySummary?: AwaySummary | null, toast?: string): void {
 function restartTimer(): void {
   if (timerId !== null) {
     clearInterval(timerId)
+    clearTimeout(timerId as unknown as ReturnType<typeof setTimeout>)
     timerId = null
   }
   if (!world || world.isPaused || world.speed === 0) return
@@ -53,12 +54,19 @@ function restartTimer(): void {
         ? Math.max(250, Math.floor(3_600_000 / speed))
         : Math.max(80, Math.floor(world.config.tickIntervalMs / speed))
 
-  timerId = setInterval(() => {
+  const tick = () => {
     if (!world || world.isPaused) return
     stepTick(world)
+    world.clockProgressFrozen = 0
     world.lastRealTimestampMs = Date.now()
     emitState()
-  }, tickMs)
+  }
+  // Retomar a meio da hora: primeiro tick ao fim do resto, não uma hora cheia.
+  const remaining = Math.max(60, Math.floor(tickMs * (1 - clockProgressAt(world, Date.now()))))
+  timerId = setTimeout(() => {
+    tick()
+    timerId = setInterval(tick, tickMs)
+  }, remaining) as unknown as ReturnType<typeof setInterval>
 }
 
 self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
@@ -74,15 +82,14 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     }
     case 'SET_SPEED':
       if (!world) return
-      world.speed = msg.speed
-      world.isPaused = msg.speed === 0
-      world.lastRealTimestampMs = Date.now()
+      applySpeedChange(world, msg.speed, Date.now())
       restartTimer()
       emitState()
       break
     case 'STEP_HOURS':
       if (!world) return
       stepTicks(world, msg.hours)
+      world.clockProgressFrozen = 0
       world.lastRealTimestampMs = Date.now()
       emitState()
       break

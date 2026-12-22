@@ -122,12 +122,33 @@ export function App() {
     if (!r || !r.alive || r.emigrated) setFollowResidentId(null)
   }, [world, followResidentId])
 
+  const scrollMapIntoView = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        document.getElementById('mapa-vivo')?.scrollIntoView({ behavior, block: 'start' })
+      }, 30)
+    })
+  }, [])
+
   // Deep-links via hash na URL (#mapa, #familias, #jornal, etc.)
   useEffect(() => {
-    const onHash = () => setActiveTab(readTabFromHash())
+    const onHash = () => {
+      const tab = readTabFromHash()
+      setActiveTab(tab)
+      if (tab === 'mapa') scrollMapIntoView()
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [scrollMapIntoView])
+
+  // Abrir/recarregar já com #mapa: o mapa nasce abaixo do cabeçalho em
+  // móvel, por isso faz scroll uma vez quando o mundo/mapa montam.
+  const initialMapScrollRef = useRef(false)
+  useEffect(() => {
+    if (!world || initialMapScrollRef.current) return
+    initialMapScrollRef.current = true
+    if (window.location.hash === '#mapa') scrollMapIntoView('auto')
+  }, [world, scrollMapIntoView])
 
   const switchTab = (tab: TabKey) => {
     setActiveTab(tab)
@@ -137,9 +158,7 @@ export function App() {
     if (tab === 'mapa') {
       // Em móvel o mapa fica abaixo do cabeçalho/navegação: ao abrir o
       // separador, traz o mapa para a vista em vez de parecer que nada mudou.
-      setTimeout(() => {
-        document.getElementById('mapa-vivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }, 30)
+      scrollMapIntoView()
     }
   }
 
