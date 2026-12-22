@@ -51,16 +51,12 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onFallback
   return (
     <div className="godot-map-wrap">
       <iframe
-        className="godot-map-frame"
+        className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
         src="/godot/index.html?embed=1"
         title="Mapa da aldeia em Godot"
         allow="fullscreen"
       />
-      {!ready && (
-        <div className="godot-map-loading" role="status">
-          A carregar o mapa Godot… (primeira vez demora uns segundos)
-        </div>
-      )}
+      {!ready && <span className="godot-map-spinner" role="status" aria-label="A carregar o mapa" />}
     </div>
   )
 }

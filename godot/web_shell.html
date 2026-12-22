@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>Aldeia Viva</title>
+<style>
+html,body,#canvas{margin:0;padding:0;border:0;width:100%;height:100%}
+body{background:#8db379;overflow:hidden;touch-action:none}
+#canvas{display:block}
+#canvas:focus{outline:none}
+#loading{position:absolute;right:12px;bottom:12px;width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.45);border-top-color:#fff;animation:spin .8s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#loading{animation:none}}
+#notice{display:none;position:absolute;left:1rem;right:1rem;bottom:1rem;background:rgba(91,57,67,.95);color:#fff;border-radius:.5rem;padding:.8rem 1rem;font-family:system-ui,sans-serif;text-align:center}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">O teu browser não suporta canvas.</canvas>
+<div id="loading" role="status" aria-label="A carregar o mapa"></div>
+<div id="notice" role="alert"></div>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+const loading = document.getElementById('loading');
+const notice = document.getElementById('notice');
+function fail(err) {
+  console.error(err);
+  loading.remove();
+  notice.textContent = err instanceof Error ? err.message : String(err);
+  notice.style.display = 'block';
+}
+const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+if (missing.length !== 0) {
+  fail('Faltam funcionalidades do browser para correr o mapa: ' + missing.join(', '));
+} else {
+  engine.startGame().then(() => loading.remove(), fail);
+}
+</script>
+</body>
+</html>

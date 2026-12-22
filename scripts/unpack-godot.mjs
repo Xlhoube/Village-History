@@ -3,7 +3,7 @@
 // os 35 MB do export solto e a página /godot/ fica separada da app.
 // Nunca falha o build: se algo correr mal, fica a página placeholder de
 // public/godot/index.html e a app principal publica na mesma.
-import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 
@@ -46,6 +46,20 @@ try {
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, data);
     n++;
+  }
+  // Sem ecrã de apresentação do Godot: mesmo que um export futuro volte
+  // ao shell padrão, retira o splash/logo e deixa só progresso discreto.
+  const indexPath = join(outDir, 'index.html');
+  if (existsSync(indexPath)) {
+    let html = readFileSync(indexPath, 'utf8');
+    html = html
+      .replace(/<img[^>]*id="status-splash"[^>]*>\s*/g, '')
+      .replace(/<title>[^<]*<\/title>/, '<title>Aldeia Viva</title>')
+      .replace('background-color: black;', 'background-color: #8db379;')
+      .replace('background-color: #242424;', 'background-color: transparent;')
+      .replace('</style>', '#status{background:transparent!important;justify-content:flex-end!important;align-items:flex-end!important;padding:12px;box-sizing:border-box}#status-progress{width:72px;height:6px;margin:0;bottom:auto!important}</style>');
+    writeFileSync(indexPath, html);
+    rmSync(join(outDir, 'index.png'), { force: true });
   }
   console.log(`[godot] protótipo descompactado: ${n} ficheiros em ${outDir}/`);
 } catch (err) {
