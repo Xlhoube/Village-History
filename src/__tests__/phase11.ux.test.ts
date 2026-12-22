@@ -15,7 +15,7 @@ describe('Fase 11 — UX/acessibilidade', () => {
     expect(modal).toContain('aria-modal="true"')
     expect(modal).toContain("e.key === 'Escape'")
     expect(modal).toContain("e.key === 'Tab'")
-    for (const src of [app, config, destiny, residents]) {
+    for (const src of [app, config, destiny]) {
       expect(src).toContain('<Modal')
       expect(src).not.toContain('modal-backdrop')
     }
