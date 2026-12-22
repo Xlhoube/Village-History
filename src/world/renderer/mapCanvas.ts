@@ -115,9 +115,9 @@ export class VillageCanvasController {
     const idleRadiusOf = (locId: string): number => {
       const loc = world.locations.find((l) => l.id === locId)
       if (!loc) return 9
-      if (loc.type === 'praca' || loc.type === 'praia') return 10
-      if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') return 6
-      return 9
+      if (loc.type === 'praca' || loc.type === 'praia') return 15
+      if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') return 7
+      return 13
     }
 
     const place = (
@@ -245,10 +245,10 @@ export class VillageCanvasController {
     this.targetScale = fitScale(width, height, mapPxW, mapPxH)
     this.targetOffsetX = (width - mapPxW * this.targetScale) / 2
     this.targetOffsetY = (height - mapPxH * this.targetScale) / 2
-    if (!this.cameraInit || this.reducedMotion) {
-      this.scale = this.targetScale; this.offsetX = this.targetOffsetX; this.offsetY = this.targetOffsetY
-      this.cameraInit = true
-    }
+    // Fit é imediato (não suaviza a partir de scale=1, que mostrava só um
+    // fragmento com a estação cortada nos primeiros instantes/resize).
+    this.scale = this.targetScale; this.offsetX = this.targetOffsetX; this.offsetY = this.targetOffsetY
+    this.cameraInit = true
   }
 
   private clampTarget(): void {
@@ -347,9 +347,10 @@ export class VillageCanvasController {
         stepMotion(m, dt, neighbours, this.reducedMotion)
       } else {
         const anchor = this.agentAnchor.get(id) ?? { x: m.x, y: m.y }
-        const wander = idleWanderTarget(anchor, hashString(id) % 997, now, this.agentIdleRadius.get(id) ?? 9)
+        let wander = idleWanderTarget(anchor, hashString(id) % 997, now, this.agentIdleRadius.get(id) ?? 9)
+        if (this.agentLoc.get(id) === 'praca') wander = sanitizeWaypoint(wander, world.locations, TILE_SIZE)
         m.targetX = wander.x; m.targetY = wander.y
-        m.boost = 0.55 // passeio calmo, mais lento que ir a um destino
+        m.boost = 0.85 // passeio visível a 1x/4x, sem correr
         stepMotion(m, dt, neighbours, false)
         m.boost = 1
       }
@@ -405,9 +406,6 @@ export class VillageCanvasController {
       if (loc.type === 'praia' || loc.type === 'praca') continue
       items.push({ y: locationDepthY(loc, TILE_SIZE), draw: () => this.drawLocation(ctx, loc, lightsOn, world) })
     }
-    for (const loc of world.locations) {
-      items.push({ y: locationDepthY(loc, TILE_SIZE) + 2, draw: () => this.drawLabel(ctx, loc, world) })
-    }
     for (const [lx, ly] of LAMPS) {
       items.push({ y: ly * TILE_SIZE, draw: () => drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, false, now, this.reducedMotion) })
     }
@@ -459,7 +457,13 @@ export class VillageCanvasController {
     // fumo das chaminés por cima dos telhados
     this.drawSmoke(ctx, world, now)
 
-    this.drawDialogueBubbles(ctx, world, now)
+    // Rótulos por cima de pessoas/fachadas (legíveis), balões evitam-nos,
+    // e o letreiro da estação fica acima de tudo (comboio/pessoas/balões).
+    const labelRects = world.locations
+      .map((loc) => this.drawLabel(ctx, loc, world))
+      .filter((r): r is { x: number; top: number; w: number; h: number } => r !== null)
+    this.drawDialogueBubbles(ctx, world, now, labelRects)
+    this.drawStationSign(ctx, world)
 
     // 4. luz, nuvens, meteorologia, halos dos candeeiros por cima da noite
     this.drawLighting(ctx, mapPxW, mapPxH, world, now)
@@ -829,13 +833,13 @@ export class VillageCanvasController {
     ctx.restore()
   }
 
-  private drawLabel(ctx: CanvasRenderingContext2D, loc: Location, world: WorldState): void {
+  private drawLabel(ctx: CanvasRenderingContext2D, loc: Location, world: WorldState): { x: number; top: number; w: number; h: number } | null {
     const mapW = world.mapWidth * TILE_SIZE
     const mapH = world.mapHeight * TILE_SIZE
-    if (loc.type === 'casa' && loc.id !== this.selectedLocationId) return
+    if (loc.type === 'casa' && loc.id !== this.selectedLocationId) return null
     // a estação já tem o letreiro VALADARES na fachada; etiqueta duplicada
     // taparia a plataforma/carris
-    if (loc.type === 'estacao_comboio') return
+    if (loc.type === 'estacao_comboio') return null
     ctx.save()
     ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
@@ -852,19 +856,35 @@ export class VillageCanvasController {
       ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 9, tw, 14.5, 7); ctx.fill()
       ctx.fillStyle = '#1e293b'
       ctx.fillText(loc.name, cx, cy + 1.6)
+      ctx.restore()
+      return { x: cx, top: cy - 9, w: tw, h: 14.5 }
     }
+  }
+
+  /** Letreiro VALADARES redesenhado acima de comboio, pessoas e balões. */
+  private drawStationSign(ctx: CanvasRenderingContext2D, world: WorldState): void {
+    const station = world.locations.find((l) => l.id === 'estacao_comboio')
+    if (!station) return
+    const cx = (station.x + station.w / 2) * TILE_SIZE
+    const top = station.y * TILE_SIZE - 1
+    ctx.save()
+    ctx.fillStyle = '#14335c'
+    ctx.beginPath(); ctx.roundRect(cx - 41, top, 82, 16, 3); ctx.fill()
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke()
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 11.5px system-ui, sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText('VALADARES', cx, top + 12)
     ctx.restore()
   }
 
-  private drawDialogueBubbles(ctx: CanvasRenderingContext2D, world: WorldState, now: number): void {
+  private drawDialogueBubbles(ctx: CanvasRenderingContext2D, world: WorldState, now: number, avoid: { x: number; top: number; w: number; h: number }[] = []): void {
     const mapW = world.mapWidth * TILE_SIZE
     ctx.save()
     ctx.font = '500 10.5px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
-    const MAX_TEXT_W = 138
+    const MAX_TEXT_W = 122
     const LINE_H = 13.5
     const placed: { x: number; top: number; w: number; h: number }[] = []
-    for (const d of world.activeDialogues.slice(0, 3)) {
+    for (const d of world.activeDialogues.slice(0, 2)) {
       const speaker = this.agents.get(d.speakerId)
       const sx = speaker ? speaker.x : d.x * TILE_SIZE
       const headY = speaker ? speaker.y - 31 : d.y * TILE_SIZE - 34
@@ -881,6 +901,12 @@ export class VillageCanvasController {
         const overlapX = Math.abs(bx - prev.x) < (bw + prev.w) / 2 + 5
         const overlapY = top < prev.top + prev.h + 5 && top + bh > prev.top - 5
         if (overlapX && overlapY) top = prev.top - bh - 6
+      }
+      // não tapar rótulos dos locais: sobe o balão para fora deles
+      for (const r of avoid) {
+        const overlapX = Math.abs(bx - r.x) < (bw + r.w) / 2 + 4
+        const overlapY = top < r.top + r.h + 4 && top + bh > r.top - 4
+        if (overlapX && overlapY) top = r.top - bh - 6
       }
       top = Math.max(4, top)
       placed.push({ x: bx, top, w: bw, h: bh })

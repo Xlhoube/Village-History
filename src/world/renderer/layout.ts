@@ -67,7 +67,7 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
     for (let gy = py + tile * 1.1; gy <= bottom - tile * 0.7; gy += 15) {
       for (let gx = px + tile * 0.9; gx <= px + w - tile * 0.9; gx += 17) {
         const cy = py + h / 2
-        if (Math.hypot(gx - cx, (gy - cy) * 1.6) < 34) continue // fonte
+        if (Math.hypot(gx - cx, (gy - cy) * 1.35) < 46) continue // fonte + corpo da personagem
         const onBench = Math.abs(gy - (cy + 2)) < 13 && Math.abs(Math.abs(gx - cx) - 34) < 17
         if (onBench) continue
         spots.push({ x: gx, y: gy })
@@ -105,7 +105,7 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
     const o = offs[slot] ?? { x: 0, y: 0 }
     let x = cx + o.x
     if (Math.abs(x - cx) < 15) x = cx + (x >= cx ? 17 : -17)
-    return { x: clamp(x, px + 11, px + w - 11), y: bottom - 15 + Math.min(o.y, 9) * 0.4 }
+    return { x: clamp(x, px + 11, px + w - 11), y: bottom - 20 + Math.min(o.y, 9) * 0.35 } // pés na plataforma, atrás da faixa amarela
   }
 
   if (loc.type === 'cemiterio') {
@@ -121,10 +121,10 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
   }
 
   // Edifício fechado (casa, café, escola…): em frente à fachada, filas para sul.
-  const maxPerRow = clamp(Math.floor(w / 17), 3, 7)
-  const offs = slotOffsets(count, maxPerRow, 17, 13)
+  const maxPerRow = clamp(Math.floor(w / 19), 3, 7)
+  const offs = slotOffsets(count, maxPerRow, 19, 15)
   const o = offs[slot] ?? { x: 0, y: 0 }
-  return { x: clamp(cx + o.x, px + 9, px + w - 9), y: bottom + 9 + o.y }
+  return { x: clamp(cx + o.x, px + 9, px + w - 9), y: bottom + 13 + o.y }
 }
 
 /**
@@ -133,6 +133,16 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
  * telhados a andar.
  */
 export function sanitizeWaypoint(pt: Pt, locations: Location[], tile = 16): Pt {
+  // fonte da praça: ninguém a atravessa a andar
+  const praca = locations.find((l) => l.type === 'praca')
+  if (praca) {
+    const cx = (praca.x + praca.w / 2) * tile, cy = (praca.y + praca.h / 2) * tile
+    const d = Math.hypot(pt.x - cx, (pt.y - cy) * 1.35)
+    if (d < 44) {
+      const a = Math.atan2((pt.y - cy) * 1.35, pt.x - cx) || 0
+      return { x: cx + Math.cos(a) * 46, y: cy + (Math.sin(a) * 46) / 1.35 }
+    }
+  }
   for (const loc of locations) {
     if (loc.isOutdoor || loc.type === 'praca' || loc.type === 'praia') continue
     const px = loc.x * tile, py = loc.y * tile
@@ -217,10 +227,11 @@ export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: num
  * animados em vez de teleportar ou arrastar-se.
  */
 export function transitionBoost(distancePx: number, tickDelta: number): number {
-  if (tickDelta <= 1 || distancePx <= 0) return 1
-  const targetSeconds = tickDelta >= 24 * 7 ? 1.5 : tickDelta >= 24 ? 1.9 : 2.4
+  if (tickDelta <= 0 || distancePx <= 0) return 1
+  // +1h também anima (~2,6s de caminhada), não salta nem arrasta
+  const targetSeconds = tickDelta >= 24 * 7 ? 1.5 : tickDelta >= 24 ? 1.9 : tickDelta > 1 ? 2.4 : 2.6
   const needed = distancePx / (targetSeconds * 78) // 78px/s ≈ cruzeiro base
-  return clamp(needed, 1.4, 7)
+  return clamp(needed, 1.15, 7)
 }
 
 /**
@@ -270,11 +281,11 @@ export function houseVariant(id: string): HouseVariant {
  * determinístico por semente — a aldeia mexe mesmo entre ticks horários.
  */
 export function idleWanderTarget(anchor: Pt, seed: number, timeMs: number, radius = 11): Pt {
-  const period = 5200 + (seed % 5) * 900
+  const period = 3400 + (seed % 5) * 650
   const slot = Math.floor(timeMs / period)
   const a = hash01(seed * 31 + slot * 17) * Math.PI * 2
   const r = radius * (0.35 + hash01(seed * 47 + slot * 13) * 0.65)
   // nem sempre anda: em ~1/3 dos períodos fica a conversar no sítio
-  if (hash01(seed * 59 + slot * 7) < 0.34) return { x: anchor.x, y: anchor.y }
+  if (hash01(seed * 59 + slot * 7) < 0.14) return { x: anchor.x, y: anchor.y }
   return { x: anchor.x + Math.cos(a) * r, y: anchor.y + Math.sin(a) * r * 0.55 }
 }

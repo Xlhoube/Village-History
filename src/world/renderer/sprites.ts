@@ -146,7 +146,7 @@ export function buildingSpriteOffsetY(loc: Location): number {
 }
 
 export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boolean): HTMLCanvasElement {
-  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v3`
+  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v4`
   const cached = buildingCache.get(key)
   if (cached) return cached
   const w = loc.w * tileSize
@@ -164,7 +164,7 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   if (loc.type === 'estacao_comboio') {
     // Edifício alto (sprite estende-se para norte), plataforma e carris à
     // frente; letreiro VALADARES grande, acima da altura do comboio.
-    const platformY = h - 22
+    const platformY = h - 27
     // balastro + travessas + carris (continuam no terreno para lá da estação)
     ctx.fillStyle = '#8d8578'; ctx.fillRect(0, h - 15, w, 15)
     ctx.fillStyle = '#6b4a2f'
@@ -172,9 +172,13 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
     ctx.strokeStyle = '#c7ccd4'; ctx.lineWidth = 2.4
     ctx.beginPath(); ctx.moveTo(0, h - 12); ctx.lineTo(w, h - 12); ctx.moveTo(0, h - 4); ctx.lineTo(w, h - 4); ctx.stroke()
     // plataforma com faixa de segurança amarela
-    ctx.fillStyle = '#c4b8a4'; rr(ctx, 0, platformY, w, 9, 2); ctx.fill()
-    ctx.fillStyle = '#e8c33c'; ctx.fillRect(0, platformY + 6, w, 2.4)
-    ctx.fillStyle = 'rgba(90,75,55,0.35)'; ctx.fillRect(0, platformY + 8.4, w, 2)
+    // plataforma bem visível entre fachada e carris: laje clara, faixa
+    // amarela e linha branca de segurança, face frontal sombreada
+    ctx.fillStyle = '#d8cbb2'; rr(ctx, 0, platformY, w, 12, 2); ctx.fill()
+    ctx.fillStyle = '#f4ead2'; ctx.fillRect(0, platformY, w, 3)
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, platformY + 7.5, w, 1.8)
+    ctx.fillStyle = '#e8c33c'; ctx.fillRect(0, platformY + 9.6, w, 2.6)
+    ctx.fillStyle = 'rgba(90,75,55,0.45)'; ctx.fillRect(0, platformY + 12, w, 2.4)
     const bw = w * 0.78, bx = (w - bw) / 2
     const wallY = 22
     ctx.fillStyle = facade; rr(ctx, bx, wallY, bw, platformY - wallY, 3); ctx.fill()

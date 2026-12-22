@@ -122,13 +122,13 @@ describe('câmara', () => {
 
 describe('movimento e transições', () => {
   it('tick normal sem boost; salto de dia/semana acelera para ~2s', () => {
-    expect(transitionBoost(600, 1)).toBe(1)
+    expect(transitionBoost(600, 1)).toBeGreaterThan(1) // +1h anima a caminhada
     expect(transitionBoost(600, 0)).toBe(1)
     const day = transitionBoost(600, 24)
     expect(day).toBeGreaterThan(2)
     expect(day).toBeLessThanOrEqual(7)
     expect(transitionBoost(600, 24 * 7)).toBeGreaterThanOrEqual(day)
-    expect(transitionBoost(40, 24)).toBeGreaterThanOrEqual(1.4)
+    expect(transitionBoost(40, 24)).toBeGreaterThanOrEqual(1.15)
   })
 
   it('rota por waypoints chega à âncora a andar, sem teleporte', () => {

@@ -67,7 +67,9 @@ export function stepMotion(
   // Em waypoints de passagem não abranda (corta a esquina a andar).
   const cruise = clamp(54 + dist * 0.62, 58, 168) * clamp(m.boost, 0.3, 7)
   const arrive = m.throughWaypoint ? 1 : clamp(dist / 42, 0.12, 1)
-  const desiredSpeed = cruise * arrive
+  // Piso de velocidade: sem ele, alvos curtos (passeio ocioso) andavam a
+  // ~5px/s do mundo (~2px/s no ecrã móvel) e pareciam imóveis.
+  const desiredSpeed = Math.max(cruise * arrive, Math.min(30, dist * 3.2) * clamp(m.boost, 0.3, 7))
   let dvx = dist > 0.001 ? (dx / dist) * desiredSpeed : 0
   let dvy = dist > 0.001 ? (dy / dist) * desiredSpeed : 0
 

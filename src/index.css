@@ -288,8 +288,10 @@ select {
 .map-viewport {
   position: relative;
   width: 100%;
-  height: min(68vh, 640px);
-  min-height: 360px;
+  /* Rácio igual ao do mapa (64×42): fit sem faixas vazias, estação inteira */
+  aspect-ratio: 64 / 42;
+  width: min(100%, calc(min(68vh, 640px) * 64 / 42));
+  margin-inline: auto;
   background: #2d6a87;
   cursor: grab;
   overflow: hidden;
@@ -836,8 +838,8 @@ select {
   }
 
   .map-viewport {
-    height: 320px;
-    min-height: 280px;
+    width: 100%;
+    aspect-ratio: 64 / 42;
   }
 
   .newspaper-sheet {
