@@ -10,6 +10,7 @@ import { ResidentsList } from './components/ResidentsList'
 import { ServiceInspector } from './components/ServiceInspector'
 import { ServicesPanel } from './components/ServicesPanel'
 import { StatsPanel } from './components/StatsPanel'
+import { VisitorsPanel } from './components/VisitorsPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import {
@@ -20,6 +21,7 @@ import {
   saveWorld,
   saveWorldSync,
 } from './engine/persistence'
+import { isAiEnabled, requestAiDialogue } from './engine/aiBrain'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
 import type {
@@ -32,9 +34,9 @@ import type {
   WorldState,
 } from './types/simulation'
 
-type TabKey = 'mapa' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
+type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
-const VALID_TABS: TabKey[] = ['mapa', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
+const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
 const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
 
 function readTabFromHash(): TabKey {
@@ -61,6 +63,8 @@ export function App() {
     }
   })
   const [notice, setNotice] = useState<string | null>(null)
+  const [aiLines, setAiLines] = useState<Record<string, string>>({})
+  const aiTriedRef = useRef<Set<string>>(new Set())
 
   const bridgeRef = useRef<SimulationBridge | null>(null)
   const latestWorldRef = useRef<WorldState | null>(null)
@@ -148,6 +152,27 @@ export function App() {
     return () => clearInterval(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [world?.config.weatherLocation.lat, world?.config.weatherLocation.lon, refreshRealWeather])
+
+  // Cérebro IA: melhora a conversa mais recente (display), fallback silencioso
+  useEffect(() => {
+    const d = world?.activeDialogues[0]
+    if (!world || !d || !isAiEnabled() || aiTriedRef.current.has(d.id)) return
+    aiTriedRef.current.add(d.id)
+    const a = world.residents.find(r => r.id === d.speakerId)
+    const b = world.residents.find(r => r.id === d.listenerId)
+    void requestAiDialogue({
+      speakers: [
+        { name: d.speakerName, age: a?.age, profession: a?.profession, personality: a?.temperament },
+        { name: d.listenerName, age: b?.age, profession: b?.profession, personality: b?.temperament },
+      ],
+      location: world.locations.find(l => l.id === d.locationId)?.name,
+      hour: world.clock.hour, weather: `${world.weather.condition} ${Math.round(world.weather.temperature)}°C`,
+      topic: d.topic, news: world.recentNews.slice(0,3),
+      memories: a?.memories.slice(0,3).map(m => m.summary),
+    }).then(res => {
+      if (res?.lines?.length) setAiLines(prev => ({ ...prev, [d.id]: `🤖 ${res.lines.map(l => `${l.speaker}: ${l.text}`).join(' · ')}` }))
+    }).catch(() => {})
+  }, [world?.activeDialogues[0]?.id])
 
   const handleSpeedChange = (nextSpeed: SimSpeed) => {
     bridgeRef.current?.setSpeed(nextSpeed)
@@ -269,6 +294,9 @@ export function App() {
         <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} onClick={() => switchTab('mapa')}>
           <MapIcon size={15} /> Mapa Vivo
         </button>
+        <button id="tab-visitantes" type="button" className={`nav-tab ${activeTab === 'visitantes' ? 'active' : ''}`} onClick={() => switchTab('visitantes')}>
+          <Users size={15} /> Visitantes{(world.visitors?.length ?? 0) > 0 ? ` (${world.visitors.length})` : ''}
+        </button>
         <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} onClick={() => switchTab('residentes')}>
           <Users size={15} /> Residentes
         </button>
@@ -371,7 +399,7 @@ export function App() {
                         <div style={{ fontWeight: 700, fontSize: '0.76rem' }}>
                           {d.speakerName} & {d.listenerName} · {d.topic}
                         </div>
-                        <div>“{d.lines[0]?.text}”</div>
+                        <div>{aiLines[d.id] ?? `“${d.lines[0]?.text}”`}</div>
                         {d.consequence && (
                           <div style={{ fontSize: '0.72rem', color: 'var(--azulejo)', marginTop: 2 }}>
                             → {d.consequence}
@@ -408,6 +436,7 @@ export function App() {
           </div>
         )}
 
+        {activeTab === 'visitantes' && <VisitorsPanel world={world} />}
         {activeTab === 'residentes' && (
           <ResidentsList
             world={world}

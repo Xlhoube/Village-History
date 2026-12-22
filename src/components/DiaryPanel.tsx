@@ -19,6 +19,7 @@ const CATEGORY_LABELS: Record<DiaryCategory, string> = {
   tempo: 'Tempo',
   evolucao: 'Evolução',
   destino: 'Mão do destino',
+  visitante: 'Visitantes',
 }
 
 export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {

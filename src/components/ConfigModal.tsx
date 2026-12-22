@@ -1,6 +1,7 @@
 import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
-import { useState } from 'react'
-import type { SimulationConfig, TimeMode, WorldState } from '../types/simulation'
+import { useEffect, useState } from 'react'
+import { fetchBrainStatus, isAiEnabled, setAiEnabled, type BrainStatus } from '../engine/aiBrain'
+import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '../types/simulation'
 
 interface ConfigModalProps {
   world: WorldState
@@ -27,6 +28,9 @@ export function ConfigModal({
   const [confirmReset, setConfirmReset] = useState(false)
   const [weatherTesting, setWeatherTesting] = useState(false)
   const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
+  const [aiOn, setAiOn] = useState(isAiEnabled())
+  const [brain, setBrain] = useState<BrainStatus | null>(null)
+  useEffect(() => { void fetchBrainStatus().then(setBrain).catch(() => setBrain(null)) }, [])
 
   const handleTestWeather = async () => {
     setWeatherTesting(true)
@@ -205,6 +209,29 @@ export function ConfigModal({
           </label>
         </div>
 
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>Visitantes externos (comboio e barco)</div>
+          <div className="form-row"><label>Frequência</label>
+            <select className="select" value={draft.visitorFrequency ?? 'normal'} onChange={(e)=>setDraft({...draft, visitorFrequency: e.target.value as VisitorFrequency})}>
+              <option value="raro">Raro</option><option value="normal">Normal</option><option value="frequente">Frequente</option>
+            </select></div>
+          <div className="form-row"><label>Máximo simultâneo: {draft.maxVisitors ?? 8}</label>
+            <input type="range" min={1} max={20} value={draft.maxVisitors ?? 8} onChange={(e)=>setDraft({...draft, maxVisitors: Number(e.target.value)})} /></div>
+          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.circusEnabled ?? true} onChange={(e)=>setDraft({...draft, circusEnabled:e.target.checked})} /> Circo itinerante</label></div>
+          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.touristsEnabled ?? true} onChange={(e)=>setDraft({...draft, touristsEnabled:e.target.checked})} /> Turistas</label></div>
+        </div>
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>🧠 Cérebro da aldeia (IA no servidor)</div>
+          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
+            <input type="checkbox" checked={aiOn} onChange={(e)=>{setAiOn(e.target.checked); setAiEnabled(e.target.checked)}} />
+            Diálogos gerados por IA (Gemini → OpenRouter → templates)</label></div>
+          <div style={{fontSize:'0.76rem',color:'var(--text-secondary)'}}>
+            {brain ? (brain.configured
+              ? `Ligado · Gemini ${brain.usedToday.gemini}/${brain.budgets.gemini} hoje · OpenRouter ${brain.usedToday.openrouter}/${brain.budgets.openrouter} hoje`
+              : 'Sem chaves configuradas na Vercel — a aldeia usa templates (ver README).')
+              : 'Estado indisponível (API não respondeu) — templates assumem.'}
+          </div>
+        </div>
         {confirmReset && (
           <div className="info-box" style={{ background: 'var(--perigo-soft)', borderColor: '#f3c1bd', marginBottom: 12 }}>
             <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--perigo)', marginBottom: 4 }}>

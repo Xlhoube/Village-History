@@ -99,6 +99,8 @@ export type LocationType =
   | 'praia'
   | 'oficina_grafica'
   | 'paragem_autocarro'
+  | 'estacao_comboio'
+  | 'cais'
   | 'cemiterio'
   | 'pesca'
 
@@ -421,6 +423,7 @@ export type DiaryCategory =
   | 'tempo'
   | 'evolucao'
   | 'destino'
+  | 'visitante'
 
 /** Registo da crónica automática */
 export interface DiaryEntry {
@@ -484,7 +487,19 @@ export interface PhotoSnapshot {
 }
 
 /** Tipos de intervenção permitidos na "Mão do Destino" (apenas circunstâncias) */
-export type DestinyAction = 'temporal' | 'turistas' | 'lotaria' | 'avaria'
+export type DestinyAction = 'temporal' | 'turistas' | 'lotaria' | 'avaria' | 'visita'
+
+/** Tipos de visitante externo (v3) */
+export type VisitorKind = 'parente'|'turista'|'circo'|'feirante'|'musico'|'emigrante'|'tecnico'|'noivo'
+export type VisitorFrequency = 'raro'|'normal'|'frequente'
+/** Visitante externo presente na aldeia */
+export interface Visitor {
+ id:string; name:string; firstName:string; lastName:string; gender:'F'|'M'; age:number;
+ kind:VisitorKind; origin:string; reason:string; transport:'comboio'|'barco';
+ arrivalTick:number; departureTick:number; hostResidentId:string|null; lodgingLocationId:string;
+ locationId:string; x:number; y:number; money:number; spent:number; temperament:Temperament;
+ status:'a_chegar'|'presente'|'a_partir'; knownFace:boolean; promiseToReturn:boolean;
+}
 
 /** Estado de pontos e cooldown da Mão do Destino */
 export interface DestinyState {
@@ -551,6 +566,10 @@ export interface SimulationConfig {
   maxDiaryEntries: number
   /** Máximo de memórias por residente */
   maxMemoriesPerResident: number
+  visitorFrequency: VisitorFrequency
+  maxVisitors: number
+  circusEnabled: boolean
+  touristsEnabled: boolean
 }
 
 /** Velocidades suportadas */
@@ -590,6 +609,7 @@ export interface WorldState {
   edges: PathEdge[]
   services: Service[]
   residents: Resident[]
+  visitors: Visitor[]
   activeDialogues: ActiveDialogue[]
   rumors: Rumor[]
   activeEvents: VillageEvent[]
@@ -612,6 +632,7 @@ export interface WorldState {
     summary: number
     newspaper: number
     photo: number
+    visitor: number
   }
   todayCashCirculation: number
   lastStatsDayKey: string

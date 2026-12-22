@@ -262,6 +262,15 @@ export class VillageCanvasController {
       drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving)
     }
 
+    // 6b. Visitantes externos (marcador distintivo 🎒/🎪)
+    for (const v of world.visitors ?? []) {
+      const vx = v.x * TILE_SIZE, vy = v.y * TILE_SIZE
+      ctx.save(); ctx.font = '13px sans-serif'; ctx.textAlign = 'center'
+      ctx.fillText(v.kind === 'circo' ? '🎪' : '🎒', vx, vy - 6)
+      ctx.font = '600 8px sans-serif'; ctx.fillStyle = 'rgba(60,40,10,0.85)'
+      ctx.fillText(v.firstName, vx, vy + 12); ctx.restore()
+    }
+
     // 7. Etiquetas subtis dos locais principais
     this.drawLabels(ctx, world)
 

@@ -42,6 +42,10 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   maxDiaryEntries: 500,
   /** Limite de memórias episódicas guardadas por residente */
   maxMemoriesPerResident: 45,
+  visitorFrequency: 'normal',
+  maxVisitors: 8,
+  circusEnabled: true,
+  touristsEnabled: true,
 }
 
 /** Calcula o intervalo real em milissegundos para avançar 1 hora simulada */
@@ -58,7 +62,7 @@ export function getEffectiveTickMs(config: SimulationConfig, speed: SimSpeed): n
 }
 
 /** Versão do esquema de persistência JSON/IndexedDB */
-export const WORLD_SCHEMA_VERSION = 2
+export const WORLD_SCHEMA_VERSION = 3
 
 /** Limite de pontos guardados para os gráficos históricos */
 export const MAX_STATS_HISTORY = 2000

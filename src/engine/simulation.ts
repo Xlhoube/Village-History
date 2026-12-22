@@ -26,6 +26,7 @@ import { stepEvolution } from './evolution'
 import { stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
 import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
+import { stepVisitors } from './visitors'
 import { createInitialWeather, stepWeather } from './weather'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
@@ -64,6 +65,7 @@ export function createInitialWorld(
     edges,
     services,
     residents,
+    visitors: [],
     activeDialogues: [],
     rumors: [],
     activeEvents: [],
@@ -92,6 +94,7 @@ export function createInitialWorld(
       summary: 0,
       newspaper: 0,
       photo: 0,
+      visitor: 0,
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
@@ -187,6 +190,7 @@ export function stepTick(state: WorldState): void {
     })
   }
 
+  stepVisitors(state, newDay)
   stepEvents(state, newDay)
   stepLifecycle(state, newDay, newMonth)
   stepEconomy(state, newDay)

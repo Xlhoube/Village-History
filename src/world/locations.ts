@@ -202,6 +202,8 @@ export function createInitialLocations(): { locations: Location[]; edges: PathEd
       description: 'Ligação horária de autocarro ao centro de Vila Nova de Gaia e Porto.',
     },
 
+    { id:'estacao_comboio', name:'Estação de Valadares', type:'estacao_comboio', x:56,y:24,w:6,h:4,doorX:56,doorY:26,capacity:20,isOutdoor:false,facadeColor:'#e9e2d4',accentColor:'#7a4a21',description:'Comboios para Gaia e Porto; chegadas às 09:00 e 15:00.' },
+    { id:'cais', name:'Cais / Embarcadouro', type:'cais', x:5,y:5,w:6,h:4,doorX:11,doorY:7,capacity:16,isOutdoor:true,description:'Barcos de passageiros; chegadas às 11:00 e 17:00, suspensos com temporal.' },
     // Casas residenciais típicas (paredes caiadas, barra de cor, telhado terracota)
     {
       id: 'casa_1',
@@ -379,6 +381,8 @@ export function createInitialLocations(): { locations: Location[]; edges: PathEd
   connect('casa_6', 'cemiterio', [{ x: 42, y: 30 }, { x: 42, y: 33 }])
   connect('igreja', 'cemiterio', [{ x: 34, y: 30 }, { x: 34, y: 33 }])
   connect('casa_6', 'centro_saude', [{ x: 47, y: 25 }])
+  connect('estacao_comboio', 'paragem_autocarro', [{ x: 54, y: 28 }])
+  connect('cais', 'praia', [{ x: 12, y: 10 }, { x: 12, y: 18 }])
   connect('casa_2', 'praia', [{ x: 14, y: 14 }, { x: 14, y: 22 }])
 
   return { locations, edges }
