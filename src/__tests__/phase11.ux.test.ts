@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import app from '../App.tsx?raw'
 import config from '../components/ConfigModal.tsx?raw'
-import destiny from '../components/DestinyModal.tsx?raw'
+import destiny from '../components/GovernmentModal.tsx?raw'
 import modal from '../components/Modal.tsx?raw'
 import residentInspector from '../components/ResidentInspector.tsx?raw'
 import residents from '../components/ResidentsList.tsx?raw'

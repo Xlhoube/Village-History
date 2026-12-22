@@ -76,43 +76,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   if (pop >= 16 && avgWealth >= 950) {
     const nextBiz = NEW_BUSINESSES.find((b) => !state.services.some((s) => s.id === b.id))
     const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600)
-    if (nextBiz && founder) {
-      state.services.push({
-        id: nextBiz.id,
-        name: nextBiz.name,
-        type: nextBiz.type,
-        locationId: nextBiz.locationId,
-        ownerId: founder.id,
-        employeeIds: [],
-        openHour: 9,
-        closeHour: 19,
-        openDays: [1, 2, 3, 4, 5, 6],
-        isOpen: true,
-        closedReason: null,
-        stock: {
-          produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
-        },
-        cash: 450,
-        hourlyWage: 7,
-        serviceFee: nextBiz.fee,
-        dailyRevenue: 0,
-        dailyExpenses: 0,
-        todayCustomerIds: [],
-        totalCustomers: 0,
-        insolvencyDays: 0,
-        permanentlyClosed: false,
-      })
-      founder.workplaceServiceId = nextBiz.id
-      founder.profession = `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
-      addDiaryEntry(state, {
-        category: 'evolucao',
-        title: `Novo negócio: abriu ${nextBiz.name}!`,
-        text: `${founder.name} inaugurou ${nextBiz.name} para acompanhar o crescimento de ${state.villageName}.`,
-        residentIds: [founder.id],
-        locationId: nextBiz.locationId,
-        isMilestone: true,
-      })
-    }
+    if (nextBiz && founder) openNextBusiness(state, founder)
   }
 
   // Sustentabilidade dos negócios privados
@@ -138,7 +102,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   }
 }
 
-function buildNewHouse(
+export function buildNewHouse(
   state: WorldState,
   slot: { x: number; y: number; doorX: number; doorY: number; connectTo: string }
 ): void {
@@ -206,4 +170,52 @@ function buildNewHouse(
     locationId: id,
     isMilestone: true,
   })
+}
+
+/** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
+export function nextBusinessAvailable(state: WorldState) {
+  return NEW_BUSINESSES.find((b) => !state.services.some((s) => s.id === b.id)) ?? null
+}
+
+/** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
+export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }): Service | null {
+  const nextBiz = nextBusinessAvailable(state)
+  if (!nextBiz) return null
+  const service: Service = {
+    id: nextBiz.id,
+    name: nextBiz.name,
+    type: nextBiz.type,
+    locationId: nextBiz.locationId,
+    ownerId: founder.id,
+    employeeIds: [],
+    openHour: 9,
+    closeHour: 19,
+    openDays: [1, 2, 3, 4, 5, 6],
+    isOpen: true,
+    closedReason: null,
+    stock: {
+      produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
+    },
+    cash: 450,
+    hourlyWage: 7,
+    serviceFee: nextBiz.fee,
+    dailyRevenue: 0,
+    dailyExpenses: 0,
+    todayCustomerIds: [],
+    totalCustomers: 0,
+    insolvencyDays: 0,
+    permanentlyClosed: false,
+  }
+  state.services.push(service)
+  founder.workplaceServiceId = nextBiz.id
+  founder.profession = `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
+  addDiaryEntry(state, {
+    category: 'evolucao',
+    title: `Novo negócio: abriu ${nextBiz.name}!`,
+    text: `${founder.name} inaugurou ${nextBiz.name} para acompanhar o crescimento de ${state.villageName}.`,
+    residentIds: [founder.id],
+    locationId: nextBiz.locationId,
+    isMilestone: true,
+  })
+  return service
 }

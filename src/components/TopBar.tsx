@@ -12,7 +12,7 @@ import {
   Pause,
   Play,
   Settings,
-  Sparkles,
+  Landmark,
   Sun,
   Thermometer,
   Upload,
@@ -37,7 +37,7 @@ interface TopBarProps {
   onExport: () => void
   onOpenImport: () => void
   onOpenConfig: () => void
-  onOpenDestiny: () => void
+  onOpenGovernment: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
   musicEnabled: boolean
@@ -67,7 +67,7 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
 /**
  * Barra superior em duas linhas com papéis claros:
  *  1. identidade da aldeia + estado (data/hora, tempo) + Menu
- *  2. controlos do tempo (velocidade e saltos) + Mão do Destino
+ *  2. controlos do tempo (velocidade e saltos) + Governo Local
  * Tudo o resto (Entrada, Música, Tema, Instalar, Exportar/Importar,
  * Definições) vive no Menu, agrupado por secções — em vez de uma
  * fila única de botões espalhados.
@@ -80,7 +80,7 @@ export function TopBar({
   onExport,
   onOpenImport,
   onOpenConfig,
-  onOpenDestiny,
+  onOpenGovernment,
   theme,
   onThemeChange,
   musicEnabled,
@@ -289,10 +289,10 @@ export function TopBar({
           </button>
         </div>
 
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino" aria-label={`Mão do Destino, ${world.destiny.points} pontos`}>
-          <Sparkles size={14} aria-hidden="true" />
-          <span className="destiny-label">Destino</span>
-          <span className="destiny-points" aria-hidden="true">{world.destiny.points}</span>
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${world.government?.budget ?? 0} euros${world.pendingDecision ? ', pedido pendente' : ''}`}>
+          <Landmark size={14} aria-hidden="true" />
+          <span className="destiny-label">Governo</span>
+          <span className="destiny-points" aria-hidden="true">{world.pendingDecision ? '!' : `${world.government?.budget ?? 0}€`}</span>
         </button>
       </div>
     </header>

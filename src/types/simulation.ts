@@ -426,6 +426,7 @@ export type DiaryCategory =
   | 'tempo'
   | 'evolucao'
   | 'destino'
+  | 'governo'
   | 'visitante'
 
 /** Registo da crónica automática */
@@ -489,7 +490,7 @@ export interface PhotoSnapshot {
   caption: string
 }
 
-/** Tipos de intervenção permitidos na "Mão do Destino" (apenas circunstâncias) */
+/** Legado: ações da antiga Mão do Destino (só para migração de saves) */
 export type DestinyAction = 'temporal' | 'turistas' | 'lotaria' | 'avaria' | 'visita'
 
 /** Tipos de visitante externo (v3) */
@@ -504,9 +505,13 @@ export interface Visitor {
  status:'a_chegar'|'presente'|'a_partir'; knownFace:boolean; promiseToReturn:boolean;
 }
 
-/** Estado de pontos e cooldown da Mão do Destino */
+/** Legado da Mão do Destino: pontos antigos convertem em orçamento da Junta */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
-export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:'subsidio_servico'|'ajuda_residente'|'festa'|'visita'; targetId?:string; cost:number }
+export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'
+/** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
+export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string }
+/** Governo Local: orçamento da Junta e registo de deliberações. */
+export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[] }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
 export interface BillboardCampaign {
@@ -572,7 +577,7 @@ export interface SimulationConfig {
   traitDriftRate: number
   /** Localização da meteorologia real (Open-Meteo) */
   weatherLocation: WeatherLocation
-  /** Desativa cooldown semanal da Mão do Destino (útil para testes) */
+  /** Desativa prazos/cooldown das propostas do Governo Local (útil para testes) */
   destinyCooldownDisabled?: boolean
   /** Máximo de entradas não-marco no diário */
   maxDiaryEntries: number
@@ -632,6 +637,7 @@ export interface WorldState {
   newspapers: NewspaperEdition[]
   photos: PhotoSnapshot[]
   destiny: DestinyState
+  government?: GovernmentState
   statsHistory: StatsSnapshot[]
   juntaPresidentId: string | null
   counters: {

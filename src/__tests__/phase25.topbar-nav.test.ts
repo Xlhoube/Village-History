@@ -14,11 +14,11 @@ describe('Refinamento barra/navegação mobile', () => {
     expect(topBar).toContain('className="clock-time"')
   })
 
-  it('Destino rotulado e alvos do tempo largos', () => {
+  it('Governo rotulado e alvos do tempo largos', () => {
     expect(css).toContain('grid-template-areas:"speed speed" "step destiny"')
     expect(css).toContain('.speed-btn,.step-btn{flex:1 1 0;min-width:0;min-height:44px')
     expect(css).toContain('.destiny-label{display:inline}')
-    expect(topBar).toContain('<span className="destiny-label">Destino</span>')
+    expect(topBar).toContain('<span className="destiny-label">Governo</span>')
   })
 
   it('secções em grelha 3×3, Famílias antes de Ajuda com ícone', () => {

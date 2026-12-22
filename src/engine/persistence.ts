@@ -7,6 +7,7 @@ import { createInitialLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
+import { ensureGovernment } from './government'
 import { backfillAchievements } from './achievements'
 
 /** JPEG sólido (canvas capturado antes do 1.º render) é minúsculo vs foto real do mapa. */
@@ -131,6 +132,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     photos: Array.isArray(raw.photos) ? raw.photos.filter((p) => !isLikelyBlankPhotoDataUrl(p?.dataUrl)) : [],
     wallPosts: Array.isArray(raw.wallPosts) ? raw.wallPosts : [],
     pendingDecision: raw.pendingDecision ?? null,
+    government: raw.government ?? undefined,
     lastDecisionTick: raw.lastDecisionTick ?? -9999,
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
     campaign: raw.campaign ?? null,
@@ -161,6 +163,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   // pela próxima segunda-feira / próximo dia / próximo marco.
   ensureReflections(migrated)
   ensureWallPosts(migrated)
+  ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
   backfillAchievements(migrated)
   return migrated
 }

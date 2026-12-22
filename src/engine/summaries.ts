@@ -25,7 +25,7 @@ export function generateDailySummary(state: WorldState, year: number, month: num
   // Resumo gerado à meia-noite: contar serviços em funcionamento, não os abertos nesse instante
   const openServices = state.services.filter((sv) => !sv.permanentlyClosed).length
   const notable = entries
-    .filter((d) => d.isMilestone || d.category === 'evento' || d.category === 'relacao' || d.category === 'destino' || d.category === 'economia' || d.category === 'visitante')
+    .filter((d) => d.isMilestone || d.category === 'evento' || d.category === 'relacao' || (d.category === 'destino' || d.category === 'governo') || d.category === 'economia' || d.category === 'visitante')
     .slice(0, 5)
     .map((d) => d.title)
 
@@ -91,7 +91,7 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
   const minTick = Math.max(0, clock.totalTicks - 24 * 7)
   const weekEntries = state.diary.filter((d) => d.tick >= minTick)
   const highlights = weekEntries
-    .filter((d) => d.isMilestone || d.category === 'relacao' || d.category === 'evento' || d.category === 'destino' || d.category === 'economia' || d.category === 'visitante')
+    .filter((d) => d.isMilestone || d.category === 'relacao' || d.category === 'evento' || (d.category === 'destino' || d.category === 'governo') || d.category === 'economia' || d.category === 'visitante')
     .slice(0, 6)
     .map((d) => `${d.title} (${String(d.day).padStart(2, '0')}/${String(d.month).padStart(2, '0')})`)
 

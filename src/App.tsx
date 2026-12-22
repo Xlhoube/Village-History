@@ -2,7 +2,7 @@ import { BarChart3, BookOpen, CircleHelp, GitFork, Map as MapIcon, Newspaper, St
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ConfigModal } from './components/ConfigModal'
 import { Modal } from './components/Modal'
-import { DestinyModal } from './components/DestinyModal'
+import { GovernmentModal } from './components/GovernmentModal'
 import { DiaryPanel } from './components/DiaryPanel'
 import { FamilyTreePanel } from './components/FamilyTreePanel'
 import { NewspaperPanel } from './components/NewspaperPanel'
@@ -30,7 +30,6 @@ import { SimulationBridge } from './engine/simBridge'
 import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier } from './notifications'
 import type {
   AwaySummary,
-  DestinyAction,
   NewResidentInput,
   PhotoSnapshot,
   SimSpeed,
@@ -66,7 +65,7 @@ export function App() {
   })
   const [resetCameraSignal, setResetCameraSignal] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
-  const [destinyOpen, setDestinyOpen] = useState(false)
+  const [governmentOpen, setGovernmentOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -536,7 +535,7 @@ export function App() {
         onExport={handleExport}
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
-        onOpenDestiny={() => setDestinyOpen(true)}
+        onOpenGovernment={() => setGovernmentOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
         musicEnabled={music.enabled}
@@ -545,12 +544,13 @@ export function App() {
       />
 
       {world.pendingDecision && (
-        <section className="card" role="alertdialog" aria-label="Carta de decisão" style={{borderColor:'var(--accent,#b7791f)',margin:'10px 0'}}>
-          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🃏 Carta de decisão · Mão do Destino ({world.destiny.points} pontos)</div>
+        <section className="card" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
+          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {world.government?.budget ?? 0}€)</div>
           <h2 className="panel-title">{world.pendingDecision.title}</h2>
           <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>
+          {world.pendingDecision.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Se aprovares: {world.pendingDecision.consequence}</p>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button type="button" className="btn primary" disabled={world.destiny.points<world.pendingDecision.cost} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−1 ponto)</button>
+            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(world.pendingDecision.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−{world.pendingDecision.budgetCost}€)</button>
             <button type="button" className="btn" onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}</button>
           </div>
         </section>
@@ -762,11 +762,11 @@ export function App() {
         />
       )}
 
-      {destinyOpen && (
-        <DestinyModal
+      {governmentOpen && (
+        <GovernmentModal
           world={world}
-          onInvoke={(action: DestinyAction) => bridgeRef.current?.invokeDestiny(action)}
-          onClose={() => setDestinyOpen(false)}
+          onResolve={(approve: boolean) => bridgeRef.current?.resolveDecision(approve)}
+          onClose={() => setGovernmentOpen(false)}
         />
       )}
 

@@ -2,7 +2,6 @@
 
 import type {
   AwaySummary,
-  DestinyAction,
   NewResidentInput,
   PhotoSnapshot,
   SimSpeed,
@@ -10,7 +9,6 @@ import type {
   WorldState,
 } from '../types/simulation'
 import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs, preserveStepProgress } from './config'
-import { invokeDestiny } from './destiny'
 import { resolveDecision } from './decisions'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -166,14 +164,6 @@ export class SimulationBridge {
     else if (this.fallbackWorld) {
       removeResidentById(this.fallbackWorld, id)
       this.onState({ ...this.fallbackWorld }, null, 'Residente removido da aldeia.')
-    }
-  }
-
-  invokeDestiny(action: DestinyAction): void {
-    if (this.worker) this.worker.postMessage({ type: 'INVOKE_DESTINY', action })
-    else if (this.fallbackWorld) {
-      const res = invokeDestiny(this.fallbackWorld, action, Date.now())
-      this.onState({ ...this.fallbackWorld }, null, res.message)
     }
   }
 

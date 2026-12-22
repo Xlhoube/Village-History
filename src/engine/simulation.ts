@@ -1,5 +1,5 @@
 // Orquestrador mestre da simulação "Aldeia Viva" (v2)
-// Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Mão do Destino.
+// Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Governo Local.
 
 import type { AwaySummary, SimulationConfig, WorldState } from '../types/simulation'
 import { createInitialResidents } from '../agents/initialResidents'
@@ -18,7 +18,7 @@ import {
   MAP_WIDTH,
   WORLD_SCHEMA_VERSION,
 } from './config'
-import { regenerateDestinyPoints } from './destiny'
+import { ensureGovernment } from './government'
 import { addDiaryEntry } from './diary'
 import { stepEconomy } from './economy'
 import { stepEvents } from './events'
@@ -142,6 +142,7 @@ export function createInitialWorld(
   }
   ensureReflections(state,24*7) // devida na 1.ª semana
   ensureWallPosts(state)
+  ensureGovernment(state)
   ensureBillboards(state,false)
   backfillAchievements(state)
   stepEvolution(state, true)
@@ -234,7 +235,7 @@ export function stepTicks(state: WorldState, count: number): void {
  * converte o tempo real decorrido em ticks simulados e gera relatório "Enquanto estiveste fora...".
  */
 export function applyOfflineCatchUp(state: WorldState, nowMs = Date.now()): AwaySummary | null {
-  regenerateDestinyPoints(state, nowMs)
+  ensureGovernment(state)
   if (state.isPaused || state.speed === 0 || !state.lastRealTimestampMs) {
     state.lastRealTimestampMs = nowMs
     return null

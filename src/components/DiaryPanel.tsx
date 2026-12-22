@@ -21,7 +21,8 @@ const CATEGORY_LABELS: Record<DiaryCategory, string> = {
   saude: 'Saúde',
   tempo: 'Tempo',
   evolucao: 'Evolução',
-  destino: 'Mão do destino',
+  destino: 'Governo Local',
+  governo: 'Governo Local',
   visitante: 'Visitantes',
 }
 

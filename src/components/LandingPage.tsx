@@ -44,8 +44,8 @@ const FEATURES = [
   },
   {
     icon: Sparkles,
-    title: 'Mão do Destino, com moderação',
-    text: 'Uma intervenção rara de vez em quando — crias a circunstância, quem decide são eles.',
+    title: 'Governo Local',
+    text: 'Os habitantes pedem à Junta: uma casa, um serviço, obras. Tu deliberas com o orçamento da aldeia.',
   },
 ]
 
@@ -167,7 +167,7 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
             <p className="landing-lede">
               Uma aldeia costeira que vive sozinha: <strong>1 hora real = 1 dia na aldeia</strong>,
               mesmo com a página fechada. Tu observas, segues quem quiseres — e, muito de vez em
-              quando, dás um empurrãozinho ao destino.
+              quando, deliberas na Junta os pedidos dos habitantes.
             </p>
 
             {world && hasSave ? (

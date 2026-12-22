@@ -245,7 +245,7 @@ export function ConfigModal({
               checked={Boolean(draft.destinyCooldownDisabled)}
               onChange={(e) => setDraft({ ...draft, destinyCooldownDisabled: e.target.checked })}
             />
-            Desativar cooldown da Mão do Destino (apenas para testes)
+            Desativar prazos das propostas do Governo Local (apenas para testes)
           </label>
         </div>
 

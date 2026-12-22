@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeEasterDate, getHolidayDetails } from '../engine/clock'
 import { DEFAULT_CONFIG, getEffectiveTickMs } from '../engine/config'
-import { canInvokeDestiny, invokeDestiny } from '../engine/destiny'
+import { ensureGovernment } from '../engine/government'
 import { stepEconomy } from '../engine/economy'
 import { addCustomResident, removeResidentById } from '../engine/lifecycle'
 import { applyRealWeatherToWorld, mapWmoCodeToCondition } from '../engine/realWeather'
@@ -145,14 +145,10 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
     expect(state.residents.some((r) => r.id === custom.id)).toBe(false)
   })
 
-  it('aplica limites e cooldown semanal na Mão do Destino', () => {
+  it('Governo Local: pontos antigos convertem em orçamento da Junta', () => {
     const state = createInitialWorld({}, 42)
-    const now = Date.now()
-    const first = invokeDestiny(state, 'lotaria', now)
-    expect(first.ok).toBe(true)
-    expect(state.diary.some((d) => d.category === 'destino')).toBe(true)
-    // Segunda tentativa imediata deve ser bloqueada pelo cooldown de 1 semana real
-    const second = canInvokeDestiny(state, 'turistas', now + 1000)
-    expect(second.allowed).toBe(false)
+    const gov = ensureGovernment(state)
+    expect(gov.budget).toBe(600 + state.destiny.points * 250)
+    expect(state.juntaPresidentId).toBeTruthy()
   })
 })

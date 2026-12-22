@@ -2,7 +2,6 @@
 
 import type {
   AwaySummary,
-  DestinyAction,
   NewResidentInput,
   PhotoSnapshot,
   SimSpeed,
@@ -10,7 +9,6 @@ import type {
   WorldState,
 } from '../types/simulation'
 import { MAX_PHOTOS, applySpeedChange, clockProgressAt, preserveStepProgress } from './config'
-import { invokeDestiny } from './destiny'
 import { resolveDecision } from './decisions'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -28,7 +26,6 @@ export type WorkerIncomingMessage =
   | { type: 'RENAME_RESIDENT'; id: string; firstName: string; lastName: string }
   | { type: 'ADD_RESIDENT'; input: NewResidentInput }
   | { type: 'REMOVE_RESIDENT'; id: string }
-  | { type: 'INVOKE_DESTINY'; action: DestinyAction }
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
   | { type: 'RESOLVE_DECISION'; approve: boolean }
 
@@ -143,12 +140,6 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       if (!world) return
       removeResidentById(world, msg.id)
       emitState(null, 'Residente removido da aldeia.')
-      break
-    }
-    case 'INVOKE_DESTINY': {
-      if (!world) return
-      const res = invokeDestiny(world, msg.action, Date.now())
-      emitState(null, res.message)
       break
     }
     case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }

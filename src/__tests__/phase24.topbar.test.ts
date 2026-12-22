@@ -3,7 +3,7 @@ import topBar from '../components/TopBar.tsx?raw'
 import css from '../index.css?raw'
 
 describe('Barra superior redesenhada: duas linhas com papéis claros', () => {
-  it('linha 1 identidade/estado/Menu, linha 2 tempo/Destino', () => {
+  it('linha 1 identidade/estado/Menu, linha 2 tempo/Governo', () => {
     expect(topBar).toContain('className="topbar-main"')
     expect(topBar).toContain('className="time-controls"')
     expect(topBar).not.toContain('controls-group')
