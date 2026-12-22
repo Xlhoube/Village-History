@@ -5,6 +5,7 @@ import type {
   NewResidentInput,
   PhotoSnapshot,
   SimulationConfig,
+  VillageSetup,
   WorldState,
 } from '../types/simulation'
 import {
@@ -21,7 +22,7 @@ import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation
 
 export type WorkerIncomingMessage =
   | { type: 'INIT'; state: WorldState | null; config?: Partial<SimulationConfig>; seed?: number }
-  | { type: 'RESET'; config?: Partial<SimulationConfig>; seed?: number; villageName?: string }
+  | { type: 'RESET'; config?: Partial<SimulationConfig>; seed?: number; villageName?: string; setup?: VillageSetup }
   | { type: 'IMPORT'; state: WorldState }
   | { type: 'UPDATE_CONFIG'; config: Partial<SimulationConfig> }
   | { type: 'APPLY_REAL_WEATHER'; reading: RealWeatherReading }
@@ -93,7 +94,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       break
     }
     case 'RESET':
-      world = createInitialWorld(msg.config, msg.seed ?? Date.now(), new Date(), msg.villageName)
+      world = createInitialWorld(msg.config, msg.seed ?? Date.now(), new Date(), msg.villageName, msg.setup)
       emitState()
       restartTimer()
       break

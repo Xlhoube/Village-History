@@ -19,7 +19,9 @@ import { isAiEnabled, requestAiDialogue, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
-import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier } from './notifications'
+import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
+import { buildSetupConfig } from './engine/biomes'
+import type { SetupChoices } from './components/SetupMenu'
 import type {
   AwaySummary,
   NewResidentInput,
@@ -481,6 +483,23 @@ export function App() {
     }
   }
 
+  const handleCreateVillage = async (choices: SetupChoices) => {
+    const { setup } = choices
+    setTheme(choices.theme)
+    applyMusicPrefs(choices.music, false)
+    const prefs = readNotificationPrefs()
+    storeNotificationPrefs({ ...prefs, enabled: choices.notifications })
+    if (choices.notifications && 'Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission() } catch { /* fica desligado no browser */ }
+    }
+    await clearSavedWorld()
+    setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
+    setAwaySummary(null); setHasSave(true)
+    bridgeRef.current?.reset(buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
+    enterVillage()
+    showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
+  }
+
   if (showLanding) {
     return (
       <LandingPage
@@ -491,6 +510,7 @@ export function App() {
         theme={theme}
         onThemeChange={setTheme}
         onEnter={enterVillage}
+        onCreateVillage={(c) => { void handleCreateVillage(c) }}
       />
     )
   }

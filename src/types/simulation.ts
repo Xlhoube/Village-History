@@ -590,7 +590,38 @@ export interface StatsSnapshot {
 }
 
 /** Parâmetros configuráveis pelo utilizador */
+export type BiomeId = 'costa' | 'montanha' | 'planicie' | 'floresta'
+export type DifficultyId = 'tranquila' | 'normal' | 'desafiante'
+
+/** Identidade/recursos da aldeia — base para rede multi-aldeia e comércio futuro. */
+export interface VillageProfile {
+  id: string
+  biome: BiomeId
+  difficulty: DifficultyId
+  foundedAtRealMs: number
+  /** Stock inicial/especialidades (peixe, queijo, cereais, madeira…) p/ comércio entre aldeias. */
+  resources: Record<string, number>
+  specialties: string[]
+  lacks: string[]
+  /** IDs de aldeias parceiras (futuro: rede multi-aldeia). */
+  tradePartners: string[]
+  /** Seed do layout procedural — cada aldeia tem desenho único. */
+  layoutSeed?: number
+  layoutFingerprint?: string
+}
+
+export interface ResidentSetupOverride { firstName?: string; temperament?: Temperament }
+export interface VillageSetup {
+  villageName: string
+  biome: BiomeId
+  difficulty: DifficultyId
+  residentOverrides?: ResidentSetupOverride[]
+  knownLayoutFingerprints?: string[]
+}
+
 export interface SimulationConfig {
+  biome?: BiomeId
+  difficulty?: DifficultyId
   /** Número inicial de residentes ao reiniciar (12 a 16+) */
   initialResidentCount: number
   /** Multiplicador da probabilidade de nascimento */
@@ -693,6 +724,7 @@ export interface WorldState {
   lodgingStats?: { unmetVisitors:number; unmetNights:number; lastUnmetTick:number; totalLodgingRevenue:number }
   /** Pressões/problemas detetados automaticamente a partir dos dados da aldeia */
   villageProblems?: VillageProblem[]
+  villageProfile?: VillageProfile
 }
 
 /** Problema estrutural detetado pelo sistema de monitorização da aldeia */

@@ -1,10 +1,11 @@
-import { BookOpen, CloudRain, GitFork, Moon, Music, Sparkles, Sun, TrainFront, Users, Volume2, VolumeX, Waves } from 'lucide-react'
+import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Users, Waves } from 'lucide-react'
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
+import { SetupMenu, type SetupChoices } from './SetupMenu'
 
 interface LandingPageProps {
   world: WorldState | null
@@ -14,6 +15,7 @@ interface LandingPageProps {
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
   onEnter: () => void
+  onCreateVillage: (choices: SetupChoices) => void
 }
 
 const FEATURES = [
@@ -137,7 +139,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter }: LandingPageProps) {
+export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage }: LandingPageProps) {
   const population = world ? world.residents.filter((r) => r.alive && !r.emigrated).length : 0
   const lastEntry = world?.diary[0]
   const headline = world?.newspapers[0]?.leadHeadline
@@ -194,24 +196,16 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
             )}
 
             <div className="landing-actions">
-              <button id="landing-entrar" type="button" className="btn primary landing-enter" onClick={onEnter} autoFocus>
-                {hasSave ? 'Continuar a observar' : 'Entrar na aldeia'}
-              </button>
-              <div className="landing-music">
-                <button type="button" className="btn" aria-pressed={music.enabled}
-                  onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
-                  {music.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                  Música ambiente {music.enabled ? 'ligada' : 'desligada'}
-                </button>
-                <label className="landing-volume">
-                  <Music size={14} aria-hidden="true" />
-                  <span className="sr-only">Volume da música ambiente</span>
-                  <input type="range" min={0} max={100} value={Math.round(music.volume * 100)}
-                    disabled={!music.enabled}
-                    aria-label="Volume da música ambiente"
-                    onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
-                </label>
-              </div>
+              <SetupMenu
+                hasSave={hasSave}
+                currentVillageName={world?.villageName}
+                music={music}
+                onMusicChange={onMusicChange}
+                theme={theme}
+                onThemeChange={onThemeChange}
+                onContinue={onEnter}
+                onCreate={onCreateVillage}
+              />
               <InstallButton />
               <p className="landing-music-note">
                 {music.enabled

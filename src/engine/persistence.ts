@@ -8,6 +8,7 @@ import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
 import { ensureGovernment } from './government'
+import { ensureVillageProfile } from './biomes'
 import { ensureEducation } from './education'
 import { backfillAchievements } from './achievements'
 
@@ -184,6 +185,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   normalizeLegacyTimeState(migrated, now)
   ensureReflections(migrated)
   ensureWallPosts(migrated)
+  ensureVillageProfile(migrated) // perfil/bioma p/ multi-aldeia, sem tocar no progresso
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
   ensureEducation(migrated) // percurso académico: jovens em curso, adultos qualificados
   backfillAchievements(migrated)

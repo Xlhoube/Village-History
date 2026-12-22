@@ -5,6 +5,7 @@ import type {
   NewResidentInput,
   PhotoSnapshot,
   SimulationConfig,
+  VillageSetup,
   WorldState,
 } from '../types/simulation'
 import {
@@ -98,10 +99,10 @@ export class SimulationBridge {
     schedule()
   }
 
-  reset(config?: Partial<SimulationConfig>, seed?: number, villageName?: string): void {
-    if (this.worker) this.worker.postMessage({ type: 'RESET', config, seed, villageName })
+  reset(config?: Partial<SimulationConfig>, seed?: number, villageName?: string, setup?: VillageSetup): void {
+    if (this.worker) this.worker.postMessage({ type: 'RESET', config, seed, villageName, setup })
     else {
-      this.fallbackWorld = createInitialWorld(config, seed ?? Date.now(), new Date(), villageName)
+      this.fallbackWorld = createInitialWorld(config, seed ?? Date.now(), new Date(), villageName, setup)
       this.onState({ ...this.fallbackWorld })
       this.restartFallbackTimer()
     }

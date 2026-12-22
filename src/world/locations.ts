@@ -1,9 +1,35 @@
 // Mapa 2D de Valadares (Vila Nova de Gaia), locais, estradas e pathfinding BFS
 
-import type { GridPoint, Location, PathEdge } from '../types/simulation'
+import type { BiomeId, GridPoint, Location, PathEdge } from '../types/simulation'
 
 /** Locais iniciais de Valadares distribuídos pela costa (oeste) até ao interior (este) */
-export function createInitialLocations(): { locations: Location[]; edges: PathEdge[] } {
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+}
+
+/** Impressão digital do desenho da aldeia (posições+ cores). */
+export function layoutFingerprint(locations: Location[]): string {
+  const raw = locations.map((l) => `${l.id}:${l.x},${l.y},${l.facadeColor ?? ''}`).join('|')
+  let h1 = 0x811c9dc5, h2 = 0x01000193
+  for (let i = 0; i < raw.length; i++) { h1 = Math.imul(h1 ^ raw.charCodeAt(i), 0x01000193); h2 = Math.imul(h2 + raw.charCodeAt(i), 0x85ebca6b) }
+  return `lay_${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`
+}
+
+const FACADE_PALETTES: Record<string, string[]> = {
+  costa: ['#f6ead2', '#ffffff', '#e8dec8', '#f3e2c7', '#eaf2f5'],
+  montanha: ['#e8e0d0', '#d9cfc0', '#f0e6d6', '#e2d5c3', '#efe9dc'],
+  planicie: ['#fdf6e0', '#f7ead0', '#fffaf0', '#f3e5c8', '#fbf3df'],
+  floresta: ['#eef0e2', '#e4ead8', '#f2efe4', '#e9e4d2', '#f5f0e6'],
+}
+const FIXED = new Set(['praia', 'pesca', 'cais', 'estacao_comboio', 'paragem_autocarro', 'praca', 'cemiterio'])
+
+/**
+ * Layout procedural único por aldeia: mesma estrutura funcional (ids,
+ * serviços, caminhos), desenho diferente — posições e cores geradas da
+ * seed+bioma. Sem seed, o desenho clássico de Valadares (saves/testes).
+ */
+export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'costa'): { locations: Location[]; edges: PathEdge[] } {
   const locations: Location[] = [
     // Zona balnear e piscatória (Oeste / Atlântico)
     {
@@ -333,6 +359,20 @@ export function createInitialLocations(): { locations: Location[]; edges: PathEd
     },
   ]
 
+  if (layoutSeed !== undefined) {
+    const rand = mulberry32(layoutSeed)
+    const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa
+    for (const loc of locations) {
+      if (FIXED.has(loc.id)) continue
+      const dx = Math.round((rand() * 2 - 1) * 2)
+      const dy = Math.round((rand() * 2 - 1) * 2)
+      const nx = Math.max(13, Math.min(64 - loc.w - 1, loc.x + dx))
+      const ny = Math.max(1, Math.min(42 - loc.h - 1, loc.y + dy))
+      loc.doorX += nx - loc.x; loc.doorY += ny - loc.y
+      loc.x = nx; loc.y = ny
+      if (loc.facadeColor) loc.facadeColor = palette[Math.floor(rand() * palette.length)]
+    }
+  }
   const locMap = new Map(locations.map((l) => [l.id, l]))
   const edges: PathEdge[] = []
 

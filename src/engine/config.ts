@@ -7,6 +7,8 @@ import type { SimulationConfig } from '../types/simulation'
 export const DEFAULT_VILLAGE_NAME = 'Valadares'
 
 export const DEFAULT_CONFIG: SimulationConfig = {
+  biome: 'costa',
+  difficulty: 'normal',
   /** Número inicial de residentes (entre 12 e 16 por omissão) */
   initialResidentCount: 14,
   /** Multiplicador de fertilidade para casais casados/estáveis */

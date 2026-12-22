@@ -1,0 +1,193 @@
+// Menu de configuração antes de jogar: continuar a aldeia existente
+// ou fundar uma nova (nome, bioma, habitantes, dificuldade e opções).
+import { useState } from 'react'
+import { Bell, Music, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
+import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
+import { BIOMES, DIFFICULTIES, biomeById } from '../engine/biomes'
+import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
+import { VisitVillage } from './VisitVillage'
+import type { MusicPrefs } from '../engine/ambientMusic'
+import { readNotificationPrefs } from '../notifications'
+import type { BiomeId, DifficultyId, Temperament, VillageSetup } from '../types/simulation'
+import { THEME_OPTIONS, type ThemePreference } from '../theme'
+
+export interface SetupChoices {
+  setup: VillageSetup
+  theme: ThemePreference
+  music: MusicPrefs
+  notifications: boolean
+}
+
+interface Props {
+  hasSave: boolean
+  currentVillageName?: string
+  music: MusicPrefs
+  onMusicChange: (p: MusicPrefs) => void
+  theme: ThemePreference
+  onThemeChange: (t: ThemePreference) => void
+  onContinue: () => void
+  onCreate: (choices: SetupChoices) => void
+}
+
+const TEMPERAMENTS: { value: Temperament; label: string }[] = [
+  { value: 'calmo', label: 'Calmo' }, { value: 'alegre', label: 'Alegre' },
+  { value: 'sociavel', label: 'Sociável' }, { value: 'reservado', label: 'Reservado' },
+  { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
+]
+
+export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate }: Props) {
+  const [open, setOpen] = useState(!hasSave)
+  const [name, setName] = useState('Valadares')
+  const [biome, setBiome] = useState<BiomeId>('costa')
+  const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
+  const [notifications, setNotifications] = useState(() => readNotificationPrefs().enabled)
+  const [residents, setResidents] = useState(() =>
+    INITIAL_RESIDENT_PREVIEW.map((r) => ({ firstName: r.firstName, temperament: r.temperament })))
+  const def = biomeById(biome)
+  const [visiting, setVisiting] = useState<NeighborVillage | null>(null)
+  const neighbors = generateNeighborVillages()
+
+  const create = () => {
+    if (hasSave && !window.confirm(
+      `Fundar «${name.trim() || 'Nova Aldeia'}» substitui a aldeia atual (${currentVillageName ?? 'guardada'}). O progresso atual perde-se. Continuar?`,
+    )) return
+    onCreate({
+      setup: {
+        villageName: name.trim() || 'Nova Aldeia', biome, difficulty,
+        residentOverrides: residents,
+      },
+      theme, music, notifications,
+    })
+  }
+
+  return (
+    <div className="setup-menu">
+      {hasSave && (
+        <button id="landing-entrar" type="button" className="btn primary landing-enter" onClick={onContinue} autoFocus>
+          <Play size={16} /> Continuar {currentVillageName ?? 'a aldeia'}
+        </button>
+      )}
+      <button type="button" className="btn setup-toggle" aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}>
+        <Sprout size={16} /> {hasSave ? 'Fundar uma nova aldeia…' : 'Configurar a tua aldeia'}
+      </button>
+
+      <fieldset className="setup-neighbors">
+        <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
+        <div className="setup-grid">
+          {neighbors.map((n) => (
+            <button key={n.id} type="button" className="setup-card"
+              onClick={() => setVisiting(n)}
+              aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
+              <strong>{biomeById(n.biome).icon} {n.name}</strong>
+              <span>{biomeById(n.biome).label} · {n.population} habitantes</span>
+              <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
+            </button>
+          ))}
+        </div>
+        <p className="setup-note">Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.</p>
+      </fieldset>
+      {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
+
+      {open && (
+        <form className="setup-form" onSubmit={(e) => { e.preventDefault(); create() }}>
+          <fieldset>
+            <legend>🏘️ A aldeia</legend>
+            <label className="setup-field">Nome
+              <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
+                aria-label="Nome da aldeia" required />
+            </label>
+            <div className="setup-suggestions" aria-label="Sugestões de nome">
+              {def.nameSuggestions.map((n) => (
+                <button key={n} type="button" className="chip" onClick={() => setName(n)}>{n}</button>
+              ))}
+            </div>
+            <div className="setup-grid" role="radiogroup" aria-label="Bioma">
+              {BIOMES.map((b) => (
+                <button key={b.id} type="button" role="radio" aria-checked={biome === b.id}
+                  className={`setup-card ${biome === b.id ? 'active' : ''}`}
+                  onClick={() => setBiome(b.id)}>
+                  <strong>{b.icon} {b.label}</strong>
+                  <span>{b.description}</span>
+                  <small>Produz: {b.specialties.join(', ')} · Falta-lhe: {b.lacks.join(', ')}</small>
+                </button>
+              ))}
+            </div>
+            <p className="setup-note">
+              Um dia, aldeias vizinhas vão trocar o que produzem pelo que lhes falta —
+              peixe da costa por queijo da montanha. O bioma fica guardado para isso.
+            </p>
+          </fieldset>
+
+          <fieldset>
+            <legend>👥 Primeiros habitantes</legend>
+            <p className="setup-note">Dá-lhes o nome e o feitio que quiseres; o resto da vida tratam eles.</p>
+            <div className="setup-residents">
+              {INITIAL_RESIDENT_PREVIEW.map((r, i) => (
+                <div key={i} className="setup-resident">
+                  <input value={residents[i].firstName} maxLength={24}
+                    aria-label={`Nome do habitante ${i + 1} (${r.profession})`}
+                    onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, firstName: e.target.value } : x))} />
+                  <span>{r.profession}, {r.age}</span>
+                  <select value={residents[i].temperament}
+                    aria-label={`Personalidade de ${residents[i].firstName}`}
+                    onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, temperament: e.target.value as Temperament } : x))}>
+                    {TEMPERAMENTS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>⚖️ Dificuldade e recursos</legend>
+            <div className="setup-grid" role="radiogroup" aria-label="Dificuldade">
+              {DIFFICULTIES.map((d) => (
+                <button key={d.id} type="button" role="radio" aria-checked={difficulty === d.id}
+                  className={`setup-card ${difficulty === d.id ? 'active' : ''}`}
+                  onClick={() => setDifficulty(d.id)}>
+                  <strong>{d.label}</strong><span>{d.description}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>🎛️ Opções</legend>
+            <div className="setup-options">
+              <div className="theme-bar" role="group" aria-label="Tema">
+                {THEME_OPTIONS.map((opt) => (
+                  <button key={opt.value} type="button"
+                    className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
+                    aria-pressed={theme === opt.value}
+                    onClick={() => onThemeChange(opt.value)}>{opt.label}</button>
+                ))}
+              </div>
+              <button type="button" className="btn" aria-pressed={music.enabled}
+                onClick={() => onMusicChange({ ...music, enabled: !music.enabled })}>
+                {music.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                Música {music.enabled ? 'ligada' : 'desligada'}
+              </button>
+              <label className="landing-volume">
+                <Music size={14} aria-hidden="true" />
+                <span className="sr-only">Volume da música</span>
+                <input type="range" min={0} max={100} value={Math.round(music.volume * 100)}
+                  disabled={!music.enabled} aria-label="Volume da música"
+                  onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
+              </label>
+              <button type="button" className="btn" aria-pressed={notifications}
+                onClick={() => setNotifications((v) => !v)}>
+                <Bell size={15} /> Notificações {notifications ? 'ligadas' : 'desligadas'}
+              </button>
+            </div>
+            <p className="setup-note">Notificações de casamentos, nascimentos e outros momentos grandes — a permissão é pedida ao fundar.</p>
+          </fieldset>
+
+          <button type="submit" className="btn primary landing-enter">
+            <Sprout size={16} /> Fundar {name.trim() || 'a aldeia'} {def.icon}
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}
