@@ -354,6 +354,7 @@ function ensureGovernment(state) {
 	gov.nextElectionYear ??= nextOctoberElectionYear(state.clock);
 	gov.proposalCooldowns ??= {};
 	gov.ledger ??= [];
+	gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`;
 	juntaPresident(state);
 	return state.government;
 }
@@ -475,6 +476,68 @@ function collectLocalTaxes(state) {
 	recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total);
 	gov.lastTaxReport = report;
 	gov.taxHistory = [report, ...gov.taxHistory ?? []].slice(0, 12);
+	return report;
+}
+/** Água e luz são cobradas a cada casa e geridas por quem administra
+*  cada rede (o dinheiro entra na caixa do serviço, não na Junta).
+*  Saúde e educação são grátis para os habitantes: a Junta paga-as
+*  com o dinheiro dos impostos, registado como saída no livro. */
+var UTILITY_MONTHLY_TARIFF = {
+	agua: 20,
+	luz: 28
+};
+var PUBLIC_MONTHLY_FUNDING = {
+	srv_saude: 260,
+	srv_escola: 220
+};
+function stepPublicServicesEconomy(state) {
+	const gov = ensureGovernment(state);
+	const key = `${state.clock.year}-${state.clock.month}`;
+	if (gov.lastPublicServicesMonthKey === key) return null;
+	gov.lastPublicServicesMonthKey = key;
+	const report = {
+		monthKey: key,
+		waterBilled: 0,
+		powerBilled: 0,
+		households: 0,
+		healthFunded: 0,
+		educationFunded: 0
+	};
+	const payerByHome = /* @__PURE__ */ new Map();
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated || r.age < 18 || !r.homeId) continue;
+		const cur = payerByHome.get(r.homeId);
+		if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r);
+	}
+	report.households = payerByHome.size;
+	for (const service of state.services) {
+		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
+		if (!tariff || service.permanentlyClosed) continue;
+		service.serviceFee = tariff;
+		let billed = 0;
+		for (const payer of payerByHome.values()) {
+			const paid = round2(Math.min(tariff, Math.max(0, payer.money - 40)));
+			if (paid <= 0) continue;
+			payer.money = round2(payer.money - paid);
+			billed = round2(billed + paid);
+		}
+		service.cash = round2(service.cash + billed);
+		service.dailyRevenue = round2(service.dailyRevenue + billed);
+		if (service.type === "agua") report.waterBilled = billed;
+		else report.powerBilled = billed;
+	}
+	for (const service of state.services) {
+		const funding = PUBLIC_MONTHLY_FUNDING[service.id];
+		if (!funding || service.permanentlyClosed) continue;
+		service.serviceFee = 0;
+		const paid = round2(Math.min(funding, Math.max(0, gov.budget)));
+		if (paid <= 0) continue;
+		gov.budget = round2(gov.budget - paid);
+		service.cash = round2(service.cash + paid);
+		recordLedger(state, service.id === "srv_saude" ? "Saúde gratuita (impostos)" : "Educação gratuita (impostos)", -paid);
+		if (service.id === "srv_saude") report.healthFunded = paid;
+		else report.educationFunded = paid;
+	}
 	return report;
 }
 // src/agents/memory.ts
@@ -1895,7 +1958,7 @@ var NEW_BUSINESSES = [
 		name: "Rede de Água",
 		locationId: "deposito_agua",
 		type: "agua",
-		fee: 2,
+		fee: 20,
 		area: "construcao",
 		foundingOnly: true
 	},
@@ -1904,7 +1967,7 @@ var NEW_BUSINESSES = [
 		name: "Rede de Eletricidade",
 		locationId: "posto_luz",
 		type: "luz",
-		fee: 2.5,
+		fee: 28,
 		area: "tecnologia",
 		foundingOnly: true
 	},
@@ -1913,7 +1976,7 @@ var NEW_BUSINESSES = [
 		name: "Posto de Saúde",
 		locationId: "centro_saude",
 		type: "centro_saude",
-		fee: 6,
+		fee: 0,
 		area: "saude",
 		foundingOnly: true
 	},
@@ -5822,7 +5885,7 @@ function createInitialServices(residents, biome = "costa") {
 			} },
 			cash: 2200,
 			hourlyWage: 11,
-			serviceFee: 6,
+			serviceFee: 0,
 			dailyRevenue: 0,
 			dailyExpenses: 0,
 			todayCustomerIds: [],
@@ -6436,7 +6499,12 @@ function stepEconomy(state, newDay) {
 			s.dailyExpenses = 0;
 			s.todayCustomerIds = [];
 			if (!s.permanentlyClosed && s.type !== "igreja") {
-				const overhead = s.type === "cafe" || s.type === "mercado" ? 42 : s.type === "autocarro" ? 30 : 22;
+				const overhead = [
+					"agua",
+					"luz",
+					"centro_saude",
+					"escola"
+				].includes(s.type) ? 3 : s.type === "cafe" || s.type === "mercado" ? 42 : s.type === "autocarro" ? 30 : 22;
 				const paid = Math.min(overhead, Math.max(0, s.cash));
 				s.cash -= paid;
 				s.dailyExpenses += paid;
@@ -6444,7 +6512,9 @@ function stepEconomy(state, newDay) {
 			if (!s.permanentlyClosed && ![
 				"escola",
 				"centro_saude",
-				"igreja"
+				"igreja",
+				"agua",
+				"luz"
 			].includes(s.type)) {
 				if (s.cash < 150) {
 					s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === "autocarro" ? 5 : 28) * 10) / 10;
@@ -6510,7 +6580,6 @@ function stepEconomy(state, newDay) {
 	const grafica = byId.get("srv_grafica");
 	const autocarro = byId.get("srv_autocarro");
 	const saude = byId.get("srv_saude");
-	const escola = byId.get("srv_escola");
 	if (pesca && pesca.isOpen && pesca.stock.peixe) {
 		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage);
 		pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity);
@@ -6612,14 +6681,11 @@ function stepEconomy(state, newDay) {
 		}
 	}
 	if (newDay) {
-		if (saude && clock.weekday === 1) {
-			saude.cash += 180;
-			if (saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20) {
-				saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
-				saude.cash -= 40;
-			}
+		if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
+			saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
+			saude.cash -= 40;
+			saude.dailyExpenses += 40;
 		}
-		if (escola && clock.weekday === 1) escola.cash += 150;
 		const igreja = byId.get("srv_igreja");
 		if (igreja && clock.weekday === 0) igreja.cash += 65;
 		if (cafe && touristsBonus > 1) {
@@ -6642,7 +6708,12 @@ function stepEconomy(state, newDay) {
 			const srv = byId.get(resident.workplaceServiceId);
 			if (srv && srv.isOpen) {
 				if (srv.ownerId === resident.id) {
-					const draw = srv.cash > 8e3 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5;
+					const draw = [
+						"agua",
+						"luz",
+						"centro_saude",
+						"escola"
+					].includes(srv.type) ? 2 : srv.cash > 8e3 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5;
 					if (srv.cash >= draw) {
 						srv.cash -= draw;
 						srv.dailyExpenses += draw;
@@ -6650,7 +6721,12 @@ function stepEconomy(state, newDay) {
 						recordCashFlow(state, draw);
 					}
 				} else if (srv.employeeIds.includes(resident.id)) {
-					const wage = Math.min(Math.round(srv.hourlyWage * wageMultiplier(resident) * 100) / 100, Math.max(0, srv.cash));
+					const wage = Math.min(Math.round(srv.hourlyWage * wageMultiplier(resident) * 100) / 100, [
+						"agua",
+						"luz",
+						"centro_saude",
+						"escola"
+					].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY, Math.max(0, srv.cash));
 					if (wage > 0) {
 						srv.cash -= wage;
 						srv.dailyExpenses += wage;
@@ -6697,7 +6773,7 @@ function stepEconomy(state, newDay) {
 				recordCashFlow(state, item.unitPrice);
 			}
 		} else if (hereSrv.type === "centro_saude" && resident.isSick) {
-			const fee = Math.min(hereSrv.serviceFee, resident.money);
+			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);
 			resident.money -= fee;
 			hereSrv.cash += fee;
 			hereSrv.dailyRevenue += fee;
@@ -8898,6 +8974,13 @@ function stepDecisions(state, newDay) {
 			category: "governo",
 			title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
 			text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
+			locationId: "praca"
+		});
+		const pub = stepPublicServicesEconomy(state);
+		if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0)) addDiaryEntry(state, {
+			category: "governo",
+			title: "Água, luz, saúde e educação",
+			text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede. Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
 			locationId: "praca"
 		});
 	}

@@ -569,6 +569,8 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   proposalCooldowns?: Record<string, number>;
   /** Livro de caixa da Junta: entradas (+) e saídas (−), mais recente primeiro. */
   ledger?: { tick:number; label:string; amount:number }[];
+  /** Mês da última cobrança de água/luz e financiamento de saúde/educação. */
+  lastPublicServicesMonthKey?: string;
 }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */

@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf } from '../engine/government'
+import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF } from '../engine/government'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
@@ -38,6 +38,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
   const entradas = ledger.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0)
   const saidas = -ledger.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0)
   const concerns = residentConcerns(world)
+  const managerName = (type: string) => {
+    const svc = world.services.find((x) => x.type === type && !x.permanentlyClosed)
+    const owner = svc?.ownerId ? world.residents.find((r) => r.id === svc.ownerId) : null
+    return svc ? (owner ? `gere ${owner.firstName}` : 'sem gestor') : 'ainda não existe'
+  }
 
   return (
     <Modal label="Governo Local" onClose={onClose}>
@@ -105,6 +110,18 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             ))}
           </div>
         )}
+      </div>
+
+      {/* Quem paga o quê: água/luz cobradas, saúde/educação grátis */}
+      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
+        <strong>💧⚡ Água e luz: pagas por casa</strong>
+        <span style={{ color: 'var(--text-secondary)' }}>
+          Água {eur(UTILITY_MONTHLY_TARIFF.agua)}/mês ({managerName('agua')}) · Luz {eur(UTILITY_MONTHLY_TARIFF.luz)}/mês ({managerName('luz')}) — o dinheiro fica com quem gere cada rede.
+        </span>
+        <strong>✚🎒 Saúde e educação: grátis</strong>
+        <span style={{ color: 'var(--text-secondary)' }}>
+          Pagas pelos impostos: saúde {eur(PUBLIC_MONTHLY_FUNDING.srv_saude)}/mês e educação {eur(PUBLIC_MONTHLY_FUNDING.srv_escola)}/mês saem do saldo da Junta.
+        </span>
       </div>
 
       {/* Pedido pendente */}

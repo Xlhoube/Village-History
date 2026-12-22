@@ -104,7 +104,7 @@ export function createInitialServices(residents: Resident[], biome: BiomeId = 'c
       },
       cash: 2200,
       hourlyWage: 11.0,
-      serviceFee: 6.0,
+      serviceFee: 0,
       dailyRevenue: 0,
       dailyExpenses: 0,
       todayCustomerIds: [],

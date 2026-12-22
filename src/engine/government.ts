@@ -198,6 +198,7 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   gov.nextElectionYear ??= nextOctoberElectionYear(state.clock)
   gov.proposalCooldowns ??= {}
   gov.ledger ??= []
+  gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`
   juntaPresident(state)
   return state.government
 }
@@ -334,5 +335,66 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
   recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total)
   gov.lastTaxReport = report
   gov.taxHistory = [report, ...(gov.taxHistory ?? [])].slice(0, 12)
+  return report
+}
+
+/** Água e luz são cobradas a cada casa e geridas por quem administra
+ *  cada rede (o dinheiro entra na caixa do serviço, não na Junta).
+ *  Saúde e educação são grátis para os habitantes: a Junta paga-as
+ *  com o dinheiro dos impostos, registado como saída no livro. */
+export const UTILITY_MONTHLY_TARIFF: Record<string, number> = { agua: 20, luz: 28 }
+export const PUBLIC_MONTHLY_FUNDING: Record<string, number> = { srv_saude: 260, srv_escola: 220 }
+export interface PublicServicesReport {
+  monthKey: string
+  waterBilled: number; powerBilled: number; households: number
+  healthFunded: number; educationFunded: number
+}
+
+export function stepPublicServicesEconomy(state: WorldState): PublicServicesReport | null {
+  const gov = ensureGovernment(state)
+  const key = `${state.clock.year}-${state.clock.month}`
+  if (gov.lastPublicServicesMonthKey === key) return null
+  gov.lastPublicServicesMonthKey = key
+  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, healthFunded: 0, educationFunded: 0 }
+
+  // Uma fatura por casa: paga o adulto com mais dinheiro dessa casa,
+  // sem nunca descer abaixo de 40 €. Quem gere a rede recebe na caixa.
+  const payerByHome = new Map<string, Resident>()
+  for (const r of state.residents) {
+    if (!r.alive || r.emigrated || r.age < 18 || !r.homeId) continue
+    const cur = payerByHome.get(r.homeId)
+    if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r)
+  }
+  report.households = payerByHome.size
+  for (const service of state.services) {
+    const tariff = UTILITY_MONTHLY_TARIFF[service.type]
+    if (!tariff || service.permanentlyClosed) continue
+    service.serviceFee = tariff
+    let billed = 0
+    for (const payer of payerByHome.values()) {
+      const paid = round2(Math.min(tariff, Math.max(0, payer.money - 40)))
+      if (paid <= 0) continue
+      payer.money = round2(payer.money - paid)
+      billed = round2(billed + paid)
+    }
+    service.cash = round2(service.cash + billed)
+    service.dailyRevenue = round2(service.dailyRevenue + billed)
+    if (service.type === 'agua') report.waterBilled = billed
+    else report.powerBilled = billed
+  }
+
+  // Saúde e educação grátis: financiamento mensal da Junta (impostos).
+  for (const service of state.services) {
+    const funding = PUBLIC_MONTHLY_FUNDING[service.id]
+    if (!funding || service.permanentlyClosed) continue
+    service.serviceFee = 0
+    const paid = round2(Math.min(funding, Math.max(0, gov.budget)))
+    if (paid <= 0) continue
+    gov.budget = round2(gov.budget - paid)
+    service.cash = round2(service.cash + paid)
+    recordLedger(state, service.id === 'srv_saude' ? 'Saúde gratuita (impostos)' : 'Educação gratuita (impostos)', -paid)
+    if (service.id === 'srv_saude') report.healthFunded = paid
+    else report.educationFunded = paid
+  }
   return report
 }

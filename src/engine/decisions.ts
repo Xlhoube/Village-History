@@ -8,7 +8,7 @@ import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, stepGovernmentBudget, stepGovernmentSuccession } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, stepGovernmentBudget, stepGovernmentSuccession, stepPublicServicesEconomy } from './government'
 import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
@@ -142,6 +142,15 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         category: 'governo',
         title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
         text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
+        locationId: 'praca',
+      })
+    }
+    const pub = stepPublicServicesEconomy(state)
+    if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0)) {
+      addDiaryEntry(state, {
+        category: 'governo',
+        title: 'Água, luz, saúde e educação',
+        text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede. Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
         locationId: 'praca',
       })
     }

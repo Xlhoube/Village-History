@@ -51,14 +51,14 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       // Custos fixos diários (renda, luz, consumíveis externos): sem isto a caixa
       // dos serviços crescia sem limite (café com 258 mil € em 2 anos).
       if (!s.permanentlyClosed && s.type !== 'igreja') {
-        const overhead = s.type === 'cafe' || s.type === 'mercado' ? 42 : s.type === 'autocarro' ? 30 : 22
+        const overhead = ['agua', 'luz', 'centro_saude', 'escola'].includes(s.type) ? 3 : s.type === 'cafe' || s.type === 'mercado' ? 42 : s.type === 'autocarro' ? 30 : 22
         const paid = Math.min(overhead, Math.max(0, s.cash))
         s.cash -= paid
         s.dailyExpenses += paid
       }
 
       // Ajuste dinâmico suave de preços/apoios para evitar que serviços fiquem presos a 0€
-      if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type)) {
+      if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja', 'agua', 'luz'].includes(s.type)) {
         if (s.cash < 150) {
           s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === 'autocarro' ? 5 : 28) * 10) / 10
           // Apoio municipal/encomenda extraordinária moderada para manter aldeia funcional
@@ -164,7 +164,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const grafica = byId.get('srv_grafica')
   const autocarro = byId.get('srv_autocarro')
   const saude = byId.get('srv_saude')
-  const escola = byId.get('srv_escola')
 
   if (pesca && pesca.isOpen && pesca.stock.peixe) {
     const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage)
@@ -274,14 +273,13 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   }
 
   if (newDay) {
-    if (saude && clock.weekday === 1) {
-      saude.cash += 180
-      if (saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20) {
-        saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity)
-        saude.cash -= 40
-      }
+    // Saúde e educação são grátis e financiadas mensalmente pela Junta
+    // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.
+    if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
+      saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity)
+      saude.cash -= 40
+      saude.dailyExpenses += 40
     }
-    if (escola && clock.weekday === 1) escola.cash += 150
     const igreja = byId.get('srv_igreja')
     if (igreja && clock.weekday === 0) igreja.cash += 65 // donativos de domingo
     if (cafe && touristsBonus > 1) {
@@ -309,7 +307,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       const srv = byId.get(resident.workplaceServiceId)
       if (srv && srv.isOpen) {
         if (srv.ownerId === resident.id) {
-          const draw = srv.cash > 8000 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5
+          const draw = ['agua', 'luz', 'centro_saude', 'escola'].includes(srv.type) ? 2 : srv.cash > 8000 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5
           if (srv.cash >= draw) {
             srv.cash -= draw
             srv.dailyExpenses += draw
@@ -317,7 +315,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
             recordCashFlow(state, draw)
           }
         } else if (srv.employeeIds.includes(resident.id)) {
-          const wage = Math.min(Math.round(srv.hourlyWage*wageMultiplier(resident)*100)/100, Math.max(0, srv.cash))
+          const wage = Math.min(Math.round(srv.hourlyWage*wageMultiplier(resident)*100)/100, ['agua', 'luz', 'centro_saude', 'escola'].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY, Math.max(0, srv.cash))
           if (wage > 0) {
             srv.cash -= wage
             srv.dailyExpenses += wage
@@ -368,7 +366,8 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         recordCashFlow(state, item.unitPrice)
       }
     } else if (hereSrv.type === 'centro_saude' && resident.isSick) {
-      const fee = Math.min(hereSrv.serviceFee, resident.money)
+      // Posto de Saúde grátis (pago pelos impostos); farmácia privada cobra.
+      const fee = hereSrv.id === 'srv_saude' ? 0 : Math.min(hereSrv.serviceFee, resident.money)
       resident.money -= fee
       hereSrv.cash += fee
       hereSrv.dailyRevenue += fee

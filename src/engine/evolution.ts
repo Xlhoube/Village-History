@@ -28,9 +28,9 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   // Serviços mínimos dos primeiros colonos, por esta ordem: água, luz
   // e saúde vêm antes de mercado/padaria. foundingOnly: nunca são
   // propostos nem abertos automaticamente numa aldeia clássica/existente.
-  { id: 'srv_agua', name: 'Rede de Água', locationId: 'deposito_agua', type: 'agua', fee: 2.0, area: 'construcao', foundingOnly: true },
-  { id: 'srv_luz', name: 'Rede de Eletricidade', locationId: 'posto_luz', type: 'luz', fee: 2.5, area: 'tecnologia', foundingOnly: true },
-  { id: 'srv_saude', name: 'Posto de Saúde', locationId: 'centro_saude', type: 'centro_saude', fee: 6.0, area: 'saude', foundingOnly: true },
+  { id: 'srv_agua', name: 'Rede de Água', locationId: 'deposito_agua', type: 'agua', fee: 20, area: 'construcao', foundingOnly: true },
+  { id: 'srv_luz', name: 'Rede de Eletricidade', locationId: 'posto_luz', type: 'luz', fee: 28, area: 'tecnologia', foundingOnly: true },
+  { id: 'srv_saude', name: 'Posto de Saúde', locationId: 'centro_saude', type: 'centro_saude', fee: 0, area: 'saude', foundingOnly: true },
   { id: 'srv_mercado', name: 'Mercado da Aldeia', locationId: 'mercado', type: 'mercado', fee: 6.5, area: 'comercio' },
   { id: 'srv_padaria', name: 'Padaria do Largo', locationId: 'padaria', type: 'padaria', fee: 2.5, area: 'comercio' },
   { id: 'srv_cafe', name: 'Café da Praça', locationId: 'cafe', type: 'cafe', fee: 5.5, area: 'turismo' },
