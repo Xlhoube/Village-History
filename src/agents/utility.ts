@@ -222,7 +222,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   }
 
   // 5. Praia / Passeio Marítimo (muito sensível à meteorologia!)
-  if (hour >= 8 && hour < 21 && !isNight) {
+  if (hour >= 8 && hour < 21 && !isNight && weather.condition !== 'chuva' && weather.condition !== 'temporal') {
     const beachWeight =
       22 +
       (100 - n.diversao) * 0.65 -
@@ -233,7 +233,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     if (beachWeight > 4) {
       candidates.push({
         locationId: 'praia',
-        action: weather.temperature >= 22 ? 'A aproveitar o sol na praia' : 'A passear junto ao mar',
+        action: (weather.condition === 'sol' || weather.condition === 'onda_calor') && weather.temperature >= 22 ? 'A aproveitar o sol na praia' : 'A passear junto ao mar',
         icon: 'none',
         weight: beachWeight,
       })
@@ -252,7 +252,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       biasFor('praca')
     candidates.push({
       locationId: 'praca',
-      action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday}` : 'A apanhar ar na praça',
+      action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday}` : weather.condition === 'chuva' ? 'De passagem pela praça, a fugir da chuva' : 'A apanhar ar na praça',
       icon: 'socializing',
       weight: Math.max(3, plazaWeight),
     })

@@ -22,7 +22,8 @@ export function generateDailySummary(state: WorldState, year: number, month: num
   const sick = living.filter((r) => r.isSick).length
   const visitorsNow = state.visitors?.length ?? 0
   const cashCirculation = Math.round(state.todayCashCirculation)
-  const openServices = state.services.filter((sv) => !sv.permanentlyClosed && sv.isOpen).length
+  // Resumo gerado à meia-noite: contar serviços em funcionamento, não os abertos nesse instante
+  const openServices = state.services.filter((sv) => !sv.permanentlyClosed).length
   const notable = entries
     .filter((d) => d.isMilestone || d.category === 'evento' || d.category === 'relacao' || d.category === 'destino' || d.category === 'economia' || d.category === 'visitante')
     .slice(0, 5)
@@ -51,10 +52,10 @@ export function generateDailySummary(state: WorldState, year: number, month: num
   const statsLine =
     `${living.length} residentes` +
     (visitorsNow > 0 ? ` e ${visitorsNow} ${visitorsNow === 1 ? 'visitante' : 'visitantes'} na aldeia` : '') +
-    ` · ${openServices} serviços abertos` +
+    ` · ${openServices} ${openServices === 1 ? 'serviço em funcionamento' : 'serviços em funcionamento'}` +
     (cashCirculation > 0 ? ` · ${cashCirculation}€ circularam nos serviços` : '') +
     (sick > 0 ? ` · ${sick} ${sick === 1 ? 'doente' : 'doentes'}` : '') +
-    (conversations > 0 ? ` · ${conversations} conversas registadas` : '')
+    (conversations > 0 ? ` · ${conversations} ${conversations === 1 ? 'conversa registada' : 'conversas registadas'}` : '')
   const narrative =
     (parts.length > 0 ? `Marcado por ${parts.join(', ')}. ` : '') +
     `${statsLine}. Tempo: ${weatherSummary}. ` +

@@ -128,7 +128,17 @@ export function App() {
       latestWorldRef.current = nextWorld
       setWorld(nextWorld)
       void saveWorld(nextWorld)
-      if (away) setAwaySummary(away)
+      if (away) {
+        // Primeira visita: sem modal "Enquanto estiveste fora"
+        try {
+          if (localStorage.getItem('aldeia-viva-visited')) setAwaySummary(away)
+          localStorage.setItem('aldeia-viva-visited', '1')
+        } catch {
+          setAwaySummary(away)
+        }
+      } else {
+        try { localStorage.setItem('aldeia-viva-visited', '1') } catch { /* ignore */ }
+      }
       if (toast) showNotice(toast)
     })
     bridgeRef.current = bridge
@@ -220,6 +230,12 @@ export function App() {
     setSelectedLocationId(null)
     switchTab('mapa')
     scrollInspectorIntoView()
+  }
+
+  // Na genealogia, abrir a ficha sem sair de Famílias
+  const handleSelectResidentKeepTab = (id: string) => {
+    setSelectedResidentId(id)
+    setSelectedLocationId(null)
   }
 
   const handleSelectLocation = (id: string) => {
@@ -472,7 +488,31 @@ export function App() {
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
         {activeTab === 'jornal' && <NewspaperPanel world={world} />}
         {activeTab === 'estatisticas' && <StatsPanel world={world} />}
-        {activeTab === 'familias' && <FamilyTreePanel world={world} onSelectResident={handleSelectResident} />}
+        {activeTab === 'familias' && (
+          <>
+            <FamilyTreePanel world={world} onSelectResident={handleSelectResidentKeepTab} />
+            {selectedResident && (
+              <div style={{ marginTop: 12 }}>
+                <ResidentInspector
+                  resident={selectedResident}
+                  world={world}
+                  isFollowing={followResidentId === selectedResident.id}
+                  onClose={() => setSelectedResidentId(null)}
+                  onToggleFollow={() =>
+                    setFollowResidentId((curr) => (curr === selectedResident.id ? null : selectedResident.id))
+                  }
+                  onSelectResident={handleSelectResidentKeepTab}
+                  onSelectLocation={handleSelectLocation}
+                  onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
+                  onRemove={(id) => {
+                    if (followResidentId === id) setFollowResidentId(null)
+                    bridgeRef.current?.removeResident(id)
+                  }}
+                />
+              </div>
+            )}
+          </>
+        )}
       </main>
 
       {configOpen && (

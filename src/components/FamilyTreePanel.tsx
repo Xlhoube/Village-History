@@ -1,5 +1,5 @@
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Resident, WorldState } from '../types/simulation'
 
 interface FamilyTreePanelProps {
@@ -156,22 +156,29 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
     const maxY = Math.max(...pts.map((p) => p.y + nodeH))
     const cw = el.clientWidth
     const ch = el.clientHeight
-    const fit = Math.max(0.3, Math.min(1.4, Math.min((cw - 24) / (maxX - minX), (ch - 24) / (maxY - minY))))
-    // O SVG está centrado (margin auto) com transform-origin 'center top':
-    // centro do conteúdo em coords do contentor = cw/2 + (cx - topWidth/2)
-    const contentCx = cw / 2 + ((minX + maxX) / 2 - topWidth / 2)
+    const fit = Math.max(0.2, Math.min(1.4, Math.min((cw - 24) / (maxX - minX), (ch - 24) / (maxY - minY))))
+    // Wrapper com largura fixa topWidth e transform-origin '0 0':
+    // ponto (x,y) do SVG aparece em pan + (x,y)*zoom. Centrar os cartões visíveis/filtrados.
     setZoom(+fit.toFixed(3))
     setPan({
-      x: Math.round(cw / 2 - (cw / 2 + (contentCx - cw / 2) * fit)),
-      y: Math.round(ch / 2 - (minY + (maxY - minY) / 2) * fit),
+      x: Math.round(cw / 2 - ((minX + maxX) / 2) * fit),
+      y: Math.round(ch / 2 - ((minY + maxY) / 2) * fit),
     })
   }
+
+  const centerRef = useRef(centerTree)
+  centerRef.current = centerTree
+  useEffect(() => {
+    const id = requestAnimationFrame(() => centerRef.current())
+    return () => cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [familyFilter])
 
   return (
     <div>
       <div className="filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <select className="select" value={familyFilter} onChange={(e) => { setFamilyFilter(e.target.value); setZoom(1); setPan({ x: 0, y: 0 }) }}>
+          <select className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
             <option value="todas">Todas as famílias ({world.residents.length})</option>
             {lastNames.map((ln) => (
               <option key={ln} value={ln}>
@@ -227,12 +234,13 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
       >
         <div
           style={{
+            width: topWidth,
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            transformOrigin: 'center top',
+            transformOrigin: '0 0',
             transition: dragRef.current.active ? 'none' : 'transform 0.12s ease',
           }}
         >
-          <svg width={topWidth} height={svgH} style={{ display: 'block', margin: '0 auto' }} role="img" aria-label="Árvore genealógica navegável">
+          <svg width={topWidth} height={svgH} style={{ display: 'block' }} role="img" aria-label="Árvore genealógica navegável">
             {shownResidents.map((r) => {
               if (!r.partnerId || r.id > r.partnerId) return null
               const pa = pos.get(r.id)

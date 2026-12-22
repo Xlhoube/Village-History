@@ -120,9 +120,16 @@ export async function fetchRealWeather(
 export function applyRealWeatherToWorld(state: WorldState, rawReading: RealWeatherReading): void {
   const reading = transposeReadingToSimulatedMonth(rawReading, state.clock.month)
   const w = state.weather
+  const prevCondition = w.condition
+  const prevTemp = w.temperature
   w.condition = reading.condition
-  // Transição suave (evita saltos bruscos)
-  w.temperature = Math.round((w.temperature * 0.3 + reading.temperature * 0.7) * 10) / 10
+  // Temperatura ajustada à estação aplicada diretamente: cabeçalho, diálogos
+  // e resumo têm de dizer o mesmo número (sem mistura com o valor antigo).
+  w.temperature = reading.temperature
+  if (prevCondition !== reading.condition || Math.abs(prevTemp - reading.temperature) > 2) {
+    // Conversas geradas com o tempo antigo ficariam incoerentes
+    state.activeDialogues = []
+  }
   w.windKmh = Math.round(w.windKmh * 0.3 + reading.windKmh * 0.7)
   w.rainIntensity = reading.rainIntensity
   w.fogIntensity = reading.fogIntensity
