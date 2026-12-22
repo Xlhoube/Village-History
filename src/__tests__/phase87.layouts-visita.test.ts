@@ -75,8 +75,8 @@ describe('phase87 visita como a própria aldeia', () => {
     expect(JSON.stringify(snap)).not.toContain('9999')
   })
 
-  it('visita usa o mesmo CanvasMap só leitura da nossa aldeia', () => {
-    expect(visit).toContain('<CanvasMap')
+  it('visita usa o mesmo ThreeMap só leitura da nossa aldeia', () => {
+    expect(visit).toContain('<ThreeMap')
     expect(visit).toContain('buildVisitWorld')
     expect(visit).not.toContain('<svg')
     expect(visit).not.toContain('<iframe')

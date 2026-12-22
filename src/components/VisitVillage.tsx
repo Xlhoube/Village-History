@@ -1,4 +1,4 @@
-// Visita só-leitura a uma aldeia vizinha: o mesmo mapa 2D da nossa
+// Visita só-leitura a uma aldeia vizinha: o mesmo mapa Three.js da nossa
 // aldeia (edifícios e habitantes reais dela, navegável), mural e
 // jornal. Nada aqui altera a aldeia visitada nem a nossa.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -6,7 +6,7 @@ import { Eye, Heart, Map as MapIcon, Newspaper, X } from 'lucide-react'
 import type { NeighborVillage } from '../engine/neighbors'
 import { biomeById } from '../engine/biomes'
 import { buildVisitWorld } from '../engine/visitWorld'
-import { CanvasMap } from './CanvasMap'
+import { ThreeMap } from './ThreeMap'
 
 export function VisitVillage({ village, onClose }: { village: NeighborVillage; onClose: () => void }) {
   const [tab, setTab] = useState<'mapa' | 'mural' | 'jornal'>('mapa')
@@ -67,7 +67,7 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
         {tab === 'mapa' && (
           <>
             <div className="visit-map">
-              <CanvasMap
+              <ThreeMap
                 world={visitWorld}
                 label={`Mapa de ${village.name} (só leitura)`}
                 title={`${def.icon} ${village.name} · ${def.label} · 🌱 ${village.generation ?? '1ª Gen, dia 1 ano 1'}`}

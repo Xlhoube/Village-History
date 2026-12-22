@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.53",
+  "version": "2026.12.22.54",
   "notes": [
-    "Caminhos a sério: rede de ruas gerada das posições reais dos edifícios de cada aldeia, a ligar praça, serviços e casas contornando edifícios e o mar — os colonos seguem os caminhos pelo trajeto mais curto."
+    "Mapa novo em Three.js: aldeia 3D com colonos a andar pelas ruas e a passear, cão/gato/galinhas, mar e fonte a mexer, nuvens e pássaros — navegação clássica (arrastar, pinça, botões) e, se o WebGL falhar no telemóvel, volta sozinho ao mapa 2D leve."
   ]
 }

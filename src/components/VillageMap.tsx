@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import '../fullscreen.css'
 import { simulatedClockProgress } from '../engine/config'
-import { CanvasMap } from './CanvasMap'
+import { ThreeMap } from './ThreeMap'
 import { villageTimeLabelOf } from '../engine/generations'
 
 interface VillageMapProps {
@@ -18,7 +18,7 @@ interface VillageMapProps {
   onCapturePhoto: (photo: PhotoSnapshot) => void
 }
 
-/** Mapa da aldeia: 2D leve (Canvas), navegação clássica arrastar/pinça. */
+/** Mapa da aldeia: Three.js com movimento, navegação clássica arrastar/pinça, fallback 2D se o WebGL falhar. */
 export function VillageMap({
   world, selectedResidentId, selectedLocationId, followResidentId, resetCameraSignal,
   onSelectResident, onSelectLocation, onStopFollow, onCapturePhoto,
@@ -60,7 +60,7 @@ export function VillageMap({
   return (
     <div ref={cardRef} className={`map-card${fullscreen ? ' map-fullscreen' : ''}`} id="mapa-vivo">
       <div className="map-viewport">
-        <CanvasMap
+        <ThreeMap
           world={world}
           label={`Mapa vivo de ${world.villageName}`}
           selectedResidentId={selectedResidentId}

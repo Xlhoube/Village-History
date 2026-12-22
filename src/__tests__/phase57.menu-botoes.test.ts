@@ -47,7 +47,7 @@ describe('Fase 57 — botões do menu (teste do Silvio)', () => {
     expect(app).toContain('substitui a aldeia atual')
   })
   it('mapa de visita é o mesmo 2D da própria aldeia (só leitura)', () => {
-    expect(visit).toContain('<CanvasMap')
+    expect(visit).toContain('<ThreeMap')
     expect(visit).toContain('buildVisitWorld')
     expect(visit).not.toContain('<svg')
   })

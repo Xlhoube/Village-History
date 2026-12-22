@@ -18,9 +18,9 @@ describe('phase81 mapa 2D vivo', () => {
     expect(canvas).toContain('villageTimeLabelOf(world)')
     expect(canvas).toContain('onCapturePhoto')
   })
-  it('sem alternador de mapa: um só mapa 2D', () => {
+  it('sem alternador de mapa: um só mapa Three.js', () => {
     const map = readFileSync('src/components/VillageMap.tsx', 'utf8')
     expect(map).not.toContain('map-mode-toggle')
-    expect(map).toContain('<CanvasMap')
+    expect(map).toContain('<ThreeMap')
   })
 })

@@ -16,9 +16,9 @@ describe('phase78 mapa 2D ligado ao estado real', () => {
     expect(world.residents.filter((r) => r.alive && !r.emigrated)).toHaveLength(4)
     expect(world.services).toHaveLength(0)
   })
-  it('UI é um só mapa 2D leve, sem iframe nem WebGL', () => {
+  it('UI é um só mapa Three.js, sem iframe, fallback 2D sem WebGL', () => {
     const map = readFileSync('src/components/VillageMap.tsx', 'utf8')
-    expect(map).toContain('CanvasMap')
+    expect(map).toContain('ThreeMap')
     expect(map).not.toContain('<iframe')
     expect(map).not.toContain('Godot')
     const canvas = readFileSync('src/components/CanvasMap.tsx', 'utf8')

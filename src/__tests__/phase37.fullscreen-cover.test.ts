@@ -29,8 +29,8 @@ describe('fullscreen cover em retrato (screenshot Silvio)', () => {
     expect(cover.offsetY + 672 * cover.scale).toBeGreaterThanOrEqual(390)
   })
 
-  it('ecrã total é o mapa 2D leve, sem iframe', () => {
-    expect(villageMap).toContain('CanvasMap')
+  it('ecrã total é o mapa Three.js, sem iframe', () => {
+    expect(villageMap).toContain('ThreeMap')
     expect(villageMap).not.toContain('<iframe')
     expect(villageMap).not.toContain('<canvas')
     expect(villageMap).toContain('map-fullscreen')

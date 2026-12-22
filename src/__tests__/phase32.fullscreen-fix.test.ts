@@ -33,13 +33,13 @@ describe('fullscreen: correções ao vivo (móvel)', () => {
     expect(1024 * cover.scale).toBeGreaterThan(390) // corta laterais (arrastar)
     const fit = fitCamera(390, 780, 1024, 672, 8, 10)
     expect(1024 * fit.scale).toBeLessThanOrEqual(390)
-    expect(villageMap).toContain('CanvasMap') // mapa único 2D
+    expect(villageMap).toContain('ThreeMap') // mapa único Three.js, fallback 2D
     expect(villageMap).not.toContain('coverViewport')
   })
 
-  it('sair do ecrã total volta ao mapa 2D', () => {
+  it('sair do ecrã total volta ao mapa', () => {
     expect(villageMap).toContain('exitFullscreen')
-    expect(villageMap).toContain('CanvasMap')
+    expect(villageMap).toContain('ThreeMap')
     expect(indexCss).not.toContain('background: #2d6a87')
   })
 
