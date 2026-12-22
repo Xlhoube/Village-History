@@ -19,7 +19,7 @@ interface LandingPageProps {
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
   onEnter: () => void
-  onCreateVillage: (choices: SetupChoices) => void
+  onCreateVillage: (choices: SetupChoices) => Promise<void> | void
   cloudPairingCode?: string | null
   onLinkCode?: (code: string) => Promise<string | null>
   accountEmail?: string | null

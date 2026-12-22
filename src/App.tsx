@@ -139,6 +139,14 @@ export function App() {
   // Aldeia apagada: o motor em memória não pode ressuscitá-la
   // (autosave/sync/flush ficam bloqueados até fundar outra).
   const villageDeletedRef = useRef(false)
+  // Geração da aldeia ativa: fundar/apagar/ligar/conta incrementa.
+  // Respostas assíncronas de uma geração antiga (sync, arranque,
+  // load da nuvem) nunca podem ressuscitar a aldeia anterior.
+  const villageGenerationRef = useRef(0)
+  const pendingVillageRef = useRef<{
+    rejectProfileId: string | null
+    acceptProfileId: string | null
+  } | null>(null)
   const lastExchangeRef = useRef(0)
   const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
   const [accountEmail, setAccountEmail] = useState<string | null>(
@@ -147,6 +155,11 @@ export function App() {
   // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
   const syncToCloud = useCallback(async (state: WorldState, force = false) => {
     if (villageDeletedRef.current || cloudBusyRef.current) return
+    const generation = villageGenerationRef.current
+    const profileId = state.villageProfile?.id ?? null
+    const stillCurrent = () => generation === villageGenerationRef.current &&
+      !villageDeletedRef.current &&
+      (latestWorldRef.current?.villageProfile?.id ?? profileId) === profileId
     if (!force && Date.now() - lastCloudSaveRef.current < 60_000) return
     // A aldeia ligada manda: um perfil regenerado localmente não deve
     // criar uma segunda linha na nuvem para a mesma aldeia.
@@ -158,6 +171,7 @@ export function App() {
     lastCloudSaveRef.current = Date.now()
     try {
       const outcome = await saveCloudVillage(identity, state, cloudRevisionRef.current)
+      if (!stillCurrent()) return
       if (outcome.kind === 'saved') {
         cloudRevisionRef.current = outcome.revision
         const linked = { ...identity, villageId: villageId ?? identity.villageId }
@@ -178,6 +192,7 @@ export function App() {
                 population: v.population, real: true,
               }))
             const inbox = await fetchExchangeInbox(linked)
+            if (!stillCurrent()) return
             const sent: { draft: ReturnType<typeof planOutgoingExchanges>[number]; exchangeId: string }[] = []
             if (partners.length > 0) {
               for (const draft of planOutgoingExchanges(state, partners)) {
@@ -199,7 +214,7 @@ export function App() {
       } else if (outcome.kind === 'conflict') {
         // Outro aparelho vai à frente: adotar a versão da nuvem.
         const cloud = await loadCloudVillage({ ...identity, villageId })
-        if (cloud && cloud.totalTicks > state.clock.totalTicks) {
+        if (stillCurrent() && cloud && cloud.totalTicks > state.clock.totalTicks) {
           cloudRevisionRef.current = cloud.revision
           storeRevision(cloud.revision)
           await saveWorld(cloud.state)
@@ -319,6 +334,22 @@ export function App() {
     let mounted = true
     const bridge = new SimulationBridge((nextWorld, away, toast) => {
       if (!mounted) return
+      const pending = pendingVillageRef.current
+      if (pending) {
+        const profileId = nextWorld.villageProfile?.id ?? null
+        const isOld = pending.rejectProfileId !== null &&
+          profileId === pending.rejectProfileId
+        const isExpected = pending.acceptProfileId === null ||
+          profileId === pending.acceptProfileId
+        // Mensagens do worker da aldeia antiga, já em fila quando se
+        // fundou/apagou/ligou outra, são ignoradas por completo.
+        if (isOld || !isExpected) return
+        pendingVillageRef.current = null
+        villageDeletedRef.current = false
+        lastSaveRef.current = 0
+        lastCloudSaveRef.current = 0
+        seenDiaryIdsRef.current = null
+      }
       latestWorldRef.current = nextWorld
       setWorld(nextWorld)
       // Notificações de eventos especiais: só entradas novas do diário.
@@ -365,7 +396,9 @@ export function App() {
     bridgeRef.current = bridge
 
     void (async () => {
+      const generation = villageGenerationRef.current
       const saved = await loadWorld()
+      if (!mounted || generation !== villageGenerationRef.current) return
       // Rede multi-aldeia: se este aparelho já está ligado a uma aldeia
       // na nuvem, comparar progresso e ficar com o mais recente. Sem
       // nuvem (offline/sem DATABASE_URL), arranca local como sempre e
@@ -376,6 +409,7 @@ export function App() {
         cloudIdentityRef.current = identity
         setCloudPairingCode(encodePairingCode(identity))
         const cloud = await loadCloudVillage(identity).catch(() => null)
+        if (!mounted || generation !== villageGenerationRef.current) return
         if (cloud && (!saved || cloud.totalTicks > saved.clock.totalTicks)) {
           initial = cloud.state
           cloudRevisionRef.current = cloud.revision
@@ -385,7 +419,7 @@ export function App() {
           cloudRevisionRef.current = cloud.revision
         }
       }
-      if (!mounted) return
+      if (!mounted || generation !== villageGenerationRef.current) return
       setHasSave(Boolean(initial))
       bridge.init(initial)
       if (initial) void syncToCloud(initial, true)
@@ -641,6 +675,12 @@ export function App() {
     if (!identity) return 'Código inválido. Copia o código completo do outro aparelho.'
     const cloud = await loadCloudVillage(identity).catch(() => null)
     if (!cloud) return 'Não encontrei essa aldeia na nuvem (código errado ou sem ligação).'
+    villageGenerationRef.current += 1
+    pendingVillageRef.current = {
+      rejectProfileId: latestWorldRef.current?.villageProfile?.id ?? null,
+      acceptProfileId: cloud.state.villageProfile?.id ?? identity.villageId,
+    }
+    villageDeletedRef.current = true
     storeIdentity(identity)
     cloudIdentityRef.current = identity
     cloudRevisionRef.current = cloud.revision
@@ -658,24 +698,39 @@ export function App() {
   // Se a conta já tem aldeia na nuvem, ela vem para este aparelho;
   // se não tem, a aldeia local sobe e fica ligada à conta.
   const handleAccount = async (identity: CloudIdentity) => {
+    const generation = villageGenerationRef.current
     cloudIdentityRef.current = identity
     setAccountEmail(identity.email ?? null)
     if (identity.villageId) {
       const cloud = await loadCloudVillage(identity).catch(() => null)
-      if (cloud) {
-        cloudRevisionRef.current = cloud.revision
-        storeRevision(cloud.revision)
-        setCloudPairingCode(encodePairingCode(identity))
-        await saveWorld(cloud.state)
-        setHasSave(true)
-        clearRestartSetup()
-        bridgeRef.current?.importState(cloud.state)
-        showNotice(`Sessão iniciada. Aldeia «${cloud.state.villageName}» neste aparelho.`)
-        return
+      if (generation !== villageGenerationRef.current) return
+      if (!cloud) {
+        // Conta/sessão OK, mas não sobrescrever a aldeia da conta com
+        // a local só porque a leitura falhou agora.
+        throw new Error(
+          'Sessão iniciada, mas não consegui carregar a aldeia da conta agora. ' +
+          'Nada foi substituído — verifica a ligação e entra outra vez.')
       }
+      villageGenerationRef.current += 1
+      pendingVillageRef.current = {
+        rejectProfileId: latestWorldRef.current?.villageProfile?.id ?? null,
+        acceptProfileId: cloud.state.villageProfile?.id ?? identity.villageId,
+      }
+      villageDeletedRef.current = true
+      cloudRevisionRef.current = cloud.revision
+      storeRevision(cloud.revision)
+      setCloudPairingCode(encodePairingCode(identity))
+      await saveWorld(cloud.state)
+      setHasSave(true)
+      clearRestartSetup()
+      bridgeRef.current?.importState(cloud.state)
+      showNotice(`Sessão iniciada. Aldeia «${cloud.state.villageName}» neste aparelho.`)
+      return
     }
     showNotice('Sessão iniciada. A aldeia fica ligada à tua conta.')
-    if (latestWorldRef.current) void syncToCloud(latestWorldRef.current, true)
+    if (latestWorldRef.current && !villageDeletedRef.current) {
+      void syncToCloud(latestWorldRef.current, true)
+    }
   }
 
   const handleLogout = async () => {
@@ -694,10 +749,16 @@ export function App() {
       readIdentity()?.villageId ?? current?.villageProfile?.id ?? null
     const identity = ensureIdentity(villageId)
     cloudIdentityRef.current = identity
+    villageGenerationRef.current += 1
+    pendingVillageRef.current = {
+      rejectProfileId: current?.villageProfile?.id ?? villageId,
+      acceptProfileId: null,
+    }
     villageDeletedRef.current = true
     const outcome = await deleteCloudVillage(identity)
     if (outcome === 'error') {
       villageDeletedRef.current = false
+      pendingVillageRef.current = null
       return 'Não consegui apagar a aldeia na nuvem. Nada foi apagado — tenta outra vez com ligação.'
     }
     await clearSavedWorld()
@@ -719,27 +780,44 @@ export function App() {
 
   const handleCreateVillage = async (choices: SetupChoices) => {
     const { setup } = choices
-    setTheme(choices.theme)
-    applyMusicPrefs(choices.music, false)
-    const prefs = readNotificationPrefs()
-    storeNotificationPrefs({ ...prefs, enabled: choices.notifications })
-    // A permissão de notificações só é pedida nas Definições; aqui fica
-    // só a preferência guardada. Se já estiver concedida, o refresh
-    // silencioso do push trata do registo no servidor.
-    await clearSavedWorld()
-    villageDeletedRef.current = false
-    // Nova aldeia = nova linha na nuvem (mesmo utilizador, outro id).
-    if (cloudIdentityRef.current) {
-      cloudIdentityRef.current = { ...cloudIdentityRef.current, villageId: null }
-      storeIdentity(cloudIdentityRef.current)
+    const oldProfileId = latestWorldRef.current?.villageProfile?.id ??
+      world?.villageProfile?.id ?? null
+    // Bloquear já autosave/sync da aldeia antiga e invalidar respostas
+    // assíncronas dela; só o primeiro estado da nova aldeia desbloqueia.
+    villageGenerationRef.current += 1
+    pendingVillageRef.current = { rejectProfileId: oldProfileId, acceptProfileId: null }
+    villageDeletedRef.current = true
+    try {
+      setTheme(choices.theme)
+      applyMusicPrefs(choices.music, false)
+      const prefs = readNotificationPrefs()
+      storeNotificationPrefs({ ...prefs, enabled: choices.notifications })
+      // A permissão de notificações só é pedida nas Definições; aqui fica
+      // só a preferência guardada.
+      await clearSavedWorld()
+      // Nova aldeia = nova linha na nuvem (mesmo utilizador/conta, outro id).
+      const identity = cloudIdentityRef.current ?? readIdentity()
+      if (identity) {
+        cloudIdentityRef.current = { ...identity, villageId: null }
+        storeIdentity(cloudIdentityRef.current)
+      }
+      cloudRevisionRef.current = null
+      clearRevision()
+      setCloudPairingCode(null)
+      setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
+      setAwaySummary(null); setHasSave(true)
+      clearRestartSetup()
+      if (!bridgeRef.current) throw new Error('O motor da aldeia ainda está a arrancar.')
+      bridgeRef.current.reset(
+        buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
+      enterVillage()
+      showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
+    } catch (err) {
+      pendingVillageRef.current = null
+      villageDeletedRef.current = false
+      throw err instanceof Error ? err
+        : new Error('Não consegui fundar a aldeia. Tenta outra vez.')
     }
-    cloudRevisionRef.current = null
-    setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
-    setAwaySummary(null); setHasSave(true)
-    clearRestartSetup()
-    bridgeRef.current?.reset(buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
-    enterVillage()
-    showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
   }
 
   if (showLanding) {
@@ -753,7 +831,7 @@ export function App() {
         theme={theme}
         onThemeChange={setTheme}
         onEnter={enterVillage}
-        onCreateVillage={(c) => { void handleCreateVillage(c) }}
+        onCreateVillage={handleCreateVillage}
         cloudPairingCode={cloudPairingCode}
         onLinkCode={handleLinkCode}
         accountEmail={accountEmail}

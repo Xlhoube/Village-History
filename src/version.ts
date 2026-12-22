@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.13'
+export const APP_VERSION = '2026.12.22.14'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,7 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Nova opção «Apagar aldeia» na página principal: confirmação a escrever o nome da aldeia, apaga neste aparelho e na nuvem da conta e vai direto para a configuração/fundação. Sem confirmação, nada é apagado.',
+    'Correção urgente: fundar nova aldeia e criar conta voltam a funcionar em móvel/PWA — formulário logo junto ao botão, confirmação e erros visíveis no ecrã.',
+    'Registo repetido com a mesma palavra-passe inicia sessão em vez de dar erro, e a sincronização antiga já não pode trazer de volta a aldeia anterior depois de fundares outra.',
   ],
 }

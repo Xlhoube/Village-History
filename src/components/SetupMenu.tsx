@@ -33,7 +33,7 @@ interface Props {
   theme: ThemePreference
   onThemeChange: (t: ThemePreference) => void
   onContinue: () => void
-  onCreate: (choices: SetupChoices) => void
+  onCreate: (choices: SetupChoices) => Promise<void> | void
   cloudPairingCode?: string | null
   onLinkCode?: (code: string) => Promise<string | null>
   currentVillageId?: string
@@ -121,20 +121,58 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
   const [authBusy, setAuthBusy] = useState(false)
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null)
   const [recoveryCopied, setRecoveryCopied] = useState(false)
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null)
+  const scrollToId = (id: string) => {
+    window.setTimeout(() => document.getElementById(id)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+  }
   const submitAuth = async () => {
     if (authBusy) return
-    setAuthBusy(true); setAuthError(null)
-    const current = readIdentity()
-    const outcome = authMode === 'registar'
-      ? await registerAccount(authEmail.trim(), authPassword, current)
-      : authMode === 'recuperar'
-        ? await recoverAccount(authEmail.trim(), authRecovery.trim(), authPassword)
-        : await loginAccount(authEmail.trim(), authPassword, current)
-    setAuthBusy(false)
-    if (outcome.kind === 'error') { setAuthError(outcome.message); return }
-    setAuthPassword(''); setAuthRecovery('')
-    if (outcome.result.recoveryCode) setRecoveryCode(outcome.result.recoveryCode)
-    await onAccount?.(outcome.result.identity)
+    const email = authEmail.trim()
+    // Validação nossa, com mensagem visível: a bolha nativa do browser
+    // em móvel/PWA pode ficar fora do ecrã e parecer que nada acontece.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setAuthError('Escreve um email válido, por exemplo nome@email.pt.')
+      document.getElementById('setup-account-email')?.focus()
+      return
+    }
+    if (authMode === 'recuperar' && !authRecovery.trim()) {
+      setAuthError('Escreve o código de recuperação que guardaste ao criar a conta.')
+      document.getElementById('setup-account-recovery')?.focus()
+      return
+    }
+    if (authPassword.length < 8) {
+      setAuthError('A palavra-passe precisa de pelo menos 8 caracteres.')
+      document.getElementById('setup-account-password')?.focus()
+      return
+    }
+    setAuthBusy(true); setAuthError(null); setAuthSuccess(null)
+    try {
+      const current = readIdentity()
+      const outcome = authMode === 'registar'
+        ? await registerAccount(email, authPassword, current)
+        : authMode === 'recuperar'
+          ? await recoverAccount(email, authRecovery.trim(), authPassword)
+          : await loginAccount(email, authPassword, current)
+      if (outcome.kind === 'error') {
+        setAuthError(outcome.message); scrollToId('setup-account-feedback'); return
+      }
+      setAuthPassword(''); setAuthRecovery('')
+      if (outcome.result.recoveryCode) setRecoveryCode(outcome.result.recoveryCode)
+      setAuthSuccess(outcome.result.alreadyRegistered
+        ? 'Essa conta já existia — sessão iniciada com a palavra-passe que escreveste.'
+        : authMode === 'registar'
+          ? 'Conta criada e sessão iniciada. Guarda o código de recuperação abaixo.'
+          : 'Sessão iniciada.')
+      await onAccount?.(outcome.result.identity)
+      scrollToId('setup-account-feedback')
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message
+        : 'A conta foi tratada, mas não consegui ligar a aldeia agora. Tenta entrar outra vez.')
+      scrollToId('setup-account-feedback')
+    } finally {
+      setAuthBusy(false)
+    }
   }
   const submitLinkCode = async () => {
     if (!onLinkCode || !linkCode.trim()) return
@@ -145,18 +183,46 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
     else setLinkCode('')
   }
 
-  const create = () => {
-    if (hasSave && !window.confirm(
-      `Fundar «${name.trim() || 'Nova Aldeia'}» substitui a aldeia atual (${currentVillageName ?? 'guardada'}). O progresso atual perde-se. Continuar?`,
-    )) return
-    onCreate({
-      setup: {
-        villageName: name.trim() || 'Nova Aldeia',
-        demonym: normalizeDemonym(demonym, name.trim() || 'Nova Aldeia'), biome, difficulty,
-        residentOverrides: residents,
-      },
-      theme, music, notifications,
-    })
+  const [createBusy, setCreateBusy] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [confirmCreate, setConfirmCreate] = useState(false)
+  const create = async (confirmed = false) => {
+    if (createBusy) return
+    if (!name.trim()) {
+      setCreateError('Dá um nome à aldeia antes de fundar.')
+      document.getElementById('setup-village-name')?.focus()
+      return
+    }
+    if (residents.some((r) => !r.firstName.trim())) {
+      setCreateError('Todos os primeiros habitantes precisam de nome.')
+      scrollToId('configuracao-fundacao')
+      return
+    }
+    // Confirmação inline: confirmação nativa em PWA móvel pode não aparecer
+    // ou ser dispensado sem rasto, e parecia que o botão não fazia nada.
+    if (hasSave && !confirmed) {
+      setConfirmCreate(true); setCreateError(null)
+      scrollToId('setup-create-confirm')
+      return
+    }
+    setCreateBusy(true); setCreateError(null)
+    try {
+      await onCreate({
+        setup: {
+          villageName: name.trim(),
+          demonym: normalizeDemonym(demonym, name.trim()), biome, difficulty,
+          residentOverrides: residents,
+        },
+        theme, music, notifications,
+      })
+      setConfirmCreate(false)
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message
+        : 'Não consegui fundar a aldeia. A aldeia atual continua guardada — tenta outra vez.')
+      scrollToId('setup-create-feedback')
+    } finally {
+      setCreateBusy(false)
+    }
   }
 
   return (
@@ -167,169 +233,22 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
         </button>
       )}
       <button type="button" className="btn setup-toggle" aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}>
+        onClick={() => {
+          const next = !open
+          setOpen(next)
+          if (next) {
+            window.setTimeout(() => {
+              document.getElementById('configuracao-fundacao')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              document.getElementById('setup-village-name')?.focus({ preventScroll: true })
+            }, 60)
+          }
+        }}>
         <Sprout size={16} /> {hasSave ? 'Fundar uma nova aldeia…' : 'Configurar a tua aldeia'}
       </button>
 
-      <fieldset className="setup-neighbors">
-        <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
-        {cloudVillages.length > 0 ? (
-          <>
-            <div className="setup-grid">
-              {cloudVillages.map((n) => (
-                <button key={n.id} type="button" className="setup-card"
-                  onClick={() => { void visitCloud(n) }}
-                  aria-label={`Visitar ${n.name}, aldeia real de ${biomeById(n.biome).label}, só leitura`}>
-                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
-                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym ?? suggestDemonym(n.name)} · aldeia real</span>
-                  <small>Produz {n.specialties.join(', ') || '—'} · falta-lhe {n.lacks.join(', ') || '—'}</small>
-                </button>
-              ))}
-            </div>
-            <p className="setup-note">Aldeias reais de outros jogadores, guardadas na nuvem. Cada uma com o seu desenho único — espreita o mapa, o mural e o jornal delas.</p>
-          </>
-        ) : (
-          <>
-            <div className="setup-grid">
-              {neighbors.map((n) => (
-                <button key={n.id} type="button" className="setup-card"
-                  onClick={() => setVisiting(n)}
-                  aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
-                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
-                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym}</span>
-                  <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
-                </button>
-              ))}
-            </div>
-            <p className="setup-note">
-              {cloudConfigured
-                ? 'Ainda não há outras aldeias reais na rede — a tua será das primeiras. Entretanto, visita as vizinhas da região.'
-                : 'Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.'}
-            </p>
-          </>
-        )}
-      </fieldset>
-
-      <fieldset className="setup-neighbors">
-        <legend>👤 A tua conta</legend>
-        {accountEmail ? (
-          <>
-            <p className="setup-note">
-              Com sessão iniciada como <strong>{accountEmail}</strong>. Noutro aparelho,
-              entra com o mesmo email e palavra-passe e a aldeia aparece lá — sem códigos.
-            </p>
-            {onLogout && (
-              <button type="button" className="btn" onClick={() => { void onLogout() }}>
-                Sair neste aparelho
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="setup-note">
-              Cria conta com email e palavra-passe e a aldeia acompanha-te em
-              qualquer aparelho: telemóvel, PC, o que for. A aldeia atual fica
-              ligada à conta, sem perder nada.
-            </p>
-            <div className="theme-bar" role="group" aria-label="Conta">
-              {([['entrar', 'Entrar'], ['registar', 'Criar conta'], ['recuperar', 'Recuperar']] as const).map(([mode, label]) => (
-                <button key={mode} type="button"
-                  className={`theme-btn ${authMode === mode ? 'active' : ''}`}
-                  aria-pressed={authMode === mode}
-                  onClick={() => { setAuthMode(mode); setAuthError(null) }}>{label}</button>
-              ))}
-            </div>
-            <form onSubmit={(e) => { e.preventDefault(); void submitAuth() }}>
-              <label className="setup-field">Email
-                <input type="email" autoComplete="email" required value={authEmail}
-                  onChange={(e) => { setAuthEmail(e.target.value); setAuthError(null) }}
-                  placeholder="o-teu@email.pt" aria-label="Email da conta" />
-              </label>
-              {authMode === 'recuperar' && (
-                <label className="setup-field">Código de recuperação
-                  <input required value={authRecovery}
-                    onChange={(e) => { setAuthRecovery(e.target.value); setAuthError(null) }}
-                    placeholder="aldeia-xxxx-xxxx-xxxx" aria-label="Código de recuperação" />
-                </label>
-              )}
-              <label className="setup-field">
-                {authMode === 'recuperar' ? 'Palavra-passe nova' : 'Palavra-passe'}
-                <input type="password" required minLength={8} value={authPassword}
-                  autoComplete={authMode === 'entrar' ? 'current-password' : 'new-password'}
-                  onChange={(e) => { setAuthPassword(e.target.value); setAuthError(null) }}
-                  placeholder="8 ou mais caracteres" aria-label="Palavra-passe" />
-              </label>
-              <button type="submit" className="btn primary" disabled={authBusy}>
-                {authBusy ? 'Um momento…'
-                  : authMode === 'registar' ? 'Criar conta e ligar a aldeia'
-                  : authMode === 'recuperar' ? 'Definir palavra-passe nova'
-                  : 'Entrar'}
-              </button>
-              {authError && <p className="setup-note" role="alert">{authError}</p>}
-            </form>
-          </>
-        )}
-        {recoveryCode && (
-          <div className="setup-field">
-            <p className="setup-note" role="status">
-              🔑 Guarda este código de recuperação num sítio seguro — é a única
-              forma de recuperar a conta se esqueceres a palavra-passe, e só
-              aparece agora:
-            </p>
-            <input readOnly value={recoveryCode} aria-label="Código de recuperação da conta"
-              onFocus={(e) => e.target.select()} />
-            <button type="button" className="btn" onClick={() => {
-              void navigator.clipboard.writeText(recoveryCode)
-                .then(() => setRecoveryCopied(true)).catch(() => setRecoveryCopied(false))
-            }}>{recoveryCopied ? '✓ Copiado' : 'Copiar código'}</button>
-            <button type="button" className="btn" onClick={() => setRecoveryCode(null)}>
-              Já guardei
-            </button>
-          </div>
-        )}
-        <details>
-          <summary className="setup-note">Sem conta? Código de ligação antigo</summary>
-          {cloudPairingCode ? (
-            <>
-              <p className="setup-note">
-                Alternativa antiga: cola este código noutro aparelho para continuar
-                a mesma aldeia. É a chave da aldeia, guarda-o só para ti:
-              </p>
-              <div className="setup-field">
-                <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
-                  onFocus={(e) => e.target.select()} />
-                <button type="button" className="btn" onClick={() => { void copyPairingCode() }}>
-                  {copied ? '✓ Copiado' : 'Copiar código'}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="setup-note">
-              {cloudConfigured === false
-                ? 'A nuvem ainda não está ligada neste servidor — a aldeia fica guardada neste aparelho.'
-                : 'A ligar à nuvem…'}
-            </p>
-          )}
-          {onLinkCode && (
-            <div className="setup-field">
-              <label>
-                Tens um código de outro aparelho?
-                <input value={linkCode} onChange={(e) => { setLinkCode(e.target.value); setLinkError(null) }}
-                  placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
-              </label>
-              <button type="button" className="btn" disabled={linking || !linkCode.trim()}
-                onClick={() => { void submitLinkCode() }}>
-                {linking ? 'A ligar…' : 'Ligar esta aldeia'}
-              </button>
-              {linkError && <p className="setup-note" role="alert">{linkError}</p>}
-            </div>
-          )}
-        </details>
-      </fieldset>
-      {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
-
       {open && (
-        <form id="configuracao-fundacao" className="setup-form" onSubmit={(e) => { e.preventDefault(); create() }}>
+        <form id="configuracao-fundacao" className="setup-form" noValidate onSubmit={(e) => { e.preventDefault(); void create() }}>
           <fieldset>
             <legend>🏘️ A aldeia</legend>
             <label className="setup-field">Nome
@@ -432,11 +351,193 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
             <p className="setup-note">Notificações de casamentos, nascimentos e outros momentos grandes — a permissão é pedida ao fundar.</p>
           </fieldset>
 
-          <button type="submit" className="btn primary landing-enter">
-            <Sprout size={16} /> Fundar {name.trim() || 'a aldeia'} {def.icon}
+          {confirmCreate && hasSave && (
+            <div id="setup-create-confirm" className="setup-field" role="alertdialog"
+              aria-label="Confirmar fundação da nova aldeia">
+              <p className="setup-note">
+                Fundar <strong>«{name.trim()}»</strong> substitui a aldeia atual
+                ({currentVillageName ?? 'guardada'}) neste aparelho e passa a ser
+                a aldeia da tua conta. O progresso atual perde-se. Continuar?
+              </p>
+              <button type="button" className="btn" disabled={createBusy}
+                onClick={() => setConfirmCreate(false)}>Cancelar</button>
+              <button type="button" className="btn primary" disabled={createBusy}
+                onClick={() => { void create(true) }}>
+                {createBusy ? 'A fundar…' : `Sim, fundar ${name.trim()}`}
+              </button>
+            </div>
+          )}
+          <div id="setup-create-feedback" aria-live="polite">
+            {createError && <p className="setup-note" role="alert">⚠️ {createError}</p>}
+          </div>
+          <button type="submit" className="btn primary landing-enter" disabled={createBusy}>
+            <Sprout size={16} /> {createBusy ? 'A fundar…' : `Fundar ${name.trim() || 'a aldeia'} ${def.icon}`}
           </button>
         </form>
       )}
+      <fieldset className="setup-neighbors">
+        <legend>👤 A tua conta</legend>
+        {accountEmail ? (
+          <>
+            <p className="setup-note">
+              Com sessão iniciada como <strong>{accountEmail}</strong>. Noutro aparelho,
+              entra com o mesmo email e palavra-passe e a aldeia aparece lá — sem códigos.
+            </p>
+            {onLogout && (
+              <button type="button" className="btn" onClick={() => { void onLogout() }}>
+                Sair neste aparelho
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="setup-note">
+              Cria conta com email e palavra-passe e a aldeia acompanha-te em
+              qualquer aparelho: telemóvel, PC, o que for. A aldeia atual fica
+              ligada à conta, sem perder nada.
+            </p>
+            <div className="theme-bar" role="group" aria-label="Conta">
+              {([['entrar', 'Entrar'], ['registar', 'Criar conta'], ['recuperar', 'Recuperar']] as const).map(([mode, label]) => (
+                <button key={mode} type="button"
+                  className={`theme-btn ${authMode === mode ? 'active' : ''}`}
+                  aria-pressed={authMode === mode}
+                  onClick={() => { setAuthMode(mode); setAuthError(null) }}>{label}</button>
+              ))}
+            </div>
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void submitAuth() }}>
+              <label className="setup-field">Email
+                <input id="setup-account-email" type="email" autoComplete="email" required value={authEmail}
+                  onChange={(e) => { setAuthEmail(e.target.value); setAuthError(null) }}
+                  placeholder="o-teu@email.pt" aria-label="Email da conta" />
+              </label>
+              {authMode === 'recuperar' && (
+                <label className="setup-field">Código de recuperação
+                  <input id="setup-account-recovery" required value={authRecovery}
+                    onChange={(e) => { setAuthRecovery(e.target.value); setAuthError(null) }}
+                    placeholder="aldeia-xxxx-xxxx-xxxx" aria-label="Código de recuperação" />
+                </label>
+              )}
+              <label className="setup-field">
+                {authMode === 'recuperar' ? 'Palavra-passe nova' : 'Palavra-passe'}
+                <input id="setup-account-password" type="password" required minLength={8} value={authPassword}
+                  autoComplete={authMode === 'entrar' ? 'current-password' : 'new-password'}
+                  onChange={(e) => { setAuthPassword(e.target.value); setAuthError(null) }}
+                  placeholder="8 ou mais caracteres" aria-label="Palavra-passe" />
+              </label>
+              <button type="submit" className="btn primary" disabled={authBusy}>
+                {authBusy ? 'Um momento…'
+                  : authMode === 'registar' ? 'Criar conta e ligar a aldeia'
+                  : authMode === 'recuperar' ? 'Definir palavra-passe nova'
+                  : 'Entrar'}
+              </button>
+              <div id="setup-account-feedback" aria-live="polite">
+                {authError && <p className="setup-note" role="alert">⚠️ {authError}</p>}
+                {authSuccess && <p className="setup-note" role="status">✅ {authSuccess}</p>}
+              </div>
+            </form>
+          </>
+        )}
+        {authSuccess && accountEmail && (
+          <p id="setup-account-feedback" className="setup-note" role="status">✅ {authSuccess}</p>
+        )}
+        {recoveryCode && (
+          <div className="setup-field">
+            <p className="setup-note" role="status">
+              🔑 Guarda este código de recuperação num sítio seguro — é a única
+              forma de recuperar a conta se esqueceres a palavra-passe, e só
+              aparece agora:
+            </p>
+            <input readOnly value={recoveryCode} aria-label="Código de recuperação da conta"
+              onFocus={(e) => e.target.select()} />
+            <button type="button" className="btn" onClick={() => {
+              void navigator.clipboard.writeText(recoveryCode)
+                .then(() => setRecoveryCopied(true)).catch(() => setRecoveryCopied(false))
+            }}>{recoveryCopied ? '✓ Copiado' : 'Copiar código'}</button>
+            <button type="button" className="btn" onClick={() => setRecoveryCode(null)}>
+              Já guardei
+            </button>
+          </div>
+        )}
+        <details>
+          <summary className="setup-note">Sem conta? Código de ligação antigo</summary>
+          {cloudPairingCode ? (
+            <>
+              <p className="setup-note">
+                Alternativa antiga: cola este código noutro aparelho para continuar
+                a mesma aldeia. É a chave da aldeia, guarda-o só para ti:
+              </p>
+              <div className="setup-field">
+                <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
+                  onFocus={(e) => e.target.select()} />
+                <button type="button" className="btn" onClick={() => { void copyPairingCode() }}>
+                  {copied ? '✓ Copiado' : 'Copiar código'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="setup-note">
+              {cloudConfigured === false
+                ? 'A nuvem ainda não está ligada neste servidor — a aldeia fica guardada neste aparelho.'
+                : 'A ligar à nuvem…'}
+            </p>
+          )}
+          {onLinkCode && (
+            <div className="setup-field">
+              <label>
+                Tens um código de outro aparelho?
+                <input value={linkCode} onChange={(e) => { setLinkCode(e.target.value); setLinkError(null) }}
+                  placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
+              </label>
+              <button type="button" className="btn" disabled={linking || !linkCode.trim()}
+                onClick={() => { void submitLinkCode() }}>
+                {linking ? 'A ligar…' : 'Ligar esta aldeia'}
+              </button>
+              {linkError && <p className="setup-note" role="alert">{linkError}</p>}
+            </div>
+          )}
+        </details>
+      </fieldset>
+      <fieldset className="setup-neighbors">
+        <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
+        {cloudVillages.length > 0 ? (
+          <>
+            <div className="setup-grid">
+              {cloudVillages.map((n) => (
+                <button key={n.id} type="button" className="setup-card"
+                  onClick={() => { void visitCloud(n) }}
+                  aria-label={`Visitar ${n.name}, aldeia real de ${biomeById(n.biome).label}, só leitura`}>
+                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
+                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym ?? suggestDemonym(n.name)} · aldeia real</span>
+                  <small>Produz {n.specialties.join(', ') || '—'} · falta-lhe {n.lacks.join(', ') || '—'}</small>
+                </button>
+              ))}
+            </div>
+            <p className="setup-note">Aldeias reais de outros jogadores, guardadas na nuvem. Cada uma com o seu desenho único — espreita o mapa, o mural e o jornal delas.</p>
+          </>
+        ) : (
+          <>
+            <div className="setup-grid">
+              {neighbors.map((n) => (
+                <button key={n.id} type="button" className="setup-card"
+                  onClick={() => setVisiting(n)}
+                  aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
+                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
+                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym}</span>
+                  <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
+                </button>
+              ))}
+            </div>
+            <p className="setup-note">
+              {cloudConfigured
+                ? 'Ainda não há outras aldeias reais na rede — a tua será das primeiras. Entretanto, visita as vizinhas da região.'
+                : 'Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.'}
+            </p>
+          </>
+        )}
+      </fieldset>
+
+      {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
+
     </div>
   )
 }

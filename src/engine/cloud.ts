@@ -456,6 +456,8 @@ export interface AccountResult {
   identity: CloudIdentity
   /** Só ao registar/recuperar: mostrar uma vez e guardar bem. */
   recoveryCode?: string
+  /** Registo repetido com a palavra-passe certa: sessão iniciada. */
+  alreadyRegistered?: boolean
 }
 
 export type AccountOutcome =
@@ -470,40 +472,66 @@ const ACCOUNT_ERRORS: Record<string, string> = {
   bad_recovery: 'Código de recuperação errado para esse email.',
   rate_limited: 'Demasiadas tentativas. Espera um minuto e tenta outra vez.',
   db_not_configured: 'A nuvem ainda não está ligada neste servidor.',
+  db_unavailable: 'A nuvem não respondeu agora. A aldeia continua guardada neste aparelho — tenta outra vez.',
+  forbidden_origin: 'Este endereço não foi aceite pelo servidor. Abre village-history.vercel.app e tenta outra vez.',
 }
 
 async function accountCall(body: Record<string, unknown>): Promise<AccountOutcome> {
-  try {
-    const res = await apiFetch('/api/conta', { method: 'POST', body: JSON.stringify(body) })
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean; error?: string; userId?: unknown; token?: unknown
-      email?: unknown; villageId?: unknown; recoveryCode?: unknown
-    }
-    if (!res.ok || data.ok !== true ||
-        typeof data.userId !== 'string' || typeof data.token !== 'string') {
-      return {
-        kind: 'error',
-        message: ACCOUNT_ERRORS[data.error ?? ''] ??
-          'Não consegui falar com a nuvem. Tenta outra vez.',
+  // Uma repetição em soluço de rede/502: o registo no servidor é
+  // idempotente, por isso repetir não cria contas duplicadas.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 25_000)
+      let res: Response
+      try {
+        res = await apiFetch('/api/conta', {
+          method: 'POST', body: JSON.stringify(body), signal: controller.signal,
+        })
+      } finally {
+        clearTimeout(timer)
       }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean; error?: string; userId?: unknown; token?: unknown
+        email?: unknown; villageId?: unknown; recoveryCode?: unknown
+        alreadyRegistered?: unknown
+      }
+      if (!res.ok || data.ok !== true ||
+          typeof data.userId !== 'string' || typeof data.token !== 'string') {
+        if (attempt === 0 && [502, 503, 504].includes(res.status)) {
+          await new Promise((resolve) => setTimeout(resolve, 800))
+          continue
+        }
+        return {
+          kind: 'error',
+          message: ACCOUNT_ERRORS[data.error ?? ''] ??
+            'Não consegui falar com a nuvem. Tenta outra vez.',
+        }
+      }
+      const identity: CloudIdentity = {
+        userId: data.userId,
+        token: data.token,
+        villageId: typeof data.villageId === 'string' ? data.villageId : null,
+        email: typeof data.email === 'string' ? data.email : null,
+      }
+      storeIdentity(identity)
+      return {
+        kind: 'ok',
+        result: {
+          identity,
+          recoveryCode: typeof data.recoveryCode === 'string' ? data.recoveryCode : undefined,
+          alreadyRegistered: data.alreadyRegistered === true,
+        },
+      }
+    } catch {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        continue
+      }
+      return { kind: 'error', message: 'Sem ligação à nuvem. Verifica a internet e tenta outra vez.' }
     }
-    const identity: CloudIdentity = {
-      userId: data.userId,
-      token: data.token,
-      villageId: typeof data.villageId === 'string' ? data.villageId : null,
-      email: typeof data.email === 'string' ? data.email : null,
-    }
-    storeIdentity(identity)
-    return {
-      kind: 'ok',
-      result: {
-        identity,
-        recoveryCode: typeof data.recoveryCode === 'string' ? data.recoveryCode : undefined,
-      },
-    }
-  } catch {
-    return { kind: 'error', message: 'Sem ligação à nuvem. Tenta outra vez.' }
   }
+  return { kind: 'error', message: 'Sem ligação à nuvem. Tenta outra vez.' }
 }
 
 /** Cria conta; com a identidade atual, a aldeia deste aparelho migra para ela. */

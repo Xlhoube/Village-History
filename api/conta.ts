@@ -85,6 +85,24 @@ async function sessionReply(
   })
 }
 
+async function claimAnonymousVillage(
+  run: SqlRunner, account: AccountRow, claimUserId: unknown, claimToken: unknown,
+): Promise<void> {
+  if (!isValidId(claimUserId) || !isValidToken(claimToken) ||
+      claimUserId === account.id || await latestVillageId(run, account.id)) return
+  const { rows } = await run(
+    `SELECT id, token_hash, email, password_hash, recovery_hash
+       FROM utilizadores WHERE id = $1`, [claimUserId],
+  )
+  const claim = asAccount(rows[0])
+  if (!claim || claim.email ||
+      !await tokenAuthorized(run, claim.id, claimToken, claim.token_hash)) return
+  await run(`UPDATE aldeias SET owner_id = $2 WHERE owner_id = $1`,
+    [claim.id, account.id]).catch(() => undefined)
+  await run(`UPDATE push_subscriptions SET user_id = $2 WHERE user_id = $1`,
+    [claim.id, account.id]).catch(() => undefined)
+}
+
 async function handleRegister(
   run: SqlRunner, res: ApiResponse, body: Record<string, unknown>,
 ): Promise<void> {
@@ -93,7 +111,17 @@ async function handleRegister(
     sendJson(res, 400, { ok: false, configured: true, error: 'invalid_credentials' })
     return
   }
-  if (await accountByEmail(run, email)) {
+  const existing = await accountByEmail(run, email)
+  if (existing) {
+    // Registo idempotente: se a primeira resposta se perdeu (rede/PWA)
+    // e a pessoa tenta outra vez com a mesma palavra-passe, isto é um
+    // login válido — não um erro seco «email já tem conta».
+    if (existing.password_hash &&
+        await verifyPassword(body.password, existing.password_hash)) {
+      await claimAnonymousVillage(run, existing, body.userId, body.token)
+      await sessionReply(run, res, existing, { alreadyRegistered: true })
+      return
+    }
     sendJson(res, 409, { ok: false, configured: true, error: 'email_in_use' })
     return
   }
@@ -158,22 +186,7 @@ async function handleLogin(
   }
   // Conta ainda sem aldeia + aldeia anónima deste aparelho: adota-a,
   // para o login não deixar a aldeia local órfã do dono antigo.
-  if (isValidId(body.claimUserId) && isValidToken(body.claimToken) &&
-      body.claimUserId !== account.id &&
-      !(await latestVillageId(run, account.id))) {
-    const { rows } = await run(
-      `SELECT id, token_hash, email, password_hash, recovery_hash
-         FROM utilizadores WHERE id = $1`, [body.claimUserId],
-    )
-    const claim = asAccount(rows[0])
-    if (claim && !claim.email &&
-        await tokenAuthorized(run, claim.id, body.claimToken, claim.token_hash)) {
-      await run(`UPDATE aldeias SET owner_id = $2 WHERE owner_id = $1`,
-        [claim.id, account.id]).catch(() => undefined)
-      await run(`UPDATE push_subscriptions SET user_id = $2 WHERE user_id = $1`,
-        [claim.id, account.id]).catch(() => undefined)
-    }
-  }
+  await claimAnonymousVillage(run, account, body.claimUserId, body.claimToken)
   await sessionReply(run, res, account)
 }
 
