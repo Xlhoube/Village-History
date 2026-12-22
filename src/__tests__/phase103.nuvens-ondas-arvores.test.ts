@@ -19,8 +19,8 @@ describe('phase103 nuvens, ondas e árvores a balancear', () => {
 
   it('ondas: cristas de espuma rumo à areia, rebentação a avançar/recuar', () => {
     expect(three).toContain('waveCrests')
-    expect(three).toContain("biome === 'costa' ? 30 : 16")
-    expect(three).toContain('crest.position.x += dt * sp * 1.5 // rumo à areia')
+    expect(three).toContain("biome === 'costa' ? 44 : 16")
+    expect(three).toContain('crest.position.x += dt * sp * 2.3 // a rolar rumo à praia, bem visível')
     expect(three).toContain('crest.position.z += dt * sp * 2.1 // ribeiro a correr')
     // ondulação dos vértices mais forte e a caminhar para a costa
     expect(three).toContain('Math.sin(bx * 0.85 - t * 2.7 * seaState')

@@ -547,6 +547,7 @@ function buildScene(
   let water: THREE.Mesh | null = null
   let waterTex: THREE.CanvasTexture | null = null
   let foamStrip: THREE.Mesh | null = null
+  let foamLace: THREE.Mesh | null = null
   if (biome === 'costa') {
     waterTex = tex('agua', 20, 64)
     water = new T.Mesh(
@@ -561,12 +562,18 @@ function buildScene(
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
     scene.add(sand)
-    // espuma da rebentação: faixa branca a avançar/recuar na areia
-    foamStrip = new T.Mesh(new T.PlaneGeometry(1.5, MH + 380),
-      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }))
+    // espuma da rebentação: faixa branca larga a avançar/recuar na areia,
+    // com uma renda de espuma atrás dela a desfazer-se (foamLace)
+    foamStrip = new T.Mesh(new T.PlaneGeometry(2.6, MH + 380),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.65, depthWrite: false }))
     foamStrip.rotation.x = -Math.PI / 2
-    foamStrip.position.set(gx(10.3), 0.06, 0)
+    foamStrip.position.set(gx(10.3), 0.09, 0)
     scene.add(foamStrip)
+    foamLace = new T.Mesh(new T.PlaneGeometry(1.1, MH + 380),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false }))
+    foamLace.rotation.x = -Math.PI / 2
+    foamLace.position.set(gx(8.6), 0.08, 0)
+    scene.add(foamLace)
   } else {
     // ribeiro a atravessar a aldeia, água a correr
     waterTex = tex('agua', 1, 64)
@@ -586,20 +593,23 @@ function buildScene(
   const waveCrests: THREE.Mesh[] = []
   {
     const crestGeo = new T.SphereGeometry(1, 10, 6)
-    const crestCount = biome === 'costa' ? 30 : 16
+    const crestCount = biome === 'costa' ? 44 : 16
     for (let i = 0; i < crestCount; i++) {
       const m = new T.Mesh(crestGeo, new T.MeshBasicMaterial({
-        color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false,
+        color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false,
       }))
-      const len = biome === 'costa' ? 1.6 + hash01(i * 7) * 3.2 : 0.7 + hash01(i * 7) * 0.9
+      const len = biome === 'costa' ? 2.2 + hash01(i * 7) * 4.2 : 0.7 + hash01(i * 7) * 0.9
+      // cristas grossas e altas: as antigas (finas, y=0,1) ficavam
+      // submersas pela ondulação dos vértices da água e não se viam rolar
+      const thick = biome === 'costa' ? 0.3 + hash01(i * 3) * 0.22 : 0.14
       if (biome === 'costa') {
-        m.scale.set(0.16 + hash01(i * 3) * 0.12, 0.07, len)
-        m.position.set(gx(-4 + hash01(i * 11) * 14), 0.1, gz(hash01(i * 13) * MH))
+        m.scale.set(thick, 0.16, len)
+        m.position.set(gx(-6 + hash01(i * 11) * 16.4), 0.28, gz(hash01(i * 13) * MH))
       } else {
-        m.scale.set(len, 0.05, 0.14)
+        m.scale.set(len, 0.05, thick)
         m.position.set(gx(MW - 4) + (hash01(i * 11) - 0.5) * 1.3, 0.08, gz(hash01(i * 13) * MH))
       }
-      m.userData = { phase: hash01(i * 17) * Math.PI * 2, speed: 0.75 + hash01(i * 19) * 0.6 }
+      m.userData = { phase: hash01(i * 17) * Math.PI * 2, speed: 0.75 + hash01(i * 19) * 0.6, thick }
       scene.add(m); waveCrests.push(m)
     }
   }
@@ -2475,7 +2485,7 @@ function buildScene(
     const windKmh = world.weather.windKmh
     if (water && waterTex && !reduced) {
       const seaState = biome === 'costa' ? 0.75 + Math.min(1.4, windKmh / 30) : 0.55
-      waterTex.offset.y = (t * 0.085 * seaState) % 1
+      waterTex.offset.y = (t * 0.13 * seaState) % 1
       waterTex.offset.x = Math.sin(t * 0.35) * 0.03
       if (waterBase) {
         const pos = (water.geometry as THREE.PlaneGeometry).attributes.position
@@ -2492,30 +2502,39 @@ function buildScene(
       for (const crest of waveCrests) {
         const sp = crest.userData.speed * (0.8 + windKmh * 0.022)
         if (biome === 'costa') {
-          crest.position.x += dt * sp * 1.5 // rumo à areia
-          if (crest.position.x > gx(10.4)) {
-            crest.position.x = gx(-5 - Math.random() * 5)
+          crest.position.x += dt * sp * 2.3 // a rolar rumo à praia, bem visível
+          if (crest.position.x > gx(10.6)) {
+            crest.position.x = gx(-6 - Math.random() * 4)
             crest.position.z = gz(Math.random() * MH)
           }
-          // nasce fraca ao largo, ganha espuma e morre na rebentação
-          const shore = clampN((crest.position.x - gx(-4)) / 14, 0, 1)
+          // nasce ao largo já visível, ganha espuma, alarga e rebenta na areia
+          const shore = clampN((crest.position.x - gx(-6)) / 16.6, 0, 1)
+          crest.scale.x = crest.userData.thick * (0.8 + shore * 1.1)
+          crest.scale.y = 0.16 * (0.8 + shore * 0.7)
           ;(crest.material as THREE.MeshBasicMaterial).opacity =
-            (0.18 + shore * 0.5) * (0.7 + 0.3 * Math.sin(t * 2.2 + crest.userData.phase))
+            Math.min(0.95, (0.38 + shore * 0.58) * (0.82 + 0.18 * Math.sin(t * 2.2 + crest.userData.phase)))
         } else {
           crest.position.z += dt * sp * 2.1 // ribeiro a correr
           if (crest.position.z > gz(MH + 4)) crest.position.z = gz(-4 - Math.random() * 4)
           ;(crest.material as THREE.MeshBasicMaterial).opacity =
             0.34 + 0.2 * Math.sin(t * 2.6 + crest.userData.phase)
         }
-        crest.position.y = 0.09 + Math.sin(t * 2.4 + crest.userData.phase) * 0.05
+        // acima da ondulação dos vértices da água, senão a crista submerge
+        crest.position.y = (biome === 'costa' ? 0.28 : 0.09) + Math.sin(t * 2.4 + crest.userData.phase) * 0.07
       }
     }
     if (foamStrip && !reduced) {
       // rebentação: avança pela areia, recua e volta, ao ritmo das ondas
       const surge = Math.sin(t * 1.05) + Math.sin(t * 0.53 + 1.2) * 0.5
-      foamStrip.position.x = gx(10.3) + surge * 0.62
+      foamStrip.position.x = gx(10.3) + surge * 1.05
       ;(foamStrip.material as THREE.MeshBasicMaterial).opacity =
-        0.3 + Math.abs(Math.sin(t * 1.05)) * 0.42
+        0.45 + Math.abs(Math.sin(t * 1.05)) * 0.45
+      if (foamLace) {
+        // renda de espuma atrás da rebentação, a desfazer-se em contra-fase
+        foamLace.position.x = gx(8.6) + Math.sin(t * 1.05 - 0.9) * 0.8
+        ;(foamLace.material as THREE.MeshBasicMaterial).opacity =
+          0.18 + Math.abs(Math.cos(t * 1.05)) * 0.34
+      }
     }
     // fonte
     if (fountainJet && !reduced) {
