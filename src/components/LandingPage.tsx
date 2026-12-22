@@ -4,6 +4,7 @@ import { WEATHER_LABELS } from '../engine/weather'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
+import { InstallButton } from './InstallButton'
 
 interface LandingPageProps {
   world: WorldState | null
@@ -211,6 +212,7 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
                     onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
                 </label>
               </div>
+              <InstallButton />
               <p className="landing-music-note">
                 {music.enabled
                   ? 'Gerada ao vivo no teu aparelho — mar, acordes e pássaros conforme a hora e o tempo. Nunca se repete.'

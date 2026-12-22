@@ -16,8 +16,7 @@ describe('Fase 12 — PWA e performance', () => {
     expect(sw).toContain("url.pathname.startsWith('/api/')")
     expect(sw).toContain("event.request.mode === 'navigate'")
     expect(sw).toContain("startsWith('/assets/')")
-    expect(main).toContain("navigator.serviceWorker.register('/sw.js')")
-    expect(main).toContain('import.meta.env.PROD')
+    expect(main).toContain('registerPwa()')
   })
   it('gráficos (recharts) fora do bundle inicial via lazy', () => {
     expect(app).toContain("lazy(() => import('./components/StatsPanel')")

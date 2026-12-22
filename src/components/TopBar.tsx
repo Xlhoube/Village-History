@@ -25,6 +25,7 @@ import { simulatedClockProgress } from '../engine/config'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { SimSpeed, WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
+import { InstallButton } from './InstallButton'
 
 interface TopBarProps {
   world: WorldState
@@ -196,6 +197,7 @@ export function TopBar({
           {musicEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
           <span className="btn-label">Música</span>
         </button>
+        <InstallButton compact />
         <button type="button" className="btn" onClick={onOpenLanding} title="Voltar à página de entrada" aria-label="Voltar à página de entrada">
           <Home size={13} />
           <span className="btn-label">Entrada</span>

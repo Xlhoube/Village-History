@@ -2,11 +2,15 @@
    - Navegações: network-first (deploys novos aparecem logo), fallback cache offline.
    - Assets com hash (/assets/*): cache-first (imutáveis).
    - /api/* e pedidos não-GET: nunca cache. */
-const CACHE = 'aldeia-viva-v1'
+const CACHE = 'aldeia-viva-v2'
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {

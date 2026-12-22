@@ -5,6 +5,7 @@ import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
+import { InstallButton } from './InstallButton'
 
 interface ConfigModalProps {
   world: WorldState
@@ -253,6 +254,13 @@ export function ConfigModal({
           </div>
         </div>
         <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>📱 App neste aparelho</div>
+          <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+            <InstallButton />
+            <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+              Instalada, abre em ecrã inteiro a partir do ícone e atualiza-se automaticamente sempre que houver uma versão nova — o progresso da aldeia mantém-se.
+            </span>
+          </div>
           <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música ambiente generativa</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
             <input type="checkbox" checked={draftMusic.enabled}
