@@ -1,0 +1,25 @@
+; Engine configuration file.
+; Aldeia Viva — protótipo Godot (camada visual). Motor de simulação continua em TypeScript.
+
+config_version=5
+
+[application]
+
+config/name="Aldeia Viva (protótipo Godot)"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation="landscape"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.55, 0.75, 0.55, 1)
