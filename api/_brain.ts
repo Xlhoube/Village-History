@@ -368,9 +368,13 @@ export function headerValue(req: ApiRequest, name: string): string | null {
 }
 
 export function clientIp(req: ApiRequest): string {
+  // x-real-ip é definido pela plataforma; x-forwarded-for pode ser
+  // falsificado pelo cliente para fugir ao rate limit, fica como último recurso.
+  const real = headerValue(req, 'x-real-ip')
+  if (real) return real.trim()
   const forwarded = headerValue(req, 'x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0].trim()
-  return headerValue(req, 'x-real-ip') ?? req.socket?.remoteAddress ?? 'unknown'
+  if (forwarded) return forwarded.split(',').pop()?.trim() ?? 'unknown'
+  return req.socket?.remoteAddress ?? 'unknown'
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -383,8 +387,8 @@ function constantTimeEqual(a: string, b: string): boolean {
 /**
  * Aceita se: segredo correto (header x-ai-secret, para uso fora do browser),
  * OU pedido da própria app (Origin/Referer com o mesmo host, ou origem na
- * lista AI_ALLOWED_ORIGINS). Sem Origin e sem segredo configurado aceita
- * (dev local / curl), sempre com rate limit por IP por cima.
+ * lista AI_ALLOWED_ORIGINS). Sem Origin é recusado: um curl sem origem
+ * queimaria a quota gratuita; a app no browser envia sempre Origin em POST.
  * Nota: um segredo nunca pode ir no frontend — AI_ENDPOINT_SECRET é uma via
  * extra, não substitui a verificação de origem para a app no browser.
  */
@@ -394,9 +398,7 @@ export function isRequestAllowed(req: ApiRequest, config: BrainConfig): boolean 
     return true
   }
   const origin = headerValue(req, 'origin') ?? headerValue(req, 'referer')
-  // Sem Origin: só aceita se não houver segredo configurado (o segredo
-  // correto já foi aceite acima; segredo errado/ausente aqui é recusado).
-  if (!origin) return config.endpointSecret === null
+  if (!origin) return false
   if (config.allowedOrigins.includes(origin)) return true
   try {
     const originHost = new URL(origin).host

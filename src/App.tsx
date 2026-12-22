@@ -1,16 +1,8 @@
 import { BarChart3, BookOpen, CircleHelp, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ConfigModal } from './components/ConfigModal'
 import { Modal } from './components/Modal'
-import { GovernmentModal } from './components/GovernmentModal'
-import { DiaryPanel } from './components/DiaryPanel'
-import { FamilyTreePanel } from './components/FamilyTreePanel'
-import { NewspaperPanel } from './components/NewspaperPanel'
 import { ResidentInspector } from './components/ResidentInspector'
-import { ResidentsList } from './components/ResidentsList'
 import { ServiceInspector } from './components/ServiceInspector'
-import { ServicesPanel } from './components/ServicesPanel'
-import { VisitorsPanel } from './components/VisitorsPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
@@ -37,6 +29,15 @@ import type {
 } from './types/simulation'
 
 const StatsPanel = lazy(() => import('./components/StatsPanel').then((m) => ({ default: m.StatsPanel })))
+// Auditoria 22dez: painéis secundários fora do bundle inicial (mapa arranca primeiro)
+const DiaryPanel = lazy(() => import('./components/DiaryPanel').then((m) => ({ default: m.DiaryPanel })))
+const FamilyTreePanel = lazy(() => import('./components/FamilyTreePanel').then((m) => ({ default: m.FamilyTreePanel })))
+const NewspaperPanel = lazy(() => import('./components/NewspaperPanel').then((m) => ({ default: m.NewspaperPanel })))
+const ResidentsList = lazy(() => import('./components/ResidentsList').then((m) => ({ default: m.ResidentsList })))
+const ServicesPanel = lazy(() => import('./components/ServicesPanel').then((m) => ({ default: m.ServicesPanel })))
+const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) => ({ default: m.VisitorsPanel })))
+const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
+const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -695,18 +696,36 @@ export function App() {
           </div>
         )}
 
+        <Suspense fallback={<div className="card" role="status">A carregar…</div>}>
         {activeTab === 'visitantes' && <VisitorsPanel world={world} />}
         {activeTab === 'residentes' && (
+          <>
           <ResidentsList
             world={world}
-            onSelectResident={handleSelectResident}
+            onSelectResident={handleSelectResidentKeepTab}
             onAddResident={(input: NewResidentInput) => bridgeRef.current?.addResident(input)}
           />
+          {selectedResident && (
+            <div style={{ marginTop: 12 }}>
+              <ResidentInspector
+                resident={selectedResident}
+                world={world}
+                isFollowing={followResidentId === selectedResident.id}
+                onClose={() => setSelectedResidentId(null)}
+                onToggleFollow={() => setFollowResidentId((curr) => (curr === selectedResident.id ? null : selectedResident.id))}
+                onSelectResident={handleSelectResidentKeepTab}
+                onSelectLocation={handleSelectLocation}
+                onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
+                onRemove={(id) => { if (followResidentId === id) setFollowResidentId(null); bridgeRef.current?.removeResident(id) }}
+              />
+            </div>
+          )}
+          </>
         )}
         {activeTab === 'servicos' && <ServicesPanel world={world} onInspectLocation={handleSelectLocation} />}
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
         {activeTab === 'jornal' && <NewspaperPanel world={world} />}
-        {activeTab === 'estatisticas' && (<Suspense fallback={<div className="card" role="status">A carregar gráficos…</div>}><StatsPanel world={world} /></Suspense>)}
+        {activeTab === 'estatisticas' && <StatsPanel world={world} />}
         {activeTab === 'familias' && (
           <>
             <FamilyTreePanel world={world} onSelectResident={handleSelectResidentKeepTab} />
@@ -732,10 +751,11 @@ export function App() {
             )}
           </>
         )}
+        </Suspense>
       </main>
 
       {configOpen && (
-        <ConfigModal
+        <Suspense fallback={null}><ConfigModal
           world={world}
           onApply={handleApplyConfig}
           onResetWorld={handleResetWorld}
@@ -744,16 +764,16 @@ export function App() {
           onMusicPreview={previewMusicPrefs}
           onMusicCancelPreview={cancelMusicPreview}
           onClose={() => setConfigOpen(false)}
-        />
+        /></Suspense>
       )}
 
       {governmentOpen && (
-        <GovernmentModal
+        <Suspense fallback={null}><GovernmentModal
           world={world}
           onResolve={(approve: boolean) => bridgeRef.current?.resolveDecision(approve)}
           onSetTaxRate={(rate: number) => bridgeRef.current?.setTaxRate(rate)}
           onClose={() => setGovernmentOpen(false)}
-        />
+        /></Suspense>
       )}
 
       {importOpen && (
@@ -807,6 +827,16 @@ export function App() {
               </button>
             </div>
 
+            {awaySummary.births.length === 0 && awaySummary.marriages.length === 0 &&
+              awaySummary.deaths.length === 0 && awaySummary.highlights.length === 0 && (
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                Dias calmos em {world.villageName}: sem nascimentos, casamentos ou despedidas.
+                Agora são {String(world.clock.hour).padStart(2,'0')}:00, com {world.residents.filter(r=>r.alive&&!r.emigrated).length} residentes
+                e {world.services.filter(x=>x.isOpen&&!x.permanentlyClosed).length} serviços abertos neste momento.
+                {world.pendingDecision ? ` Há um pedido à Junta à espera da tua deliberação: «${world.pendingDecision.title}».` : ' Sem pedidos pendentes na Junta.'}
+                {world.newspapers[0] ? ` Última Gazeta: «${world.newspapers[0].leadHeadline}».` : ''}
+              </p>
+            )}
             {awaySummary.births.length > 0 && (
               <div style={{ marginBottom: 8 }}>
                 <strong>Nascimentos:</strong> {awaySummary.births.join(', ')}

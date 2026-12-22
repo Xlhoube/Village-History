@@ -1,4 +1,4 @@
-import { AlertTriangle, Crosshair, Maximize, Maximize2, Menu, Minimize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { AlertTriangle, Crosshair, Maximize, Maximize2, Minimize, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import '../fullscreen.css'
@@ -310,9 +310,6 @@ export function VillageMap({
               {simClock.label}
             </span>
             <span className="map-fs-spacer" />
-            <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Menu">
-              <Menu size={14} /> Menu
-            </button>
             <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Sair do ecrã inteiro">
               <Minimize size={14} /> Sair
             </button>
@@ -361,19 +358,21 @@ export function VillageMap({
           <button type="button" className="zoom-btn" onClick={resetView} title={fullscreen ? (fsFitAll ? 'Preencher o ecrã' : 'Ver a aldeia inteira') : 'Centrar mapa'} aria-label={fullscreen ? (fsFitAll ? 'Preencher o ecrã' : 'Ver a aldeia inteira') : 'Centrar mapa'}>
             <Maximize2 size={14} />
           </button>
-          <button type="button" className="zoom-btn" onClick={fullscreen ? exitFullscreen : enterFullscreen}
-            title={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'} aria-label={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
-            {fullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+          {!fullscreen && (
+          <button type="button" className="zoom-btn" onClick={enterFullscreen}
+            title="Ecrã inteiro" aria-label="Ecrã inteiro">
+            <Maximize size={14} />
           </button>
+          )}
         </div>
       </div>
 
       <div className="map-footer">
         <span>
           <strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
-          serviços abertos · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas
+          serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas
         </span>
-        <span>Toca/clica num residente ou edifício · Arrasta para mover · Pinça ou roda para zoom</span>
+        <span><span aria-hidden="true" style={{color:'#2f9e44'}}>●</span> aberto · <span aria-hidden="true" style={{color:'#c92a2a'}}>●</span> fechado · Toca num residente ou edifício · Arrasta para mover</span>
       </div>
     </div>
   )

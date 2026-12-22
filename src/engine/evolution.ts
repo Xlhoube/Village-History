@@ -18,7 +18,7 @@ const NEW_HOUSE_NAMES = [
 ]
 const ACCENT_COLORS = ['#2b6cb0', '#c05621', '#2f855a', '#b83227', '#8c5a32', '#3b6ea5']
 
-export interface NewBusiness { id: string; name: string; locationId: string; type: Service['type']; fee: number; area: CourseArea }
+export interface NewBusiness { id: string; name: string; locationId: string; type: Service['type']; fee: number; area: CourseArea; lodgingRooms?: number }
 /** Ofícios novos que um formando pode desbloquear e propor à Junta. */
 export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_gelataria', name: 'Gelataria da Praia', locationId: 'praia', type: 'cafe', fee: 3.5, area: 'comercio' },
@@ -30,7 +30,7 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_bicicletas', name: 'Oficina de Bicicletas', locationId: 'paragem_autocarro', type: 'autocarro', fee: 6.0, area: 'transportes' },
   { id: 'srv_carpintaria', name: 'Carpintaria do Largo', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 14.0, area: 'construcao' },
   { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
-  { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 18.0, area: 'turismo' },
+  { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 35.0, area: 'turismo', lodgingRooms: 6 },
   { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
 ]
 
@@ -215,6 +215,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     totalCustomers: 0,
     insolvencyDays: 0,
     permanentlyClosed: false,
+    ...(nextBiz.lodgingRooms ? { lodgingRooms: nextBiz.lodgingRooms } : {}),
   }
   state.services.push(service)
   founder.workplaceServiceId = nextBiz.id

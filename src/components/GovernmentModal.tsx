@@ -1,7 +1,11 @@
 import { Landmark, X } from 'lucide-react'
+import { useState } from 'react'
+import { eur } from '../format'
 import { Modal } from './Modal'
 import { TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident } from '../engine/government'
 import type { WorldState } from '../types/simulation'
+import { detectVillageProblems } from '../engine/problems'
+import { lodgingCapacity, lodgingOccupied } from '../engine/lodging'
 
 interface GovernmentModalProps {
   world: WorldState
@@ -14,6 +18,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
   const gov = ensureGovernment(world)
   const president = juntaPresident(world)
   const card = world.pendingDecision
+  const [pendingRate, setPendingRate] = useState<number | null>(null)
   const daysLeft = card ? Math.max(0, Math.ceil((card.expiresTick - world.clock.totalTicks) / 24)) : 0
 
   return (
@@ -35,17 +40,17 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
 
       <div className="list-item" style={{ alignItems: 'center', marginBottom: 10 }}>
         <div>
-          <strong>Orçamento da Junta: {gov.budget}€</strong>
+          <strong>Orçamento da Junta: {eur(gov.budget)}</strong>
           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-            Dotação base de {gov.monthlyGrant}€ + 5€ por habitante, mais o imposto local. Aprovadas: {gov.totalApproved} ·
+            Dotação base de {eur(gov.monthlyGrant)} + 5€ por habitante, mais o imposto local. Aprovadas: {gov.totalApproved} ·
             Recusadas: {gov.totalRejected} · Expiradas: {gov.totalExpired}
           </div>
         </div>
       </div>
 
       <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-        Os habitantes apresentam pedidos — uma casa nova, um serviço, obras, um subsídio.
-        Tu deliberas como Junta: aprovar custa orçamento, recusar é grátis mas desanima quem pediu,
+        O teu papel: és a Junta de Freguesia. Os habitantes apresentam pedidos — uma casa nova, um serviço, obras, um subsídio —
+        e tu deliberas: aprovar custa orçamento, recusar é grátis mas desanima quem pediu,
         e cada pedido tem prazo. Nada de magia: as decisões dos habitantes continuam a ser deles.
       </p>
 
@@ -60,14 +65,14 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
                 Cobrado uma vez por mês sobre o excedente acima de {TAX_RESIDENT_ALLOWANCE}€ (habitantes) e {TAX_SERVICE_ALLOWANCE}€ (serviços),
                 com tetos por contribuinte. Isentos: crianças, reformados, baixos rendimentos, escola, centro de saúde e igreja.
-                Satisfação fiscal: {gov.taxSatisfaction ?? '—'}% · Total cobrado: {gov.totalTaxCollected ?? 0}€
+                Satisfação fiscal: {gov.taxSatisfaction ?? '—'}% · Total cobrado: {eur(gov.totalTaxCollected ?? 0)}
               </div>
               <div style={{ fontSize: '0.78rem', marginTop: 4 }}>
-                Próxima cobrança estimada: <strong>{est.total}€</strong> ({est.residentTax}€ de {est.taxpayers} habitantes + {est.serviceTax}€ de {est.servicesTaxed} serviços · {est.exempt} isentos)
+                Próxima cobrança estimada: <strong>{eur(est.total)}</strong> ({eur(est.residentTax)} de {est.taxpayers} habitantes + {eur(est.serviceTax)} de {est.servicesTaxed} serviços · {est.exempt} isentos{est.cappedByBudget ? ' · limitado pelo teto do orçamento' : ''})
               </div>
               {last && (
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                  Última cobrança ({last.monthKey}): {last.total}€ a {Math.round(last.rate * 100)}% — orçamento ficou em {last.budgetAfter}€.
+                  Última cobrança ({last.monthKey}): {eur(last.total)} a {Math.round(last.rate * 100)}% — orçamento ficou em {eur(last.budgetAfter)}.
                 </div>
               )}
             </div>
@@ -78,7 +83,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
                   type="button"
                   className={Math.round(rate * 100) === Math.round(r * 100) ? 'btn primary' : 'btn'}
                   aria-pressed={Math.round(rate * 100) === Math.round(r * 100)}
-                  onClick={() => onSetTaxRate?.(r)}
+                  onClick={() => setPendingRate(Math.round(rate*100)===Math.round(r*100) ? null : r)}
                 >
                   {Math.round(r * 100)}%
                 </button>
@@ -87,6 +92,43 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
               Taxa baixa agrada à aldeia mas financia menos pedidos e obras; taxa alta enche o orçamento e custa popularidade.
             </div>
+            {pendingRate !== null && (() => {
+              const prev = estimateLocalTaxes(world, pendingRate)
+              return (
+                <div role="alert" style={{ fontSize: '0.8rem', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
+                  Alterar o imposto de {Math.round(rate*100)}% para <strong>{Math.round(pendingRate*100)}%</strong>?
+                  Próxima cobrança estimada: <strong>{eur(prev.total)}</strong> (agora {eur(est.total)}),
+                  de {prev.taxpayers} habitantes e {prev.servicesTaxed} serviços, {prev.exempt} isentos.
+                  {pendingRate > rate ? ' A aldeia vai resmungar.' : ' A aldeia agradece; o orçamento aperta.'}
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button type="button" className="btn primary" onClick={() => { onSetTaxRate?.(pendingRate); setPendingRate(null) }}>Confirmar {Math.round(pendingRate*100)}%</button>
+                    <button type="button" className="btn" onClick={() => setPendingRate(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+        )
+      })()}
+
+      {(() => {
+        const problems = world.villageProblems?.length ? world.villageProblems : detectVillageProblems(world)
+        const cap = lodgingCapacity(world); const occ = lodgingOccupied(world)
+        return (
+          <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
+            <strong>📊 Problemas detetados na aldeia</strong>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              Indicadores monitorizados a partir dos dados — geram queixas e pedidos à Junta automaticamente.
+              Alojamento de visitantes: {cap > 0 ? `${occ}/${cap} quartos ocupados` : 'sem quartos (não há pensão)'}
+              {' · '}{world.visitors?.filter((v) => v.lodgingStatus === 'sem_cama').length ?? 0} sem cama agora.
+            </div>
+            {problems.length === 0 && <div style={{ fontSize: '0.8rem' }}>✅ Sem pressões detetadas: alojamento, habitação, emprego e serviços em equilíbrio.</div>}
+            {problems.map((pr) => (
+              <div key={pr.id} style={{ fontSize: '0.8rem' }}>
+                {pr.severity >= 3 ? '🔴' : pr.severity === 2 ? '🟠' : '🟡'} <strong>{pr.title}</strong>
+                <span style={{ color: 'var(--text-secondary)' }}> — {pr.detail} ({pr.metric}: {pr.value})</span>
+              </div>
+            ))}
           </div>
         )
       })()}
@@ -96,7 +138,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           <div>
             <strong>🏛️ {card.title}</strong>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-              Pedido de {card.requesterName ?? 'um habitante'} · Custo: {card.budgetCost}€ · Prazo: {daysLeft} dia(s)
+              Pedido de {card.requesterName ?? 'um habitante'} · Custo: {eur(card.budgetCost ?? 0)} · Prazo: {daysLeft} dia(s)
             </div>
             <p style={{ fontSize: '0.84rem', margin: '6px 0' }}>{card.body}</p>
             {card.consequence && (
@@ -115,7 +157,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
               disabled={gov.budget < (card.budgetCost ?? 0)}
               onClick={() => { onResolve(true); onClose() }}
             >
-              {card.approveLabel} (−{card.budgetCost}€)
+              {card.approveLabel} (−{eur(card.budgetCost ?? 0)})
             </button>
             <button type="button" className="btn" onClick={() => { onResolve(false); onClose() }}>
               {card.rejectLabel}
@@ -134,7 +176,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           {gov.history.slice(0, 6).map((h, i) => (
             <div key={i} style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '3px 0' }}>
               {h.outcome === 'aprovada' ? '✅' : h.outcome === 'rejeitada' ? '❌' : '⌛'} {h.title}
-              {h.cost > 0 ? ` — ${h.cost}€` : ''}
+              {h.cost > 0 ? ` — ${eur(h.cost)}` : ''}
             </div>
           ))}
         </div>

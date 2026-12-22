@@ -5,6 +5,7 @@ import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
+import { num } from '../format'
 import { InstallButton } from './InstallButton'
 import { pwaDiagnostics } from '../pwa'
 import {
@@ -42,6 +43,7 @@ export function ConfigModal({
   })
   const [villageName, setVillageName] = useState(world.villageName)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [resetTyped, setResetTyped] = useState('')
   const [weatherTesting, setWeatherTesting] = useState(false)
   const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
   const [aiOn, setAiOn] = useState(isAiEnabled())
@@ -180,7 +182,7 @@ export function ConfigModal({
         </div>
 
         <div className="form-row">
-          <label htmlFor="cfg-birth">Multiplicador de natalidade: {draft.birthRateMultiplier.toFixed(1)}x</label>
+          <label htmlFor="cfg-birth">Multiplicador de natalidade: {num(draft.birthRateMultiplier)}×</label>
           <input
             id="cfg-birth"
             type="range"
@@ -193,7 +195,7 @@ export function ConfigModal({
         </div>
 
         <div className="form-row">
-          <label htmlFor="cfg-mort">Multiplicador de mortalidade: {draft.mortalityRateMultiplier.toFixed(1)}x</label>
+          <label htmlFor="cfg-mort">Multiplicador de mortalidade: {num(draft.mortalityRateMultiplier)}×</label>
           <input
             id="cfg-mort"
             type="range"
@@ -325,7 +327,10 @@ export function ConfigModal({
               <button type="button" className="btn" onClick={onExportBackup}>
                 <Download size={13} /> Exportar backup JSON
               </button>
-              <button type="button" className="btn danger" onClick={() => onResetWorld(draft, villageName, draftMusic, aiOn)}>
+              <label style={{fontSize:'0.78rem',width:'100%'}}>Para confirmar, escreve o nome da aldeia ({world.villageName}):
+                <input className="input" value={resetTyped} onChange={(e)=>setResetTyped(e.target.value)} autoComplete="off" />
+              </label>
+              <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftMusic, aiOn)}>
                 Confirmar reinício total
               </button>
               <button type="button" className="btn" onClick={() => setConfirmReset(false)}>

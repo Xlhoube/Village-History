@@ -5,6 +5,7 @@ import { getLifeStage } from '../agents/initialResidents'
 import { addMemory } from '../agents/memory'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne, weightedPick } from './prng'
+import { assignLodging, ensureVisitorLodging, stepLodgingNight } from './lodging'
 
 const FEMALE = ['Ana','Beatriz','Clara','Diana','Filipa','Helena','Joana','Leonor','Mariana','Sofia']
 const MALE = ['André','Bruno','Diogo','Filipe','Gonçalo','Hugo','João','Miguel','Pedro','Rui']
@@ -61,10 +62,11 @@ export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', fo
     status: 'presente', knownFace: chance(state, kind==='turista'?0.25:0.1), promiseToReturn: false,
   }
   state.visitors.push(visitor)
+  assignLodging(state, visitor)
   const transportLabel = transport === 'comboio' ? 'comboio' : 'barco'
   const title = kind === 'circo' ? '🎪 O circo chegou à praça!' : `${visitor.name} chegou de ${transportLabel}`
   addDiaryEntry(state, { category:'visitante', title,
-    text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin}, chegou a ${state.villageName} para ${visitor.reason}. Fica ${stayDays} dia(s).`,
+    text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus==='anfitriao' ? `Dorme em casa de ${host?.name ?? 'família'}.` : visitor.lodgingStatus==='hospedado' ? 'Ficou hospedado na pensão da aldeia.' : 'Não encontrou alojamento livre e pode partir mais cedo.'}`,
     residentIds: host ? [host.id] : [], locationId: kind==='circo' ? 'praca' : arrivalLoc, isMilestone: kind==='circo' })
   state.recentNews.unshift(title); state.recentNews = state.recentNews.slice(0,8)
   if (host) addMemory(state, host, { type:'familia', summary:`${visitor.name} chegou de ${visitor.origin} para ${visitor.reason}.`, importance:7, valence:6, locationId: arrivalLoc })
@@ -112,6 +114,8 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
 
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
 export function stepVisitors(state: WorldState, _newDay: boolean): void {
+  ensureVisitorLodging(state)
+  stepLodgingNight(state)
   const hour = state.clock.hour
   const arrivals: { hour:number; transport:'comboio'|'barco'; base:number }[] = [
     {hour:9,transport:'comboio',base:0.16},{hour:15,transport:'comboio',base:0.12},
@@ -166,7 +170,7 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
       for (const r of state.residents) delete r.relationships[v.id]
       v.promiseToReturn = chance(state,0.55)
       addDiaryEntry(state,{category:'visitante',title:`${v.name} partiu de ${v.transport}`,
-        text:`${v.name} regressou a ${v.origin} depois de gastar ${Math.round(v.spent)}€ nos serviços locais.${v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
+        text:`${v.name} regressou a ${v.origin} depois de gastar ${Math.round(v.spent)}€ nos serviços locais${(v.lodgingPaid??0)>0?` (inclui ${Math.round(v.lodgingPaid??0)}€ de alojamento)`:''}.${v.lodgingStatus==='sem_cama'?' Partiu desiludido por não ter encontrado cama na aldeia.':v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
         residentIds:host?[host.id]:[],locationId:v.transport==='comboio'?'estacao_comboio':'cais'})
       if (host) addMemory(state,host,{type:'social',summary:`${v.name} partiu para ${v.origin}${v.promiseToReturn?' e prometeu voltar':''}.`,importance:6,valence:-2})
     }

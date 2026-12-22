@@ -378,7 +378,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       recordCashFlow(state, fee)
       addMemory(state, resident, {
         type: 'doenca',
-        summary: 'Fui consultado no Centro de Saúde e senti melhoras.',
+        summary: resident.gender === 'F' ? 'Fui consultada no Centro de Saúde e senti melhoras.' : 'Fui consultado no Centro de Saúde e senti melhoras.',
         importance: 5,
         valence: 3,
         locationId: 'centro_saude',

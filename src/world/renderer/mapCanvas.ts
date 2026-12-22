@@ -1339,8 +1339,8 @@ export class VillageCanvasController {
     if (loc.type === 'casa' && loc.id !== this.selectedLocationId) return null
     if (loc.type === 'estacao_comboio') return null // já tem letreiro VALADARES
     ctx.save()
-    ctx.font = '600 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
-    const tw = ctx.measureText(loc.name).width + 12
+    ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif'
+    const tw = ctx.measureText(loc.name).width + 20
     ctx.restore()
     const cx = clamp((loc.x + loc.w / 2) * TILE_SIZE, tw / 2 + 3, mapW - tw / 2 - 3)
     const cy = loc.type === 'praia'
@@ -1348,19 +1348,24 @@ export class VillageCanvasController {
       : loc.type === 'praca'
         ? Math.min((loc.y + loc.h) * TILE_SIZE + 11, mapH - 9)
         : Math.max(10, loc.y * TILE_SIZE - 10)
-    return { loc, x: cx, top: cy - 7, w: tw, h: 14 }
+    const svc = loc.serviceId ? world.services.find((x) => x.id === loc.serviceId) : undefined
+    return { loc, x: cx, top: cy - 8, w: tw, h: 16, open: svc ? svc.isOpen && !svc.permanentlyClosed : undefined } as BubbleRect & { loc: Location }
   }
 
-  private drawLabel(ctx: CanvasRenderingContext2D, r: BubbleRect & { loc: Location }): void {
+  private drawLabel(ctx: CanvasRenderingContext2D, r: BubbleRect & { loc: Location; open?: boolean }): void {
     ctx.save()
-    ctx.font = '600 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
+    ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.fillStyle = 'rgba(60,45,25,0.20)'
     ctx.beginPath(); ctx.roundRect(r.x - r.w / 2, r.top + 1.5, r.w, r.h, 7); ctx.fill()
     ctx.fillStyle = 'rgba(255,252,245,0.94)'
     ctx.beginPath(); ctx.roundRect(r.x - r.w / 2, r.top, r.w, r.h, 7); ctx.fill()
     ctx.fillStyle = '#1e293b'
-    ctx.fillText(r.loc.name, r.x, r.top + 10.2)
+    ctx.fillText(r.loc.name, r.x + (r.open === undefined ? 0 : 4), r.top + 12)
+    if (r.open !== undefined) {
+      ctx.fillStyle = r.open ? '#2f9e44' : '#c92a2a'
+      ctx.beginPath(); ctx.arc(r.x - r.w / 2 + 8, r.top + 8, 3.2, 0, Math.PI * 2); ctx.fill()
+    }
     ctx.restore()
   }
 

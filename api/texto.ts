@@ -13,6 +13,7 @@ import {
   cleanStringArray,
   getBrainConfig,
   guardPost,
+  isRequestAllowed,
   isAiTextKind,
   readJsonBody,
   sendJson,
@@ -25,6 +26,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   const config = getBrainConfig()
 
   if (req.method === 'GET') {
+    if (!isRequestAllowed(req, config)) {
+      sendJson(res, 403, { ok: false, error: 'forbidden_origin' })
+      return
+    }
     sendJson(res, 200, brainStatus())
     return
   }

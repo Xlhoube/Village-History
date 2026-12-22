@@ -113,8 +113,8 @@ export function isResidentTaxExempt(r: Resident): boolean {
 }
 
 interface TaxLine { apply: (factor: number) => number; amount: number }
-function taxLines(state: WorldState): { residents: TaxLine[]; services: TaxLine[]; exempt: number } {
-  const rate = clampTaxRate(ensureGovernment(state).taxRate ?? TAX_RATE_DEFAULT)
+function taxLines(state: WorldState, rateOverride?: number): { residents: TaxLine[]; services: TaxLine[]; exempt: number } {
+  const rate = clampTaxRate(rateOverride ?? ensureGovernment(state).taxRate ?? TAX_RATE_DEFAULT)
   const residents: TaxLine[] = []
   let exempt = 0
   for (const r of state.residents) {
@@ -134,11 +134,22 @@ function taxLines(state: WorldState): { residents: TaxLine[]; services: TaxLine[
 }
 
 /** Estimativa transparente da próxima cobrança (para o modal da Junta). */
-export function estimateLocalTaxes(state: WorldState): { total: number; residentTax: number; serviceTax: number; taxpayers: number; servicesTaxed: number; exempt: number } {
-  const { residents, services, exempt } = taxLines(state)
-  const residentTax = round2(residents.reduce((a, l) => a + l.amount, 0))
-  const serviceTax = round2(services.reduce((a, l) => a + l.amount, 0))
-  return { total: round2(residentTax + serviceTax), residentTax, serviceTax, taxpayers: residents.length, servicesTaxed: services.length, exempt }
+export function estimateLocalTaxes(state: WorldState, rateOverride?: number): { total: number; residentTax: number; serviceTax: number; taxpayers: number; servicesTaxed: number; exempt: number; cappedByBudget: boolean } {
+  const { residents, services, exempt } = taxLines(state, rateOverride)
+  const grossR = residents.reduce((a, l) => a + l.amount, 0)
+  const grossS = services.reduce((a, l) => a + l.amount, 0)
+  // Reconcilia com a cobrança real: orçamento no teto cobra só o que cabe.
+  const headroom = Math.max(0, BUDGET_CAP - ensureGovernment(state).budget)
+  const gross = grossR + grossS
+  const factor = gross > 0 ? Math.min(1, headroom / gross) : 0
+  const residentTax = round2(grossR * factor)
+  const serviceTax = round2(grossS * factor)
+  return {
+    total: round2(residentTax + serviceTax), residentTax, serviceTax,
+    taxpayers: factor > 0 ? residents.length : 0,
+    servicesTaxed: factor > 0 ? services.length : 0,
+    exempt, cappedByBudget: factor < 1,
+  }
 }
 
 /** Altera a taxa (5–15%). Subir custa popularidade; descer ganha-a. */
@@ -187,7 +198,7 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
   }
   const report: TaxReport = {
     monthKey: key, rate, residentTax, serviceTax, total,
-    taxpayers: residents.length, servicesTaxed: services.length, exempt,
+    taxpayers: factor > 0 ? residents.length : 0, servicesTaxed: factor > 0 ? services.length : 0, exempt,
     budgetAfter: gov.budget, satisfaction: gov.taxSatisfaction,
   }
   gov.lastTaxReport = report

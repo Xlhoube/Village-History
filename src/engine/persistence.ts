@@ -32,18 +32,38 @@ async function getDb() {
 }
 
 /** Valida de forma defensiva se um objeto corresponde a um WorldState válido */
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * Validação defensiva profunda: um save importado/corrompido com a forma
+ * certa mas campos errados (residentes sem idade, relógio sem ticks,
+ * arrays gigantes) rebentava a migração ou a simulação. Rejeitar aqui
+ * mantém a aldeia atual intacta.
+ */
 export function isValidWorldState(data: unknown): data is WorldState {
-  if (!data || typeof data !== 'object') return false
+  if (!isRecord(data)) return false
   const obj = data as Partial<WorldState>
-  return Boolean(
-    obj.clock &&
-      obj.weather &&
-      Array.isArray(obj.locations) &&
-      Array.isArray(obj.services) &&
-      Array.isArray(obj.residents) &&
-      Array.isArray(obj.diary) &&
-      obj.config
+  if (!isRecord(obj.clock) || !isRecord(obj.weather) || !isRecord(obj.config)) return false
+  if (!isFiniteNumber(obj.clock.totalTicks) || obj.clock.totalTicks < 0) return false
+  if (!isFiniteNumber(obj.clock.year) || !isFiniteNumber(obj.clock.month) || !isFiniteNumber(obj.clock.day)) return false
+  const arrays: unknown[] = [obj.locations, obj.services, obj.residents, obj.diary]
+  if (!arrays.every(Array.isArray)) return false
+  // Tetos generosos: aldeia real fica muito abaixo; protege de ficheiros absurdos.
+  if ((obj.residents?.length ?? 0) > 500 || (obj.services?.length ?? 0) > 200) return false
+  if ((obj.locations?.length ?? 0) > 500 || (obj.diary?.length ?? 0) > 20000) return false
+  const residentsOk = (obj.residents ?? []).every(
+    (r) => isRecord(r) && typeof r.id === 'string' && typeof r.name === 'string' &&
+      isFiniteNumber(r.age) && isFiniteNumber(r.money),
   )
+  const servicesOk = (obj.services ?? []).every(
+    (s) => isRecord(s) && typeof s.id === 'string' && typeof s.name === 'string' && isFiniteNumber(s.cash),
+  )
+  const locationsOk = (obj.locations ?? []).every(
+    (l) => isRecord(l) && typeof l.id === 'string' && isFiniteNumber(l.x) && isFiniteNumber(l.y),
+  )
+  return residentsOk && servicesOk && locationsOk
 }
 
 /** Migra saves v1 para o esquema v2 sem perder nenhum dado existente */
@@ -262,7 +282,12 @@ export function exportWorldJson(state: WorldState): void {
 }
 
 /** Importa e migra um estado completo a partir de uma string JSON */
+export const MAX_IMPORT_BYTES = 12 * 1024 * 1024
+
 export function parseWorldJson(jsonText: string): WorldState {
+  if (jsonText.length > MAX_IMPORT_BYTES) {
+    throw new Error('Ficheiro demasiado grande para ser um save da Aldeia Viva.')
+  }
   const parsed = JSON.parse(jsonText)
   if (!isValidWorldState(parsed)) {
     throw new Error(

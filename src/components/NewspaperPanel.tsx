@@ -32,6 +32,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {mural}
+      <p style={{fontSize:'0.8rem',color:'var(--text-secondary)',margin:0}}>A Gazeta sai às segundas-feiras da aldeia; o Mural acima atualiza todos os dias.</p>
       {world.newspapers.map((ed) => (
         <article key={ed.id} className="newspaper-sheet">
           <header className="newspaper-header">

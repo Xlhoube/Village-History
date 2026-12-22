@@ -181,6 +181,8 @@ export interface Service {
   totalCustomers: number
   insolvencyDays: number
   permanentlyClosed: boolean
+  /** Quartos de alojamento (pensão/hotel/alojamento local); ausente = sem hospedagem */
+  lodgingRooms?: number
 }
 
 /** Traços Big Five simplificados (0 a 100) */
@@ -522,11 +524,15 @@ export interface Visitor {
  arrivalTick:number; departureTick:number; hostResidentId:string|null; lodgingLocationId:string;
  locationId:string; x:number; y:number; money:number; spent:number; temperament:Temperament;
  status:'a_chegar'|'presente'|'a_partir'; knownFace:boolean; promiseToReturn:boolean;
+ /** Onde dorme: casa do anfitrião, serviço de alojamento pago, ou sem cama */
+ lodgingStatus?:'anfitriao'|'hospedado'|'sem_cama'; lodgingServiceId?:string|null;
+ /** Conforto da estadia 0-100; sem cama cai e encurta a visita */
+ comfort?:number; lodgingPaid?:number; complainedLodging?:boolean;
 }
 
 /** Legado da Mão do Destino: pontos antigos convertem em orçamento da Junta */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
-export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'
+export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
@@ -675,4 +681,15 @@ export interface WorldState {
   achievements?: Achievement[]
   campaign?: { year:number; candidateIds:string[]; promises:Record<string,string> }|null
   billboards?: BillboardCampaign[]
+  /** Procura de alojamento não satisfeita (visitantes sem cama) */
+  lodgingStats?: { unmetVisitors:number; unmetNights:number; lastUnmetTick:number; totalLodgingRevenue:number }
+  /** Pressões/problemas detetados automaticamente a partir dos dados da aldeia */
+  villageProblems?: VillageProblem[]
+}
+
+/** Problema estrutural detetado pelo sistema de monitorização da aldeia */
+export type VillageProblemKind = 'alojamento'|'habitacao'|'vagas_profissionais'|'servico_em_falta'|'servico_sobrelotado'|'filas'|'desemprego'|'envelhecimento'
+export interface VillageProblem {
+  id:string; kind:VillageProblemKind; severity:1|2|3; title:string; detail:string;
+  metric:string; value:number; threshold:number; sinceTick:number; lastSeenTick:number;
 }

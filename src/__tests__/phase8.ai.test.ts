@@ -180,8 +180,8 @@ describe('Aldeia Viva v4 — orçamento, circuit breaker, rate limit, origem', (
     expect(isRequestAllowed(req({ 'x-ai-secret': 'segredo-teste' }), config)).toBe(true)
     expect(isRequestAllowed(req({ 'x-ai-secret': 'errado' }), config)).toBe(false)
     expect(isRequestAllowed(req({}), config)).toBe(false)
-    // Sem segredo configurado, pedidos sem Origin (dev/curl) passam no rate limit.
-    expect(isRequestAllowed(req({}), getBrainConfig({}))).toBe(true)
+    // Auditoria 22dez: sem Origin é recusado mesmo sem segredo (curl queimava quota).
+    expect(isRequestAllowed(req({}), getBrainConfig({}))).toBe(false)
   })
 
   it('brainStatus nunca expõe chaves', () => {

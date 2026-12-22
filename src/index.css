@@ -813,7 +813,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .input,.select{font-size:16px}
   .info-grid{grid-template-columns:1fr}
   .nav-tab{font-size:.74rem; min-height:44px}
-  .btn{min-height:40px}
+  .btn{min-height:44px}
 }
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{transition:none !important; animation:none !important; scroll-behavior:auto !important}
@@ -1122,3 +1122,6 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .cards-grid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
   .landing-features{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Auditoria 22dez: alvos de toque mínimos em mobile (WCAG 2.5.8) */
+@media (max-width:640px){.btn,.menu-toggle,.destiny-btn,.theme-btn{min-height:44px}}

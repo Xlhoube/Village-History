@@ -1,6 +1,6 @@
 import { Check, Crosshair, Pencil, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { TEMPERAMENT_LABELS } from '../agents/personality'
+import { temperamentLabel } from '../agents/personality'
 import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
 
@@ -135,13 +135,13 @@ export function ResidentInspector({
                     ? `${resident.education.courseName} (${Math.round(resident.education.progress)}%)`
                     : resident.education.stage === 'concluido' && resident.education.qualification
                       ? `Formação concluída: ${resident.education.qualification}`
-                      : 'Ainda sem idade escolar'}
+                      : resident.age < 6 ? 'Ainda sem idade escolar' : resident.age <= 18 ? 'Em idade escolar' : 'Sem formação registada'}
               </>
             )}
             {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
-            <span className="badge blue">{TEMPERAMENT_LABELS[resident.temperament]}</span>
+            <span className="badge blue">{temperamentLabel(resident)}</span>
             <span className="badge">Humor: {Math.round(resident.mood)}</span>
             {resident.isClergy && <span className="badge">Clero</span>}
             {resident.isSick && <span className="badge closed">Doente</span>}

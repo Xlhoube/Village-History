@@ -11,6 +11,9 @@ import { addMemory } from '../agents/memory'
 import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
 import { buildNewHouse, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
+import { eur } from '../format'
+import { buildOrExpandLodging, lodgingCapacity, lodgingOccupied, lodgingPressure } from './lodging'
+import { detectVillageProblems } from './problems'
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
 const PROPOSAL_DEADLINE_TICKS = 24 * 5 // 5 dias para responder
@@ -61,7 +64,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       addDiaryEntry(state, {
         category: 'governo',
         title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
-        text: `A Junta cobrou ${tax.total}€ de imposto local: ${tax.residentTax}€ de ${tax.taxpayers} habitantes e ${tax.serviceTax}€ de ${tax.servicesTaxed} serviços. ${tax.exempt} habitantes isentos (crianças, reformados e baixos rendimentos). Orçamento: ${tax.budgetAfter}€ para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.`,
+        text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} habitantes e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} habitantes isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} habitantes isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
         locationId: 'praca',
       })
     }
@@ -114,6 +117,30 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       consequence: 'Nasce uma casa nova no mapa e uma família ganha espaço. Custa 900€ do orçamento.',
     }
   }
+  // 1b) Alojamento: visitantes/turistas sem cama (problema detetado nos dados)
+  if (!card) {
+    const lp = lodgingPressure(state)
+    const problem = (state.villageProblems ?? []).find((p) => p.kind === 'alojamento' && p.severity >= 2)
+      ?? detectVillageProblems(state).find((p) => p.kind === 'alojamento' && p.severity >= 2)
+    if (problem && lp.pressured) {
+      const existing = state.services.find((x) => (x.lodgingRooms ?? 0) > 0 && !x.permanentlyClosed)
+      const turismoGrad = adults.find((r) => !r.workplaceServiceId && (r.education?.completedAreas ?? []).includes('turismo'))
+      const requester = (existing?.ownerId ? adults.find((r) => r.id === existing.ownerId) : undefined)
+        ?? turismoGrad
+        ?? adults.find((r) => !r.workplaceServiceId && !r.isClergy)
+        ?? pickOne(state, adults)
+      const cost = existing ? 450 : 800
+      card = {
+        ...base, kind: 'alojamento', targetId: existing?.id ?? requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: cost,
+        title: existing ? `Ampliar o alojamento: ${existing.name}` : 'Construir alojamento para visitantes (Pensão Maré Alta)',
+        body: `${requester.name} traz à Junta um problema que os números mostram: ${problem.detail} Sem camas, os turistas reclamam no mural, gastam menos e partem mais cedo.`,
+        approveLabel: existing ? 'Autorizar a ampliação' : 'Autorizar a construção', rejectLabel: 'Recusar por agora',
+        consequence: existing
+          ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${cost}€ do orçamento.`
+          : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${cost}€ do orçamento.`,
+      }
+    }
+  }
   // 2) Novo serviço/empresa — um formando desbloqueia o ofício da sua área
   if (!card) {
     const qualified = living
@@ -144,7 +171,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   // 3) Subsídio a serviço em dificuldades
   if (!card) {
-    const struggling = state.services.find((s) => !s.permanentlyClosed && (s.cash < 60 || s.insolvencyDays > 0))
+    const struggling = state.services.find((s) => !s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0)) // públicos têm financiamento próprio; sem isto a escola monopolizava os pedidos
     if (struggling) {
       const owner = adults.find((r) => r.id === struggling.ownerId) ?? pickOne(state, adults)
       card = {
@@ -241,6 +268,11 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     const service = founder ? openNextBusiness(state, founder, card.businessId) : null
     if (service) msg = `Licença aprovada: abriu ${service.name}!`
     else { gov.budget += cost; msg = 'Não foi possível abrir o serviço — orçamento devolvido.' }
+  } else if (card.kind === 'alojamento') {
+    const founder = state.residents.find((r) => r.id === card.requesterId) ?? requester
+    const result = founder ? buildOrExpandLodging(state, founder) : null
+    if (result) msg = `Licença aprovada: ${result}`
+    else { gov.budget += cost; msg = 'Não foi possível criar alojamento — orçamento devolvido.' }
   } else if (card.kind === 'obras') {
     for (const r of state.residents) if (r.alive && !r.emigrated) shiftMood(r, 3)
     msg = 'Obras aprovadas: Praça e passeios renovados.'

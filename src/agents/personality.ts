@@ -99,3 +99,11 @@ export function updateMoodFromState(resident: Resident, weatherMoodDelta: number
   resident.mood = clamp(Math.round((resident.mood * 0.8 + target * 0.2) * 10) / 10, -100, 100)
   resident.temperament = recomputeTemperament(resident)
 }
+
+const TEMPERAMENT_LABELS_F: Record<Temperament, string> = {
+  calmo: 'Calma', impulsivo: 'Impulsiva', melancolico: 'Melancólica',
+  alegre: 'Alegre', reservado: 'Reservada', sociavel: 'Sociável',
+}
+export function temperamentLabel(r: Resident): string {
+  return (r.gender === 'F' ? TEMPERAMENT_LABELS_F : TEMPERAMENT_LABELS)[r.temperament]
+}

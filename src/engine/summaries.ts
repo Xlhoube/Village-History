@@ -2,6 +2,7 @@
 
 import type { DailySummary, NewspaperEdition, WorldState } from '../types/simulation'
 import { MAX_DAILY_SUMMARIES, MAX_NEWSPAPERS } from './config'
+import { eur } from '../format'
 import { WEATHER_LABELS } from './weather'
 
 /** Gera o resumo automático para o dia que acabou de terminar */
@@ -118,7 +119,7 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
         ? highlights
         : ['Semana sem sobressaltos: comércio abastecido e bom ambiente no café.'],
     weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === 'open-meteo' ? ' (tempo real de Valadares, ajustado à estação simulada)' : ''}.`,
-    economyNote: `Riqueza média por residente: ${avgWealth}€ · Serviços ativos: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? 0.08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${state.government.lastTaxReport.total}€, ${state.government.lastTaxReport.exempt} isentos)` : ''} · Orçamento da Junta: ${state.government.budget}€ · Satisfação fiscal: ${state.government.taxSatisfaction ?? '—'}%.` : '.'),
+    economyNote: `Riqueza média por residente: ${eur(avgWealth)} · Serviços existentes: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? 0.08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${eur(state.government.lastTaxReport.total)}, ${state.government.lastTaxReport.exempt} isentos)` : ''} · Orçamento da Junta: ${eur(state.government.budget)} · Satisfação fiscal: ${state.government.taxSatisfaction ?? '—'}%.` : '.'),
   }
 
   state.newspapers.unshift(edition)

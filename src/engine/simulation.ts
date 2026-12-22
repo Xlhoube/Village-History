@@ -30,6 +30,7 @@ import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { stepVisitors } from './visitors'
 import { ensureWallPosts, stepWall } from './wall'
 import { stepDecisions } from './decisions'
+import { stepVillageProblems } from './problems'
 import { backfillAchievements, stepAchievements } from './achievements'
 import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
@@ -166,7 +167,10 @@ export function stepTick(state: WorldState): void {
     decayRelationships(state)
     // Domingo à meia-noite (transição de domingo para segunda) publica a Gazeta semanal
     reflectWeekly(state) // internamente semanal por residente
-    if (state.clock.weekday === 1) {
+    const lastEd = state.newspapers[0]
+    const staleNews = !lastEd || (Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day) -
+      Date.UTC(lastEd.year, lastEd.month - 1, lastEd.day)) > 8 * 86400000
+    if (state.clock.weekday === 1 || staleNews) {
       generateWeeklyNewspaper(state)
     }
   }
@@ -213,6 +217,7 @@ export function stepTick(state: WorldState): void {
 
   stepSocial(state,newDay)
   stepAchievements(state,newDay)
+  stepVillageProblems(state,newDay)
   stepDecisions(state,newDay)
   stepWall(state,newDay)
   stepBillboards(state,newDay)
