@@ -1,7 +1,6 @@
 {
-  "version": "2026.12.22.37",
+  "version": "2026.12.22.38",
   "notes": [
-    "O mapa Godot está vivo: colonos passeiam, cão/gato/galinhas andam pela praça, fumo nas chaminés, folhas ao vento e fonte a borbulhar.",
-    "Mapa clássico removido: fica só o Godot. Se não arrancar num aparelho, aparece painel para tentar outra vez e a aldeia continua nos menus."
+    "Escala do mapa Godot corrigida: colonos mais pequenos, casas e serviços maiores e proporcionais, nomes legíveis sem sair do mapa."
   ]
 }

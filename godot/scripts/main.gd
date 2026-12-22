@@ -10,6 +10,10 @@ extends Node2D
 const W := 1152.0
 const H := 648.0
 const PRACA := Vector2(640, 372)
+# Escala proporcional: adulto ~46px, edifícios ~120-145px de altura.
+const PERSON_SCALE := 0.55
+const CHILD_SCALE := 0.42
+const DEMO_PERSON_SCALE := 0.62
 const HOUSES := [Vector2(425, 332), Vector2(838, 324)]
 
 const TEX_FUNDO := preload("res://assets/fundo.png")
@@ -118,15 +122,15 @@ func _add(tex: Texture2D, pos: Vector2, scale := 1.0, sway := 0.0) -> void:
 		"phase": rng.randf() * TAU})
 
 func _build_scenery() -> void:
-	_add(TEX_ARVORES["pinheiro"], Vector2(268, 210), 1.05, 0.012)
-	_add(TEX_ARVORES["pinheiro"], Vector2(300, 520), 0.92, 0.012)
-	_add(TEX_ARVORES["pinheiro"], Vector2(1064, 190), 1.1, 0.012)
-	_add(TEX_ARVORES["frondosa"], Vector2(628, 196), 0.95, 0.016)
-	_add(TEX_ARVORES["frondosa"], Vector2(1018, 452), 1.08, 0.016)
-	_add(TEX_ARVORES["frondosa"], Vector2(356, 606), 0.9, 0.016)
-	_add(TEX_ARVORES["oliveira"], Vector2(952, 596), 0.98, 0.014)
-	_add(TEX_ARVORES["oliveira"], Vector2(512, 128), 0.8, 0.014)
-	_add(TEX_ARVORES["oliveira"], Vector2(1086, 330), 0.86, 0.014)
+	_add(TEX_ARVORES["pinheiro"], Vector2(268, 210), 0.72, 0.012)
+	_add(TEX_ARVORES["pinheiro"], Vector2(300, 520), 0.64, 0.012)
+	_add(TEX_ARVORES["pinheiro"], Vector2(1064, 190), 0.76, 0.012)
+	_add(TEX_ARVORES["frondosa"], Vector2(628, 196), 0.66, 0.016)
+	_add(TEX_ARVORES["frondosa"], Vector2(1018, 452), 0.74, 0.016)
+	_add(TEX_ARVORES["frondosa"], Vector2(356, 606), 0.62, 0.016)
+	_add(TEX_ARVORES["oliveira"], Vector2(952, 596), 0.68, 0.014)
+	_add(TEX_ARVORES["oliveira"], Vector2(512, 128), 0.56, 0.014)
+	_add(TEX_ARVORES["oliveira"], Vector2(1086, 330), 0.60, 0.014)
 	_add(TEX_PROPS, Vector2(552, 322), 0.9)
 	_add(TEX_PROPS, Vector2(724, 316), 0.8)
 	_add(TEX_VEDACAO, Vector2(392, 452), 1.0)
@@ -283,7 +287,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var p: Vector2 = (at - v[1]) / v[0]
 	# residentes primeiro (alvo pequeno), depois edifícios
 	for id in people:
-		if p.distance_to(people[id]["pos"] + Vector2(0, -40)) < 42.0:
+		if p.distance_to(people[id]["pos"] + Vector2(0, -24)) < 38.0:
 			_post_click("resident", id)
 			return
 	for l in locations:
@@ -415,7 +419,7 @@ func _draw_location(l: Dictionary) -> void:
 		return
 	if type == "casa":
 		var tex: Texture2D = TEX_CASA[absi(str(l["id"]).hash()) % 2]
-		var s := clampf(size.x / 150.0, 0.55, 1.05)
+		var s := clampf(size.x / 118.0, 0.60, 0.82)
 		var ts := tex.get_size() * s
 		var base := Vector2(rect.get_center().x, rect.end.y)
 		draw_texture_rect(tex, Rect2(base.x - ts.x / 2, base.y - ts.y, ts.x, ts.y), false)
@@ -424,33 +428,38 @@ func _draw_location(l: Dictionary) -> void:
 	var facade := Color(0.96, 0.92, 0.84)
 	if l.get("facade") != null and str(l["facade"]).begins_with("#"):
 		facade = Color.html(str(l["facade"]))
-	var body := Rect2(top_left + Vector2(4, size.y * 0.32),
-		Vector2(size.x - 8, size.y * 0.68))
+	# edifício visual maior que a pegada na grelha, ancorado na base
+	var vw := maxf(size.x * 1.55, 132.0)
+	var vh := maxf(size.y * 1.95, 112.0)
+	var vtop := Vector2(rect.get_center().x - vw / 2.0, rect.end.y - vh)
+	var body := Rect2(vtop + Vector2(4, vh * 0.30), Vector2(vw - 8, vh * 0.70))
 	draw_rect(body.grow(2), Color(0, 0, 0, 0.12))
 	draw_rect(body, facade)
 	var roof := PackedVector2Array([
-		top_left + Vector2(-2, size.y * 0.36),
-		top_left + Vector2(size.x / 2, -size.y * 0.08),
-		top_left + Vector2(size.x + 2, size.y * 0.36)])
+		vtop + Vector2(-4, vh * 0.34),
+		vtop + Vector2(vw / 2, -vh * 0.06),
+		vtop + Vector2(vw + 4, vh * 0.34)])
 	draw_colored_polygon(roof, Color(0.72, 0.32, 0.20))
-	var door := Rect2(rect.get_center().x - 9, rect.end.y - 34, 18, 34)
+	var door := Rect2(rect.get_center().x - 13, rect.end.y - 50, 26, 50)
 	draw_rect(door, Color(0.38, 0.24, 0.14))
 	var night := phase == "noite" or phase == "madrugada"
-	for wx in [top_left.x + 12, rect.end.x - 30]:
-		draw_rect(Rect2(wx, body.position.y + 14, 18, 20),
+	for wx in [body.position.x + 14, body.end.x - 38]:
+		draw_rect(Rect2(wx, body.position.y + 16, 24, 28),
 			Color(1, 0.82, 0.45) if night else Color(0.62, 0.78, 0.86))
 	var icon: String = ICONS.get(type, "🏠")
-	_label("%s %s" % [icon, str(l["name"])], Vector2(rect.get_center().x, top_left.y - 12))
+	_label("%s %s" % [icon, str(l["name"])], Vector2(rect.get_center().x, vtop.y - vh * 0.06 - 14))
 	if l.get("open") != null:
-		draw_circle(Vector2(rect.end.x - 6, top_left.y - 16), 6.0,
+		draw_circle(Vector2(body.end.x - 4, vtop.y - vh * 0.06 - 18), 6.0,
 			Color(0.18, 0.62, 0.27) if bool(l["open"]) else Color(0.79, 0.16, 0.16))
 
 func _label(text: String, center: Vector2) -> void:
-	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var p := center - Vector2(tw / 2 + 7, 18)
-	draw_rect(Rect2(p, Vector2(tw + 14, 22)), Color(0.12, 0.14, 0.11, 0.55))
-	draw_string(font, p + Vector2(7, 16), text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.98, 0.92))
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var p := center - Vector2(tw / 2 + 8, 20)
+	p.x = clampf(p.x, 4.0, maxf(4.0, W - tw - 20.0))
+	p.y = maxf(p.y, 52.0)
+	draw_rect(Rect2(p, Vector2(tw + 16, 24)), Color(0.12, 0.14, 0.11, 0.68))
+	draw_string(font, p + Vector2(8, 17), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.98, 0.92))
 
 func _draw_items(list: Array) -> void:
 	var items: Array[Dictionary] = scenery.duplicate()
@@ -475,13 +484,13 @@ func _draw_sprite(it: Dictionary) -> void:
 	draw_set_transform(v[1], 0.0, Vector2(v[0], v[0]))
 
 func _draw_colonist(c: Dictionary) -> void:
-	_draw_figure(c, c["wait"] <= 0.0, 1.12)
+	_draw_figure(c, c["wait"] <= 0.0, DEMO_PERSON_SCALE)
 
 func _draw_person(c: Dictionary) -> void:
-	var scale := 0.72 if int(c.get("age", 30)) < 13 else 1.05
+	var scale := CHILD_SCALE if int(c.get("age", 30)) < 13 else PERSON_SCALE
 	_draw_figure(c, bool(c.get("moving", false)), scale)
 	if str(c.get("status", "")) == "sleeping":
-		draw_string(font, c["pos"] + Vector2(16, -96), "💤",
+		draw_string(font, c["pos"] + Vector2(12, -52), "💤",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.9))
 
 func _draw_figure(c: Dictionary, walking: bool, scale: float) -> void:
@@ -493,7 +502,7 @@ func _draw_figure(c: Dictionary, walking: bool, scale: float) -> void:
 	draw_texture_rect_region(c["tex"], Rect2(-32, -84, 64, 84), Rect2(frame * 64, 0, 64, 84))
 	draw_set_transform(v[1], 0.0, Vector2(v[0], v[0]))
 	var tag := str(c["name"]) + (" · Presidente da Junta" if bool(c.get("president", false)) else "")
-	_label(tag, c["pos"] + Vector2(0, -100 + breathe))
+	_label(tag, c["pos"] + Vector2(0, -(84.0 * scale + 16.0) + breathe))
 
 func _draw_sea() -> void:
 	for k in 3:
