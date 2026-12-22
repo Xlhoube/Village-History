@@ -2,6 +2,7 @@
 // da rede (incl. as de comparação) e abre a visita só-leitura
 // (mapa/mural/jornal). Sem nuvem, caem as vizinhas procedurais.
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { biomeById, suggestDemonym } from '../engine/biomes'
 import {
   fetchCloudVillageVisit, listCloudVillages, readIdentity,
@@ -56,7 +57,12 @@ export function VisitNeighborsModal({ ownVillageId, onClose }: {
 
   return (
     <Modal label="Visitar aldeias vizinhas" onClose={onClose}>
-      <h2 className="panel-title">🧭 Visitar aldeias</h2>
+      <div className="panel-header">
+        <h2 className="panel-title">🧭 Visitar aldeias</h2>
+        <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" title="Fechar" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
       <p className="setup-note">
         Espreita o mapa, o mural e o jornal das vizinhas — só leitura,
         nada muda na tua aldeia nem na delas.

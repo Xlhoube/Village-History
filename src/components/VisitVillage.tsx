@@ -1,7 +1,7 @@
 // Visita só-leitura a uma aldeia vizinha: o mesmo mapa Godot da
 // nossa aldeia (edifícios e habitantes reais dela, navegável),
 // mural e jornal. Nada aqui altera a aldeia visitada nem a nossa.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, Heart, Map as MapIcon, Newspaper, X } from 'lucide-react'
 import type { NeighborVillage } from '../engine/neighbors'
 import { biomeById } from '../engine/biomes'
@@ -14,6 +14,21 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
   const [mapError, setMapError] = useState<string | null>(null)
   const def = biomeById(village.biome)
   const godotState = useMemo(() => buildGodotStateFromNeighbor(village), [village])
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  // Esc fecha só a visita (volta à lista), sem fechar a janela por
+  // baixo: captura antes do listener do Modal e trava a propagação.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onCloseRef.current()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
 
   const pickResident = (id: string) => {
     const r = godotState.residents.find((x) => x.id === id)
@@ -26,16 +41,17 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
 
   return (
     <div className="visit-overlay" role="dialog" aria-modal="true"
-      aria-label={`Visita a ${village.name} (só leitura)`}>
-      <div className="visit-card">
+      aria-label={`Visita a ${village.name} (só leitura)`}
+      onClick={onClose}>
+      <div className="visit-card" onClick={(e) => e.stopPropagation()}>
         <header className="visit-head">
           <div>
             <strong>{def.icon} {village.name}</strong>
             <span> {def.label} · {village.population} {village.demonym} · produz {village.specialties.join(', ')}</span>
           </div>
           <span className="visit-badge"><Eye size={13} /> Só leitura</span>
-          <button type="button" className="btn" onClick={onClose} aria-label="Terminar visita">
-            <X size={15} /> Voltar
+          <button type="button" className="btn visit-close-btn" onClick={onClose} aria-label="Terminar visita e voltar à lista de aldeias" title="Fechar visita">
+            <X size={16} /> Voltar
           </button>
         </header>
         <nav className="visit-tabs" aria-label="Secções da aldeia visitada">
