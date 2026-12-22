@@ -15,6 +15,16 @@ Avalia migrar só a camada visual/mapa para Godot 4 exportado para web.
 - Sem ponte (editor/desktop), o protótipo mostra a fundação demo:
   praça + 2 casas + 2 casais de colonos a andar, árvores ao vento, pássaros.
 
+## Arte
+
+Sprites ilustrados próprios em `assets/` (fundo pintado com mar/praça de
+calçada, casas caiadas com telha e portadas, pinheiro/oliveira/frondosa,
+colonos com folha de 4 frames de andar, adereços), gerados por
+`tools/make_art.py` (PIL, supersampling 4x). Direção: aldeia costeira
+portuguesa, luz quente, sombra suave, profundidade por ordenação Y,
+fumo de chaminé, espuma do mar animada e sombras de nuvens no renderizador.
+Regenerar: `python3 godot/tools/make_art.py` e reexportar.
+
 ## O que já está provado
 
 - Godot 4.3 headless valida o script e corre a cena sem erros.

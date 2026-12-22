@@ -1,49 +1,96 @@
 extends Node2D
-## Aldeia Viva — protótipo visual Godot.
-## O motor de simulação continua em TypeScript (worker + Neon); o Godot é
-## apenas o renderizador. Na web, lê `window.aldeiaStateJson` (JSON do
-## WorldState resumido) via JavaScriptBridge. Sem ponte, usa dados demo
-## da fundação: praça + 2 casas + 2 casais de colonos.
+## Aldeia Viva — camada visual Godot com arte ilustrada (assets/ gerados por
+## tools/make_art.py). O motor continua em TypeScript; aqui só se desenha.
+## Na web lê `window.aldeiaStateJson` via JavaScriptBridge; sem ponte mostra
+## a fundação demo: mar, praça de calçada, 2 casas caiadas, 2 casais.
 
 const W := 1152.0
 const H := 648.0
+const PRACA := Vector2(640, 372)
+const HOUSES := [Vector2(425, 332), Vector2(838, 324)]
+
+const TEX_FUNDO := preload("res://assets/fundo.png")
+const TEX_CASA := [preload("res://assets/casa1.png"), preload("res://assets/casa2.png")]
+const TEX_ARVORES := {
+	"pinheiro": preload("res://assets/pinheiro.png"),
+	"oliveira": preload("res://assets/oliveira.png"),
+	"frondosa": preload("res://assets/frondosa.png"),
+}
+const TEX_ARBUSTO := preload("res://assets/arbusto.png")
+const TEX_ROCHAS := preload("res://assets/rochas.png")
+const TEX_PROPS := preload("res://assets/props.png")
+const TEX_VEDACAO := preload("res://assets/vedacao.png")
+const TEX_TUFO := preload("res://assets/tufo.png")
+const TEX_COLONOS := [
+	preload("res://assets/colono_rosa.png"),
+	preload("res://assets/colono_zemanel.png"),
+	preload("res://assets/colono_helena.png"),
+	preload("res://assets/colono_andre.png"),
+]
+const NAMES := ["Rosa", "Zé Manel", "Helena", "André"]
 
 var t := 0.0
 var village_name := "Valadares"
 var generation_label := "1.ª geração · ano 1"
 var colonists: Array[Dictionary] = []
-var trees: Array[Vector2] = []
+var scenery: Array[Dictionary] = []  # {tex, pos(base), scale, sway, phase}
 var birds: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var font: Font
 
-const PRACA := Vector2(576, 330)
-const HOUSES := [Vector2(400, 250), Vector2(750, 250)]
-const NAMES := ["Rosa", "Zé Manel", "Helena", "André"]
-const COLORS := [
-	Color(0.85, 0.35, 0.45), Color(0.25, 0.45, 0.80),
-	Color(0.95, 0.65, 0.25), Color(0.35, 0.65, 0.40),
-]
-
 func _ready() -> void:
 	rng.seed = 20261222
 	font = ThemeDB.fallback_font
+	_build_scenery()
 	for i in NAMES.size():
-		var home: Vector2 = HOUSES[i / 2] + Vector2(-30 + (i % 2) * 60, 70)
+		var home: Vector2 = HOUSES[i / 2] + Vector2(-34 + (i % 2) * 68, 26)
 		colonists.append({
-			"name": NAMES[i], "color": COLORS[i], "pos": home,
-			"target": PRACA + Vector2(rng.randf_range(-70, 70), rng.randf_range(-30, 40)),
-			"speed": rng.randf_range(38.0, 55.0), "phase": rng.randf() * TAU,
-			"wait": rng.randf_range(0.0, 2.0),
+			"name": NAMES[i], "tex": TEX_COLONOS[i], "pos": home,
+			"target": PRACA + Vector2(rng.randf_range(-90, 90), rng.randf_range(-34, 44)),
+			"speed": rng.randf_range(42.0, 58.0), "phase": rng.randf() * 4.0,
+			"wait": rng.randf_range(0.0, 1.6), "facing": 1.0,
 		})
-	for i in 46:
-		var p := Vector2(rng.randf_range(30, W - 30), rng.randf_range(40, H - 60))
-		if p.distance_to(PRACA) > 150.0:
-			trees.append(p)
-	for i in 7:
-		birds.append({"pos": Vector2(rng.randf_range(0, W), rng.randf_range(40, 150)),
-			"speed": rng.randf_range(30.0, 55.0), "phase": rng.randf() * TAU})
+	for i in 6:
+		birds.append({"pos": Vector2(rng.randf_range(0, W), rng.randf_range(36, 140)),
+			"speed": rng.randf_range(34.0, 58.0), "phase": rng.randf() * TAU})
 	_poll_js_state()
+	if "--capture" in OS.get_cmdline_user_args():
+		for i in 110:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("/tmp/godot-arte.png")
+		get_tree().quit()
+
+func _add(tex: Texture2D, pos: Vector2, scale := 1.0, sway := 0.0) -> void:
+	scenery.append({"tex": tex, "pos": pos, "scale": scale, "sway": sway,
+		"phase": rng.randf() * TAU})
+
+func _build_scenery() -> void:
+	# árvores (pinheiros junto ao mar, oliveiras/frondosas no interior)
+	_add(TEX_ARVORES["pinheiro"], Vector2(268, 210), 1.05, 0.012)
+	_add(TEX_ARVORES["pinheiro"], Vector2(300, 520), 0.92, 0.012)
+	_add(TEX_ARVORES["pinheiro"], Vector2(1064, 190), 1.1, 0.012)
+	_add(TEX_ARVORES["frondosa"], Vector2(628, 196), 0.95, 0.016)
+	_add(TEX_ARVORES["frondosa"], Vector2(1018, 452), 1.08, 0.016)
+	_add(TEX_ARVORES["frondosa"], Vector2(356, 606), 0.9, 0.016)
+	_add(TEX_ARVORES["oliveira"], Vector2(952, 596), 0.98, 0.014)
+	_add(TEX_ARVORES["oliveira"], Vector2(512, 128), 0.8, 0.014)
+	_add(TEX_ARVORES["oliveira"], Vector2(1086, 330), 0.86, 0.014)
+	# casas e adereços de fundação
+	_add(TEX_CASA[0], HOUSES[0], 0.98)
+	_add(TEX_CASA[1], HOUSES[1], 0.98)
+	_add(TEX_PROPS, Vector2(552, 322), 0.9)
+	_add(TEX_PROPS, Vector2(724, 316), 0.8)
+	_add(TEX_VEDACAO, Vector2(392, 452), 1.0)
+	_add(TEX_VEDACAO, Vector2(872, 444), 1.0)
+	_add(TEX_ROCHAS, Vector2(238, 392), 0.9)
+	_add(TEX_ROCHAS, Vector2(1096, 560), 1.05)
+	for p in [Vector2(500, 452), Vector2(792, 462), Vector2(330, 330),
+			Vector2(936, 300), Vector2(596, 560), Vector2(700, 150)]:
+		_add(TEX_ARBUSTO, p, rng.randf_range(0.8, 1.1), 0.02)
+	for i in 34:
+		var p := Vector2(rng.randf_range(240, W - 24), rng.randf_range(70, H - 16))
+		if p.distance_to(PRACA) > 185.0:
+			_add(TEX_TUFO, p, rng.randf_range(0.7, 1.15), 0.05)
 
 func _poll_js_state() -> void:
 	if not OS.has_feature("web"):
@@ -59,7 +106,7 @@ func _poll_js_state() -> void:
 		village_name = str(parsed.get("name", village_name))
 		generation_label = str(parsed.get("generation", generation_label))
 		var residents = parsed.get("residents", [])
-		if residents is Array and residents.size() > 0:
+		if residents is Array:
 			for i in mini(residents.size(), colonists.size()):
 				if residents[i] is Dictionary:
 					colonists[i]["name"] = str(residents[i].get("name", colonists[i]["name"]))
@@ -71,96 +118,110 @@ func _process(delta: float) -> void:
 			c["wait"] -= delta
 			continue
 		var to_target: Vector2 = c["target"] - c["pos"]
-		if to_target.length() < 6.0:
-			var spots := [PRACA, HOUSES[0] + Vector2(0, 80), HOUSES[1] + Vector2(0, 80),
-				Vector2(300, 470), Vector2(850, 470)]
+		if to_target.length() < 7.0:
+			var spots := [PRACA, HOUSES[0] + Vector2(0, 44), HOUSES[1] + Vector2(0, 44),
+				Vector2(330, 452), Vector2(920, 478), Vector2(640, 540)]
 			c["target"] = spots[rng.randi() % spots.size()] + Vector2(
-				rng.randf_range(-60, 60), rng.randf_range(-25, 35))
-			c["wait"] = rng.randf_range(1.0, 4.0)
+				rng.randf_range(-70, 70), rng.randf_range(-24, 34))
+			c["wait"] = rng.randf_range(1.2, 4.5)
 		else:
 			c["pos"] += to_target.normalized() * c["speed"] * delta
-			c["phase"] += delta * 9.0
+			c["phase"] += delta * 6.4
+			if absf(to_target.x) > 4.0:
+				c["facing"] = signf(to_target.x)
 	for b in birds:
 		b["pos"].x += b["speed"] * delta
-		b["pos"].y += sin(t * 2.0 + b["phase"]) * 12.0 * delta
-		if b["pos"].x > W + 30.0:
-			b["pos"].x = -30.0
-			b["pos"].y = rng.randf_range(40, 150)
+		b["pos"].y += sin(t * 1.8 + b["phase"]) * 11.0 * delta
+		if b["pos"].x > W + 40.0:
+			b["pos"] = Vector2(-40, rng.randf_range(36, 140))
 	queue_redraw()
 
 func _draw() -> void:
-	# Relva limpa: base + manchas suaves (sem ruído/"lixo na lente")
-	draw_rect(Rect2(0, 0, W, H), Color(0.58, 0.76, 0.50))
-	for i in 12:
-		var p := Vector2(fmod(i * 331.0, W), fmod(i * 197.0, H))
-		draw_circle(p, 90.0 + fmod(i * 53.0, 70.0), Color(0.62, 0.79, 0.53, 0.5))
-	# Caminhos de terra casa -> praça
-	for house in HOUSES:
-		draw_line(house + Vector2(0, 45), PRACA, Color(0.78, 0.68, 0.52), 16.0, true)
-	# Praça simples (dia 1: sem fonte/candeeiros/campo)
-	draw_circle(PRACA, 86.0, Color(0.82, 0.74, 0.60))
-	draw_arc(PRACA, 86.0, 0, TAU, 48, Color(0.70, 0.60, 0.46), 3.0, true)
-	draw_string(font, PRACA + Vector2(-52, 108), "Praça da Aldeia",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.25, 0.22, 0.18))
-	for house in HOUSES:
-		_draw_house(house)
-	# Árvores a balançar ao vento
-	var sorted_trees := trees.duplicate()
-	sorted_trees.sort_custom(func(a, b): return a.y < b.y)
-	for i in sorted_trees.size():
-		_draw_tree(sorted_trees[i], i)
-	# Colonos (ordenados por Y)
-	var sorted := colonists.duplicate()
-	sorted.sort_custom(func(a, b): return a["pos"].y < b["pos"].y)
-	for c in sorted:
-		_draw_colonist(c)
-	# Pássaros
-	for b in birds:
-		var flap := sin(t * 10.0 + b["phase"]) * 4.0
-		var p: Vector2 = b["pos"]
-		draw_line(p + Vector2(-8, flap), p, Color(0.2, 0.2, 0.25), 2.0, true)
-		draw_line(p, p + Vector2(8, flap), Color(0.2, 0.2, 0.25), 2.0, true)
-	# Cabeçalho
-	draw_rect(Rect2(0, 0, W, 46), Color(0, 0, 0, 0.35))
-	draw_string(font, Vector2(18, 30), "%s  ·  🌱 %s  ·  protótipo Godot" % [village_name, generation_label],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+	draw_texture(TEX_FUNDO, Vector2.ZERO)
+	_draw_sea()
+	# tudo ordenado pela base (profundidade)
+	var items: Array[Dictionary] = scenery.duplicate()
+	for c in colonists:
+		items.append({"colonist": c, "pos": c["pos"]})
+	items.sort_custom(func(a, b): return a["pos"].y < b["pos"].y)
+	for it in items:
+		if it.has("colonist"):
+			_draw_colonist(it["colonist"])
+		else:
+			_draw_sprite(it)
+	_draw_smoke()
+	_draw_birds()
+	_draw_cloud_shadows()
+	# luz quente + vinheta
+	draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.86, 0.62, 0.055))
+	for i in 26:
+		var a := 0.16 * (1.0 - i / 26.0)
+		draw_rect(Rect2(0, H - i * 3, W, 3), Color(0.16, 0.2, 0.12, a * 0.5))
+		draw_rect(Rect2(0, i * 2, W, 2), Color(0.16, 0.2, 0.12, a * 0.35))
+	# cabeçalho
+	draw_rect(Rect2(0, 0, W, 48), Color(0.10, 0.14, 0.12, 0.55))
+	draw_string(font, Vector2(20, 32), "%s  ·  %s  ·  protótipo Godot" % [village_name, generation_label],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color(1, 0.98, 0.92))
 
-func _draw_house(p: Vector2) -> void:
-	draw_rect(Rect2(p + Vector2(-46, -6), Vector2(92, 56)), Color(0.96, 0.92, 0.84))
-	var roof := PackedVector2Array([p + Vector2(-54, -6), p + Vector2(0, -44), p + Vector2(54, -6)])
-	draw_colored_polygon(roof, Color(0.72, 0.32, 0.24))
-	draw_rect(Rect2(p + Vector2(-10, 18), Vector2(20, 32)), Color(0.45, 0.30, 0.20))
-	draw_rect(Rect2(p + Vector2(-36, 10), Vector2(16, 16)), Color(0.65, 0.80, 0.90))
-	draw_rect(Rect2(p + Vector2(20, 10), Vector2(16, 16)), Color(0.65, 0.80, 0.90))
-
-func _draw_tree(p: Vector2, i: int) -> void:
-	var sway := sin(t * 1.4 + i * 1.7) * 3.0
-	draw_line(p, p + Vector2(sway * 0.4, -26), Color(0.42, 0.30, 0.20), 5.0, true)
-	draw_circle(p + Vector2(sway, -40), 24.0, Color(0.30, 0.55, 0.32))
-	draw_circle(p + Vector2(sway - 14, -28), 16.0, Color(0.36, 0.62, 0.36))
-	draw_circle(p + Vector2(sway + 14, -28), 16.0, Color(0.34, 0.58, 0.34))
+func _draw_sprite(it: Dictionary) -> void:
+	var tex: Texture2D = it["tex"]
+	var size := tex.get_size() * float(it["scale"])
+	var sway := sin(t * 1.25 + float(it["phase"])) * float(it["sway"])
+	draw_set_transform(it["pos"], sway, Vector2.ONE)
+	draw_texture_rect(tex, Rect2(-size.x / 2.0, -size.y, size.x, size.y), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_colonist(c: Dictionary) -> void:
-	var p: Vector2 = c["pos"]
 	var walking: bool = c["wait"] <= 0.0
-	var bob := absf(sin(c["phase"])) * 3.0 if walking else sin(t * 2.0 + c["phase"]) * 0.8
-	var leg := sin(c["phase"]) * 7.0 if walking else 0.0
-	# sombra
-	draw_circle(p + Vector2(0, 2), 11.0, Color(0, 0, 0, 0.18))
-	# pernas
-	draw_line(p + Vector2(0, -14 - bob), p + Vector2(leg, 0), Color(0.25, 0.25, 0.35), 4.0, true)
-	draw_line(p + Vector2(0, -14 - bob), p + Vector2(-leg, 0), Color(0.25, 0.25, 0.35), 4.0, true)
-	# corpo
-	draw_line(p + Vector2(0, -32 - bob), p + Vector2(0, -14 - bob), c["color"], 11.0, true)
-	# braços a balançar
-	var arm := -leg * 0.8
-	draw_line(p + Vector2(0, -28 - bob), p + Vector2(arm, -16 - bob), c["color"].darkened(0.15), 4.0, true)
-	draw_line(p + Vector2(0, -28 - bob), p + Vector2(-arm, -16 - bob), c["color"].darkened(0.15), 4.0, true)
-	# cabeça
-	draw_circle(p + Vector2(0, -40 - bob), 8.0, Color(0.96, 0.80, 0.66))
-	draw_arc(p + Vector2(0, -42 - bob), 8.0, PI, TAU, 16, Color(0.30, 0.22, 0.16), 4.0, true)
-	# nome
+	var frame := int(c["phase"]) % 4 if walking else 0
+	var breathe := 0.0 if walking else sin(t * 2.1 + c["phase"]) * 1.2
+	draw_set_transform(c["pos"] + Vector2(0, breathe), 0.0, Vector2(c["facing"] * 1.12, 1.12))
+	draw_texture_rect_region(c["tex"], Rect2(-32, -84, 64, 84), Rect2(frame * 64, 0, 64, 84))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# nome com fundo legível
 	var name: String = c["name"]
-	var w := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	draw_string(font, p + Vector2(-w / 2.0, -54 - bob), name,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.18, 0.16, 0.14))
+	var tw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var p: Vector2 = c["pos"] + Vector2(-tw / 2.0 - 7, -112 + breathe)
+	draw_rect(Rect2(p, Vector2(tw + 14, 21)), Color(0.12, 0.14, 0.11, 0.55))
+	draw_string(font, p + Vector2(7, 16), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
+		Color(1, 0.98, 0.92))
+
+func _draw_sea() -> void:
+	# espuma animada + brilhos na água
+	for k in 3:
+		var line := PackedVector2Array()
+		for y in range(0, int(H) + 40, 36):
+			var x := 150.0 + 26.0 * sin(y / 90.0) + k * 13.0 \
+				+ 7.0 * sin(t * 1.1 + y / 64.0 + k * 1.7)
+			line.append(Vector2(x, y))
+		draw_polyline(line, Color(0.96, 0.99, 0.98, 0.5 - k * 0.14), 4.0 - k, true)
+	for i in 26:
+		var y := fmod(i * 173.0 + t * 9.0, H)
+		var x := 18.0 + fmod(i * 61.0, 118.0)
+		var tw := 0.5 + 0.5 * sin(t * 2.4 + i * 2.1)
+		draw_line(Vector2(x, y), Vector2(x + 7.0 + tw * 8.0, y),
+			Color(0.85, 0.95, 0.97, 0.08 + tw * 0.18), 2.4, true)
+
+func _draw_smoke() -> void:
+	for base in [Vector2(468, 140), Vector2(792, 132)]:
+		for i in 9:
+			var life := fmod(t * 0.14 + i / 9.0, 1.0)
+			var p: Vector2 = base + Vector2(life * 44.0 + sin(life * 9.0 + i) * 5.0, -life * 74.0)
+			var r := 5.0 + life * 17.0
+			draw_circle(p, r, Color(0.96, 0.96, 0.94, 0.30 * (1.0 - life)))
+
+func _draw_birds() -> void:
+	for b in birds:
+		var p: Vector2 = b["pos"]
+		var flap := sin(t * 9.0 + b["phase"]) * 5.0
+		var col := Color(0.16, 0.2, 0.26, 0.85)
+		draw_line(p + Vector2(-11, flap), p + Vector2(-2, -1), col, 2.6, true)
+		draw_line(p + Vector2(11, flap), p + Vector2(2, -1), col, 2.6, true)
+		draw_circle(p, 3.0, col)
+
+func _draw_cloud_shadows() -> void:
+	for i in 3:
+		var x := fmod(i * 470.0 + t * 13.0, W + 420.0) - 210.0
+		var y := 120.0 + i * 190.0
+		draw_circle(Vector2(x, y), 130.0, Color(0.14, 0.24, 0.16, 0.07))
+		draw_circle(Vector2(x + 90, y + 24), 90.0, Color(0.14, 0.24, 0.16, 0.06))
