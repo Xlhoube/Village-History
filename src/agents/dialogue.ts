@@ -159,6 +159,15 @@ export const PAIR_DIALOGUE_COOLDOWN = 14
 /** Cooldown mínimo para a mesma pessoa voltar a conversar (com qualquer parceiro) */
 export const PERSON_DIALOGUE_COOLDOWN = 4
 
+/** Última conversa de um residente (pares e visitantes, via relações/memórias sociais) */
+function lastTalkTick(r: Resident): number {
+  return Math.max(
+    0,
+    ...Object.values(r.relationships).map((x) => x.lastInteractionTick),
+    ...r.memories.filter((m) => m.type === 'social').map((m) => m.tick)
+  )
+}
+
 interface DialogueCandidate {
   a: Resident
   b: Resident | null
@@ -179,20 +188,17 @@ function residentPairWeight(state: WorldState, a: Resident, b: Resident, locId: 
   const sincePair = rel ? tick - rel.lastInteractionTick : 999
   if (sincePair < PAIR_DIALOGUE_COOLDOWN) return 0
 
-  // Última conversa de cada um (com qualquer pessoa) e nº de parceiros recentes
   const recentPartners = (r: Resident) =>
     Object.values(r.relationships).filter((x) => tick - x.lastInteractionTick < 24).length
-  const lastTalk = (r: Resident) =>
-    Math.max(0, ...Object.values(r.relationships).map((x) => x.lastInteractionTick))
-  if (tick - lastTalk(a) < PERSON_DIALOGUE_COOLDOWN && lastTalk(a) > 0) return 0
-  if (tick - lastTalk(b) < PERSON_DIALOGUE_COOLDOWN && lastTalk(b) > 0) return 0
+  if (tick - lastTalkTick(a) < PERSON_DIALOGUE_COOLDOWN && lastTalkTick(a) > 0) return 0
+  if (tick - lastTalkTick(b) < PERSON_DIALOGUE_COOLDOWN && lastTalkTick(b) > 0) return 0
 
   let w = 10
   // Novidade do par: quanto mais tempo sem falarem, mais provável o reencontro
   w += Math.min(30, sincePair * 0.6)
   // Quem anda calado há muito / com pouca socialização entra na conversa
   w += Math.max(0, 60 - a.needs.socializacao) * 0.25 + Math.max(0, 60 - b.needs.socializacao) * 0.25
-  w += Math.min(20, (tick - lastTalk(a)) * 0.4) + Math.min(20, (tick - lastTalk(b)) * 0.4)
+  w += Math.min(20, (tick - lastTalkTick(a)) * 0.4) + Math.min(20, (tick - lastTalkTick(b)) * 0.4)
   // Extroversão ajuda, mas não domina
   w += (a.personality.extroversao + b.personality.extroversao) * 0.08
   // Relações vivas conversam mais: amizade, romance, família, até rivalidade
@@ -224,6 +230,13 @@ function generateVisitorDialogue(state: WorldState, a: Resident, v: Visitor, loc
         { speakerId: v.id, text: `Olá, ${a.firstName}! Sou ${v.firstName}, vim de ${v.origin}. ${v.reason}` },
       ]
   a.needs.socializacao = Math.min(100, a.needs.socializacao + 10)
+  addMemory(state, a, {
+    type: 'social',
+    summary: `Conversei com ${v.firstName}, visitante de ${v.origin}.`,
+    importance: 3,
+    valence: 4,
+    locationId: locId,
+  })
   state.counters.dialogue += 1
   return {
     id: `dlg_${state.counters.dialogue}`,
@@ -283,8 +296,18 @@ export function stepDialogues(state: WorldState): void {
       if (v.status !== 'presente' || v.locationId !== locId) continue
       for (const r of group) {
         const tick = state.clock.totalTicks
-        const lastTalk = Math.max(0, ...Object.values(r.relationships).map((x) => x.lastInteractionTick))
+        const lastTalk = lastTalkTick(r)
         if (lastTalk > 0 && tick - lastTalk < PERSON_DIALOGUE_COOLDOWN) continue
+        // O mesmo visitante não monopoliza: se já conversou há pouco, espera
+        if (state.activeDialogues.some((d) => d.speakerId === v.id || d.listenerId === v.id)) continue
+        // Cooldown do par residente-visitante (registado na memória social)
+        const lastWithVisitor = Math.max(
+          0,
+          ...r.memories
+            .filter((m) => m.type === 'social' && m.summary.startsWith(`Conversei com ${v.firstName},`))
+            .map((m) => m.tick)
+        )
+        if (lastWithVisitor > 0 && tick - lastWithVisitor < PAIR_DIALOGUE_COOLDOWN) continue
         candidates.push({
           a: r,
           b: null,
@@ -572,6 +595,9 @@ export function generateContextualDialogue(
 
   a.needs.socializacao = Math.min(100, a.needs.socializacao + 12)
   b.needs.socializacao = Math.min(100, b.needs.socializacao + 12)
+  // Todos os ramos marcam a interação (cooldown do par/pessoa depende disto)
+  ensureRelationship(a, b).lastInteractionTick = clock.totalTicks
+  ensureRelationship(b, a).lastInteractionTick = clock.totalTicks
 
   if (!consequence && topic !== 'Tempo e quotidiano' && chance(state, 0.2)) {
     addDiaryEntry(state, {
