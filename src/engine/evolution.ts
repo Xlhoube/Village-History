@@ -1,7 +1,7 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
 import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
-import { createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot } from '../world/locations'
+import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
@@ -162,18 +162,10 @@ export function buildNewHouse(
   }
   state.locations.push(loc)
 
-  const target = state.locations.find((l) => l.id === slot.connectTo)
-  if (target) {
-    state.edges.push({
-      from: id,
-      to: target.id,
-      waypoints: [
-        { x: loc.doorX, y: loc.doorY },
-        { x: target.doorX, y: target.doorY },
-      ],
-      distance: Math.hypot(loc.doorX - target.doorX, loc.doorY - target.doorY),
-    })
-  }
+  // A casa nova entra na rede de ruas: caminhos recalculados das
+  // posições reais, a contornar edifícios (nada de linha reta à praça).
+  void slot.connectTo
+  state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
 
   const candidate = state.residents.find((r) => {
     if (!r.alive || r.emigrated || r.age < 22) return false
@@ -295,12 +287,9 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       template.name = nextBiz.name
       template.builtYear = state.clock.year
       state.locations.push(template)
-      const praca = state.locations.find((l) => l.id === 'praca')
-      if (praca) state.edges.push({
-        from: template.id, to: praca.id,
-        waypoints: [{ x: template.doorX, y: template.doorY }, { x: praca.doorX, y: praca.doorY }],
-        distance: Math.hypot(template.doorX - praca.doorX, template.doorY - praca.doorY),
-      })
+      // Edifício novo ligado à rede de ruas (praça + vizinhos), com
+      // traçado a contornar os edifícios existentes.
+      state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
     }
   }
   const stockByType: Record<string, Service['stock']> = {

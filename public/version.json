@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.52",
+  "version": "2026.12.22.53",
   "notes": [
-    "Botões do mapa resolvidos: +/−/⌂ numa barra por baixo do mapa, sem tapar a aldeia e com toque garantido no telemóvel."
+    "Caminhos a sério: rede de ruas gerada das posições reais dos edifícios de cada aldeia, a ligar praça, serviços e casas contornando edifícios e o mar — os colonos seguem os caminhos pelo trajeto mais curto."
   ]
 }

@@ -428,69 +428,272 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
       placed.push(loc)
     }
   }
-  const locMap = new Map(locations.map((l) => [l.id, l]))
-  const edges: PathEdge[] = []
-
-  const connect = (from: string, to: string, mids: GridPoint[] = []) => {
-    const a = locMap.get(from)
-    const b = locMap.get(to)
-    if (!a || !b) return
-    const waypoints: GridPoint[] = [
-      { x: a.doorX, y: a.doorY },
-      ...mids,
-      { x: b.doorX, y: b.doorY },
-    ]
-    let distance = 0
-    for (let i = 1; i < waypoints.length; i++) {
-      distance += Math.hypot(
-        waypoints[i].x - waypoints[i - 1].x,
-        waypoints[i].y - waypoints[i - 1].y
-      )
-    }
-    edges.push({ from, to, waypoints, distance })
-  }
-
-  // Malha de ruas e caminhos pedonais de Valadares
-  connect('praia', 'cafe', [{ x: 16, y: 22 }, { x: 16, y: 23 }])
-  connect('praia', 'pesca', [{ x: 13, y: 28 }])
-  connect('pesca', 'casa_1', [{ x: 16, y: 34 }, { x: 16, y: 28 }])
-  connect('casa_1', 'cafe', [{ x: 18, y: 25 }])
-  connect('casa_1', 'casa_5', [{ x: 20, y: 32 }])
-  connect('casa_5', 'igreja', [{ x: 27, y: 32 }])
-  connect('cafe', 'praca', [{ x: 25, y: 23 }])
-  connect('praca', 'padaria', [{ x: 28, y: 16 }])
-  connect('praca', 'mercado', [{ x: 34, y: 17 }])
-  connect('praca', 'igreja', [{ x: 31, y: 26 }])
-  connect('praca', 'centro_saude', [{ x: 39, y: 21 }])
-  connect('padaria', 'mercado', [{ x: 31, y: 14 }])
-  connect('padaria', 'casa_2', [{ x: 22, y: 14 }])
-  connect('padaria', 'casa_3', [{ x: 26, y: 10 }])
-  connect('mercado', 'casa_4', [{ x: 35, y: 10 }])
-  connect('mercado', 'escola', [{ x: 40, y: 14 }])
-  connect('escola', 'casa_7', [{ x: 49, y: 13 }])
-  connect('escola', 'centro_saude', [{ x: 45, y: 17 }])
-  connect('centro_saude', 'oficina_grafica', [{ x: 49, y: 21 }])
-  connect('oficina_grafica', 'casa_7', [{ x: 52, y: 16 }])
-  connect('oficina_grafica', 'paragem_autocarro', [{ x: 52, y: 26 }])
-  connect('paragem_autocarro', 'casa_6', [{ x: 50, y: 29 }])
-  connect('casa_6', 'cemiterio', [{ x: 42, y: 30 }, { x: 42, y: 33 }])
-  connect('igreja', 'cemiterio', [{ x: 34, y: 30 }, { x: 34, y: 33 }])
-  connect('casa_6', 'centro_saude', [{ x: 47, y: 25 }])
-  connect('estacao_comboio', 'paragem_autocarro', [{ x: 54, y: 28 }])
-  connect('cais', 'praia', [{ x: 12, y: 10 }, { x: 12, y: 18 }])
-  connect('casa_2', 'praia', [{ x: 14, y: 14 }, { x: 14, y: 22 }])
-
+  const edges = buildPathNetwork(locations, biome)
   return { locations, edges }
 }
 
+
+/**
+ * Rede de caminhos da aldeia, gerada das posições REAIS dos edifícios
+ * (cada aldeia tem layout próprio): cada local liga à praça e ao vizinho
+ * mais próximo, com o traçado calculado por A* numa grelha de meio tile
+ * que contorna edifícios fechados, a fonte da praça e o mar (costa).
+ * Caminhos novos preferem seguir os já abertos (desconto de custo), por
+ * isso formam-se ruas-tronco partilhadas em vez de uma teia de atalhos.
+ * Os colonos andam por estes waypoints (findPath), logo nunca atravessam
+ * telhados nem o mar para chegar a um edifício.
+ */
+export function buildPathNetwork(
+  locations: Location[], biome: BiomeId = 'costa', existing: PathEdge[] = [],
+): PathEdge[] {
+  if (locations.length < 2) return []
+  const praca = locations.find((l) => l.id === 'praca') ?? locations[0]
+  const STEP = 0.5
+  const GW = Math.round(64 / STEP) + 1
+  const GH = Math.round(42 / STEP) + 1
+  const obstacles = locations.filter((l) =>
+    !l.isOutdoor || l.type === 'cemiterio' || l.type === 'estacao_comboio' ||
+    l.type === 'pesca' || l.type === 'cais')
+  const fountain = praca.type === 'praca'
+    ? { cx: praca.x + praca.w / 2, cy: praca.y + praca.h / 2 }
+    : null
+
+  const blocked = (x: number, y: number): boolean => {
+    if (x < 0.4 || y < 0.4 || x > 63.6 || y > 41.6) return true
+    if (biome === 'costa' && x < 10.3) return true // mar: só areal/passeio a este
+    if (fountain && ((x - fountain.cx) / 2.7) ** 2 + ((y - fountain.cy) / 2.0) ** 2 < 1) return true
+    return obstacles.some((l) =>
+      x > l.x - 0.55 && x < l.x + l.w + 0.55 && y > l.y - 0.55 && y < l.y + l.h + 0.55)
+  }
+  const nearWall = (x: number, y: number): boolean =>
+    obstacles.some((l) =>
+      x > l.x - 1.35 && x < l.x + l.w + 1.35 && y > l.y - 1.35 && y < l.y + l.h + 1.35)
+
+  // Grelhas pré-calculadas: o A* consulta células, não a lista de edifícios.
+  const blockedGrid = new Uint8Array(GW * GH)
+  const nearGrid = new Uint8Array(GW * GH)
+  for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+    if (blocked(gx * STEP, gy * STEP)) blockedGrid[gy * GW + gx] = 1
+    else if (nearWall(gx * STEP, gy * STEP)) nearGrid[gy * GW + gx] = 1
+  }
+
+  /** Pontos de chegada ao caminho: fora do edifício, junto à porta,
+   *  ordenados por preferência. Vários candidatos porque o melhor pode
+   *  cair numa bolsa fechada entre edifícios vizinhos — aí tenta-se o
+   *  seguinte até o A* encontrar saída. */
+  const approachCandidates = (loc: Location, toward: GridPoint): GridPoint[] => {
+    if (loc.type === 'praca' && fountain) {
+      const base = Math.atan2(toward.y - fountain.cy, toward.x - fountain.cx)
+      return [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, Math.PI].map((off) => ({
+        x: fountain.cx + Math.cos(base + off) * 3.1,
+        y: fountain.cy + Math.sin(base + off) * 2.4,
+      })).filter((c) => !blocked(c.x, c.y))
+    }
+    if (loc.isOutdoor && loc.type !== 'cemiterio' && loc.type !== 'pesca' && loc.type !== 'cais') {
+      return [{ x: loc.doorX, y: loc.doorY }]
+    }
+    const x0 = loc.x - 0.9, x1 = loc.x + loc.w + 0.9
+    const y0 = loc.y - 0.9, y1 = loc.y + loc.h + 0.9
+    const candidates: GridPoint[] = []
+    for (let x = x0; x <= x1; x += 0.5) { candidates.push({ x, y: y0 }, { x, y: y1 }) }
+    for (let y = y0; y <= y1; y += 0.5) { candidates.push({ x: x0, y }, { x: x1, y }) }
+    const scored = candidates
+      .filter((c) => !blocked(c.x, c.y))
+      .map((c) => ({
+        c,
+        score: Math.hypot(c.x - loc.doorX, c.y - loc.doorY)
+          + 0.3 * Math.hypot(c.x - toward.x, c.y - toward.y),
+      }))
+      .sort((a, b) => a.score - b.score)
+    // candidatos espaçados entre si (lados diferentes do edifício)
+    const picked: GridPoint[] = []
+    for (const { c } of scored) {
+      if (picked.every((q) => Math.hypot(q.x - c.x, q.y - c.y) > 2.2)) picked.push(c)
+      if (picked.length >= 6) break
+    }
+    return picked.length > 0 ? picked : [{ x: loc.doorX, y: loc.doorY }]
+  }
+
+  // Células já servidas por um caminho aberto: reutilizar sai mais barato.
+  const served = new Set<number>()
+  const markServed = (pts: GridPoint[]) => {
+    for (let i = 1; i < pts.length; i++) {
+      const steps = Math.ceil(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) / 0.25)
+      for (let k = 0; k <= steps; k++) {
+        const x = pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / steps
+        const y = pts[i - 1].y + ((pts[i].y - pts[i - 1].y) * k) / steps
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const gx = Math.round(x / STEP) + dx, gy = Math.round(y / STEP) + dy
+          if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) served.add(gy * GW + gx)
+        }
+      }
+    }
+  }
+
+  const astar = (from: GridPoint, to: GridPoint): GridPoint[] | null => {
+    const sx = Math.round(from.x / STEP), sy = Math.round(from.y / STEP)
+    const tx = Math.round(to.x / STEP), ty = Math.round(to.y / STEP)
+    const start = sy * GW + sx, goal = ty * GW + tx
+    const gScore = new Float64Array(GW * GH).fill(Infinity)
+    const prev = new Int32Array(GW * GH).fill(-1)
+    const closed = new Uint8Array(GW * GH)
+    // heap binário simples por f-score
+    const heap: number[] = []
+    const fScore = new Float64Array(GW * GH).fill(Infinity)
+    const push = (n: number) => {
+      heap.push(n)
+      let i = heap.length - 1
+      while (i > 0) {
+        const parent = (i - 1) >> 1
+        if (fScore[heap[parent]] <= fScore[heap[i]]) break
+        ;[heap[parent], heap[i]] = [heap[i], heap[parent]]
+        i = parent
+      }
+    }
+    const pop = (): number => {
+      const top = heap[0]
+      const last = heap.pop()!
+      if (heap.length > 0) {
+        heap[0] = last
+        let i = 0
+        for (;;) {
+          const l = i * 2 + 1, r = l + 1
+          let m = i
+          if (l < heap.length && fScore[heap[l]] < fScore[heap[m]]) m = l
+          if (r < heap.length && fScore[heap[r]] < fScore[heap[m]]) m = r
+          if (m === i) break
+          ;[heap[m], heap[i]] = [heap[i], heap[m]]
+          i = m
+        }
+      }
+      return top
+    }
+    gScore[start] = 0
+    fScore[start] = Math.hypot(tx - sx, ty - sy) * STEP
+    push(start)
+    while (heap.length > 0) {
+      const cur = pop()
+      if (cur === goal) break
+      if (closed[cur]) continue
+      closed[cur] = 1
+      const cx = cur % GW, cy = Math.floor(cur / GW)
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue
+        const nx = cx + dx, ny = cy + dy
+        if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue
+        const n = ny * GW + nx
+        if (closed[n]) continue
+        if (n !== goal && blockedGrid[n]) continue
+        // sem cortar esquinas na diagonal através de paredes
+        if (dx !== 0 && dy !== 0
+          && (blockedGrid[cy * GW + cx + dx] || blockedGrid[(cy + dy) * GW + cx])) continue
+        let cost = Math.hypot(dx, dy) * STEP
+        if (served.has(n)) cost *= 0.42
+        else if (nearGrid[n]) cost *= 1.7
+        const g = gScore[cur] + cost
+        if (g < gScore[n]) {
+          gScore[n] = g
+          prev[n] = cur
+          fScore[n] = g + Math.hypot(tx - nx, ty - ny) * STEP * 0.99
+          push(n)
+        }
+      }
+    }
+    if (!Number.isFinite(gScore[goal])) return null
+    const pts: GridPoint[] = []
+    for (let cur = goal; cur !== -1; cur = prev[cur]) {
+      pts.unshift({ x: (cur % GW) * STEP, y: Math.floor(cur / GW) * STEP })
+    }
+    return pts
+  }
+
+  const segmentFree = (a: GridPoint, b: GridPoint): boolean => {
+    const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25))
+    for (let k = 1; k < steps; k++) {
+      const x = a.x + ((b.x - a.x) * k) / steps
+      const y = a.y + ((b.y - a.y) * k) / steps
+      if (blocked(x, y)) return false
+    }
+    return true
+  }
+
+  /** Simplifica a polilinha da grelha: atalhos em linha reta onde é livre. */
+  const simplify = (pts: GridPoint[]): GridPoint[] => {
+    if (pts.length <= 2) return pts
+    const out: GridPoint[] = [pts[0]]
+    let i = 0
+    while (i < pts.length - 1) {
+      let j = pts.length - 1
+      while (j > i + 1 && !segmentFree(pts[i], pts[j])) j--
+      out.push(pts[j])
+      i = j
+    }
+    return out
+  }
+
+  // Com rede existente (casa/serviço novo), só se ligam os locais que
+  // ainda não têm rua — sem recalcular a aldeia inteira a cada obra.
+  const edges: PathEdge[] = [...existing]
+  const seen = new Set<string>(existing.map((e) => [e.from, e.to].sort().join('|')))
+  const connected = new Set<string>()
+  for (const e of existing) { connected.add(e.from); connected.add(e.to); markServed(e.waypoints) }
+  const connect = (a: Location, b: Location) => {
+    const key = [a.id, b.id].sort().join('|')
+    if (a.id === b.id || seen.has(key)) return
+    seen.add(key)
+    const starts = approachCandidates(a, { x: b.doorX, y: b.doorY })
+    const ends = approachCandidates(b, { x: a.doorX, y: a.doorY })
+    let start = starts[0], end = ends[0]
+    let raw: GridPoint[] | null = null
+    outer: for (const st of starts) {
+      for (const en of ends) {
+        raw = astar(st, en)
+        if (raw) { start = st; end = en; break outer }
+      }
+    }
+    if (!raw) raw = [start, end]
+    const waypoints = simplify([start, ...raw.slice(1, -1), end])
+      .map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }))
+    let distance = 0
+    for (let i = 1; i < waypoints.length; i++) {
+      distance += Math.hypot(waypoints[i].x - waypoints[i - 1].x, waypoints[i].y - waypoints[i - 1].y)
+    }
+    edges.push({ from: a.id, to: b.id, waypoints, distance })
+    markServed(waypoints)
+  }
+
+  // Ruas da praça para cada local (perto primeiro: troncos partilhados)
+  const others = locations.filter((l) => l.id !== praca.id && !connected.has(l.id))
+    .sort((a, b) => Math.hypot(a.doorX - praca.doorX, a.doorY - praca.doorY)
+      - Math.hypot(b.doorX - praca.doorX, b.doorY - praca.doorY))
+  for (const loc of others) connect(loc, praca)
+  // Atalhos entre vizinhos próximos: a aldeia não obriga a passar sempre
+  // pela praça para ir à casa/serviço do lado.
+  if (locations.length > 6) {
+    for (const loc of locations) {
+      if (connected.size > 0 && connected.has(loc.id)) continue
+      let nearest: Location | null = null
+      let best = Infinity
+      for (const other of locations) {
+        if (other.id === loc.id || other.id === praca.id) continue
+        const d = Math.hypot(other.doorX - loc.doorX, other.doorY - loc.doorY)
+        if (d < best) { best = d; nearest = other }
+      }
+      if (nearest && best <= 16) connect(loc, nearest)
+    }
+  }
+  return edges
+}
+
+
 /** Constrói lista de adjacência bidirecional */
-function buildAdjacency(edges: PathEdge[]): Map<string, { to: string; waypoints: GridPoint[] }[]> {
-  const adj = new Map<string, { to: string; waypoints: GridPoint[] }[]>()
+function buildAdjacency(edges: PathEdge[]): Map<string, { to: string; waypoints: GridPoint[]; distance: number }[]> {
+  const adj = new Map<string, { to: string; waypoints: GridPoint[]; distance: number }[]>()
   for (const edge of edges) {
     if (!adj.has(edge.from)) adj.set(edge.from, [])
     if (!adj.has(edge.to)) adj.set(edge.to, [])
-    adj.get(edge.from)!.push({ to: edge.to, waypoints: edge.waypoints })
-    adj.get(edge.to)!.push({ to: edge.from, waypoints: [...edge.waypoints].reverse() })
+    adj.get(edge.from)!.push({ to: edge.to, waypoints: edge.waypoints, distance: edge.distance })
+    adj.get(edge.to)!.push({ to: edge.from, waypoints: [...edge.waypoints].reverse(), distance: edge.distance })
   }
   return adj
 }
@@ -521,7 +724,7 @@ function storePath(edges: PathEdge[], fromId: string, toId: string, path: GridPo
   if (hit.paths.size < 4000) hit.paths.set(`${fromId}>${toId}`, path)
 }
 
-/** Encontra caminho mais curto entre dois locais (BFS ponderado simples) e devolve waypoints */
+/** Encontra o caminho mais curto entre dois locais pela rede de ruas e devolve waypoints */
 export function findPath(
   locations: Location[],
   edges: PathEdge[],
@@ -534,27 +737,45 @@ export function findPath(
   const cached = cachedPath(edges, fromId, toId)
   if (cached) return cached
 
+  // Dijkstra ponderado pela distância real dos caminhos: o colono segue
+  // a rede de ruas pelo trajeto mais curto, não pelo menor nº de saltos.
   const adj = cachedAdjacency(edges)
-  const visited = new Set<string>([fromId])
-  const queue: { id: string; path: GridPoint[] }[] = [{ id: fromId, path: [] }]
-
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    const neighbors = adj.get(current.id) ?? []
-    for (const n of neighbors) {
-      if (visited.has(n.to)) continue
-      const nextPoints = [...current.path, ...n.waypoints]
-      if (n.to === toId) {
-        storePath(edges, fromId, toId, nextPoints)
-        return nextPoints
+  const dist = new Map<string, number>([[fromId, 0]])
+  const prev = new Map<string, { from: string; waypoints: GridPoint[] }>()
+  const done = new Set<string>()
+  for (;;) {
+    let cur: string | null = null
+    let best = Infinity
+    for (const [id, d] of dist) if (!done.has(id) && d < best) { best = d; cur = id }
+    if (cur === null || cur === toId) break
+    done.add(cur)
+    for (const n of adj.get(cur) ?? []) {
+      const d = best + n.distance
+      if (d < (dist.get(n.to) ?? Infinity)) {
+        dist.set(n.to, d)
+        prev.set(n.to, { from: cur, waypoints: n.waypoints })
       }
-      visited.add(n.to)
-      queue.push({ id: n.to, path: nextPoints })
     }
   }
-
-  // Fallback direto caso um local recém-criado não tenha aresta
-  return [{ x: dest.doorX, y: dest.doorY }]
+  if (!prev.has(toId)) {
+    // Fallback direto caso um local recém-criado não tenha aresta
+    return [{ x: dest.doorX, y: dest.doorY }]
+  }
+  const legs: GridPoint[][] = []
+  for (let cur = toId; cur !== fromId;) {
+    const step = prev.get(cur)!
+    legs.unshift(step.waypoints)
+    cur = step.from
+  }
+  const path: GridPoint[] = []
+  for (const leg of legs) {
+    for (const pt of leg) {
+      const last = path[path.length - 1]
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 0.01) path.push(pt)
+    }
+  }
+  storePath(edges, fromId, toId, path)
+  return path
 }
 
 /** Espaço reservado para novas casas construídas pela evolução da aldeia */

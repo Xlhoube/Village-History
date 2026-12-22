@@ -4,7 +4,7 @@
 // Nada aqui simula nem altera a aldeia visitada.
 import type { Location, Resident, Service, WeatherCondition, WorldState } from '../types/simulation'
 import { createInitialWorld } from './simulation'
-import { createInitialLocations } from '../world/locations'
+import { buildPathNetwork } from '../world/locations'
 import type { NeighborVillage } from './neighbors'
 
 const WEATHERS: WeatherCondition[] = ['sol', 'nublado', 'chuva', 'temporal', 'nevoeiro', 'onda_calor', 'onda_frio']
@@ -56,10 +56,8 @@ export function buildVisitWorld(village: NeighborVillage): WorldState {
       description: typeof raw.description === 'string' ? raw.description : '',
     }
   })
-  const locationIds = new Set(locations.map((l) => l.id))
-  // Caminhos do layout dela (mesma semente/bioma), só entre locais que existem.
-  const edges = createInitialLocations(village.layoutSeed || undefined, village.biome).edges
-    .filter((e) => locationIds.has(e.from) && locationIds.has(e.to))
+  // Caminhos gerados das posições reais dos edifícios dela.
+  const edges = buildPathNetwork(locations, village.biome)
 
   const template = world.residents[0]
   const residents: Resident[] = (village.residents ?? []).map((r, i) => {

@@ -8,7 +8,7 @@ import { stepDialogues } from '../agents/dialogue'
 import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
 import { decayRelationships } from '../agents/relationships'
 import { decideNextAction, updateNeeds } from '../agents/utility'
-import { createInitialLocations, layoutFingerprint } from '../world/locations'
+import { buildPathNetwork, createInitialLocations, layoutFingerprint } from '../world/locations'
 import { generateNeighborVillages, uniqueLayoutSeed } from './neighbors'
 import { createInitialServices } from '../world/services'
 import { advanceClock, createInitialClock } from './clock'
@@ -73,12 +73,7 @@ export function createInitialWorld(
   // (aldeia clássica/testes/saves) fica tudo como sempre esteve.
   const foundingIds = ['praca', 'casa_1', 'casa_2']
   const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations
-  const edges = setup
-    ? [
-        { from: 'casa_1', to: 'praca', waypoints: [{ x: locations.find((l) => l.id === 'casa_1')!.doorX, y: locations.find((l) => l.id === 'casa_1')!.doorY }, { x: locations.find((l) => l.id === 'praca')!.doorX, y: locations.find((l) => l.id === 'praca')!.doorY }], distance: 12 },
-        { from: 'casa_2', to: 'praca', waypoints: [{ x: locations.find((l) => l.id === 'casa_2')!.doorX, y: locations.find((l) => l.id === 'casa_2')!.doorY }, { x: locations.find((l) => l.id === 'praca')!.doorX, y: locations.find((l) => l.id === 'praca')!.doorY }], distance: 12 },
-      ]
-    : all.edges
+  const edges = setup ? buildPathNetwork(locations, biome) : all.edges
   const everyone = createInitialResidents(all.locations, clock.year, 14)
   const colonistAges: Record<string, number> = { res_1: 31, res_2: 29, res_4: 34, res_5: 32 }
   const residents = setup

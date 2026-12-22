@@ -1135,166 +1135,275 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			placed.push(loc);
 		}
 	}
-	const locMap = new Map(locations.map((l) => [l.id, l]));
-	const edges = [];
-	const connect = (from, to, mids = []) => {
-		const a = locMap.get(from);
-		const b = locMap.get(to);
-		if (!a || !b) return;
-		const waypoints = [
-			{
-				x: a.doorX,
-				y: a.doorY
-			},
-			...mids,
-			{
-				x: b.doorX,
-				y: b.doorY
+	return {
+		locations,
+		edges: buildPathNetwork(locations, biome)
+	};
+}
+/**
+* Rede de caminhos da aldeia, gerada das posições REAIS dos edifícios
+* (cada aldeia tem layout próprio): cada local liga à praça e ao vizinho
+* mais próximo, com o traçado calculado por A* numa grelha de meio tile
+* que contorna edifícios fechados, a fonte da praça e o mar (costa).
+* Caminhos novos preferem seguir os já abertos (desconto de custo), por
+* isso formam-se ruas-tronco partilhadas em vez de uma teia de atalhos.
+* Os colonos andam por estes waypoints (findPath), logo nunca atravessam
+* telhados nem o mar para chegar a um edifício.
+*/
+function buildPathNetwork(locations, biome = "costa", existing = []) {
+	if (locations.length < 2) return [];
+	const praca = locations.find((l) => l.id === "praca") ?? locations[0];
+	const STEP = .5;
+	const GW = Math.round(64 / STEP) + 1;
+	const GH = Math.round(42 / STEP) + 1;
+	const obstacles = locations.filter((l) => !l.isOutdoor || l.type === "cemiterio" || l.type === "estacao_comboio" || l.type === "pesca" || l.type === "cais");
+	const fountain = praca.type === "praca" ? {
+		cx: praca.x + praca.w / 2,
+		cy: praca.y + praca.h / 2
+	} : null;
+	const blocked = (x, y) => {
+		if (x < .4 || y < .4 || x > 63.6 || y > 41.6) return true;
+		if (biome === "costa" && x < 10.3) return true;
+		if (fountain && ((x - fountain.cx) / 2.7) ** 2 + ((y - fountain.cy) / 2) ** 2 < 1) return true;
+		return obstacles.some((l) => x > l.x - .55 && x < l.x + l.w + .55 && y > l.y - .55 && y < l.y + l.h + .55);
+	};
+	const nearWall = (x, y) => obstacles.some((l) => x > l.x - 1.35 && x < l.x + l.w + 1.35 && y > l.y - 1.35 && y < l.y + l.h + 1.35);
+	const blockedGrid = /* @__PURE__ */ new Uint8Array(10965);
+	const nearGrid = /* @__PURE__ */ new Uint8Array(10965);
+	for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) if (blocked(gx * STEP, gy * STEP)) blockedGrid[gy * GW + gx] = 1;
+	else if (nearWall(gx * STEP, gy * STEP)) nearGrid[gy * GW + gx] = 1;
+	/** Pontos de chegada ao caminho: fora do edifício, junto à porta,
+	*  ordenados por preferência. Vários candidatos porque o melhor pode
+	*  cair numa bolsa fechada entre edifícios vizinhos — aí tenta-se o
+	*  seguinte até o A* encontrar saída. */
+	const approachCandidates = (loc, toward) => {
+		if (loc.type === "praca" && fountain) {
+			const base = Math.atan2(toward.y - fountain.cy, toward.x - fountain.cx);
+			return [
+				0,
+				.5,
+				-.5,
+				1.1,
+				-1.1,
+				1.8,
+				-1.8,
+				Math.PI
+			].map((off) => ({
+				x: fountain.cx + Math.cos(base + off) * 3.1,
+				y: fountain.cy + Math.sin(base + off) * 2.4
+			})).filter((c) => !blocked(c.x, c.y));
+		}
+		if (loc.isOutdoor && loc.type !== "cemiterio" && loc.type !== "pesca" && loc.type !== "cais") return [{
+			x: loc.doorX,
+			y: loc.doorY
+		}];
+		const x0 = loc.x - .9, x1 = loc.x + loc.w + .9;
+		const y0 = loc.y - .9, y1 = loc.y + loc.h + .9;
+		const candidates = [];
+		for (let x = x0; x <= x1; x += .5) candidates.push({
+			x,
+			y: y0
+		}, {
+			x,
+			y: y1
+		});
+		for (let y = y0; y <= y1; y += .5) candidates.push({
+			x: x0,
+			y
+		}, {
+			x: x1,
+			y
+		});
+		const scored = candidates.filter((c) => !blocked(c.x, c.y)).map((c) => ({
+			c,
+			score: Math.hypot(c.x - loc.doorX, c.y - loc.doorY) + .3 * Math.hypot(c.x - toward.x, c.y - toward.y)
+		})).sort((a, b) => a.score - b.score);
+		const picked = [];
+		for (const { c } of scored) {
+			if (picked.every((q) => Math.hypot(q.x - c.x, q.y - c.y) > 2.2)) picked.push(c);
+			if (picked.length >= 6) break;
+		}
+		return picked.length > 0 ? picked : [{
+			x: loc.doorX,
+			y: loc.doorY
+		}];
+	};
+	const served = /* @__PURE__ */ new Set();
+	const markServed = (pts) => {
+		for (let i = 1; i < pts.length; i++) {
+			const steps = Math.ceil(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) / .25);
+			for (let k = 0; k <= steps; k++) {
+				const x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k / steps;
+				const y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k / steps;
+				for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+					const gx = Math.round(x / STEP) + dx, gy = Math.round(y / STEP) + dy;
+					if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) served.add(gy * GW + gx);
+				}
 			}
-		];
+		}
+	};
+	const astar = (from, to) => {
+		const sx = Math.round(from.x / STEP), sy = Math.round(from.y / STEP);
+		const tx = Math.round(to.x / STEP), ty = Math.round(to.y / STEP);
+		const start = sy * GW + sx, goal = ty * GW + tx;
+		const gScore = (/* @__PURE__ */ new Float64Array(10965)).fill(1e400);
+		const prev = (/* @__PURE__ */ new Int32Array(10965)).fill(-1);
+		const closed = /* @__PURE__ */ new Uint8Array(10965);
+		const heap = [];
+		const fScore = (/* @__PURE__ */ new Float64Array(10965)).fill(1e400);
+		const push = (n) => {
+			heap.push(n);
+			let i = heap.length - 1;
+			while (i > 0) {
+				const parent = i - 1 >> 1;
+				if (fScore[heap[parent]] <= fScore[heap[i]]) break;
+				[heap[parent], heap[i]] = [heap[i], heap[parent]];
+				i = parent;
+			}
+		};
+		const pop = () => {
+			const top = heap[0];
+			const last = heap.pop();
+			if (heap.length > 0) {
+				heap[0] = last;
+				let i = 0;
+				for (;;) {
+					const l = i * 2 + 1, r = l + 1;
+					let m = i;
+					if (l < heap.length && fScore[heap[l]] < fScore[heap[m]]) m = l;
+					if (r < heap.length && fScore[heap[r]] < fScore[heap[m]]) m = r;
+					if (m === i) break;
+					[heap[m], heap[i]] = [heap[i], heap[m]];
+					i = m;
+				}
+			}
+			return top;
+		};
+		gScore[start] = 0;
+		fScore[start] = Math.hypot(tx - sx, ty - sy) * STEP;
+		push(start);
+		while (heap.length > 0) {
+			const cur = pop();
+			if (cur === goal) break;
+			if (closed[cur]) continue;
+			closed[cur] = 1;
+			const cx = cur % GW, cy = Math.floor(cur / GW);
+			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+				if (dx === 0 && dy === 0) continue;
+				const nx = cx + dx, ny = cy + dy;
+				if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+				const n = ny * GW + nx;
+				if (closed[n]) continue;
+				if (n !== goal && blockedGrid[n]) continue;
+				if (dx !== 0 && dy !== 0 && (blockedGrid[cy * GW + cx + dx] || blockedGrid[(cy + dy) * GW + cx])) continue;
+				let cost = Math.hypot(dx, dy) * STEP;
+				if (served.has(n)) cost *= .42;
+				else if (nearGrid[n]) cost *= 1.7;
+				const g = gScore[cur] + cost;
+				if (g < gScore[n]) {
+					gScore[n] = g;
+					prev[n] = cur;
+					fScore[n] = g + Math.hypot(tx - nx, ty - ny) * STEP * .99;
+					push(n);
+				}
+			}
+		}
+		if (!Number.isFinite(gScore[goal])) return null;
+		const pts = [];
+		for (let cur = goal; cur !== -1; cur = prev[cur]) pts.unshift({
+			x: cur % GW * STEP,
+			y: Math.floor(cur / GW) * STEP
+		});
+		return pts;
+	};
+	const segmentFree = (a, b) => {
+		const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / .25));
+		for (let k = 1; k < steps; k++) {
+			const x = a.x + (b.x - a.x) * k / steps;
+			const y = a.y + (b.y - a.y) * k / steps;
+			if (blocked(x, y)) return false;
+		}
+		return true;
+	};
+	/** Simplifica a polilinha da grelha: atalhos em linha reta onde é livre. */
+	const simplify = (pts) => {
+		if (pts.length <= 2) return pts;
+		const out = [pts[0]];
+		let i = 0;
+		while (i < pts.length - 1) {
+			let j = pts.length - 1;
+			while (j > i + 1 && !segmentFree(pts[i], pts[j])) j--;
+			out.push(pts[j]);
+			i = j;
+		}
+		return out;
+	};
+	const edges = [...existing];
+	const seen = new Set(existing.map((e) => [e.from, e.to].sort().join("|")));
+	const connected = /* @__PURE__ */ new Set();
+	for (const e of existing) {
+		connected.add(e.from);
+		connected.add(e.to);
+		markServed(e.waypoints);
+	}
+	const connect = (a, b) => {
+		const key = [a.id, b.id].sort().join("|");
+		if (a.id === b.id || seen.has(key)) return;
+		seen.add(key);
+		const starts = approachCandidates(a, {
+			x: b.doorX,
+			y: b.doorY
+		});
+		const ends = approachCandidates(b, {
+			x: a.doorX,
+			y: a.doorY
+		});
+		let start = starts[0], end = ends[0];
+		let raw = null;
+		outer: for (const st of starts) for (const en of ends) {
+			raw = astar(st, en);
+			if (raw) {
+				start = st;
+				end = en;
+				break outer;
+			}
+		}
+		if (!raw) raw = [start, end];
+		const waypoints = simplify([
+			start,
+			...raw.slice(1, -1),
+			end
+		]).map((p) => ({
+			x: Math.round(p.x * 100) / 100,
+			y: Math.round(p.y * 100) / 100
+		}));
 		let distance = 0;
 		for (let i = 1; i < waypoints.length; i++) distance += Math.hypot(waypoints[i].x - waypoints[i - 1].x, waypoints[i].y - waypoints[i - 1].y);
 		edges.push({
-			from,
-			to,
+			from: a.id,
+			to: b.id,
 			waypoints,
 			distance
 		});
+		markServed(waypoints);
 	};
-	connect("praia", "cafe", [{
-		x: 16,
-		y: 22
-	}, {
-		x: 16,
-		y: 23
-	}]);
-	connect("praia", "pesca", [{
-		x: 13,
-		y: 28
-	}]);
-	connect("pesca", "casa_1", [{
-		x: 16,
-		y: 34
-	}, {
-		x: 16,
-		y: 28
-	}]);
-	connect("casa_1", "cafe", [{
-		x: 18,
-		y: 25
-	}]);
-	connect("casa_1", "casa_5", [{
-		x: 20,
-		y: 32
-	}]);
-	connect("casa_5", "igreja", [{
-		x: 27,
-		y: 32
-	}]);
-	connect("cafe", "praca", [{
-		x: 25,
-		y: 23
-	}]);
-	connect("praca", "padaria", [{
-		x: 28,
-		y: 16
-	}]);
-	connect("praca", "mercado", [{
-		x: 34,
-		y: 17
-	}]);
-	connect("praca", "igreja", [{
-		x: 31,
-		y: 26
-	}]);
-	connect("praca", "centro_saude", [{
-		x: 39,
-		y: 21
-	}]);
-	connect("padaria", "mercado", [{
-		x: 31,
-		y: 14
-	}]);
-	connect("padaria", "casa_2", [{
-		x: 22,
-		y: 14
-	}]);
-	connect("padaria", "casa_3", [{
-		x: 26,
-		y: 10
-	}]);
-	connect("mercado", "casa_4", [{
-		x: 35,
-		y: 10
-	}]);
-	connect("mercado", "escola", [{
-		x: 40,
-		y: 14
-	}]);
-	connect("escola", "casa_7", [{
-		x: 49,
-		y: 13
-	}]);
-	connect("escola", "centro_saude", [{
-		x: 45,
-		y: 17
-	}]);
-	connect("centro_saude", "oficina_grafica", [{
-		x: 49,
-		y: 21
-	}]);
-	connect("oficina_grafica", "casa_7", [{
-		x: 52,
-		y: 16
-	}]);
-	connect("oficina_grafica", "paragem_autocarro", [{
-		x: 52,
-		y: 26
-	}]);
-	connect("paragem_autocarro", "casa_6", [{
-		x: 50,
-		y: 29
-	}]);
-	connect("casa_6", "cemiterio", [{
-		x: 42,
-		y: 30
-	}, {
-		x: 42,
-		y: 33
-	}]);
-	connect("igreja", "cemiterio", [{
-		x: 34,
-		y: 30
-	}, {
-		x: 34,
-		y: 33
-	}]);
-	connect("casa_6", "centro_saude", [{
-		x: 47,
-		y: 25
-	}]);
-	connect("estacao_comboio", "paragem_autocarro", [{
-		x: 54,
-		y: 28
-	}]);
-	connect("cais", "praia", [{
-		x: 12,
-		y: 10
-	}, {
-		x: 12,
-		y: 18
-	}]);
-	connect("casa_2", "praia", [{
-		x: 14,
-		y: 14
-	}, {
-		x: 14,
-		y: 22
-	}]);
-	return {
-		locations,
-		edges
-	};
+	const others = locations.filter((l) => l.id !== praca.id && !connected.has(l.id)).sort((a, b) => Math.hypot(a.doorX - praca.doorX, a.doorY - praca.doorY) - Math.hypot(b.doorX - praca.doorX, b.doorY - praca.doorY));
+	for (const loc of others) connect(loc, praca);
+	if (locations.length > 6) for (const loc of locations) {
+		if (connected.size > 0 && connected.has(loc.id)) continue;
+		let nearest = null;
+		let best = 1e400;
+		for (const other of locations) {
+			if (other.id === loc.id || other.id === praca.id) continue;
+			const d = Math.hypot(other.doorX - loc.doorX, other.doorY - loc.doorY);
+			if (d < best) {
+				best = d;
+				nearest = other;
+			}
+		}
+		if (nearest && best <= 16) connect(loc, nearest);
+	}
+	return edges;
 }
 /** Constrói lista de adjacência bidirecional */
 function buildAdjacency(edges) {
@@ -1304,11 +1413,13 @@ function buildAdjacency(edges) {
 		if (!adj.has(edge.to)) adj.set(edge.to, []);
 		adj.get(edge.from).push({
 			to: edge.to,
-			waypoints: edge.waypoints
+			waypoints: edge.waypoints,
+			distance: edge.distance
 		});
 		adj.get(edge.to).push({
 			to: edge.from,
-			waypoints: [...edge.waypoints].reverse()
+			waypoints: [...edge.waypoints].reverse(),
+			distance: edge.distance
 		});
 	}
 	return adj;
@@ -1341,7 +1452,7 @@ function storePath(edges, fromId, toId, path) {
 	}
 	if (hit.paths.size < 4e3) hit.paths.set(`${fromId}>${toId}`, path);
 }
-/** Encontra caminho mais curto entre dois locais (BFS ponderado simples) e devolve waypoints */
+/** Encontra o caminho mais curto entre dois locais pela rede de ruas e devolve waypoints */
 function findPath(locations, edges, fromId, toId) {
 	const dest = locations.find((l) => l.id === toId);
 	if (!dest) return [];
@@ -1352,32 +1463,46 @@ function findPath(locations, edges, fromId, toId) {
 	const cached = cachedPath(edges, fromId, toId);
 	if (cached) return cached;
 	const adj = cachedAdjacency(edges);
-	const visited = /* @__PURE__ */ new Set([fromId]);
-	const queue = [{
-		id: fromId,
-		path: []
-	}];
-	while (queue.length > 0) {
-		const current = queue.shift();
-		const neighbors = adj.get(current.id) ?? [];
-		for (const n of neighbors) {
-			if (visited.has(n.to)) continue;
-			const nextPoints = [...current.path, ...n.waypoints];
-			if (n.to === toId) {
-				storePath(edges, fromId, toId, nextPoints);
-				return nextPoints;
+	const dist = /* @__PURE__ */ new Map([[fromId, 0]]);
+	const prev = /* @__PURE__ */ new Map();
+	const done = /* @__PURE__ */ new Set();
+	for (;;) {
+		let cur = null;
+		let best = 1e400;
+		for (const [id, d] of dist) if (!done.has(id) && d < best) {
+			best = d;
+			cur = id;
+		}
+		if (cur === null || cur === toId) break;
+		done.add(cur);
+		for (const n of adj.get(cur) ?? []) {
+			const d = best + n.distance;
+			if (d < (dist.get(n.to) ?? 1e400)) {
+				dist.set(n.to, d);
+				prev.set(n.to, {
+					from: cur,
+					waypoints: n.waypoints
+				});
 			}
-			visited.add(n.to);
-			queue.push({
-				id: n.to,
-				path: nextPoints
-			});
 		}
 	}
-	return [{
+	if (!prev.has(toId)) return [{
 		x: dest.doorX,
 		y: dest.doorY
 	}];
+	const legs = [];
+	for (let cur = toId; cur !== fromId;) {
+		const step = prev.get(cur);
+		legs.unshift(step.waypoints);
+		cur = step.from;
+	}
+	const path = [];
+	for (const leg of legs) for (const pt of leg) {
+		const last = path[path.length - 1];
+		if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > .01) path.push(pt);
+	}
+	storePath(edges, fromId, toId, path);
+	return path;
 }
 /** Espaço reservado para novas casas construídas pela evolução da aldeia */
 var NEW_HOUSE_SLOTS = [
@@ -2023,19 +2148,8 @@ function buildNewHouse(state, slot) {
 		description: `Moradia construída em ${state.clock.year} para acompanhar o crescimento de ${state.villageName}.`
 	};
 	state.locations.push(loc);
-	const target = state.locations.find((l) => l.id === slot.connectTo);
-	if (target) state.edges.push({
-		from: id,
-		to: target.id,
-		waypoints: [{
-			x: loc.doorX,
-			y: loc.doorY
-		}, {
-			x: target.doorX,
-			y: target.doorY
-		}],
-		distance: Math.hypot(loc.doorX - target.doorX, loc.doorY - target.doorY)
-	});
+	slot.connectTo;
+	state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 	const candidate = state.residents.find((r) => {
 		if (!r.alive || r.emigrated || r.age < 22) return false;
 		const oldHome = state.locations.find((l) => l.id === r.homeId);
@@ -2096,19 +2210,7 @@ function openNextBusiness(state, founder, businessId) {
 			template.name = nextBiz.name;
 			template.builtYear = state.clock.year;
 			state.locations.push(template);
-			const praca = state.locations.find((l) => l.id === "praca");
-			if (praca) state.edges.push({
-				from: template.id,
-				to: praca.id,
-				waypoints: [{
-					x: template.doorX,
-					y: template.doorY
-				}, {
-					x: praca.doorX,
-					y: praca.doorY
-				}],
-				distance: Math.hypot(template.doorX - praca.doorX, template.doorY - praca.doorY)
-			});
+			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 		}
 	}
 	const service = {
@@ -9538,29 +9640,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		"casa_2"
 	];
 	const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations;
-	const edges = setup ? [{
-		from: "casa_1",
-		to: "praca",
-		waypoints: [{
-			x: locations.find((l) => l.id === "casa_1").doorX,
-			y: locations.find((l) => l.id === "casa_1").doorY
-		}, {
-			x: locations.find((l) => l.id === "praca").doorX,
-			y: locations.find((l) => l.id === "praca").doorY
-		}],
-		distance: 12
-	}, {
-		from: "casa_2",
-		to: "praca",
-		waypoints: [{
-			x: locations.find((l) => l.id === "casa_2").doorX,
-			y: locations.find((l) => l.id === "casa_2").doorY
-		}, {
-			x: locations.find((l) => l.id === "praca").doorX,
-			y: locations.find((l) => l.id === "praca").doorY
-		}],
-		distance: 12
-	}] : all.edges;
+	const edges = setup ? buildPathNetwork(locations, biome) : all.edges;
 	const everyone = createInitialResidents(all.locations, clock.year, 14);
 	const colonistAges = {
 		res_1: 31,

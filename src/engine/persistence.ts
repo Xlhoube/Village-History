@@ -3,7 +3,7 @@
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, normalizeLegacyTimeState, normalizeSimulationConfig, WORLD_SCHEMA_VERSION } from './config'
-import { createInitialLocations } from '../world/locations'
+import { buildPathNetwork, createInitialLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
@@ -261,6 +261,10 @@ export function migrateWorldState(raw: WorldState): WorldState {
     for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
     for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
   }
+  // Caminhos são derivados das posições dos edifícios: regenerar na
+  // migração repara saves antigos (traçados clássicos sobre layouts
+  // novos atravessavam edifícios/mar) e liga edifícios sem rua.
+  edges = buildPathNetwork(locations, raw.villageProfile?.biome ?? raw.config?.biome ?? 'costa')
   const migrated: WorldState = {
     ...raw,
     // Saves muito antigos sem dimensões do mapa: sem isto a câmara
