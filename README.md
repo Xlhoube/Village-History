@@ -1,35 +1,42 @@
-# React + TypeScript + Vite
+# Aldeia Viva — Valadares, Vila Nova de Gaia
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Simulação autónoma de uma aldeia portuguesa costeira que vive sozinha ao
+ritmo de **1 hora real = 1 dia na aldeia** (mesmo com a página fechada:
+catch-up ao abrir). Residentes com personalidade, memórias e relações,
+economia local, visitantes de comboio/barco, festividades reais,
+meteorologia real (Open-Meteo), genealogia, jornal semanal e Mão do
+Destino com limites. Tudo grátis; IA opcional no servidor (ver abaixo).
 
-Currently, two official plugins are available:
+Publicado em https://village-history.vercel.app/ (Vercel, a partir da main).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Desenvolvimento
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev     # desenvolvimento
+npm test        # vitest (simulação, economia, visitantes, IA, UX, PWA)
+npm run build   # tsc + vite
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Estado guardado no browser (IndexedDB + localStorage), exportável/importável
+em JSON. PWA instalável e offline (service worker network-first nas
+navegações; `/api` nunca em cache).
+
+## Estado partilhado entre dispositivos (futuro, requer conta do dono)
+
+Hoje cada browser tem a sua aldeia. Para a mesma aldeia no telemóvel e PC,
+opções gratuitas avaliadas (nenhuma adotada — exigem criar conta/chaves):
+
+1. **Neon Postgres (free tier) via Vercel Marketplace** — uma tabela
+   `world(id, json, updated_at)` + função serverless com token simples;
+   conflito resolvido por `updated_at` (último a gravar ganha, com aviso).
+2. **Upstash Redis (free tier)** — guardar o JSON comprimido numa chave;
+   simples, mas limite de tamanho por valor a vigiar (saves crescem).
+3. **Vercel Blob (free tier)** — um ficheiro JSON por aldeia; simples,
+   consistência eventual.
+
+Recomendação: Neon, quando o dono quiser criar a conta. Até lá, exportar/
+importar JSON transfere a aldeia entre dispositivos.
 
 ---
 

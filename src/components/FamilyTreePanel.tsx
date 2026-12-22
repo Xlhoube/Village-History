@@ -43,6 +43,8 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
     oy: 0,
   })
   const canvasRef = useRef<HTMLDivElement>(null)
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>())
+  const pinchRef = useRef<number | null>(null)
 
   const lastNames = useMemo(() => {
     return Array.from(new Set(world.residents.map((r) => r.lastName))).sort()
@@ -214,9 +216,23 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
         className="family-canvas"
         style={{ height: 480, overflow: 'hidden', position: 'relative', cursor: 'grab' }}
         onPointerDown={(e) => {
-          dragRef.current = { active: true, moved: false, sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y }
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointersRef.current.size === 2) {
+            const [a, b] = [...pointersRef.current.values()]
+            pinchRef.current = Math.hypot(a.x - b.x, a.y - b.y)
+          }
+          dragRef.current = { active: true, moved: pointersRef.current.size === 2, sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y }
         }}
         onPointerMove={(e) => {
+          if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointersRef.current.size === 2 && pinchRef.current) {
+            const [a, b] = [...pointersRef.current.values()]
+            const dist = Math.hypot(a.x - b.x, a.y - b.y)
+            if (dist > 0) setZoom((z) => Math.max(0.45, Math.min(2.2, z * (dist / pinchRef.current!))))
+            pinchRef.current = dist
+            dragRef.current.moved = true
+            return
+          }
           if (!dragRef.current.active) return
           const dx = e.clientX - dragRef.current.sx
           const dy = e.clientY - dragRef.current.sy
@@ -224,7 +240,9 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
           dragRef.current.moved = true
           setPan({ x: dragRef.current.ox + dx, y: dragRef.current.oy + dy })
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          pointersRef.current.delete(e.pointerId)
+          if (pointersRef.current.size < 2) pinchRef.current = null
           dragRef.current.active = false
         }}
         onWheel={(e) => {

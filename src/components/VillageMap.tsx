@@ -37,6 +37,8 @@ export function VillageMap({
     startY: 0,
     moved: false,
   })
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>())
+  const pinchRef = useRef<number | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -144,10 +146,26 @@ export function VillageMap({
         ref={containerRef}
         className="map-viewport"
         onPointerDown={(e) => {
-          dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, moved: false }
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointersRef.current.size === 2) {
+            const [a, b] = [...pointersRef.current.values()]
+            pinchRef.current = Math.hypot(a.x - b.x, a.y - b.y)
+            dragRef.current.moved = true
+          }
+          dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, moved: dragRef.current.moved }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {
+          if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointersRef.current.size === 2 && pinchRef.current) {
+            const [a, b] = [...pointersRef.current.values()]
+            const dist = Math.hypot(a.x - b.x, a.y - b.y)
+            if (dist > 0) adjustZoom(dist / pinchRef.current)
+            pinchRef.current = dist
+            dragRef.current.startX = e.clientX
+            dragRef.current.startY = e.clientY
+            return
+          }
           if (!dragRef.current.active || !controllerRef.current) return
           const dx = e.clientX - dragRef.current.startX
           const dy = e.clientY - dragRef.current.startY
@@ -161,6 +179,8 @@ export function VillageMap({
           dragRef.current.startY = e.clientY
         }}
         onPointerUp={(e) => {
+          pointersRef.current.delete(e.pointerId)
+          if (pointersRef.current.size < 2) pinchRef.current = null
           const moved = dragRef.current.moved
           dragRef.current.active = false
           if (!moved && controllerRef.current) {
@@ -210,7 +230,7 @@ export function VillageMap({
           <strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
           serviços abertos · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas
         </span>
-        <span>Clique num residente ou edifício (sem alterar o zoom) · Arraste para mover</span>
+        <span>Toca/clica num residente ou edifício · Arrasta para mover · Pinça ou roda para zoom</span>
       </div>
     </div>
   )

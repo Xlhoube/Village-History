@@ -894,3 +894,5 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .btn.primary{color:#0e2233}
   .speed-btn.active{color:#0e2233}
 }
+
+.map-viewport, .family-canvas { touch-action: none; }
