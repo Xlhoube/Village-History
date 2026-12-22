@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import config from '../components/ConfigModal.tsx?raw'
+import app from '../App.tsx?raw'
+import sw from '../../public/sw.js?raw'
 import {
   classifySpecialEvent, planNotifications, specialEventsFrom,
   DEFAULT_NOTIFICATION_PREFS, MAX_PER_WINDOW, WINDOW_MS,
@@ -63,12 +65,9 @@ describe('notificações de eventos especiais', () => {
   })
 
   it('permissão só a partir das Definições; SW trata o clique', () => {
-    const config = readFileSync('src/components/ConfigModal.tsx', 'utf8')
     expect(config).toContain('requestNotificationPermission')
     expect(config).toContain('Notificações de eventos especiais')
-    const app = readFileSync('src/App.tsx', 'utf8')
     expect(app).not.toContain('requestNotificationPermission')
-    const sw = readFileSync('public/sw.js', 'utf8')
     expect(sw).toContain('notificationclick')
     expect(sw).toContain('/#diario')
   })

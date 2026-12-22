@@ -151,7 +151,8 @@ export class SpecialEventNotifier {
   private timer: ReturnType<typeof setTimeout> | null = null
   private timestamps: number[] = []
 
-  constructor(private batchMs = 4000) {}
+  private batchMs: number
+  constructor(batchMs = 4000) { this.batchMs = batchMs }
 
   enqueue(events: SpecialEvent[], villageName: string): void {
     if (events.length === 0 || notificationPermission() !== 'granted') return
