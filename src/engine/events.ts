@@ -186,7 +186,8 @@ export function triggerEvent(state: WorldState, type: VillageEventType): Village
     case 'eleicoes_junta': {
       const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25)
       if (adults.length === 0) return null
-      const winner = pickOne(state, adults)
+      const pool=(state.campaign?.candidateIds?.length?adults.filter(a=>state.campaign!.candidateIds.includes(a.id)):adults)
+      const winner=weightedPick(state,(pool.length?pool:adults).map(a=>({item:a,weight:10+a.personality.amabilidade/4+Object.values(a.relationships).reduce((x,r)=>x+Math.max(0,r.friendship),0)/20})))
       state.juntaPresidentId = winner.id
       ev = {
         id,

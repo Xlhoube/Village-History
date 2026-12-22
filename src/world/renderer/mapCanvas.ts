@@ -5,7 +5,7 @@
 import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { findPath } from '../locations'
 import {
-  anchorForLocation, clampCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
+  anchorForLocation, clampCamera, coverCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
   locationDepthY, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
   transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
 } from './layout'
@@ -304,6 +304,17 @@ export class VillageCanvasController {
     this.cameraInit = true
   }
 
+  /** Ecrã total: preencher o viewport (cover), centrado na praça. */
+  coverViewport(width: number, height: number): void {
+    this.viewW = width; this.viewH = height
+    if (!this.world || width <= 0 || height <= 0) return
+    const cover = coverCamera(width, height, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE)
+    this.targetScale = cover.scale; this.targetOffsetX = cover.offsetX; this.targetOffsetY = cover.offsetY
+    this.scale = cover.scale; this.offsetX = cover.offsetX; this.offsetY = cover.offsetY
+    this.cameraInit = true
+    this.userAdjustedCamera = true // resize não volta a encolher para fit
+  }
+
   private clampTarget(): void {
     if (!this.world || this.viewW <= 0) return
     const clamped = clampCamera(
@@ -467,10 +478,10 @@ export class VillageCanvasController {
 
     ctx.save()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    // fundo fora do mapa: mar/campo com gradiente, sem barras duras
-    const bg = ctx.createLinearGradient(0, 0, cssW, 0)
-    bg.addColorStop(0, '#2b6d8c'); bg.addColorStop(0.32, '#7fae9d'); bg.addColorStop(1, this.grassColor(world))
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, cssW, cssH)
+    // Fundo fora do mapa: a costa continua para norte/sul (mar, areia,
+    // passeio e relva alinhados com o mapa) em vez de gradiente vazio —
+    // é o que se vê em ecrã total ao alto / zoom afastado.
+    this.drawBackdrop(ctx, cssW, cssH, world, now)
 
     ctx.translate(this.offsetX, this.offsetY)
     ctx.scale(this.scale, this.scale)
@@ -600,6 +611,44 @@ export class VillageCanvasController {
     return world.clock.season === 'verao' ? '#9db071'
       : world.clock.season === 'outono' ? '#a8a468'
       : world.clock.season === 'inverno' ? '#7f9a78' : '#8db379'
+  }
+
+  /** Costa estendida em espaço de ecrã, alinhada com mar/areia do mapa. */
+  private drawBackdrop(ctx: CanvasRenderingContext2D, cssW: number, cssH: number, world: WorldState, now: number): void {
+    const seaEdge = this.offsetX + 146 * this.scale // fim do mar no terreno (10 tiles - 14px)
+    const sandEdge = this.offsetX + 254 * this.scale // fim da areia/passeio
+    const storm = world.weather.isSevereStorm
+    // relva base
+    ctx.fillStyle = this.grassColor(world); ctx.fillRect(0, 0, cssW, cssH)
+    // manchas de relva determinísticas fora da faixa do mapa
+    ctx.fillStyle = 'rgba(54,92,58,0.14)'
+    for (let i = 0; i < 46; i++) {
+      const gx = sandEdge + ((i * 173) % Math.max(60, cssW - sandEdge))
+      const gy = (i * 211) % Math.max(60, cssH)
+      ctx.beginPath(); ctx.ellipse(gx, gy, 22 + (i % 5) * 9, 10 + (i % 3) * 6, i, 0, Math.PI * 2); ctx.fill()
+    }
+    // areia + passeio marítimo a continuar
+    if (sandEdge > 0) {
+      const sand = ctx.createLinearGradient(Math.max(0, seaEdge - 14 * this.scale), 0, sandEdge, 0)
+      sand.addColorStop(0, '#f0deb4'); sand.addColorStop(1, '#ddc491')
+      ctx.fillStyle = sand; ctx.fillRect(Math.max(0, seaEdge - 14 * this.scale), 0, sandEdge - Math.max(0, seaEdge - 14 * this.scale), cssH)
+      ctx.fillStyle = '#c9c0b2'; ctx.fillRect(sandEdge - 16 * this.scale, 0, Math.max(3, 13 * this.scale), cssH)
+    }
+    // mar a continuar, com espuma animada junto à areia
+    if (seaEdge > 0) {
+      const sea = ctx.createLinearGradient(0, 0, Math.max(1, seaEdge), 0)
+      if (storm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
+      else { sea.addColorStop(0, '#256d8f'); sea.addColorStop(0.7, '#2e86a8'); sea.addColorStop(1, '#45a3ba') }
+      ctx.fillStyle = sea; ctx.fillRect(0, 0, seaEdge, cssH)
+      ctx.strokeStyle = 'rgba(245,252,253,0.55)'; ctx.lineWidth = 2
+      for (let i = 0; i < 7; i++) {
+        const wy = ((i * 149 + (this.reducedMotion ? 0 : now / 60)) % (cssH + 80)) - 40
+        ctx.beginPath()
+        ctx.moveTo(Math.max(0, seaEdge - 34 * this.scale), wy)
+        ctx.quadraticCurveTo(seaEdge - 12 * this.scale, wy + 7, seaEdge + 4, wy + 2)
+        ctx.stroke()
+      }
+    }
   }
 
   /** Terreno estático em cache: relva texturada, campos, areia, caminhos curvos, praça. */

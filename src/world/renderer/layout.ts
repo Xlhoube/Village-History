@@ -358,6 +358,19 @@ export function fitCamera(viewW: number, viewH: number, mapW: number, mapH: numb
 }
 
 /**
+ * Enquadramento "cover" (ecrã total): a aldeia preenche todo o viewport,
+ * mesmo em retrato — corta as margens laterais e o utilizador arrasta para
+ * explorar; Centrar volta a mostrar tudo (fitCamera). Sem isto, em
+ * telemóvel ao alto a aldeia (64x42) ficava uma faixa central com
+ * gradiente vazio em cima e em baixo.
+ */
+export function coverCamera(viewW: number, viewH: number, mapW: number, mapH: number): Camera {
+  if (viewW <= 0 || viewH <= 0) return { scale: 1, offsetX: 0, offsetY: 0 }
+  const scale = Math.max(viewW / mapW, viewH / mapH)
+  return { scale, offsetX: (viewW - mapW * scale) / 2, offsetY: (viewH - mapH * scale) / 2 }
+}
+
+/**
  * Limita arrasto/zoom aos limites do mundo: sem vazio para além do mapa.
  * Se o mapa escalado for menor que o viewport, fica centrado.
  */

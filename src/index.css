@@ -292,7 +292,7 @@ select {
   aspect-ratio: 64 / 42;
   width: min(100%, calc(min(68vh, 640px) * 64 / 42));
   margin-inline: auto;
-  background: #2d6a87;
+  background: linear-gradient(90deg,#2e86a8 0 14%,#ead8b1 14% 23%,#8db379 23% 100%);
   cursor: grab;
   overflow: hidden;
 }
@@ -952,9 +952,11 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .follow-banner{max-width:72%}
 }
 
-/* Quarta ronda visual: zoom sobre o mar (esquerda, a meio), sem tapar
-   placa VALADARES/plataforma nem o campo de futebol (sudeste). */
-.map-zoom{position:absolute;left:6px;top:50%;transform:translateY(-50%);z-index:4;flex-direction:column;gap:2px;padding:3px;border-radius:999px;background:rgba(252,250,246,.72);backdrop-filter:blur(4px);box-shadow:var(--shadow-sm)}
+/* Controlos do mapa: fila horizontal no canto superior direito, filho
+   direto do viewport. (Antes viviam dentro do overlay inferior com
+   top:50% — ancorados à faixa de baixo, Centrar/Ecrã inteiro ficavam
+   cortados; à esquerda tapavam o cais/barco.) */
+.map-zoom{position:absolute;right:8px;top:8px;left:auto;transform:none;z-index:6;flex-direction:row;gap:2px;padding:3px;border-radius:999px;background:rgba(252,250,246,.85);backdrop-filter:blur(4px);box-shadow:var(--shadow-sm)}
 .map-zoom .zoom-btn{border-color:transparent;background:transparent;border-radius:999px}
 .map-zoom .zoom-btn:hover{background:var(--bg-muted)}
 
@@ -1169,7 +1171,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .map-workspace{grid-template-columns:minmax(0,1fr) 380px;gap:18px}
   .map-viewport{width:min(100%,calc(min(78vh,760px) * 64 / 42))}
   .side-panel{max-height:calc(min(78vh,760px) + 44px)}
-  .map-zoom{left:10px}
+  .map-zoom{right:10px;top:10px}
   /* Cartões/residentes em grelha multi-coluna; filtros alinhados */
   .cards-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
   .filter-bar{align-items:center}

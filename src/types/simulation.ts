@@ -648,4 +648,5 @@ export interface WorldState {
   pendingDecision?: DecisionCard|null
   lastDecisionTick?: number
   achievements?: Achievement[]
+  campaign?: { year:number; candidateIds:string[]; promises:Record<string,string> }|null
 }

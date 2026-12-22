@@ -100,6 +100,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     pendingDecision: raw.pendingDecision ?? null,
     lastDecisionTick: raw.lastDecisionTick ?? -9999,
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
+    campaign: raw.campaign ?? null,
     destiny: raw.destiny ?? {
       points: 2,
       maxPoints: 3,

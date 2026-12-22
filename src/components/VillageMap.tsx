@@ -46,8 +46,16 @@ export function VillageMap({
   const cardRef = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const nativeFsRef = useRef(false)
+  // Em ecrã total a aldeia preenche o ecrã (cover); Centrar alterna
+  // entre preencher e ver a aldeia inteira.
+  const [fsFitAll, setFsFitAll] = useState(false)
+  const fullscreenRef = useRef(false)
+  const fsFitAllRef = useRef(false)
+  fullscreenRef.current = fullscreen
+  fsFitAllRef.current = fsFitAll
 
   const enterFullscreen = async () => {
+    setFsFitAll(false)
     setFullscreen(true)
     try {
       await cardRef.current?.requestFullscreen?.()
@@ -55,6 +63,7 @@ export function VillageMap({
     } catch { nativeFsRef.current = false /* fallback CSS */ }
   }
   const exitFullscreen = async () => {
+    setFsFitAll(false)
     setFullscreen(false)
     if (document.fullscreenElement) { try { await document.exitFullscreen() } catch { /* já saiu */ } }
     nativeFsRef.current = false
@@ -66,17 +75,26 @@ export function VillageMap({
     window.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('fullscreenchange', onChange); window.removeEventListener('keydown', onKey) }
   }, [])
-  // Ao entrar/sair do ecrã total, reenquadrar a aldeia inteira.
+  // Ao entrar/sair do ecrã total (e ao alternar Centrar), sincronizar o
+  // bitmap do canvas com o novo tamanho e reenquadrar: cover a preencher
+  // em ecrã total, fit normal ao sair (sem faixa azul residual). Vários
+  // tempos porque o Fullscreen nativo assenta o layout depois do evento.
   useEffect(() => {
-    const t = setTimeout(() => {
+    const frame = () => {
       const c = containerRef.current
-      if (c && controllerRef.current) {
-        const r = c.getBoundingClientRect()
-        controllerRef.current.fitToViewport(r.width, r.height, true)
-      }
-    }, 60)
-    return () => clearTimeout(t)
-  }, [fullscreen])
+      const canvas = canvasRef.current
+      if (!c || !canvas || !controllerRef.current) return
+      const r = c.getBoundingClientRect()
+      if (r.width < 10 || r.height < 10) return
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      canvas.width = Math.max(1, Math.floor(r.width * dpr))
+      canvas.height = Math.max(1, Math.floor(r.height * dpr))
+      if (fullscreen && !fsFitAll) controllerRef.current.coverViewport(r.width, r.height)
+      else controllerRef.current.fitToViewport(r.width, r.height, true)
+    }
+    const timers = [0, 80, 300].map((ms) => setTimeout(frame, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [fullscreen, fsFitAll])
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const pinchRef = useRef<number | null>(null)
 
@@ -88,12 +106,22 @@ export function VillageMap({
     const ctrl = new VillageCanvasController(canvas)
     controllerRef.current = ctrl
 
+    let lastW = 0
+    let lastH = 0
     const resize = () => {
       const rect = container.getBoundingClientRect()
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.max(1, Math.floor(rect.width * dpr))
       canvas.height = Math.max(1, Math.floor(rect.height * dpr))
-      ctrl.fitToViewport(rect.width, rect.height)
+      const flipped = lastW > 0 && (lastW > lastH) !== (rect.width > rect.height)
+      lastW = rect.width; lastH = rect.height
+      if (fullscreenRef.current && flipped) {
+        // rodar o telemóvel em ecrã total: preencher outra vez
+        if (fsFitAllRef.current) ctrl.fitToViewport(rect.width, rect.height, true)
+        else ctrl.coverViewport(rect.width, rect.height)
+      } else {
+        ctrl.fitToViewport(rect.width, rect.height)
+      }
     }
 
     ctrl.setWorld(world)
@@ -166,6 +194,7 @@ export function VillageMap({
 
   const resetView = () => {
     onStopFollow()
+    if (fullscreen) { setFsFitAll((v) => !v); return } // alterna preencher / ver tudo
     const container = containerRef.current
     if (!container || !controllerRef.current) return
     const rect = container.getBoundingClientRect()
@@ -239,8 +268,8 @@ export function VillageMap({
           <div className="map-fs-bar" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
             <span className="map-fs-title">{world.villageName}</span>
             <span className="map-fs-clock">
-              {String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}
-              {' · '}{String(world.clock.hour).padStart(2, '0')}:00
+              <span className="map-fs-date">{String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}{' · '}</span>
+              {String(world.clock.hour).padStart(2, '0')}:00
             </span>
             <span className="map-fs-spacer" />
             {onSpeedChange && (
@@ -296,21 +325,21 @@ export function VillageMap({
             ))}
           </div>
 
-          <div className="zoom-controls map-zoom">
-            <button type="button" className="zoom-btn" onClick={() => adjustZoom(1.18)} title="Aproximar" aria-label="Aproximar">
-              <ZoomIn size={15} />
-            </button>
-            <button type="button" className="zoom-btn" onClick={() => adjustZoom(0.84)} title="Afastar" aria-label="Afastar">
-              <ZoomOut size={15} />
-            </button>
-            <button type="button" className="zoom-btn" onClick={resetView} title="Centrar mapa" aria-label="Centrar mapa">
-              <Maximize2 size={14} />
-            </button>
-            <button type="button" className="zoom-btn" onClick={fullscreen ? exitFullscreen : enterFullscreen}
-              title={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'} aria-label={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
-              {fullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
-            </button>
-          </div>
+        </div>
+        <div className="zoom-controls map-zoom" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+          <button type="button" className="zoom-btn" onClick={() => adjustZoom(1.18)} title="Aproximar" aria-label="Aproximar">
+            <ZoomIn size={15} />
+          </button>
+          <button type="button" className="zoom-btn" onClick={() => adjustZoom(0.84)} title="Afastar" aria-label="Afastar">
+            <ZoomOut size={15} />
+          </button>
+          <button type="button" className="zoom-btn" onClick={resetView} title={fullscreen ? (fsFitAll ? 'Preencher o ecrã' : 'Ver a aldeia inteira') : 'Centrar mapa'} aria-label={fullscreen ? (fsFitAll ? 'Preencher o ecrã' : 'Ver a aldeia inteira') : 'Centrar mapa'}>
+            <Maximize2 size={14} />
+          </button>
+          <button type="button" className="zoom-btn" onClick={fullscreen ? exitFullscreen : enterFullscreen}
+            title={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'} aria-label={fullscreen ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}>
+            {fullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+          </button>
         </div>
       </div>
 

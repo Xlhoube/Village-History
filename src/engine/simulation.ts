@@ -30,6 +30,7 @@ import { stepVisitors } from './visitors'
 import { stepWall } from './wall'
 import { stepDecisions } from './decisions'
 import { stepAchievements } from './achievements'
+import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
@@ -101,7 +102,7 @@ export function createInitialWorld(
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
-    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [],
+    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [], campaign: null,
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
   }
 
@@ -206,6 +207,7 @@ export function stepTick(state: WorldState): void {
     decideNextAction(r, state)
   }
 
+  stepSocial(state,newDay)
   stepAchievements(state,newDay)
   stepDecisions(state,newDay)
   stepWall(state,newDay)
