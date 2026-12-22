@@ -15,9 +15,9 @@ describe('phase91 mapa navegável no telemóvel', () => {
     expect(css).toContain('.godot-map-frame{touch-action:none')
   })
 
-  it('arrasto a zoom 1 aproxima primeiro (pan era ~nulo com aldeia encaixada)', () => {
+  it('arrasto faz pan direto como o clássico (sem zoom forçado)', () => {
     expect(gd).toContain('func _drag_pan(relative: Vector2)')
-    expect(gd).toContain('1.7 / cam_zoom')
+    expect(gd).not.toContain('1.7 / cam_zoom')
     expect(gd).toContain('_drag_pan(mm.relative)')
     expect(gd).toContain('_drag_pan(sd.relative)')
   })
@@ -27,7 +27,7 @@ describe('phase91 mapa navegável no telemóvel', () => {
     expect(tsx).toContain("zoomCmd('in')")
     expect(tsx).toContain("zoomCmd('out')")
     expect(tsx).toContain("zoomCmd('reset')")
-    expect(tsx).toContain('__aldeiaZoomCmd')
+    expect(tsx).toContain('__aldeiaCam')
     expect(gd).toContain('func _poll_zoom_cmd()')
     expect(gd).toContain('__aldeiaZoomCmd')
     expect(css).toContain('.godot-map-zoom button{width:44px;height:44px')

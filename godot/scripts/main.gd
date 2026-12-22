@@ -75,6 +75,11 @@ const ZOOM_MAX := 4.0
 const CAM_MARGIN := 70.0  # folga (px do mundo) para lá das bordas
 var cam_zoom := 1.0
 var cam_center := Vector2(W / 2.0, H / 2.0)
+# Alvo da câmara (como o mapa clássico): zoom/pinça/botões mexem no
+# alvo e a vista amortiza até lá (lambda 7); arrastar responde já.
+var cam_tzoom := 1.0
+var cam_tcenter := Vector2(W / 2.0, H / 2.0)
+var _cam_cb: JavaScriptObject
 var cam_touched := false
 var _touches: Dictionary = {}  # índice -> posição no ecrã
 var _pinch_dist := 0.0
@@ -126,11 +131,16 @@ func _ready() -> void:
 				"x": 20, "y": 14, "w": 4, "h": 3, "doorX": 22, "doorY": 17}]
 			scenery_key = biome + "|" + village_name
 			_build_scenery()
+	if OS.has_feature("web"):
+		_cam_cb = JavaScriptBridge.create_callback(_on_cam_js)
+		JavaScriptBridge.get_interface("window").set("__aldeiaCam", _cam_cb)
 	_poll_js_state()
 	_announce_ready()
 	if "--zoomtest" in OS.get_cmdline_user_args():
 		cam_zoom = 2.2
+		cam_tzoom = 2.2
 		cam_center = PRACA
+		cam_tcenter = PRACA
 		cam_touched = true
 		_clamp_cam()
 	if "--capture" in OS.get_cmdline_user_args():
@@ -153,9 +163,57 @@ func _poll_capture() -> void:
 	var b64 := Marshalls.raw_to_base64(img.save_png_to_buffer())
 	JavaScriptBridge.eval("window.parent.postMessage({type:'aldeia-godot-photo',dataUrl:%s}, window.location.origin)" % JSON.stringify("data:image/png;base64," + b64))
 
+func _on_cam_js(args: Array) -> void:
+	# Canal direto app -> Godot (callback JS registado no arranque):
+	# botões/arrasto/pinça do overlay DOM chegam sem esperar por poll.
+	if args.size() > 0:
+		_apply_cam_cmd(str(args[0]))
+
+func _drain_cam_queue() -> void:
+	# Reserva: se o callback não registou, a app empilha comandos em
+	# window.__aldeiaCamQueue e drenamos a cada frame.
+	if not OS.has_feature("web"):
+		return
+	var raw = JavaScriptBridge.eval(
+		"window.__aldeiaCamQueue && window.__aldeiaCamQueue.length ? JSON.stringify(window.__aldeiaCamQueue.splice(0)) : ''")
+	if raw == null or str(raw) == "":
+		return
+	var cmds = JSON.parse_string(str(raw))
+	if cmds is Array:
+		for c in cmds:
+			_apply_cam_cmd(str(c))
+
+func _apply_cam_cmd(raw: String) -> void:
+	# Comandos do overlay DOM (navegação como o mapa clássico, com
+	# Pointer Events na app): ["pan",dx,dy,w,h] ["zoom",x,y,f,w,h]
+	# ["reset"] ["tap",x,y,w,h] ["dbl",x,y,w,h] — px CSS do wrap.
+	var cmd = JSON.parse_string(raw)
+	if not (cmd is Array) or cmd.is_empty():
+		return
+	var vp := get_viewport_rect().size
+	match str(cmd[0]):
+		"reset":
+			cam_tzoom = ZOOM_MIN
+			cam_tcenter = Vector2(W / 2.0, H / 2.0)
+			_clamp_cam()
+			cam_touched = true
+		"pan", "zoom", "tap", "dbl":
+			if cmd.size() < 5:
+				return
+			var k := vp.x / maxf(1.0, float(cmd[4 if str(cmd[0]) == "zoom" else 3]))
+			if str(cmd[0]) == "pan":
+				_pan_by(Vector2(float(cmd[1]), float(cmd[2])) * k)
+			elif str(cmd[0]) == "zoom":
+				_zoom_at(Vector2(float(cmd[1]), float(cmd[2])) * k, float(cmd[3]))
+			elif str(cmd[0]) == "tap":
+				_select_at(Vector2(float(cmd[1]), float(cmd[2])) * k)
+			else:
+				var at := Vector2(float(cmd[1]), float(cmd[2])) * k
+				_zoom_at(at, 2.2 / cam_tzoom if cam_tzoom < 1.6 else ZOOM_MIN / cam_tzoom)
+	queue_redraw()
+
 func _poll_zoom_cmd() -> void:
-	# Botões +/−/⌂ da app (overlay HTML): navegação garantida mesmo
-	# se o browser roubar a pinça/arrasto ao canvas no telemóvel.
+	# Compatibilidade: variável antiga dos botões (poll 0,12 s).
 	if not OS.has_feature("web"):
 		return
 	var cmd = JavaScriptBridge.eval(
@@ -167,11 +225,7 @@ func _poll_zoom_cmd() -> void:
 		"out":
 			_zoom_at(center, 1.0 / 1.45)
 		"reset":
-			cam_zoom = ZOOM_MIN
-			cam_center = Vector2(W / 2.0, H / 2.0)
-			_clamp_cam()
-			cam_touched = true
-			queue_redraw()
+			_apply_cam_cmd('["reset"]')
 
 func _announce_ready() -> void:
 	# Repete até a app confirmar (__aldeiaReadyAck): um único postMessage
@@ -325,6 +379,11 @@ func _process(delta: float) -> void:
 		poll_acc = 0.0
 		_poll_js_state()
 		_poll_capture()
+	_drain_cam_queue()
+	# Amortecimento como o clássico (damp lambda 7): zoom suave.
+	var damp_k := 1.0 - exp(-7.0 * delta)
+	cam_zoom = lerpf(cam_zoom, cam_tzoom, damp_k)
+	cam_center = cam_center.lerp(cam_tcenter, damp_k)
 	zoom_acc += delta
 	if zoom_acc >= 0.12:
 		zoom_acc = 0.0
@@ -395,34 +454,39 @@ func _screen_to_world(at: Vector2) -> Vector2:
 	return (at - v[1]) / v[0]
 
 func _clamp_cam() -> void:
-	cam_zoom = clampf(cam_zoom, ZOOM_MIN, ZOOM_MAX)
+	cam_tzoom = clampf(cam_tzoom, ZOOM_MIN, ZOOM_MAX)
 	var size := get_viewport_rect().size
-	var vis := size / (_fit_scale() * cam_zoom)
+	var vis := size / (_fit_scale() * cam_tzoom)
 	if vis.x >= W + CAM_MARGIN * 2.0:
-		cam_center.x = W / 2.0
+		cam_tcenter.x = W / 2.0
 	else:
-		cam_center.x = clampf(cam_center.x, vis.x / 2.0 - CAM_MARGIN,
+		cam_tcenter.x = clampf(cam_tcenter.x, vis.x / 2.0 - CAM_MARGIN,
 			W - vis.x / 2.0 + CAM_MARGIN)
 	if vis.y >= H + CAM_MARGIN * 2.0:
-		cam_center.y = H / 2.0
+		cam_tcenter.y = H / 2.0
 	else:
-		cam_center.y = clampf(cam_center.y, vis.y / 2.0 - CAM_MARGIN,
+		cam_tcenter.y = clampf(cam_tcenter.y, vis.y / 2.0 - CAM_MARGIN,
 			H - vis.y / 2.0 + CAM_MARGIN)
 
 func _zoom_at(at: Vector2, factor: float) -> void:
-	var before := _screen_to_world(at)
-	cam_zoom = clampf(cam_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	# Zoom suave centrado no ponto (clássico): mexe só no alvo.
 	var size := get_viewport_rect().size
-	var s := _fit_scale() * cam_zoom
-	cam_center = before - (at - size / 2.0) / s
+	var s_old := _fit_scale() * cam_tzoom
+	var before := (at - (size / 2.0 - cam_tcenter * s_old)) / s_old
+	cam_tzoom = clampf(cam_tzoom * factor, ZOOM_MIN, ZOOM_MAX)
+	var s := _fit_scale() * cam_tzoom
+	cam_tcenter = before - (at - size / 2.0) / s
 	_clamp_cam()
 	cam_touched = true
 	queue_redraw()
 
 func _pan_by(screen_delta: Vector2) -> void:
-	var s := _fit_scale() * cam_zoom
-	cam_center -= screen_delta / s
+	# Arrastar responde já (clássico): alvo e vista juntos.
+	var s := _fit_scale() * cam_tzoom
+	cam_tcenter -= screen_delta / s
 	_clamp_cam()
+	cam_center = cam_tcenter
+	cam_zoom = cam_tzoom
 	cam_touched = true
 	queue_redraw()
 
@@ -433,12 +497,6 @@ func _begin_press(at: Vector2) -> void:
 	_drag_zoomed = false
 
 func _drag_pan(relative: Vector2) -> void:
-	# A zoom 1 a aldeia encaixa no ecrã e o pan fica preso a ±70px do
-	# mundo: arrastar parecia não fazer nada. O 1.º arrasto aproxima
-	# para 1,7× no ponto tocado e só depois faz pan — navegar sente-se.
-	if cam_zoom < 1.3 and not _drag_zoomed:
-		_drag_zoomed = true
-		_zoom_at(_press_pos, 1.7 / cam_zoom)
 	_pan_by(relative)
 
 func _end_press(at: Vector2) -> void:
@@ -447,7 +505,7 @@ func _end_press(at: Vector2) -> void:
 		return
 	if t - _last_tap_time < 0.35 and at.distance_to(_last_tap_pos) < 48.0:
 		_last_tap_time = -10.0
-		_zoom_at(at, 2.2 / cam_zoom if cam_zoom < 1.6 else ZOOM_MIN / cam_zoom)
+		_zoom_at(at, 2.2 / cam_tzoom if cam_tzoom < 1.6 else ZOOM_MIN / cam_tzoom)
 		return
 	_last_tap_time = t
 	_last_tap_pos = at
@@ -524,8 +582,8 @@ func _input(event: InputEvent) -> void:
 			KEY_MINUS, KEY_KP_SUBTRACT:
 				_zoom_at(center, 0.8)
 			KEY_0, KEY_KP_0:
-				cam_zoom = ZOOM_MIN
-				cam_center = Vector2(W / 2.0, H / 2.0)
+				cam_tzoom = ZOOM_MIN
+				cam_tcenter = Vector2(W / 2.0, H / 2.0)
 				_clamp_cam()
 				queue_redraw()
 			KEY_LEFT:
@@ -598,7 +656,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(14, bar_h * 0.68), head,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.46), Color(1, 0.98, 0.92))
 	if not cam_touched:
-		var hint := "Arrasta para navegar · pinça ou botões +/− para zoom"
+		var hint := "Arrasta para navegar · pinça, roda ou botões +/− para zoom"
 		var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		var hp := Vector2((vp.x - hw) / 2.0, vp.y - 14.0)
 		draw_rect(Rect2(hp + Vector2(-10, -18), Vector2(hw + 20, 26)),
