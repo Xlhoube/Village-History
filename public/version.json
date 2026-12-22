@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.44",
+  "version": "2026.12.22.45",
   "notes": [
-    "Cada aldeia nova nasce com desenho próprio: edifícios e casas em sítios sorteados da sua semente, sem sobreposições — já não nascem todos nos mesmos lugares. E visitar uma vizinha mostra-a como vês a tua: o mesmo mapa Godot navegável, com os edifícios e habitantes reais dela, só leitura."
+    "Visitar outra aldeia já mostra o bioma dela: montanha com cordilheira nevada, pastos, rochas e vedações; floresta com pinhal denso e clareira; planície com searas douradas e oliveiras; mar e praia só na costa. O nome do bioma aparece no topo do mapa."
   ]
 }

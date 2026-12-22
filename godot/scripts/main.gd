@@ -63,6 +63,7 @@ var hour := 10
 var phase := "dia"
 var weather := "sol"
 var biome := "costa"
+var scenery_key := ""
 var poll_acc := 0.0
 var ready_acc := 0.0
 var ready_acked := false
@@ -109,6 +110,20 @@ func _ready() -> void:
 	for i in 6:
 		birds.append({"pos": Vector2(rng.randf_range(0, W), rng.randf_range(36, 140)),
 			"speed": rng.randf_range(34.0, 58.0), "phase": rng.randf() * TAU})
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--biome="):
+			biome = arg.trim_prefix("--biome=")
+			real = true
+			village_name = str({"montanha": "Alto da Serra", "floresta": "Pinhal Fundo",
+				"planicie": "Campo Largo"}.get(biome, "Valadares"))
+			locations = [{"id": "praca", "name": "Praça da Aldeia", "type": "praca",
+				"x": 28, "y": 19, "w": 8, "h": 5, "doorX": 32, "doorY": 24, "outdoor": true},
+				{"id": "praia", "name": "Miradouro da Serra", "type": "praca",
+				"x": 4, "y": 20, "w": 6, "h": 4, "doorX": 7, "doorY": 24, "outdoor": true},
+				{"id": "casa_1", "name": "Casa", "type": "casa",
+				"x": 20, "y": 14, "w": 4, "h": 3, "doorX": 22, "doorY": 17}]
+			scenery_key = biome + "|" + village_name
+			_build_scenery()
 	_poll_js_state()
 	_announce_ready()
 	if "--zoomtest" in OS.get_cmdline_user_args():
@@ -153,28 +168,58 @@ func _add(tex: Texture2D, pos: Vector2, scale := 1.0, sway := 0.0) -> void:
 		"phase": rng.randf() * TAU})
 
 func _build_scenery() -> void:
-	_add(TEX_ARVORES["pinheiro"], Vector2(268, 210), 0.72, 0.012)
-	_add(TEX_ARVORES["pinheiro"], Vector2(300, 520), 0.64, 0.012)
-	_add(TEX_ARVORES["pinheiro"], Vector2(1064, 190), 0.76, 0.012)
-	_add(TEX_ARVORES["frondosa"], Vector2(628, 196), 0.66, 0.016)
-	_add(TEX_ARVORES["frondosa"], Vector2(1018, 452), 0.74, 0.016)
-	_add(TEX_ARVORES["frondosa"], Vector2(356, 606), 0.62, 0.016)
-	_add(TEX_ARVORES["oliveira"], Vector2(952, 596), 0.68, 0.014)
-	_add(TEX_ARVORES["oliveira"], Vector2(512, 128), 0.56, 0.014)
-	_add(TEX_ARVORES["oliveira"], Vector2(1086, 330), 0.60, 0.014)
+	# Cenário próprio de cada bioma (e semente por aldeia): visitar uma
+	# aldeia de montanha/floresta/planície não pode parecer a costa.
+	scenery.clear()
+	var local := RandomNumberGenerator.new()
+	local.seed = absi((biome + "|" + village_name).hash()) + 20261222
+	var min_x := 250.0 if biome == "costa" else 36.0
+	var trees: Array = []
+	match biome:
+		"floresta":
+			# pinhal denso a ocidente e a norte, clareira no meio
+			for i in 46:
+				trees.append(["pinheiro", Vector2(local.randf_range(30, 300), local.randf_range(80, H - 20)), local.randf_range(0.62, 0.95)])
+			for i in 22:
+				trees.append(["pinheiro", Vector2(local.randf_range(300, W - 30), local.randf_range(64, 170)), local.randf_range(0.55, 0.85)])
+			for i in 8:
+				trees.append(["frondosa", Vector2(local.randf_range(340, W - 40), local.randf_range(180, H - 30)), local.randf_range(0.55, 0.8)])
+		"montanha":
+			for i in 14:
+				trees.append(["pinheiro", Vector2(local.randf_range(40, W - 40), local.randf_range(150, H - 30)), local.randf_range(0.5, 0.78)])
+			for i in 5:
+				trees.append(["frondosa", Vector2(local.randf_range(200, W - 60), local.randf_range(240, H - 40)), local.randf_range(0.5, 0.7)])
+		"planicie":
+			for i in 16:
+				trees.append(["oliveira", Vector2(local.randf_range(50, W - 50), local.randf_range(90, H - 30)), local.randf_range(0.55, 0.8)])
+			for i in 4:
+				trees.append(["frondosa", Vector2(local.randf_range(200, W - 80), local.randf_range(160, H - 60)), local.randf_range(0.6, 0.8)])
+		_:
+			for i in 6:
+				trees.append(["pinheiro", Vector2(local.randf_range(260, W - 40), local.randf_range(90, H - 30)), local.randf_range(0.6, 0.8)])
+			for i in 6:
+				trees.append(["frondosa", Vector2(local.randf_range(320, W - 60), local.randf_range(110, H - 40)), local.randf_range(0.58, 0.78)])
+			for i in 4:
+				trees.append(["oliveira", Vector2(local.randf_range(420, W - 40), local.randf_range(120, H - 30)), local.randf_range(0.55, 0.72)])
+	for tr in trees:
+		if Vector2(tr[1]).distance_to(PRACA) > 165.0:
+			_add(TEX_ARVORES[tr[0]], tr[1], tr[2], 0.014)
 	_add(TEX_PROPS, Vector2(552, 322), 0.9)
 	_add(TEX_PROPS, Vector2(724, 316), 0.8)
-	_add(TEX_VEDACAO, Vector2(392, 452), 1.0)
-	_add(TEX_VEDACAO, Vector2(872, 444), 1.0)
-	_add(TEX_ROCHAS, Vector2(238, 392), 0.9)
-	_add(TEX_ROCHAS, Vector2(1096, 560), 1.05)
-	for p in [Vector2(500, 452), Vector2(792, 462), Vector2(330, 330),
-			Vector2(936, 300), Vector2(596, 560), Vector2(700, 150)]:
-		_add(TEX_ARBUSTO, p, rng.randf_range(0.8, 1.1), 0.02)
+	var fences := 6 if biome == "montanha" else 4 if biome == "planicie" else 2
+	for i in fences:
+		_add(TEX_VEDACAO, Vector2(local.randf_range(min_x + 80, W - 120), local.randf_range(300, H - 60)), local.randf_range(0.9, 1.1))
+	var rocks := 10 if biome == "montanha" else 3 if biome == "floresta" else 2
+	for i in rocks:
+		_add(TEX_ROCHAS, Vector2(local.randf_range(min_x, W - 40), local.randf_range(120, H - 30)), local.randf_range(0.8, 1.25))
+	for i in 8:
+		var p := Vector2(local.randf_range(min_x, W - 40), local.randf_range(90, H - 24))
+		if p.distance_to(PRACA) > 150.0:
+			_add(TEX_ARBUSTO, p, local.randf_range(0.8, 1.15), 0.02)
 	for i in 34:
-		var p := Vector2(rng.randf_range(240, W - 24), rng.randf_range(70, H - 16))
+		var p := Vector2(local.randf_range(min_x, W - 24), local.randf_range(70, H - 16))
 		if p.distance_to(PRACA) > 185.0:
-			_add(TEX_TUFO, p, rng.randf_range(0.7, 1.15), 0.05)
+			_add(TEX_TUFO, p, local.randf_range(0.7, 1.15), 0.05)
 	# casas da demo: marcadas para não aparecerem com estado real
 	_add(TEX_CASA[0], HOUSES[0], 0.98)
 	scenery[-1]["demo_only"] = true
@@ -202,6 +247,12 @@ func _poll_js_state() -> void:
 	phase = str(parsed.get("phase", phase))
 	weather = str(parsed.get("weather", weather))
 	biome = str(parsed.get("biome", biome))
+	if biome not in ["costa", "montanha", "planicie", "floresta"]:
+		biome = "costa"
+	var key_now := biome + "|" + village_name
+	if key_now != scenery_key:
+		scenery_key = key_now
+		_build_scenery()
 	map_w = maxf(1.0, float(parsed.get("mapWidth", 64)))
 	map_h = maxf(1.0, float(parsed.get("mapHeight", 42)))
 	locations = parsed.get("locations", [])
@@ -503,7 +554,9 @@ func _draw() -> void:
 			draw_line(Vector2(x, y), Vector2(x - 4, y + 14), Color(0.8, 0.9, 1, 0.35), 1.6)
 	var bar_h := clampf(vp.y * 0.085, 30.0, 46.0)
 	draw_rect(Rect2(0, 0, vp.x, bar_h), Color(0.10, 0.14, 0.12, 0.55))
-	var head := "%s  ·  %s" % [village_name, generation_label]
+	var biome_label: String = {"costa": "Costa", "montanha": "Montanha",
+		"planicie": "Planície", "floresta": "Floresta"}.get(biome, "")
+	var head := "%s  ·  %s  ·  %s" % [village_name, biome_label, generation_label]
 	if real:
 		head += "  ·  %02dh" % hour
 	draw_string(font, Vector2(14, bar_h * 0.68), head,
@@ -518,22 +571,7 @@ func _draw() -> void:
 			Color(1, 0.98, 0.92, 0.95))
 
 func _draw_real() -> void:
-	# terreno limpo por bioma
-	var ground := Color(0.56, 0.72, 0.47)
-	if biome == "floresta":
-		ground = Color(0.42, 0.62, 0.40)
-	elif biome == "montanha":
-		ground = Color(0.62, 0.68, 0.52)
-	elif biome == "planicie":
-		ground = Color(0.72, 0.76, 0.48)
-	draw_rect(Rect2(0, 0, W, H), ground)
-	for i in 26:
-		var p := Vector2(fmod(i * 211.0, W), fmod(i * 149.0, H))
-		draw_circle(p, 60.0 + fmod(i * 37.0, 70.0), Color(1, 1, 1, 0.045))
-	if biome == "costa":
-		draw_rect(Rect2(0, 0, W * 0.13, H), Color(0.18, 0.52, 0.66))
-		draw_rect(Rect2(W * 0.13, 0, W * 0.07, H), Color(0.92, 0.85, 0.68))
-		_draw_sea()
+	_draw_biome_terrain()
 	# caminhos de terra da praça às portas
 	var praca_door := PRACA
 	for l in locations:
@@ -570,12 +608,73 @@ func _draw_real() -> void:
 		else:
 			_draw_sprite(it)
 
+func _draw_biome_terrain() -> void:
+	# Paisagem própria de cada bioma: mar só na costa.
+	var ground := Color(0.56, 0.72, 0.47)
+	match biome:
+		"floresta": ground = Color(0.34, 0.55, 0.34)
+		"montanha": ground = Color(0.58, 0.64, 0.48)
+		"planicie": ground = Color(0.76, 0.76, 0.46)
+	draw_rect(Rect2(0, 0, W, H), ground)
+	for i in 26:
+		var p := Vector2(fmod(i * 211.0, W), fmod(i * 149.0, H))
+		draw_circle(p, 60.0 + fmod(i * 37.0, 70.0), Color(1, 1, 1, 0.045))
+	match biome:
+		"costa":
+			draw_rect(Rect2(0, 0, W * 0.13, H), Color(0.18, 0.52, 0.66))
+			draw_rect(Rect2(W * 0.13, 0, W * 0.07, H), Color(0.92, 0.85, 0.68))
+			_draw_sea()
+		"montanha":
+			# cordilheira a norte com picos nevados + pastos
+			for i in 7:
+				var bx := i * 175.0 - 60.0
+				var peak := Vector2(bx + 95.0, 34.0 + fmod(i * 53.0, 46.0))
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(bx, 205), peak, Vector2(bx + 205, 205)]),
+					Color(0.46, 0.52, 0.52))
+				draw_colored_polygon(PackedVector2Array([
+					peak + Vector2(-26, 34), peak, peak + Vector2(26, 34),
+					peak + Vector2(8, 24), peak + Vector2(-6, 30)]),
+					Color(0.96, 0.98, 0.99))
+			for i in 6:
+				draw_rect(Rect2(fmod(i * 331.0, W - 260), 250 + fmod(i * 197.0, H - 330), 230, 92),
+					Color(0.66, 0.74, 0.46, 0.5))
+		"floresta":
+			# chão do bosque: manchas escuras e clareira clara ao centro
+			for i in 18:
+				var p := Vector2(fmod(i * 167.0, W), fmod(i * 241.0, H))
+				draw_circle(p, 70.0 + fmod(i * 41.0, 80.0), Color(0.16, 0.34, 0.20, 0.20))
+			draw_circle(PRACA, 250.0, Color(0.62, 0.78, 0.48, 0.35))
+		"planicie":
+			# searas: faixas de campos dourados e verdes
+			var cols := [Color(0.85, 0.74, 0.38, 0.55), Color(0.58, 0.72, 0.36, 0.5),
+				Color(0.78, 0.66, 0.34, 0.5), Color(0.66, 0.76, 0.42, 0.5)]
+			for i in 8:
+				var fx := fmod(i * 293.0, W - 300)
+				var fy := 70.0 + fmod(i * 181.0, H - 220)
+				draw_rect(Rect2(fx, fy, 290, 118), cols[i % 4])
+				for k in 6:
+					draw_line(Vector2(fx + 8, fy + 14 + k * 18), Vector2(fx + 282, fy + 14 + k * 18),
+						Color(0.45, 0.40, 0.20, 0.25), 2.0)
+
 func _draw_location(l: Dictionary) -> void:
 	var top_left := _grid(float(l["x"]), float(l["y"]))
 	var size := _grid(float(l["w"]), float(l["h"]))
 	var rect := Rect2(top_left, size)
 	var type := str(l.get("type", ""))
+	if biome != "costa" and type in ["praia", "pesca", "cais"]:
+		return
 	if type == "praia" or type == "pesca":
+		return
+	if str(l.get("id", "")) == "praia" and biome != "costa":
+		# Miradouro / Clareira / Largo da Feira: terraço do bioma,
+		# não uma segunda praça com fonte.
+		var tone := Color(0.72, 0.68, 0.60)
+		if biome == "floresta": tone = Color(0.55, 0.72, 0.44)
+		elif biome == "planicie": tone = Color(0.86, 0.76, 0.52)
+		draw_rect(rect, tone)
+		draw_rect(rect, Color(0.45, 0.42, 0.34), false, 3.0)
+		_label(str(l["name"]), rect.get_center() + Vector2(0, -size.y / 2.0 - 8))
 		return
 	if type == "praca":
 		draw_rect(rect, Color(0.88, 0.82, 0.70))
