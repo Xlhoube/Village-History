@@ -167,10 +167,13 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     const isFisherman = srv.type === 'pesca'
     const isStudent = resident.lifeStage === 'crianca' && srv.type === 'escola'
     const isOwner = srv.ownerId === resident.id
-
+    // Só crianças frequentam a escola como alunos; adultos só lá
+    // entram a trabalhar (professor/dono/funcionário da escola).
+    const isSchoolStaff = srv.type === 'escola' && (isOwner || srv.employeeIds.includes(resident.id) || /professor/i.test(resident.profession))
+    const schoolBlocked = srv.type === 'escola' && !isStudent && !isSchoolStaff
     // Se o serviço não estiver de greve e (for o próprio dono ou funcionário de serviço aberto)
     const blockedByStorm = isFisherman && weather.isSevereStorm
-    if (!blockedByStorm && (isOwner || srv.isOpen || srv.type === 'escola' || srv.type === 'autocarro')) {
+    if (!schoolBlocked && !blockedByStorm && (isOwner || srv.isOpen || srv.type === 'escola' || srv.type === 'autocarro')) {
       const workWeight =
         95 +
         p.conscienciosidade * 0.55 +
@@ -178,6 +181,8 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
         (clock.activeHoliday && !clock.holidayPostponed && !['srv_cafe', 'srv_pesca', 'srv_igreja'].includes(srv.id) ? -60 : 0)
       const label = isStudent
         ? 'Nas aulas da escola'
+        : isSchoolStaff
+          ? 'A dar aulas na escola'
         : isFisherman
           ? 'A pescar no mar de Valadares'
           : srv.type === 'autocarro' && !isOwner
@@ -249,8 +254,11 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   }
 
   // 6. Praça / Jardim (convívio e festas da aldeia)
+  // As festas da aldeia são na Praça: feriado ou festa popular ativa
+  // puxa toda a gente para lá (não para a praia/café/casa).
+  const festaNaPraca = (clock.activeHoliday && !clock.holidayPostponed) || state.activeEvents?.some((e) => e.type === 'festa')
   if (hour >= 9 && hour < 22 && !weather.isSevereStorm) {
-    const holidayBoost = clock.activeHoliday && !clock.holidayPostponed ? 48 : 0
+    const holidayBoost = festaNaPraca ? 240 : 0
     const plazaWeight =
       18 +
       (100 - n.socializacao) * 0.45 +
@@ -260,7 +268,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       biasFor('praca')
     candidates.push({
       locationId: 'praca',
-      action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday}` : weather.condition === 'chuva' ? 'De passagem pela praça, a fugir da chuva' : 'A apanhar ar na praça',
+      action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday ?? 'a festa popular'} na Praça da Aldeia` : weather.condition === 'chuva' ? 'De passagem pela praça, a fugir da chuva' : 'A apanhar ar na praça',
       icon: 'socializing',
       weight: Math.max(3, plazaWeight),
     })

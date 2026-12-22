@@ -89,6 +89,15 @@ export function migrateWorldState(raw: WorldState): WorldState {
     if (resident.skillLevel === undefined || (redistributeSkills && resident.skillLevel === 70)) {
       resident.skillLevel = baselineSkill(resident)
     }
+    // Só crianças vão à escola: jovem/adulto ligado à escola em
+    // save antigo (sem ser professor) deixa de ser aluno.
+    const escola = raw.services?.find((s) => s.id === 'srv_escola')
+    const isTeacher = escola && (escola.ownerId === resident.id || escola.employeeIds?.includes(resident.id) || /professor/i.test(resident.profession ?? ''))
+    if (resident.workplaceServiceId === 'srv_escola' && resident.lifeStage !== 'crianca' && !isTeacher) {
+      resident.workplaceServiceId = null
+      if (resident.profession === 'Estudante') resident.profession = 'A procurar trabalho'
+      if (resident.locationId === 'escola') resident.locationId = resident.homeId
+    }
     return resident
   })
 

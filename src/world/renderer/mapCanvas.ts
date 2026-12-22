@@ -1389,6 +1389,7 @@ export class VillageCanvasController {
     const placed: BubbleRect[] = []
     if (world.clock.hour >= 22 || world.clock.hour < 6) { ctx.restore(); return }
     const awakeIds = new Set(world.residents.filter((r) => r.statusIcon !== 'sleeping').map((r) => r.id))
+    for (const v of world.visitors) if (v.status === 'presente') awakeIds.add(v.id)
     for (const d of world.activeDialogues.filter((x) => awakeIds.has(x.speakerId) && awakeIds.has(x.listenerId)).slice(0, 2)) {
       const speaker = this.agents.get(d.speakerId)
       const sx = speaker ? speaker.x : d.x * TILE_SIZE

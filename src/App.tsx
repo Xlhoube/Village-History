@@ -27,6 +27,7 @@ import { isAiEnabled, requestAiDialogue, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
+import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier } from './notifications'
 import type {
   AwaySummary,
   DestinyAction,
@@ -102,6 +103,8 @@ export function App() {
   const aiTriedRef = useRef<Set<string>>(new Set())
 
   const bridgeRef = useRef<SimulationBridge | null>(null)
+  const notifierRef = useRef<SpecialEventNotifier | null>(null)
+  const seenDiaryIdsRef = useRef<Set<string> | null>(null)
   const lastSaveRef = useRef(0)
   const latestWorldRef = useRef<WorldState | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -198,6 +201,27 @@ export function App() {
       if (!mounted) return
       latestWorldRef.current = nextWorld
       setWorld(nextWorld)
+      // Notificações de eventos especiais: só entradas novas do diário.
+      // Na primeira entrega, o histórico é a base (sem spam); eventos do
+      // catch-up de ausência entram como um lote agrupado.
+      if (!notifierRef.current) notifierRef.current = new SpecialEventNotifier()
+      if (seenDiaryIdsRef.current === null) {
+        seenDiaryIdsRef.current = new Set(nextWorld.diary.map((d) => d.id))
+        if (away && away.simulatedHours > 0) {
+          const sinceTick = nextWorld.clock.totalTicks - away.simulatedHours
+          const fresh = nextWorld.diary.filter((d) => d.tick > sinceTick)
+          notifierRef.current.enqueue(
+            specialEventsFrom(fresh, readNotificationPrefs()), nextWorld.villageName)
+        }
+      } else {
+        const seen = seenDiaryIdsRef.current
+        const fresh = nextWorld.diary.filter((d) => !seen.has(d.id))
+        for (const d of fresh) seen.add(d.id)
+        if (fresh.length > 0) {
+          notifierRef.current.enqueue(
+            specialEventsFrom(fresh, readNotificationPrefs()), nextWorld.villageName)
+        }
+      }
       // Autosave com debounce (velocidades altas não escrevem MBs por tick);
       // flush síncrono em beforeunload/visibilitychange continua a garantir.
       if (Date.now() - lastSaveRef.current > 8000) {
@@ -241,6 +265,9 @@ export function App() {
       window.removeEventListener('beforeunload', flushSave)
       bridge.dispose()
       bridgeRef.current = null
+      notifierRef.current?.dispose()
+      notifierRef.current = null
+      seenDiaryIdsRef.current = null
     }
   }, [showNotice])
 

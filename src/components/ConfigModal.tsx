@@ -7,6 +7,11 @@ import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
 import { InstallButton } from './InstallButton'
 import { pwaDiagnostics } from '../pwa'
+import {
+  notificationPermission, readNotificationPrefs, requestNotificationPermission,
+  SPECIAL_EVENT_LABELS, storeNotificationPrefs,
+  type NotificationPrefs, type SpecialEventType,
+} from '../notifications'
 
 interface ConfigModalProps {
   world: WorldState
@@ -51,6 +56,19 @@ export function ConfigModal({
     onMusicPreview(prefs)
   }
   const [brain, setBrain] = useState<BrainStatus | null>(null)
+  // Notificações: preferência do aparelho, aplicada de imediato (não é
+  // rascunho do modal — a permissão do browser também é imediata).
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => readNotificationPrefs())
+  const [notifPermission, setNotifPermission] = useState(notificationPermission())
+  const updateNotifPrefs = (prefs: NotificationPrefs) => {
+    setNotifPrefs(prefs)
+    storeNotificationPrefs(prefs)
+  }
+  const enableNotifications = async () => {
+    const result = await requestNotificationPermission()
+    setNotifPermission(result)
+    if (result === 'granted') updateNotifPrefs({ ...notifPrefs, enabled: true })
+  }
   useEffect(() => { void fetchBrainStatus().then(setBrain).catch(() => setBrain(null)) }, [])
 
   const handleTestWeather = async () => {
@@ -266,6 +284,42 @@ export function ConfigModal({
                 ? '✅ App instalada e a correr em ecrã inteiro.'
                 : `Estado: browser ${d.browser} · service worker ${d.controlled ? 'ativo' : d.serviceWorker ? 'a registar' : 'indisponível'} · prompt de instalação ${d.canPrompt ? 'disponível' : 'ainda não oferecido pelo browser'}.` })()}
             </span>
+          </div>
+          <div className="info-label" style={{ marginBottom: 6 }}>🔔 Notificações de eventos especiais</div>
+          <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+            {notifPermission === 'unsupported' ? (
+              <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+                Este browser não suporta notificações. Instala a app (Chrome) para as receberes.
+              </span>
+            ) : notifPermission === 'denied' ? (
+              <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+                Notificações bloqueadas pelo browser — desbloqueia nas definições do site/app para as ativares.
+              </span>
+            ) : (
+              <>
+                <label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={notifPrefs.enabled && notifPermission === 'granted'}
+                    onChange={(e) => e.target.checked
+                      ? void enableNotifications()
+                      : updateNotifPrefs({ ...notifPrefs, enabled: false })} />
+                  Avisar-me de casamentos, nascimentos, falecimentos, nova casa e nova empresa
+                </label>
+                {(Object.keys(SPECIAL_EVENT_LABELS) as SpecialEventType[]).map((type) => (
+                  <label key={type} style={{ display: 'flex', gap: 8, cursor: 'pointer', marginLeft: 24 }}>
+                    <input type="checkbox" checked={notifPrefs.types[type]}
+                      disabled={!notifPrefs.enabled}
+                      onChange={(e) => updateNotifPrefs({
+                        ...notifPrefs, types: { ...notifPrefs.types, [type]: e.target.checked },
+                      })} />
+                    {SPECIAL_EVENT_LABELS[type].icon} {SPECIAL_EVENT_LABELS[type].label}
+                  </label>
+                ))}
+                <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                  Notificações locais, sem servidor: chegam com a app aberta ou em segundo plano
+                  (não com a app totalmente fechada). Eventos em rajada são agrupados num resumo.
+                </span>
+              </>
+            )}
           </div>
           <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música ambiente generativa</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>

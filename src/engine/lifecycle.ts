@@ -164,6 +164,13 @@ function handleBirthday(state: WorldState, r: Resident): void {
     })
   }
 
+  // Só crianças vão à escola: aos 13 (jovem) sai da escola e
+  // começa a ajudar/aprender um ofício na aldeia.
+  if (prevStage === 'crianca' && r.lifeStage === 'jovem' && r.workplaceServiceId === 'srv_escola') {
+    r.workplaceServiceId = null
+    assignAdultCareer(state, r)
+  }
+
   // Transição de jovem/estudante para adulto trabalhador (aos 19 anos)
   if (prevStage !== 'adulto' && r.lifeStage === 'adulto' && r.profession === 'Estudante') {
     assignAdultCareer(state, r)
@@ -218,7 +225,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
 /** Atribui profissão a um jovem que chegou à idade adulta */
 function assignAdultCareer(state: WorldState, r: Resident): void {
   const needsOwner = state.services.find(
-    (s) => !s.permanentlyClosed && !s.ownerId && s.type !== 'igreja'
+    (s) => !s.permanentlyClosed && !s.ownerId && s.type !== 'igreja' && s.type !== 'escola'
   )
   if (needsOwner) {
     needsOwner.ownerId = r.id

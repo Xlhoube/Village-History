@@ -2,9 +2,9 @@
 // Nunca diz "belo dia de sol" à noite nem conversa com quem está a dormir.
 // Inclui memória longa (anos anteriores), promessas cumpridas/falhadas, ciúmes, rumores distorcidos e templates por hora/local/tempo real.
 
-import type { ActiveDialogue, Resident, Rumor, WorldState } from '../types/simulation'
+import type { ActiveDialogue, Resident, Rumor, Visitor, WorldState } from '../types/simulation'
 import { addDiaryEntry } from '../engine/diary'
-import { chance, pickOne } from '../engine/prng'
+import { chance, pickOne, weightedPick } from '../engine/prng'
 import { WEATHER_LABELS } from '../engine/weather'
 import { addMemory, recallMemories } from './memory'
 import { driftPersonality, shiftMood } from './personality'
@@ -154,6 +154,94 @@ export function buildTimeAndWeatherLine(state: WorldState, otherName: string): s
   }
 }
 
+/** Cooldown mínimo entre conversas do mesmo par (ticks = horas simuladas) */
+export const PAIR_DIALOGUE_COOLDOWN = 14
+/** Cooldown mínimo para a mesma pessoa voltar a conversar (com qualquer parceiro) */
+export const PERSON_DIALOGUE_COOLDOWN = 4
+
+interface DialogueCandidate {
+  a: Resident
+  b: Resident | null
+  visitor: Visitor | null
+  locId: string
+  weight: number
+}
+
+/**
+ * Peso de um par residente-residente. Favorece quem está há muito sem falar
+ * (com este par e em geral), quem precisa de socializar e relações vivas,
+ * mas penaliza fortemente quem já conversou há pouco — para os diálogos
+ * rodarem por toda a aldeia em vez de ficarem presos aos mesmos dois.
+ */
+function residentPairWeight(state: WorldState, a: Resident, b: Resident, locId: string): number {
+  const tick = state.clock.totalTicks
+  const rel = a.relationships[b.id]
+  const sincePair = rel ? tick - rel.lastInteractionTick : 999
+  if (sincePair < PAIR_DIALOGUE_COOLDOWN) return 0
+
+  // Última conversa de cada um (com qualquer pessoa) e nº de parceiros recentes
+  const recentPartners = (r: Resident) =>
+    Object.values(r.relationships).filter((x) => tick - x.lastInteractionTick < 24).length
+  const lastTalk = (r: Resident) =>
+    Math.max(0, ...Object.values(r.relationships).map((x) => x.lastInteractionTick))
+  if (tick - lastTalk(a) < PERSON_DIALOGUE_COOLDOWN && lastTalk(a) > 0) return 0
+  if (tick - lastTalk(b) < PERSON_DIALOGUE_COOLDOWN && lastTalk(b) > 0) return 0
+
+  let w = 10
+  // Novidade do par: quanto mais tempo sem falarem, mais provável o reencontro
+  w += Math.min(30, sincePair * 0.6)
+  // Quem anda calado há muito / com pouca socialização entra na conversa
+  w += Math.max(0, 60 - a.needs.socializacao) * 0.25 + Math.max(0, 60 - b.needs.socializacao) * 0.25
+  w += Math.min(20, (tick - lastTalk(a)) * 0.4) + Math.min(20, (tick - lastTalk(b)) * 0.4)
+  // Extroversão ajuda, mas não domina
+  w += (a.personality.extroversao + b.personality.extroversao) * 0.08
+  // Relações vivas conversam mais: amizade, romance, família, até rivalidade
+  if (rel) {
+    w += Math.max(0, rel.friendship) * 0.12 + Math.max(0, rel.romance) * 0.2
+    w += Math.max(0, rel.rivalry) * 0.08
+    if (rel.familyRole || a.homeId === b.homeId) w += 4
+    if (rel.pendingPromise) w += 10
+  }
+  // Quem já falou com muita gente hoje cede a vez
+  w *= 1 / (1 + recentPartners(a) * 0.55)
+  w *= 1 / (1 + recentPartners(b) * 0.55)
+  // Locais sociais puxam conversa
+  if (locId === 'cafe' || locId === 'praca') w *= 1.6
+  else if (locId === 'praia') w *= 1.3
+  return w
+}
+
+/** Diálogo curto e coerente entre um residente e um visitante presente */
+function generateVisitorDialogue(state: WorldState, a: Resident, v: Visitor, locId: string): ActiveDialogue {
+  const host = v.hostResidentId === a.id
+  const lines = host
+    ? [
+        { speakerId: a.id, text: `Então, ${v.firstName}, estás a gostar de ${state.villageName}? ${v.reason}` },
+        { speakerId: v.id, text: `Estou a adorar, ${a.firstName}! Vim de ${v.origin} e já me sinto em casa.` },
+      ]
+    : [
+        { speakerId: a.id, text: `Olá! É a primeira vez em ${state.villageName}? Sou ${a.firstName}, ${a.profession.toLowerCase()}.` },
+        { speakerId: v.id, text: `Olá, ${a.firstName}! Sou ${v.firstName}, vim de ${v.origin}. ${v.reason}` },
+      ]
+  a.needs.socializacao = Math.min(100, a.needs.socializacao + 10)
+  state.counters.dialogue += 1
+  return {
+    id: `dlg_${state.counters.dialogue}`,
+    tick: state.clock.totalTicks,
+    ttlTicks: 3,
+    locationId: locId,
+    x: (a.x + v.x) / 2,
+    y: (a.y + v.y) / 2,
+    speakerId: a.id,
+    speakerName: a.firstName,
+    listenerId: v.id,
+    listenerName: v.firstName,
+    lines,
+    topic: 'Visita',
+    consequence: host ? 'Anfitrião e visitante conversaram' : 'Conheceram-se na aldeia',
+  }
+}
+
 /** Seleciona pares acordados no mesmo local e gera conversas com consequências reais */
 export function stepDialogues(state: WorldState): void {
   checkPendingPromises(state)
@@ -162,6 +250,7 @@ export function stepDialogues(state: WorldState): void {
   // e diálogos antigos não sobrevivem à entrada da noite nem a um
   // participante que entretanto foi dormir.
   const awake = new Set(state.residents.filter((r) => r.alive && !r.emigrated && r.statusIcon !== 'sleeping').map((r) => r.id))
+  for (const v of state.visitors) if (v.status === 'presente') awake.add(v.id)
   state.activeDialogues = state.activeDialogues
     .map((d) => ({ ...d, ttlTicks: d.ttlTicks - 1 }))
     .filter((d) => d.ttlTicks > 0 && awake.has(d.speakerId) && awake.has(d.listenerId))
@@ -178,24 +267,68 @@ export function stepDialogues(state: WorldState): void {
     byLocation.get(r.locationId)!.push(r)
   }
 
-  let dialoguesCreated = 0
-  const maxPerTick = 2
-
+  // Todos os pares possíveis em todos os locais, pontuados — sem a ordem
+  // dos residentes/locais decidir quem fala (era isso que concentrava os
+  // diálogos sempre nos mesmos, ex.: Rosa e Zé Manel).
+  const candidates: DialogueCandidate[] = []
   for (const [locId, group] of byLocation.entries()) {
-    if (group.length < 2 || dialoguesCreated >= maxPerTick) continue
-    const socialChance = locId === 'cafe' || locId === 'praca' ? 0.52 : locId === 'praia' ? 0.42 : 0.25
-    if (!chance(state, socialChance)) continue
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const weight = residentPairWeight(state, group[i], group[j], locId)
+        if (weight > 0) candidates.push({ a: group[i], b: group[j], visitor: null, locId, weight })
+      }
+    }
+    // Visitantes presentes conversam com quem está no mesmo local
+    for (const v of state.visitors) {
+      if (v.status !== 'presente' || v.locationId !== locId) continue
+      for (const r of group) {
+        const tick = state.clock.totalTicks
+        const lastTalk = Math.max(0, ...Object.values(r.relationships).map((x) => x.lastInteractionTick))
+        if (lastTalk > 0 && tick - lastTalk < PERSON_DIALOGUE_COOLDOWN) continue
+        candidates.push({
+          a: r,
+          b: null,
+          visitor: v,
+          locId,
+          weight: 16 + (v.hostResidentId === r.id ? 14 : 0) + Math.max(0, 60 - r.needs.socializacao) * 0.2,
+        })
+      }
+    }
+  }
+  if (candidates.length === 0) return
 
-    const a = pickOne(state, group)
-    const others = group.filter((r) => r.id !== a.id)
-    const b = pickOne(state, others)
-    const rel = ensureRelationship(a, b)
-    if (state.clock.totalTicks - rel.lastInteractionTick < 3) continue
+  const maxPerTick = 2
+  const usedPeople = new Set<string>()
+  const usedLocations = new Set<string>()
+  // Quem já está numa conversa ativa não entra noutra ao mesmo tempo
+  for (const d of state.activeDialogues) {
+    usedPeople.add(d.speakerId)
+    usedPeople.add(d.listenerId)
+  }
 
-    const dialogue = generateContextualDialogue(state, a, b, locId)
+  for (let n = 0; n < maxPerTick; n++) {
+    const pool = candidates.filter(
+      (c) => !usedPeople.has(c.a.id) && !usedPeople.has(c.b?.id ?? c.visitor!.id) && !usedLocations.has(c.locId)
+    )
+    if (pool.length === 0) break
+    // Probabilidade global de haver conversa neste tick (antes era por local)
+    if (!chance(state, n === 0 ? 0.85 : 0.55)) break
+    const chosen = weightedPick(state, pool.map((c) => ({ item: c, weight: c.weight })))
+    // Quem abre a conversa roda: nem sempre o mesmo a falar primeiro
+    const flip = chosen.b !== null && chance(state, 0.5)
+    const dialogue = chosen.visitor
+      ? generateVisitorDialogue(state, chosen.a, chosen.visitor, chosen.locId)
+      : generateContextualDialogue(
+          state,
+          flip ? chosen.b! : chosen.a,
+          flip ? chosen.a : chosen.b!,
+          chosen.locId
+        )
     state.activeDialogues.unshift(dialogue)
     if (state.activeDialogues.length > 6) state.activeDialogues.pop()
-    dialoguesCreated += 1
+    usedPeople.add(chosen.a.id)
+    usedPeople.add(chosen.b?.id ?? chosen.visitor!.id)
+    usedLocations.add(chosen.locId)
   }
 }
 

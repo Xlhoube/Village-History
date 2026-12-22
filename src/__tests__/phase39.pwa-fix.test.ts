@@ -15,6 +15,6 @@ describe('PWA instalável', () => {
   })
   it('SW regista já e guarda assets da 1.ª visita', () => {
     expect(pwa).toContain('CACHE_URLS'); expect(pwa).toContain('pwaDiagnostics')
-    expect(sw).toContain('aldeia-viva-v4'); expect(sw).toContain('CACHE_URLS')
+    expect(sw).toContain('aldeia-viva-v5'); expect(sw).toContain('CACHE_URLS')
   })
 })

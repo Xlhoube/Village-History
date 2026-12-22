@@ -179,7 +179,7 @@ export function stepTick(state: WorldState): void {
       title: `Hoje celebra-se ${holidayStarted}`,
       text: state.clock.holidayPostponed
         ? `As celebrações ao ar livre de ${holidayStarted} foram adiadas devido ao temporal.`
-        : `${state.villageName} veste-se a rigor para celebrar ${holidayStarted}.`,
+        : `${state.villageName} veste-se a rigor: as celebrações de ${holidayStarted} são na Praça da Aldeia.`,
       locationId: 'praca',
     })
   } else if (holidayPostponedNow && state.clock.activeHoliday) {

@@ -4,7 +4,7 @@
    - Restantes GET da mesma origem: stale-while-revalidate.
    - /api/* e não-GET: nunca cache.
    - CACHE_URLS: guarda assets já carregados p/ offline após 1.ª visita. */
-const CACHE = 'aldeia-viva-v4'
+const CACHE = 'aldeia-viva-v5'
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -36,4 +36,18 @@ self.addEventListener('fetch', (event) => {
     const network = fetch(event.request).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)) } return res }).catch(() => hit)
     return hit || network
   }))
+})
+/* Notificações locais de eventos especiais (sem servidor push):
+   tocar na notificação abre/foca a aldeia no diário. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = (event.notification.data && event.notification.data.url) || '/#diario'
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) { client.navigate(url).catch(() => {}); return client.focus() }
+      }
+      return self.clients.openWindow(url)
+    })
+  )
 })
