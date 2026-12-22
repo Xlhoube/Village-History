@@ -130,6 +130,34 @@ export const SCHEMA_STATEMENTS = [
    )`,
   `CREATE INDEX IF NOT EXISTS trocas_to_idx ON trocas (to_village, status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS trocas_from_idx ON trocas (from_village, created_at DESC)`,
+  // Web Push: par VAPID gerado pelo servidor quando não há env vars
+  // (a chave privada nunca sai daqui) + subscrições por aparelho/aldeia.
+  `CREATE TABLE IF NOT EXISTS push_config (
+     id INT PRIMARY KEY CHECK (id = 1),
+     public_key TEXT NOT NULL,
+     private_key TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+     endpoint_hash TEXT PRIMARY KEY,
+     village_id TEXT NOT NULL,
+     user_id TEXT,
+     endpoint TEXT NOT NULL,
+     p256dh TEXT NOT NULL,
+     auth TEXT NOT NULL,
+     prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS push_subs_village_idx ON push_subscriptions (village_id)`,
+  // Registo de envios: dedupe (mesmo evento 1x) + janela anti-spam.
+  `CREATE TABLE IF NOT EXISTS push_log (
+     village_id TEXT NOT NULL,
+     dedupe_key TEXT NOT NULL,
+     sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     PRIMARY KEY (village_id, dedupe_key)
+   )`,
+  `CREATE INDEX IF NOT EXISTS push_log_village_idx ON push_log (village_id, sent_at DESC)`,
 ]
 
 let schemaReady: Promise<void> | null = null

@@ -22,6 +22,18 @@ Estado guardado no browser (IndexedDB + localStorage), exportável/importável
 em JSON. PWA instalável e offline (service worker network-first nas
 navegações; `/api` nunca em cache).
 
+## Notificações push (app fechada)
+
+Web Push (VAPID) via `api/push.ts` + subscrições na Neon
+(`push_subscriptions`); eventos especiais detetados no servidor ao
+sincronizar a aldeia e propostas de outras aldeias notificam mesmo com a
+app fechada. Permissão só nas Definições; toggles por tipo, dedupe e
+anti-spam (máx. 4/15 min) no servidor; sem Neon, fallback para as
+notificações locais. Chaves VAPID: `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`
+(+ `VAPID_SUBJECT` opcional) nas Environment Variables da Vercel mandam;
+sem elas, o servidor gera um par na primeira utilização e guarda-o na
+Neon (`push_config`) — a chave privada nunca sai do servidor.
+
 ## Estado partilhado entre dispositivos (futuro, requer conta do dono)
 
 Hoje cada browser tem a sua aldeia. Para a mesma aldeia no telemóvel e PC,

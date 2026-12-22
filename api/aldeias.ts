@@ -39,6 +39,7 @@ import {
   tokenMatches,
   type SqlRunner,
 } from './_db.js'
+import { notifyVillageDiaryEvents } from './_push.js'
 
 const rateLimiter = new RateLimiter()
 const READ_LIMIT_PER_MIN = 60
@@ -52,6 +53,7 @@ interface VillageRow {
   state?: unknown
   public_snapshot?: unknown
   token_hash?: string
+  diary_ids?: unknown
 }
 
 function asVillageRow(row: Record<string, unknown> | undefined): VillageRow | null {
@@ -64,6 +66,7 @@ function asVillageRow(row: Record<string, unknown> | undefined): VillageRow | nu
     state: row.state,
     public_snapshot: row.public_snapshot,
     token_hash: typeof row.token_hash === 'string' ? row.token_hash : undefined,
+    diary_ids: row.diary_ids,
   }
 }
 
@@ -147,7 +150,9 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   const totalTicks = Math.floor((state.clock as { totalTicks: number }).totalTicks)
 
   const existing = asVillageRow((await run(
-    `SELECT a.id, a.owner_id, a.revision, a.total_ticks, u.token_hash
+    `SELECT a.id, a.owner_id, a.revision, a.total_ticks, u.token_hash,
+            (SELECT COALESCE(jsonb_agg(e->>'id'), '[]'::jsonb)
+               FROM jsonb_array_elements(a.state->'diary') e) AS diary_ids
        FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
       WHERE a.id = $1`,
     [villageId],
@@ -227,6 +232,17 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   await run(
     `UPDATE utilizadores SET last_seen_at = now() WHERE id = $1`, [ownerId],
   ).catch(() => undefined)
+
+  // Push de servidor: eventos especiais novos neste sync vão para as
+  // subscrições da aldeia (telemóvel com a app fechada incluído).
+  // Best-effort e com dedupe/anti-spam; 1.ª sincronização não notifica.
+  if (existing && Array.isArray(existing.diary_ids)) {
+    await notifyVillageDiaryEvents(
+      run, villageId, String(state.villageName).slice(0, 60),
+      new Set(existing.diary_ids.filter((x): x is string => typeof x === 'string')),
+      state,
+    )
+  }
 
   sendJson(res, 200, {
     ok: true, configured: true,
@@ -314,6 +330,12 @@ export async function handleAldeias(
       }
       await run(
         `DELETE FROM trocas WHERE from_village = $1 OR to_village = $1`, [id],
+      ).catch(() => undefined)
+      await run(
+        `DELETE FROM push_subscriptions WHERE village_id = $1`, [id],
+      ).catch(() => undefined)
+      await run(
+        `DELETE FROM push_log WHERE village_id = $1`, [id],
       ).catch(() => undefined)
       await run(`DELETE FROM aldeias WHERE id = $1`, [id])
       sendJson(res, 200, { ok: true, configured: true, deleted: id })

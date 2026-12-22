@@ -39,8 +39,44 @@ self.addEventListener('fetch', (event) => {
     return hit || network
   }))
 })
-/* Notificações locais de eventos especiais (sem servidor push):
-   tocar na notificação abre/foca a aldeia no diário. */
+/* Web Push de servidor (VAPID): eventos especiais e propostas de outras
+   aldeias chegam mesmo com a app fechada. O payload traz título/corpo/
+   tag/url; a tag é a mesma das notificações locais p/ não duplicar. */
+self.addEventListener('push', (event) => {
+  let data = {}
+  try { data = event.data ? event.data.json() : {} } catch { data = {} }
+  const title = typeof data.title === 'string' && data.title ? data.title : '🏘️ Aldeia Viva'
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof data.body === 'string' ? data.body : 'Há novidades na aldeia.',
+    tag: typeof data.tag === 'string' ? data.tag : 'aldeia-viva',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: typeof data.url === 'string' ? data.url : '/#diario' },
+  }))
+})
+/* O browser pode rodar a subscrição: recria com a chave pública atual e
+   avisa as janelas abertas para a registarem no servidor (a app também
+   refresca a subscrição ao abrir, com a permissão já concedida). */
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const res = await fetch('/api/push')
+      const data = await res.json()
+      if (!data || !data.publicKey) return
+      const padding = '='.repeat((4 - (data.publicKey.length % 4)) % 4)
+      const b64 = (data.publicKey + padding).replace(/-/g, '+').replace(/_/g, '/')
+      const raw = atob(b64)
+      const key = new Uint8Array(raw.length)
+      for (let i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i)
+      await self.registration.pushManager.subscribe({
+        userVisibleOnly: true, applicationServerKey: key,
+      })
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of clients) client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' })
+    } catch { /* a app re-subscreve ao abrir */ }
+  })())
+})
+/* Tocar na notificação (local ou push) abre/foca a aldeia no diário. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = (event.notification.data && event.notification.data.url) || '/#diario'

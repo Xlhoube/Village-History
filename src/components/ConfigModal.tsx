@@ -13,6 +13,10 @@ import {
   SPECIAL_EVENT_LABELS, storeNotificationPrefs,
   type NotificationPrefs, type SpecialEventType,
 } from '../notifications'
+import {
+  ensurePushSubscription, fetchPushPublicKey, pushSupported,
+  removePushSubscription, sendTestPush, syncPushPrefs,
+} from '../push'
 
 interface ConfigModalProps {
   world: WorldState
@@ -62,14 +66,46 @@ export function ConfigModal({
   // rascunho do modal — a permissão do browser também é imediata).
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => readNotificationPrefs())
   const [notifPermission, setNotifPermission] = useState(notificationPermission())
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [pushServer, setPushServer] = useState<boolean | null>(null)
+  useEffect(() => {
+    void fetchPushPublicKey().then((key) => setPushServer(key !== null)).catch(() => setPushServer(false))
+  }, [])
   const updateNotifPrefs = (prefs: NotificationPrefs) => {
     setNotifPrefs(prefs)
     storeNotificationPrefs(prefs)
+    // Toggles por tipo também mandam no servidor push.
+    if (prefs.enabled) void syncPushPrefs(world, prefs)
   }
   const enableNotifications = async () => {
+    // A permissão só é pedida aqui, nas Definições, por gesto do utilizador.
     const result = await requestNotificationPermission()
     setNotifPermission(result)
-    if (result === 'granted') updateNotifPrefs({ ...notifPrefs, enabled: true })
+    if (result !== 'granted') return
+    const prefs = { ...notifPrefs, enabled: true }
+    updateNotifPrefs(prefs)
+    const status = await ensurePushSubscription(world, prefs)
+    setPushMsg(status === 'ok'
+      ? '✅ Push do servidor ativo neste aparelho — chega mesmo com a app fechada.'
+      : status === 'local'
+        ? 'Servidor push indisponível — ficam as notificações locais (app aberta/segundo plano).'
+        : status === 'unsupported'
+          ? 'Este browser não suporta Web Push — ficam as notificações locais.'
+          : 'Não consegui registar o push agora — as notificações locais continuam ativas.')
+  }
+  const disableNotifications = () => {
+    updateNotifPrefs({ ...notifPrefs, enabled: false })
+    void removePushSubscription(world)
+    setPushMsg(null)
+  }
+  const testPush = async () => {
+    setPushMsg('A enviar teste…')
+    const { sent, status } = await sendTestPush(world)
+    setPushMsg(status === 'ok' && sent > 0
+      ? '✅ Teste enviado — deve chegar já, mesmo que feches a app.'
+      : status === 'local'
+        ? 'Servidor push indisponível — sem teste.'
+        : 'Teste não entregue — confirma que o push está ativo neste aparelho.')
   }
   useEffect(() => { void fetchBrainStatus().then(setBrain).catch(() => setBrain(null)) }, [])
 
@@ -283,7 +319,7 @@ export function ConfigModal({
                   <input type="checkbox" checked={notifPrefs.enabled && notifPermission === 'granted'}
                     onChange={(e) => e.target.checked
                       ? void enableNotifications()
-                      : updateNotifPrefs({ ...notifPrefs, enabled: false })} />
+                      : disableNotifications()} />
                   Avisar-me de casamentos, nascimentos, falecimentos, nova casa e nova empresa
                 </label>
                 {(Object.keys(SPECIAL_EVENT_LABELS) as SpecialEventType[]).map((type) => (
@@ -297,9 +333,18 @@ export function ConfigModal({
                   </label>
                 ))}
                 <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-                  Notificações locais, sem servidor: chegam com a app aberta ou em segundo plano
-                  (não com a app totalmente fechada). Eventos em rajada são agrupados num resumo.
+                  {pushServer
+                    ? 'Push do servidor ligado: casamentos, nascimentos, falecimentos, nova casa/empresa e propostas de outras aldeias chegam mesmo com a app totalmente fechada. Eventos em rajada são agrupados num resumo (máx. 4 por 15 min).'
+                    : 'Servidor push indisponível: notificações locais, com a app aberta ou em segundo plano. Eventos em rajada são agrupados num resumo.'}
                 </span>
+                {notifPrefs.enabled && notifPermission === 'granted' && pushSupported() && (
+                  <button type="button" className="btn" onClick={() => void testPush()}>
+                    🔔 Enviar notificação de teste
+                  </button>
+                )}
+                {pushMsg && (
+                  <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{pushMsg}</span>
+                )}
               </>
             )}
           </div>

@@ -19,7 +19,8 @@ import { isAiEnabled, requestAiDialogue, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
-import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
+import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
+import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
 import {
   decodePairingCode, encodePairingCode, ensureIdentity, fetchExchangeInbox,
@@ -199,6 +200,28 @@ export function App() {
       cloudBusyRef.current = false
     }
   }, [showNotice])
+
+  // Push de servidor: com permissão já concedida e preferência ativa,
+  // refresca a subscrição em silêncio (nunca pede permissão aqui).
+  const pushRefreshedRef = useRef(false)
+  useEffect(() => {
+    if (!world || pushRefreshedRef.current) return
+    pushRefreshedRef.current = true
+    const prefs = readNotificationPrefs()
+    if (prefs.enabled && notificationPermission() === 'granted') {
+      void ensurePushSubscription(world, prefs).catch(() => undefined)
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
+        const current = readNotificationPrefs()
+        if (current.enabled && notificationPermission() === 'granted') {
+          void ensurePushSubscription(world, current).catch(() => undefined)
+        }
+      }
+    }
+    navigator.serviceWorker?.addEventListener('message', onSwMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onSwMessage)
+  }, [world])
 
   // Atualizar título do browser quando o utilizador renomeia a aldeia
   useEffect(() => {
@@ -613,9 +636,9 @@ export function App() {
     applyMusicPrefs(choices.music, false)
     const prefs = readNotificationPrefs()
     storeNotificationPrefs({ ...prefs, enabled: choices.notifications })
-    if (choices.notifications && 'Notification' in window && Notification.permission === 'default') {
-      try { await Notification.requestPermission() } catch { /* fica desligado no browser */ }
-    }
+    // A permissão de notificações só é pedida nas Definições; aqui fica
+    // só a preferência guardada. Se já estiver concedida, o refresh
+    // silencioso do push trata do registo no servidor.
     await clearSavedWorld()
     // Nova aldeia = nova linha na nuvem (mesmo utilizador, outro id).
     if (cloudIdentityRef.current) {

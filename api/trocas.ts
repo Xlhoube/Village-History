@@ -22,6 +22,7 @@ import {
   ensureSchema, isDbConfigured, isValidId, isValidToken, neonRunner,
   tokenMatches, type SqlRunner,
 } from './_db.js'
+import { notifyVillageExchange } from './_push.js'
 
 const rateLimiter = new RateLimiter()
 const READ_LIMIT_PER_MIN = 60
@@ -245,6 +246,8 @@ async function handlePropose(
      VALUES ($1,$2,$3,$4,$5::jsonb)`,
     [id, villageId, input.toVillageId, input.kind, JSON.stringify(input.payload)],
   )
+  // A recetora pode estar com a app fechada: push de servidor avisa-a.
+  await notifyVillageExchange(run, input.toVillageId, me.name, input.kind, id)
   sendJson(res, 200, {
     ok: true, configured: true, exchangeId: id,
     toVillageName: String(target.name ?? ''),

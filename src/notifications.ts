@@ -1,9 +1,10 @@
-/* Notificações locais de eventos especiais da aldeia.
-   Sem servidor push: a app (aberta ou em segundo plano) deteta entradas
-   novas do Diário e mostra notificações via service worker
-   (registration.showNotification — obrigatório no Android/PWA) ou, em
-   fallback, via Notification API. A permissão só é pedida a partir do
-   botão nas Definições, nunca ao abrir a app. */
+/* Notificações de eventos especiais da aldeia.
+   Duas vias, mesma tag (o sistema substitui, não duplica):
+   - servidor Web Push (src/push.ts + api/push.ts): chega mesmo com a
+     app fechada, a partir dos eventos detetados ao sincronizar;
+   - locais (este ficheiro): fallback com a app aberta/segundo plano,
+     via service worker ou Notification API.
+   A permissão só é pedida a partir do botão nas Definições. */
 
 import type { DiaryEntry } from './types/simulation'
 
