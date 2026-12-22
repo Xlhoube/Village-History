@@ -22,6 +22,7 @@ import {
   saveWorldSync,
 } from './engine/persistence'
 import { isAiEnabled, requestAiDialogue } from './engine/aiBrain'
+import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
 import type {
@@ -72,6 +73,7 @@ export function App() {
     }
   })
   const [notice, setNotice] = useState<string | null>(null)
+  const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference())
   const [aiLines, setAiLines] = useState<Record<string, string>>({})
   const aiTriedRef = useRef<Set<string>>(new Set())
 
@@ -91,6 +93,17 @@ export function App() {
       document.title = `Aldeia Viva — ${world.villageName}`
     }
   }, [world?.villageName])
+
+  // Tema claro/escuro/sistema: aplicar, persistir e seguir o sistema em «sistema»
+  useEffect(() => {
+    applyTheme(theme)
+    storeThemePreference(theme)
+    if (theme !== 'sistema' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => applyTheme('sistema', mq.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [theme])
 
   // Persistir quem estamos a seguir (sobrevive a recarregar a página)
   useEffect(() => {
@@ -337,6 +350,8 @@ export function App() {
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
         onOpenDestiny={() => setDestinyOpen(true)}
+        theme={theme}
+        onThemeChange={setTheme}
       />
 
       <nav className="nav-tabs" aria-label="Secções da aldeia">

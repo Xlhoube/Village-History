@@ -1,6 +1,7 @@
 import { Calendar, Camera, ScrollText } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import type { DiaryCategory, WorldState } from '../types/simulation'
+import { groupDiaryEntries, visitorGroupSummary } from '../engine/diaryGroups'
+import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 
 interface DiaryPanelProps {
   world: WorldState
@@ -29,6 +30,14 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
   const [year, setYear] = useState<string>('todos')
   const [residentId, setResidentId] = useState<string>('todos')
   const [summaryDate, setSummaryDate] = useState<string>('')
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
+  const toggleGroup = (id: string) =>
+    setOpenGroups((curr) => {
+      const next = new Set(curr)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   const years = useMemo(() => {
     const set = new Set(world.diary.map((d) => d.year))
@@ -48,10 +57,47 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
     })
   }, [world.diary, category, year, residentId, query])
 
+  // Chegadas/partidas do mesmo dia juntas (só apresentação; filtros já aplicados)
+  const listItems = useMemo(() => groupDiaryEntries(filtered), [filtered])
+
   const filteredSummaries = useMemo(() => {
     if (!summaryDate) return world.dailySummaries
     return world.dailySummaries.filter((s) => s.dateKey === summaryDate)
   }, [world.dailySummaries, summaryDate])
+
+  const residentLinks = (entry: DiaryEntry) =>
+    entry.residentIds.length > 0 ? (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem' }}>
+        {entry.residentIds.map((rid) => {
+          const res = world.residents.find((r) => r.id === rid)
+          if (!res) return null
+          return (
+            <button key={rid} type="button" className="link-btn" onClick={() => onSelectResident(rid)}>
+              {res.firstName}
+            </button>
+          )
+        })}
+      </div>
+    ) : null
+
+  const renderEntry = (entry: DiaryEntry) => (
+    <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''} ${entry.category === 'destino' ? 'destiny-entry' : ''}`}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className={`badge ${entry.category === 'destino' ? 'warm' : entry.isMilestone ? 'blue' : ''}`}>
+            {CATEGORY_LABELS[entry.category]}
+          </span>
+          <strong>{entry.title}</strong>
+        </div>
+        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+          {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
+          {String(entry.hour).padStart(2, '0')}:00
+        </span>
+      </div>
+      <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
+      {residentLinks(entry)}
+    </article>
+  )
 
   return (
     <div>
@@ -110,36 +156,49 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
               <div style={{marginTop:10}}><button type="button" className="btn" onClick={() => { setQuery(''); setCategory('todos'); setYear('todos'); setResidentId('todos') }}>Limpar filtros</button></div>
             </div>
           ) : (
-            filtered.slice(0, 140).map((entry) => (
-              <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''} ${entry.category === 'destino' ? 'destiny-entry' : ''}`}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className={`badge ${entry.category === 'destino' ? 'warm' : entry.isMilestone ? 'blue' : ''}`}>
-                      {CATEGORY_LABELS[entry.category]}
+            listItems.slice(0, 140).map((item) => {
+              if (item.kind === 'entrada') return renderEntry(item.entry)
+              const open = openGroups.has(item.id)
+              const summary = visitorGroupSummary(item)
+              return (
+                <article key={item.id} className="diary-entry">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className="badge">{CATEGORY_LABELS.visitante}</span>
+                      <strong>Visitantes: {summary}</strong>
+                    </div>
+                    <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+                      {String(item.day).padStart(2, '0')}/{String(item.month).padStart(2, '0')}/{item.year}
                     </span>
-                    <strong>{entry.title}</strong>
                   </div>
-                  <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                    {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
-                    {String(entry.hour).padStart(2, '0')}:00
-                  </span>
-                </div>
-                <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
-                {entry.residentIds.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem' }}>
-                    {entry.residentIds.map((rid) => {
-                      const res = world.residents.find((r) => r.id === rid)
-                      if (!res) return null
-                      return (
-                        <button key={rid} type="button" className="link-btn" onClick={() => onSelectResident(rid)}>
-                          {res.firstName}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </article>
-            ))
+                  <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    {item.entries.map((e) => e.title).join(' · ')}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-expanded={open}
+                    aria-label={`${open ? 'Fechar' : 'Ver'} detalhes dos visitantes de ${String(item.day).padStart(2, '0')}/${String(item.month).padStart(2, '0')}/${item.year}: ${summary}`}
+                    onClick={() => toggleGroup(item.id)}
+                  >
+                    {open ? 'Fechar detalhes' : `Ver detalhes (${item.entries.length})`}
+                  </button>
+                  {open && (
+                    <ul className="diary-group-list">
+                      {item.entries.map((entry) => (
+                        <li key={entry.id}>
+                          <strong>
+                            {String(entry.hour).padStart(2, '0')}:00 — {entry.title}
+                          </strong>
+                          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</div>
+                          {residentLinks(entry)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              )
+            })
           )}
         </>
       )}

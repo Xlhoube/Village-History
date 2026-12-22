@@ -2,6 +2,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -10,6 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { WorldState } from '../types/simulation'
+import { summarizeSeries } from './statsSummary'
 
 interface StatsPanelProps {
   world: WorldState
@@ -26,6 +28,16 @@ export function StatsPanel({ world }: StatsPanelProps) {
   // Limitar pontos desenhados para fluidez
   const raw = world.statsHistory
   const data = raw.length > 120 ? raw.filter((_, idx) => idx % Math.ceil(raw.length / 120) === 0 || idx === raw.length - 1) : raw
+
+  const summaries = {
+    population: summarizeSeries(raw, 'population', 'Residentes'),
+    avgWealth: summarizeSeries(raw, 'avgWealth', 'Riqueza média', '€'),
+    happinessHealth:
+      summarizeSeries(raw, 'avgHappiness', 'Felicidade média', '%') +
+      ' ' +
+      summarizeSeries(raw, 'avgHealth', 'Saúde média', '%'),
+    circulation: summarizeSeries(raw, 'totalCashCirculation', 'Circulação monetária diária', '€'),
+  }
 
   return (
     <div>
@@ -60,7 +72,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
       <div className="charts-grid">
         <div className="card">
           <h3 className="panel-title" style={{ fontSize: '1rem' }}>Evolução da População</h3>
-          <div className="chart-box">
+          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.population}`}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
@@ -71,11 +83,12 @@ export function StatsPanel({ world }: StatsPanelProps) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          <p className="chart-summary">{summaries.population}</p>
         </div>
 
         <div className="card">
           <h3 className="panel-title" style={{ fontSize: '1rem' }}>Riqueza Média (€)</h3>
-          <div className="chart-box">
+          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.avgWealth}`}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
@@ -86,27 +99,30 @@ export function StatsPanel({ world }: StatsPanelProps) {
               </LineChart>
             </ResponsiveContainer>
           </div>
+          <p className="chart-summary">{summaries.avgWealth}</p>
         </div>
 
         <div className="card">
           <h3 className="panel-title" style={{ fontSize: '1rem' }}>Felicidade & Saúde Médias (%)</h3>
-          <div className="chart-box">
+          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.happinessHealth}`}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                 <Tooltip />
+                <Legend />
                 <Line isAnimationActive={false} type="monotone" dataKey="avgHappiness" name="Felicidade (%)" stroke="#c78b1e" strokeWidth={2} dot={false} />
                 <Line isAnimationActive={false} type="monotone" dataKey="avgHealth" name="Saúde (%)" stroke="#1f5c99" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
+          <p className="chart-summary">{summaries.happinessHealth}</p>
         </div>
 
         <div className="card">
           <h3 className="panel-title" style={{ fontSize: '1rem' }}>Circulação Monetária Diária (€)</h3>
-          <div className="chart-box">
+          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.circulation}`}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
@@ -117,6 +133,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          <p className="chart-summary">{summaries.circulation}</p>
         </div>
       </div>
     </div>

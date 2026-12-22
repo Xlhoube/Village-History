@@ -869,8 +869,35 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{transition:none !important; animation:none !important; scroll-behavior:auto !important}
 }
+/* Tema escuro: manual (data-theme="escuro", posto pelo script anti-flash/App)
+   ou do sistema quando ainda não há data-theme. Os dois blocos têm de ficar
+   iguais — há um teste que os compara (phase15). */
+:root[data-theme="escuro"]{
+  color-scheme: dark;
+  --bg-page:#141a21; --bg-surface:#1c242e; --bg-elevated:#232e3a; --bg-muted:#2b3745;
+  --border:#374657; --border-strong:#4d6178;
+  --text-primary:#eef3f7; --text-secondary:#b9c6d2; --text-muted:#9fb0c0;
+  --azulejo:#6db3e8; --azulejo-dark:#9cccf2; --azulejo-soft:#1d3448;
+  --terracota:#eda07e; --terracota-soft:#3d2a22;
+  --pinhal:#7fc9a4; --pinhal-soft:#20362c;
+  --ouro:#e3b95e; --ouro-soft:#3a311d;
+  --perigo:#f1948a; --perigo-soft:#3d2321;
+  --focus-ring:#f0b429;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35); --shadow-md:0 8px 24px rgba(0,0,0,.45);
+}
+:root[data-theme="escuro"] .event-banner,:root[data-theme="escuro"] .zoom-btn{background:rgba(28,36,46,.94); color:var(--text-primary)}
+:root[data-theme="escuro"] .zoom-btn:hover{background:var(--bg-elevated)}
+:root[data-theme="escuro"] .diary-entry.milestone{background:#1d2b3a}
+:root[data-theme="escuro"] .diary-entry.destiny-entry{background:#332b18}
+:root[data-theme="escuro"] .newspaper-sheet{background:#202833}
+:root[data-theme="escuro"] .onboarding-banner{border-color:var(--border-strong)}
+:root[data-theme="escuro"] .destiny-btn{color:var(--ouro); border-color:var(--border-strong)}
+:root[data-theme="escuro"] .metric-chip.holiday{color:var(--ouro); border-color:var(--border-strong)}
+:root[data-theme="escuro"] .btn.primary{color:#0e2233}
+:root[data-theme="escuro"] .speed-btn.active{color:#0e2233}
+:root[data-theme="escuro"] .theme-btn.active{color:#0e2233}
 @media (prefers-color-scheme: dark){
-  :root{
+  :root:not([data-theme]){
     color-scheme: dark;
     --bg-page:#141a21; --bg-surface:#1c242e; --bg-elevated:#232e3a; --bg-muted:#2b3745;
     --border:#374657; --border-strong:#4d6178;
@@ -883,16 +910,24 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
     --focus-ring:#f0b429;
     --shadow-sm:0 1px 2px rgba(0,0,0,.35); --shadow-md:0 8px 24px rgba(0,0,0,.45);
   }
-  .event-banner,.zoom-btn{background:rgba(28,36,46,.94); color:var(--text-primary)}
-  .zoom-btn:hover{background:var(--bg-elevated)}
-  .diary-entry.milestone{background:#1d2b3a}
-  .diary-entry.destiny-entry{background:#332b18}
-  .newspaper-sheet{background:#202833}
-  .onboarding-banner{border-color:var(--border-strong)}
-  .destiny-btn{color:var(--ouro); border-color:var(--border-strong)}
-  .metric-chip.holiday{color:var(--ouro); border-color:var(--border-strong)}
-  .btn.primary{color:#0e2233}
-  .speed-btn.active{color:#0e2233}
+  :root:not([data-theme]) .event-banner,:root:not([data-theme]) .zoom-btn{background:rgba(28,36,46,.94); color:var(--text-primary)}
+  :root:not([data-theme]) .zoom-btn:hover{background:var(--bg-elevated)}
+  :root:not([data-theme]) .diary-entry.milestone{background:#1d2b3a}
+  :root:not([data-theme]) .diary-entry.destiny-entry{background:#332b18}
+  :root:not([data-theme]) .newspaper-sheet{background:#202833}
+  :root:not([data-theme]) .onboarding-banner{border-color:var(--border-strong)}
+  :root:not([data-theme]) .destiny-btn{color:var(--ouro); border-color:var(--border-strong)}
+  :root:not([data-theme]) .metric-chip.holiday{color:var(--ouro); border-color:var(--border-strong)}
+  :root:not([data-theme]) .btn.primary{color:#0e2233}
+  :root:not([data-theme]) .speed-btn.active{color:#0e2233}
+  :root:not([data-theme]) .theme-btn.active{color:#0e2233}
 }
+/* Alternância de tema (TopBar) + grupo de visitantes (Diário) + resumo de gráfico */
+.theme-bar{display:inline-flex; gap:2px; padding:2px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-muted)}
+.theme-btn{display:inline-flex; align-items:center; gap:4px; min-height:36px; padding:4px 8px; border:0; border-radius:4px; background:transparent; color:var(--text-secondary); font:inherit; font-size:.78rem; font-weight:600; cursor:pointer}
+.theme-btn:hover{color:var(--text-primary)}
+.theme-btn.active{background:var(--azulejo); color:#fff}
+.diary-group-list{margin:6px 0 2px; padding-left:18px; display:grid; gap:8px}
+.chart-summary{margin:8px 0 0; font-size:.8rem; color:var(--text-secondary)}
 
 .map-viewport, .family-canvas { touch-action: none; }

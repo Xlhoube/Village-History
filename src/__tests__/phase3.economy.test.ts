@@ -77,9 +77,14 @@ describe('Fase 3 — Serviços Básicos e Economia Local', () => {
     const mercado = state.services.find((s) => s.id === 'srv_mercado')!
     expect(mercado.isOpen).toBe(true)
 
-    // Dona do mercado (Maria Nunes, res_7) adoece
+    // Dona do mercado (Maria Nunes, res_7) adoece: leve (gravidade 1) não
+    // fecha o serviço (ronda 5); grave (gravidade 2) fecha.
     const maria = state.residents.find((r) => r.id === 'res_7')!
     maria.isSick = true
+    maria.sicknessSeverity = 1
+    stepEconomy(state, false)
+    expect(mercado.isOpen).toBe(true)
+    maria.sicknessSeverity = 2
     stepEconomy(state, false)
     expect(mercado.isOpen).toBe(false)
     expect(mercado.closedReason).toContain('doente')

@@ -5,6 +5,8 @@ import {
   CloudRain,
   Download,
   FastForward,
+  Monitor,
+  Moon,
   Pause,
   Play,
   Settings,
@@ -17,6 +19,7 @@ import {
 import { DAY_PHASE_LABELS, formatDateShort, formatHour, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { SimSpeed, WorldState } from '../types/simulation'
+import { THEME_OPTIONS, type ThemePreference } from '../theme'
 
 interface TopBarProps {
   world: WorldState
@@ -27,6 +30,8 @@ interface TopBarProps {
   onOpenImport: () => void
   onOpenConfig: () => void
   onOpenDestiny: () => void
+  theme: ThemePreference
+  onThemeChange: (theme: ThemePreference) => void
 }
 
 function WeatherIcon({ condition }: { condition: WorldState['weather']['condition'] }) {
@@ -57,6 +62,8 @@ export function TopBar({
   onOpenImport,
   onOpenConfig,
   onOpenDestiny,
+  theme,
+  onThemeChange,
 }: TopBarProps) {
   const { clock, weather } = world
   const timeModeLabel =
@@ -145,6 +152,22 @@ export function TopBar({
           <Upload size={13} />
           <span className="btn-label">Importar</span>
         </button>
+        <div className="theme-bar" role="group" aria-label="Tema da página">
+          {THEME_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
+              aria-pressed={theme === opt.value}
+              aria-label={`Tema ${opt.label.toLowerCase()}`}
+              title={`Tema ${opt.label.toLowerCase()}`}
+              onClick={() => onThemeChange(opt.value)}
+            >
+              {opt.value === 'sistema' ? <Monitor size={13} /> : opt.value === 'claro' ? <Sun size={13} /> : <Moon size={13} />}
+              <span className="btn-label">{opt.label}</span>
+            </button>
+          ))}
+        </div>
         <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar" aria-label="Definições e reiniciar">
           <Settings size={13} />
           <span className="btn-label">Definições</span>
