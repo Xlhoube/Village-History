@@ -1,0 +1,290 @@
+// Aldeia Viva — /api/aldeias (rede multi-aldeia, Neon)
+//
+// GET  /api/aldeias                 -> { configured, villages: [resumos] }
+// GET  /api/aldeias?id=<id>         -> { configured, village: snapshot público }
+// GET  /api/aldeias?id=<id>&full=1  -> estado completo (header x-village-token)
+// POST /api/aldeias { userId, villageId, token, baseRevision, state }
+//      -> guarda/atualiza a aldeia (cria utilizador+aldeia na 1.ª vez;
+//         depois exige o mesmo token). 409 se outro aparelho gravou
+//         entretanto uma revisão mais recente com mais progresso.
+//
+// Segurança: mesma verificação de origem da API de IA, rate limit por IP,
+// validação defensiva do estado, teto de tamanho, token só em hash.
+// Sem DATABASE_URL: configured:false e a app continua 100% local.
+
+import {
+  clientIp,
+  getBrainConfig,
+  headerValue,
+  isRequestAllowed,
+  RateLimiter,
+  readJsonBody,
+  sendJson,
+  type ApiRequest,
+  type ApiResponse,
+} from './_brain.js'
+import {
+  biomeOf,
+  ensureSchema,
+  hashToken,
+  isDbConfigured,
+  isValidId,
+  isValidToken,
+  MAX_CLOUD_STATE_BYTES,
+  neonRunner,
+  parseSaveInput,
+  populationOf,
+  publicSnapshot,
+  summaryFromRow,
+  tokenMatches,
+  type SqlRunner,
+} from './_db.js'
+
+const rateLimiter = new RateLimiter()
+const READ_LIMIT_PER_MIN = 60
+const WRITE_LIMIT_PER_MIN = 30
+
+interface VillageRow {
+  id: string
+  owner_id: string
+  revision: number
+  total_ticks: number
+  state?: unknown
+  public_snapshot?: unknown
+  token_hash?: string
+}
+
+function asVillageRow(row: Record<string, unknown> | undefined): VillageRow | null {
+  if (!row || typeof row.id !== 'string') return null
+  return {
+    id: row.id,
+    owner_id: String(row.owner_id ?? ''),
+    revision: Number(row.revision) || 0,
+    total_ticks: Number(row.total_ticks) || 0,
+    state: row.state,
+    public_snapshot: row.public_snapshot,
+    token_hash: typeof row.token_hash === 'string' ? row.token_hash : undefined,
+  }
+}
+
+async function handleList(run: SqlRunner, res: ApiResponse): Promise<void> {
+  const { rows } = await run(
+    `SELECT id, name, biome, population, specialties, lacks,
+            layout_fingerprint, updated_at
+       FROM aldeias ORDER BY updated_at DESC LIMIT 100`,
+  )
+  sendJson(res, 200, { ok: true, configured: true, villages: rows.map(summaryFromRow) })
+}
+
+async function handleGetOne(
+  run: SqlRunner, req: ApiRequest, res: ApiResponse, id: string, full: boolean,
+): Promise<void> {
+  if (!full) {
+    const { rows } = await run(
+      `SELECT public_snapshot, updated_at FROM aldeias WHERE id = $1`,
+      [id],
+    )
+    const row = rows[0]
+    if (!row) {
+      sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
+      return
+    }
+    sendJson(res, 200, {
+      ok: true, configured: true,
+      village: row.public_snapshot,
+      updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
+    })
+    return
+  }
+
+  const token = headerValue(req, 'x-village-token')
+  if (!isValidToken(token)) {
+    sendJson(res, 401, { ok: false, configured: true, error: 'token_required' })
+    return
+  }
+  const { rows } = await run(
+    `SELECT a.id, a.owner_id, a.revision, a.total_ticks, a.state, u.token_hash
+       FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
+      WHERE a.id = $1`,
+    [id],
+  )
+  const village = asVillageRow(rows[0])
+  if (!village) {
+    sendJson(res, 404, { ok: false, configured: true, error: 'not_found' })
+    return
+  }
+  if (!village.token_hash || !tokenMatches(token, village.token_hash)) {
+    sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+    return
+  }
+  sendJson(res, 200, {
+    ok: true, configured: true,
+    villageId: village.id, ownerId: village.owner_id,
+    revision: village.revision, totalTicks: village.total_ticks,
+    state: village.state,
+  })
+}
+
+async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Promise<void> {
+  const body = readJsonBody(req, MAX_CLOUD_STATE_BYTES + 65_536)
+  if (!body) {
+    sendJson(res, 413, { ok: false, configured: true, error: 'body_too_large_or_invalid' })
+    return
+  }
+  const input = parseSaveInput(body)
+  if (!input) {
+    sendJson(res, 400, { ok: false, configured: true, error: 'invalid_save' })
+    return
+  }
+  const { userId, villageId, token, baseRevision, state } = input
+  const tokenHash = hashToken(token)
+  const totalTicks = Math.floor((state.clock as { totalTicks: number }).totalTicks)
+
+  const existing = asVillageRow((await run(
+    `SELECT a.id, a.owner_id, a.revision, a.total_ticks, u.token_hash
+       FROM aldeias a JOIN utilizadores u ON u.id = a.owner_id
+      WHERE a.id = $1`,
+    [villageId],
+  )).rows[0])
+
+  if (existing) {
+    if (!existing.token_hash || !tokenMatches(token, existing.token_hash)) {
+      sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+      return
+    }
+    // Outro aparelho gravou entretanto e vai à frente: não esmagar.
+    if (
+      baseRevision !== null &&
+      existing.revision > baseRevision &&
+      existing.total_ticks > totalTicks
+    ) {
+      sendJson(res, 409, {
+        ok: false, configured: true, error: 'conflict',
+        revision: existing.revision, totalTicks: existing.total_ticks,
+      })
+      return
+    }
+  } else {
+    // Utilizador novo, ou o mesmo utilizador a fundar outra aldeia:
+    // se o id já existe, o token tem de ser o mesmo.
+    const user = (await run(
+      `SELECT id, token_hash FROM utilizadores WHERE id = $1`, [userId],
+    )).rows[0]
+    if (user && typeof user.token_hash === 'string' && !tokenMatches(token, user.token_hash)) {
+      sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+      return
+    }
+    if (!user) {
+      await run(
+        `INSERT INTO utilizadores (id, token_hash) VALUES ($1, $2)
+         ON CONFLICT (id) DO NOTHING`,
+        [userId, tokenHash],
+      )
+    }
+  }
+
+  const profile = (state.villageProfile ?? {}) as Record<string, unknown>
+  const snapshot = publicSnapshot(state)
+  const ownerId = existing?.owner_id ?? userId
+  const { rows } = await run(
+    `INSERT INTO aldeias
+       (id, owner_id, name, biome, population, layout_seed, layout_fingerprint,
+        specialties, lacks, state, public_snapshot, revision, total_ticks, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,1,$12,now())
+     ON CONFLICT (id) DO UPDATE SET
+       name = EXCLUDED.name, biome = EXCLUDED.biome,
+       population = EXCLUDED.population,
+       layout_seed = EXCLUDED.layout_seed,
+       layout_fingerprint = EXCLUDED.layout_fingerprint,
+       specialties = EXCLUDED.specialties, lacks = EXCLUDED.lacks,
+       state = EXCLUDED.state, public_snapshot = EXCLUDED.public_snapshot,
+       revision = aldeias.revision + 1,
+       total_ticks = EXCLUDED.total_ticks, updated_at = now()
+     RETURNING revision`,
+    [
+      villageId,
+      ownerId,
+      String(state.villageName).slice(0, 60),
+      biomeOf(state),
+      populationOf(state),
+      typeof profile.layoutSeed === 'number' ? Math.floor(profile.layoutSeed) : null,
+      typeof profile.layoutFingerprint === 'string' ? profile.layoutFingerprint.slice(0, 80) : null,
+      JSON.stringify(snapshot.specialties ?? []),
+      JSON.stringify(snapshot.lacks ?? []),
+      JSON.stringify(state),
+      JSON.stringify(snapshot),
+      totalTicks,
+    ],
+  )
+  await run(
+    `UPDATE utilizadores SET last_seen_at = now() WHERE id = $1`, [ownerId],
+  ).catch(() => undefined)
+
+  sendJson(res, 200, {
+    ok: true, configured: true,
+    villageId, revision: Number(rows[0]?.revision) || (existing ? existing.revision + 1 : 1),
+    totalTicks,
+  })
+}
+
+export async function handleAldeias(
+  req: ApiRequest, res: ApiResponse, runOverride?: SqlRunner | null,
+): Promise<void> {
+  const config = getBrainConfig()
+  if (!isRequestAllowed(req, config)) {
+    sendJson(res, 403, { ok: false, error: 'forbidden_origin' })
+    return
+  }
+  const run = runOverride !== undefined ? runOverride : neonRunner()
+  if (!run || (runOverride === undefined && !isDbConfigured())) {
+    // Fallback local: a app sabe que a nuvem não está ligada e segue local.
+    if (req.method === 'GET') {
+      sendJson(res, 200, { ok: true, configured: false, villages: [] })
+    } else {
+      sendJson(res, 200, { ok: false, configured: false, error: 'db_not_configured' })
+    }
+    return
+  }
+
+  const isWrite = req.method === 'POST'
+  if (!rateLimiter.allow(
+    `${clientIp(req)}:${isWrite ? 'w' : 'r'}`,
+    isWrite ? WRITE_LIMIT_PER_MIN : READ_LIMIT_PER_MIN,
+  )) {
+    sendJson(res, 429, { ok: false, configured: true, error: 'rate_limited' })
+    return
+  }
+
+  try {
+    await ensureSchema(run)
+    if (req.method === 'GET') {
+      const url = new URL(
+        typeof (req as unknown as { url?: string }).url === 'string' ? (req as unknown as { url: string }).url : '/api/aldeias',
+        'http://aldeia.local',
+      )
+      const id = url.searchParams.get('id')
+      if (id) {
+        if (!isValidId(id)) {
+          sendJson(res, 400, { ok: false, configured: true, error: 'invalid_id' })
+          return
+        }
+        await handleGetOne(run, req, res, id, url.searchParams.get('full') === '1')
+      } else {
+        await handleList(run, res)
+      }
+      return
+    }
+    if (req.method === 'POST') {
+      await handleSave(run, req, res)
+      return
+    }
+    sendJson(res, 405, { ok: false, configured: true, error: 'method_not_allowed' })
+  } catch {
+    // Sem detalhes internos (nem a connection string) para o cliente.
+    sendJson(res, 502, { ok: false, configured: true, error: 'db_unavailable' })
+  }
+}
+
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+  await handleAldeias(req, res)
+}

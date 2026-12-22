@@ -1,10 +1,13 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
 // ou fundar uma nova (nome, bioma, habitantes, dificuldade e opções).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bell, Music, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
 import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
 import { BIOMES, DIFFICULTIES, biomeById } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
+import {
+  fetchCloudVillageVisit, listCloudVillages, type CloudVillageSummary,
+} from '../engine/cloud'
 import { VisitVillage } from './VisitVillage'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { readNotificationPrefs } from '../notifications'
@@ -27,6 +30,9 @@ interface Props {
   onThemeChange: (t: ThemePreference) => void
   onContinue: () => void
   onCreate: (choices: SetupChoices) => void
+  cloudPairingCode?: string | null
+  onLinkCode?: (code: string) => Promise<string | null>
+  currentVillageId?: string
 }
 
 const TEMPERAMENTS: { value: Temperament; label: string }[] = [
@@ -35,7 +41,7 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
   { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
 ]
 
-export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate }: Props) {
+export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId }: Props) {
   const [open, setOpen] = useState(!hasSave)
   const [name, setName] = useState('Valadares')
   const [biome, setBiome] = useState<BiomeId>('costa')
@@ -46,6 +52,34 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
   const def = biomeById(biome)
   const [visiting, setVisiting] = useState<NeighborVillage | null>(null)
   const neighbors = generateNeighborVillages()
+  // Aldeias reais da rede (Neon). Sem nuvem ou ainda sem aldeias,
+  // ficam as vizinhas procedurais como antes.
+  const [cloudVillages, setCloudVillages] = useState<CloudVillageSummary[]>([])
+  const [cloudConfigured, setCloudConfigured] = useState<boolean | null>(null)
+  const [linkCode, setLinkCode] = useState('')
+  const [linkError, setLinkError] = useState<string | null>(null)
+  const [linking, setLinking] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void listCloudVillages().then((result) => {
+      if (!alive) return
+      setCloudConfigured(result.configured)
+      setCloudVillages(result.villages.filter((v) => v.id !== currentVillageId))
+    })
+    return () => { alive = false }
+  }, [currentVillageId])
+  const visitCloud = async (summary: CloudVillageSummary) => {
+    const village = await fetchCloudVillageVisit(summary.id)
+    if (village) setVisiting(village)
+  }
+  const submitLinkCode = async () => {
+    if (!onLinkCode || !linkCode.trim()) return
+    setLinking(true); setLinkError(null)
+    const error = await onLinkCode(linkCode.trim())
+    setLinking(false)
+    if (error) setLinkError(error)
+    else setLinkCode('')
+  }
 
   const create = () => {
     if (hasSave && !window.confirm(
@@ -74,18 +108,78 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
 
       <fieldset className="setup-neighbors">
         <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
-        <div className="setup-grid">
-          {neighbors.map((n) => (
-            <button key={n.id} type="button" className="setup-card"
-              onClick={() => setVisiting(n)}
-              aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
-              <strong>{biomeById(n.biome).icon} {n.name}</strong>
-              <span>{biomeById(n.biome).label} · {n.population} habitantes</span>
-              <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
+        {cloudVillages.length > 0 ? (
+          <>
+            <div className="setup-grid">
+              {cloudVillages.map((n) => (
+                <button key={n.id} type="button" className="setup-card"
+                  onClick={() => { void visitCloud(n) }}
+                  aria-label={`Visitar ${n.name}, aldeia real de ${biomeById(n.biome).label}, só leitura`}>
+                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
+                  <span>{biomeById(n.biome).label} · {n.population} habitantes · aldeia real</span>
+                  <small>Produz {n.specialties.join(', ') || '—'} · falta-lhe {n.lacks.join(', ') || '—'}</small>
+                </button>
+              ))}
+            </div>
+            <p className="setup-note">Aldeias reais de outros jogadores, guardadas na nuvem. Cada uma com o seu desenho único — espreita o mapa, o mural e o jornal delas.</p>
+          </>
+        ) : (
+          <>
+            <div className="setup-grid">
+              {neighbors.map((n) => (
+                <button key={n.id} type="button" className="setup-card"
+                  onClick={() => setVisiting(n)}
+                  aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
+                  <strong>{biomeById(n.biome).icon} {n.name}</strong>
+                  <span>{biomeById(n.biome).label} · {n.population} habitantes</span>
+                  <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
+                </button>
+              ))}
+            </div>
+            <p className="setup-note">
+              {cloudConfigured
+                ? 'Ainda não há outras aldeias reais na rede — a tua será das primeiras. Entretanto, visita as vizinhas da região.'
+                : 'Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.'}
+            </p>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset className="setup-neighbors">
+        <legend>☁️ A tua aldeia em vários aparelhos</legend>
+        {cloudPairingCode ? (
+          <>
+            <p className="setup-note">
+              A aldeia está a guardar-se na nuvem. Para continuares a mesma aldeia
+              noutro aparelho, cola lá este código de ligação — é a chave da aldeia,
+              guarda-o só para ti:
+            </p>
+            <div className="setup-field">
+              <input readOnly value={cloudPairingCode} aria-label="Código de ligação da aldeia"
+                onFocus={(e) => e.target.select()} />
+            </div>
+          </>
+        ) : (
+          <p className="setup-note">
+            {cloudConfigured === false
+              ? 'A nuvem ainda não está ligada neste servidor — a aldeia fica guardada neste aparelho.'
+              : 'A ligar à nuvem… assim que a aldeia se guardar lá, aparece aqui o código para outros aparelhos.'}
+          </p>
+        )}
+        {onLinkCode && (
+          <div className="setup-field">
+            <label>
+              Tens um código de outro aparelho?
+              <input value={linkCode} onChange={(e) => setLinkCode(e.target.value)}
+                placeholder="Cola o código de ligação" aria-label="Código de ligação de outro aparelho" />
+            </label>
+            <button type="button" className="btn" disabled={linking || !linkCode.trim()}
+              onClick={() => { void submitLinkCode() }}>
+              {linking ? 'A ligar…' : 'Ligar esta aldeia'}
             </button>
-          ))}
-        </div>
-        <p className="setup-note">Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.</p>
+            {linkError && <p className="setup-note" role="alert">{linkError}</p>}
+          </div>
+        )}
       </fieldset>
       {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
 

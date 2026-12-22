@@ -1,0 +1,302 @@
+// Aldeia Viva — rede multi-aldeia (Neon Postgres via HTTP, sem driver).
+//
+// A DATABASE_URL vive só nas Environment Variables da Vercel: nunca é
+// devolvida em respostas nem registada em logs. Falamos com o Neon pelo
+// endpoint HTTP do driver serverless (POST https://api.<região>/sql com
+// o header Neon-Connection-String), por isso não é preciso dependência
+// nova nem sockets TCP.
+//
+// Identidade: cada aparelho gera um token secreto (guardado localmente).
+// No servidor guardamos só o SHA-256 do token, associado ao utilizador e
+// à aldeia. Quem tiver o «código de ligação» (id da aldeia + token) pode
+// continuar a mesma aldeia noutro aparelho — é a chave, trata-se como tal.
+//
+// Sem DATABASE_URL, tudo devolve configured:false e a app fica local.
+
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { isRecord, type EnvLike } from './_brain.js'
+
+export const MAX_CLOUD_STATE_BYTES = 3 * 1024 * 1024
+export const BIOMES = ['costa', 'montanha', 'planicie', 'floresta'] as const
+export type CloudBiome = (typeof BIOMES)[number]
+
+function processEnv(): EnvLike {
+  const proc = (globalThis as { process?: { env?: EnvLike } }).process
+  return proc?.env ?? {}
+}
+
+export function databaseUrl(env: EnvLike = processEnv()): string | null {
+  const url = env.DATABASE_URL?.trim()
+  if (!url || !/^postgres(ql)?:\/\//.test(url)) return null
+  return url
+}
+
+export function isDbConfigured(env: EnvLike = processEnv()): boolean {
+  return databaseUrl(env) !== null
+}
+
+/** Endpoint HTTP do Neon: primeira label do host -> "api". */
+export function neonSqlEndpoint(connectionString: string): string {
+  const host = new URL(connectionString).host
+  const labels = host.split('.')
+  labels[0] = 'api'
+  return `https://${labels.join('.')}/sql`
+}
+
+export interface SqlResult {
+  rows: Record<string, unknown>[]
+}
+
+export type SqlRunner = (query: string, params?: unknown[]) => Promise<SqlResult>
+
+/** Runner real (fetch). Lança em erro HTTP/SQL — o handler traduz p/ 502. */
+export function neonRunner(env: EnvLike = processEnv()): SqlRunner | null {
+  const url = databaseUrl(env)
+  if (!url) return null
+  const endpoint = neonSqlEndpoint(url)
+  return async (query, params = []) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10_000)
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Neon-Connection-String': url,
+        },
+        body: JSON.stringify({ query, params }),
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error(`neon_http_${res.status}`)
+      const data = (await res.json()) as { rows?: Record<string, unknown>[] }
+      return { rows: Array.isArray(data.rows) ? data.rows : [] }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Esquema (criado preguiçosamente, uma vez por processo)
+// ---------------------------------------------------------------------------
+
+export const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS utilizadores (
+     id TEXT PRIMARY KEY,
+     token_hash TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE TABLE IF NOT EXISTS aldeias (
+     id TEXT PRIMARY KEY,
+     owner_id TEXT NOT NULL REFERENCES utilizadores(id),
+     name TEXT NOT NULL,
+     biome TEXT NOT NULL,
+     population INT NOT NULL DEFAULT 0,
+     layout_seed BIGINT,
+     layout_fingerprint TEXT,
+     specialties JSONB NOT NULL DEFAULT '[]'::jsonb,
+     lacks JSONB NOT NULL DEFAULT '[]'::jsonb,
+     state JSONB NOT NULL,
+     public_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+     revision INT NOT NULL DEFAULT 1,
+     total_ticks BIGINT NOT NULL DEFAULT 0,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS aldeias_updated_idx ON aldeias (updated_at DESC)`,
+]
+
+let schemaReady: Promise<void> | null = null
+
+export function ensureSchema(run: SqlRunner): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      for (const stmt of SCHEMA_STATEMENTS) await run(stmt)
+    })().catch((err) => {
+      schemaReady = null // próxima tentativa volta a tentar
+      throw err
+    })
+  }
+  return schemaReady
+}
+
+/** Só para testes. */
+export function __resetSchemaForTests(): void {
+  schemaReady = null
+}
+
+// ---------------------------------------------------------------------------
+// Token / identidade
+// ---------------------------------------------------------------------------
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+export function tokenMatches(token: string, expectedHash: string): boolean {
+  const actual = Buffer.from(hashToken(token), 'utf8')
+  const expected = Buffer.from(expectedHash, 'utf8')
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+
+const ID_RE = /^[a-zA-Z0-9_-]{6,80}$/
+const TOKEN_RE = /^[a-zA-Z0-9_-]{24,128}$/
+
+export function isValidId(value: unknown): value is string {
+  return typeof value === 'string' && ID_RE.test(value)
+}
+
+export function isValidToken(value: unknown): value is string {
+  return typeof value === 'string' && TOKEN_RE.test(value)
+}
+
+// ---------------------------------------------------------------------------
+// Validação do estado enviado (defensiva, como no import local)
+// ---------------------------------------------------------------------------
+
+export interface CloudSaveInput {
+  userId: string
+  villageId: string
+  token: string
+  baseRevision: number | null
+  state: Record<string, unknown>
+}
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v)
+}
+
+/** Forma mínima de um WorldState; rejeita lixo sem inspecionar tudo. */
+export function isPlausibleWorldState(data: unknown): data is Record<string, unknown> {
+  if (!isRecord(data)) return false
+  if (!isRecord(data.clock) || !isRecord(data.config) || !isRecord(data.weather)) return false
+  if (!isFiniteNumber(data.clock.totalTicks) || data.clock.totalTicks < 0) return false
+  if (typeof data.villageName !== 'string' || !data.villageName.trim()) return false
+  for (const key of ['locations', 'services', 'residents', 'diary'] as const) {
+    if (!Array.isArray(data[key])) return false
+  }
+  if ((data.residents as unknown[]).length > 500) return false
+  if ((data.services as unknown[]).length > 200) return false
+  if ((data.locations as unknown[]).length > 500) return false
+  if ((data.diary as unknown[]).length > 20000) return false
+  return (data.residents as unknown[]).every(
+    (r) => isRecord(r) && typeof r.id === 'string' && typeof r.name === 'string' &&
+      isFiniteNumber(r.age) && isFiniteNumber(r.money),
+  )
+}
+
+export function parseSaveInput(body: Record<string, unknown>): CloudSaveInput | null {
+  const { userId, villageId, token, baseRevision, state } = body
+  if (!isValidId(userId) || !isValidId(villageId) || !isValidToken(token)) return null
+  if (!isPlausibleWorldState(state)) return null
+  if (JSON.stringify(state).length > MAX_CLOUD_STATE_BYTES) return null
+  return {
+    userId, villageId, token,
+    baseRevision: isFiniteNumber(baseRevision) ? Math.floor(baseRevision) : null,
+    state,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Resumo público + snapshot de visita (só leitura, sem dados sensíveis)
+// ---------------------------------------------------------------------------
+
+function cleanText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+}
+
+function cleanStringList(value: unknown, maxItems = 6, maxLen = 40): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((v) => cleanText(v, maxLen)).filter(Boolean).slice(0, maxItems)
+}
+
+export interface VillageSummary {
+  id: string
+  name: string
+  biome: CloudBiome
+  population: number
+  specialties: string[]
+  lacks: string[]
+  layoutFingerprint: string | null
+  updatedAt: string | null
+}
+
+export function biomeOf(state: Record<string, unknown>): CloudBiome {
+  const profile = isRecord(state.villageProfile) ? state.villageProfile : null
+  const biome = profile?.biome ?? (isRecord(state.config) ? state.config.biome : undefined)
+  return (BIOMES as readonly string[]).includes(biome as string) ? (biome as CloudBiome) : 'costa'
+}
+
+export function populationOf(state: Record<string, unknown>): number {
+  if (!Array.isArray(state.residents)) return 0
+  return state.residents.filter(
+    (r) => isRecord(r) && r.alive !== false && !r.emigrated,
+  ).length
+}
+
+/**
+ * O que um visitante pode ver: mapa (locais), mural e jornal.
+ * Nada de dinheiro, memórias, relações ou estado completo.
+ */
+export function publicSnapshot(state: Record<string, unknown>): Record<string, unknown> {
+  const profile = isRecord(state.villageProfile) ? state.villageProfile : {}
+  const locations = (Array.isArray(state.locations) ? state.locations : [])
+    .filter(isRecord)
+    .slice(0, 200)
+    .map((l) => ({
+      id: cleanText(l.id, 60), name: cleanText(l.name, 60), type: cleanText(l.type, 30),
+      x: isFiniteNumber(l.x) ? l.x : 0, y: isFiniteNumber(l.y) ? l.y : 0,
+      w: isFiniteNumber(l.w) ? l.w : 2, h: isFiniteNumber(l.h) ? l.h : 2,
+      ...(typeof l.facadeColor === 'string' ? { facadeColor: cleanText(l.facadeColor, 30) } : {}),
+    }))
+  const wallPosts = (Array.isArray(state.wallPosts) ? state.wallPosts : [])
+    .filter(isRecord)
+    .slice(0, 30)
+    .map((p) => ({
+      author: cleanText(p.residentName, 60),
+      text: cleanText(p.text, 400),
+      likes: isFiniteNumber(p.likes) ? Math.max(0, Math.floor(p.likes)) : 0,
+    }))
+    .filter((p) => p.author && p.text)
+  const paper = Array.isArray(state.newspapers) && isRecord(state.newspapers[0])
+    ? state.newspapers[0]
+    : null
+  return {
+    id: cleanText(profile.id, 80),
+    name: cleanText(state.villageName, 60),
+    biome: biomeOf(state),
+    population: populationOf(state),
+    specialties: cleanStringList(profile.specialties),
+    lacks: cleanStringList(profile.lacks),
+    layoutSeed: isFiniteNumber(profile.layoutSeed) ? profile.layoutSeed : null,
+    layoutFingerprint: cleanText(profile.layoutFingerprint, 80) || null,
+    locations,
+    wallPosts,
+    newspaper: paper
+      ? {
+          headline: cleanText(paper.leadHeadline, 200),
+          lines: [
+            cleanText(paper.leadBody, 600),
+            ...cleanStringList(paper.highlights, 5, 200),
+          ].filter(Boolean),
+        }
+      : { headline: 'Ainda sem Gazeta nesta aldeia.', lines: [] },
+  }
+}
+
+export function summaryFromRow(row: Record<string, unknown>): VillageSummary {
+  const biome = (BIOMES as readonly string[]).includes(row.biome as string)
+    ? (row.biome as CloudBiome)
+    : 'costa'
+  return {
+    id: cleanText(row.id, 80),
+    name: cleanText(row.name, 60),
+    biome,
+    population: isFiniteNumber(row.population) ? row.population : Number(row.population) || 0,
+    specialties: cleanStringList(row.specialties),
+    lacks: cleanStringList(row.lacks),
+    layoutFingerprint: cleanText(row.layout_fingerprint, 80) || null,
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
+  }
+}

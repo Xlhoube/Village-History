@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error tipos node só nos testes
 import { readFileSync } from 'node:fs'
 import { createInitialWorld, stepTicks } from '../engine/simulation'
 import { isValidWorldState, parseWorldJson } from '../engine/persistence'

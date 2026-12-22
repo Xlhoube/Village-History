@@ -16,6 +16,8 @@ interface LandingPageProps {
   onThemeChange: (theme: ThemePreference) => void
   onEnter: () => void
   onCreateVillage: (choices: SetupChoices) => void
+  cloudPairingCode?: string | null
+  onLinkCode?: (code: string) => Promise<string | null>
 }
 
 const FEATURES = [
@@ -139,7 +141,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage }: LandingPageProps) {
+export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode }: LandingPageProps) {
   const population = world ? world.residents.filter((r) => r.alive && !r.emigrated).length : 0
   const lastEntry = world?.diary[0]
   const headline = world?.newspapers[0]?.leadHeadline
@@ -205,6 +207,9 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
                 onThemeChange={onThemeChange}
                 onContinue={onEnter}
                 onCreate={onCreateVillage}
+                cloudPairingCode={cloudPairingCode}
+                onLinkCode={onLinkCode}
+                currentVillageId={world?.villageProfile?.id}
               />
               <InstallButton />
               <p className="landing-music-note">
@@ -231,7 +236,7 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
           <span>{world?.clock.dayPhase === 'noite' || world?.clock.dayPhase === 'madrugada'
             ? <><Moon size={14} aria-hidden="true" /> Agora é noite na aldeia — quase toda a gente dorme.</>
             : <><Sun size={14} aria-hidden="true" /> A aldeia está acordada e a mexer.</>}</span>
-          <span>Grátis, sem contas. O progresso fica guardado neste aparelho.</span>
+          <span>Grátis, sem contas. A aldeia guarda-se neste aparelho e, com a nuvem ligada, segue-te para outros aparelhos.</span>
         </footer>
       </main>
     </div>

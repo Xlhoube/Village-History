@@ -21,6 +21,11 @@ import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
 import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { buildSetupConfig } from './engine/biomes'
+import {
+  decodePairingCode, encodePairingCode, ensureIdentity, loadCloudVillage,
+  readIdentity, readRevision, saveCloudVillage, storeIdentity, storeRevision,
+  type CloudIdentity,
+} from './engine/cloud'
 import type { SetupChoices } from './components/SetupMenu'
 import type {
   AwaySummary,
@@ -114,6 +119,44 @@ export function App() {
     setNotice(text)
     setTimeout(() => setNotice((curr) => (curr === text ? null : curr)), 3800)
   }, [])
+
+  const cloudIdentityRef = useRef<CloudIdentity | null>(null)
+  const cloudRevisionRef = useRef<number | null>(readRevision())
+  const lastCloudSaveRef = useRef(0)
+  const cloudBusyRef = useRef(false)
+  const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
+
+  // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
+  const syncToCloud = useCallback(async (state: WorldState, force = false) => {
+    if (cloudBusyRef.current) return
+    if (!force && Date.now() - lastCloudSaveRef.current < 60_000) return
+    const villageId = state.villageProfile?.id ?? cloudIdentityRef.current?.villageId ?? null
+    const identity = ensureIdentity(villageId)
+    cloudIdentityRef.current = identity
+    cloudBusyRef.current = true
+    lastCloudSaveRef.current = Date.now()
+    try {
+      const outcome = await saveCloudVillage(identity, state, cloudRevisionRef.current)
+      if (outcome.kind === 'saved') {
+        cloudRevisionRef.current = outcome.revision
+        const linked = { ...identity, villageId: villageId ?? identity.villageId }
+        cloudIdentityRef.current = linked
+        setCloudPairingCode(encodePairingCode(linked))
+      } else if (outcome.kind === 'conflict') {
+        // Outro aparelho vai à frente: adotar a versão da nuvem.
+        const cloud = await loadCloudVillage({ ...identity, villageId })
+        if (cloud && cloud.totalTicks > state.clock.totalTicks) {
+          cloudRevisionRef.current = cloud.revision
+          storeRevision(cloud.revision)
+          await saveWorld(cloud.state)
+          bridgeRef.current?.importState(cloud.state)
+          showNotice('Aldeia atualizada a partir da nuvem (outro aparelho).')
+        }
+      }
+    } finally {
+      cloudBusyRef.current = false
+    }
+  }, [showNotice])
 
   // Atualizar título do browser quando o utilizador renomeia a aldeia
   useEffect(() => {
@@ -229,6 +272,7 @@ export function App() {
         lastSaveRef.current = Date.now()
         void saveWorld(nextWorld)
       }
+      void syncToCloud(nextWorld)
       if (away) {
         // Primeira visita: sem modal "Enquanto estiveste fora"
         try {
@@ -244,11 +288,32 @@ export function App() {
     })
     bridgeRef.current = bridge
 
-    void loadWorld().then((saved) => {
+    void (async () => {
+      const saved = await loadWorld()
+      // Rede multi-aldeia: se este aparelho já está ligado a uma aldeia
+      // na nuvem, comparar progresso e ficar com o mais recente. Sem
+      // nuvem (offline/sem DATABASE_URL), arranca local como sempre e
+      // o primeiro sync faz a migração do save local.
+      let initial = saved
+      const identity = readIdentity()
+      if (identity?.villageId) {
+        cloudIdentityRef.current = identity
+        setCloudPairingCode(encodePairingCode(identity))
+        const cloud = await loadCloudVillage(identity).catch(() => null)
+        if (cloud && (!saved || cloud.totalTicks > saved.clock.totalTicks)) {
+          initial = cloud.state
+          cloudRevisionRef.current = cloud.revision
+          storeRevision(cloud.revision)
+          await saveWorld(cloud.state)
+        } else if (cloud) {
+          cloudRevisionRef.current = cloud.revision
+        }
+      }
       if (!mounted) return
-      setHasSave(Boolean(saved))
-      bridge.init(saved)
-    })
+      setHasSave(Boolean(initial))
+      bridge.init(initial)
+      if (initial) void syncToCloud(initial, true)
+    })()
 
     const flushSave = () => {
       if (latestWorldRef.current) {
@@ -270,7 +335,7 @@ export function App() {
       notifierRef.current = null
       seenDiaryIdsRef.current = null
     }
-  }, [showNotice])
+  }, [showNotice, syncToCloud])
 
   // Meteorologia real via Open-Meteo (atualiza no arranque e a cada 30 min reais; fallback silencioso)
   const refreshRealWeather = useCallback(async (lat: number, lon: number) => {
@@ -483,6 +548,23 @@ export function App() {
     }
   }
 
+  const handleLinkCode = async (code: string): Promise<string | null> => {
+    const identity = decodePairingCode(code)
+    if (!identity) return 'Código inválido. Copia o código completo do outro aparelho.'
+    const cloud = await loadCloudVillage(identity).catch(() => null)
+    if (!cloud) return 'Não encontrei essa aldeia na nuvem (código errado ou sem ligação).'
+    storeIdentity(identity)
+    cloudIdentityRef.current = identity
+    cloudRevisionRef.current = cloud.revision
+    storeRevision(cloud.revision)
+    setCloudPairingCode(encodePairingCode(identity))
+    await saveWorld(cloud.state)
+    setHasSave(true)
+    bridgeRef.current?.importState(cloud.state)
+    showNotice(`Aldeia «${cloud.state.villageName}» ligada neste aparelho.`)
+    return null
+  }
+
   const handleCreateVillage = async (choices: SetupChoices) => {
     const { setup } = choices
     setTheme(choices.theme)
@@ -493,6 +575,12 @@ export function App() {
       try { await Notification.requestPermission() } catch { /* fica desligado no browser */ }
     }
     await clearSavedWorld()
+    // Nova aldeia = nova linha na nuvem (mesmo utilizador, outro id).
+    if (cloudIdentityRef.current) {
+      cloudIdentityRef.current = { ...cloudIdentityRef.current, villageId: null }
+      storeIdentity(cloudIdentityRef.current)
+    }
+    cloudRevisionRef.current = null
     setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
     setAwaySummary(null); setHasSave(true)
     bridgeRef.current?.reset(buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
@@ -511,6 +599,8 @@ export function App() {
         onThemeChange={setTheme}
         onEnter={enterVillage}
         onCreateVillage={(c) => { void handleCreateVillage(c) }}
+        cloudPairingCode={cloudPairingCode}
+        onLinkCode={handleLinkCode}
       />
     )
   }
