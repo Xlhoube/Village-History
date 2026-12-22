@@ -75,6 +75,16 @@ export function createInitialWorld(
       const o = setup.residentOverrides?.[i]
       if (o?.firstName?.trim()) { r.firstName = o.firstName.trim(); r.name = `${r.firstName} ${r.lastName}` }
       if (o?.temperament) r.temperament = o.temperament
+      if (o?.personality) {
+        const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)))
+        r.personality = {
+          abertura: clamp(o.personality.abertura),
+          conscienciosidade: clamp(o.personality.conscienciosidade),
+          extroversao: clamp(o.personality.extroversao),
+          amabilidade: clamp(o.personality.amabilidade),
+          neuroticismo: clamp(o.personality.neuroticismo),
+        }
+      }
       r.profession = professionForBiome(r.profession, biome)
       r.money = Math.round(r.money * mult)
     })

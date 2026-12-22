@@ -1,8 +1,11 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
 // ou fundar uma nova (nome, bioma, habitantes, dificuldade e opções).
 import { useEffect, useState } from 'react'
-import { Bell, Music, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Dices, Music, PenLine, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
 import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
+import {
+  generateRandomResidents, personalityForTemperament, rerollResident,
+} from '../engine/randomResidents'
 import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, professionForBiome, suggestDemonym } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
 import {
@@ -13,7 +16,9 @@ import {
 import { VisitVillage } from './VisitVillage'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { readNotificationPrefs } from '../notifications'
-import type { BiomeId, DifficultyId, Temperament, VillageSetup } from '../types/simulation'
+import type {
+  BiomeId, DifficultyId, ResidentSetupOverride, Temperament, VillageSetup,
+} from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 
 export interface SetupChoices {
@@ -72,8 +77,21 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
   const [biome, setBiome] = useState<BiomeId>('costa')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [notifications, setNotifications] = useState(() => readNotificationPrefs().enabled)
-  const [residents, setResidents] = useState(() =>
-    INITIAL_RESIDENT_PREVIEW.map((r) => ({ firstName: r.firstName, temperament: r.temperament })))
+  // Primeiros habitantes: gerar aleatório ou escrever nome a nome.
+  const [residentMode, setResidentMode] = useState<'aleatorio' | 'manual'>('manual')
+  const [residents, setResidents] = useState<Required<ResidentSetupOverride>[]>(() =>
+    INITIAL_RESIDENT_PREVIEW.map((r) => ({
+      firstName: r.firstName, temperament: r.temperament,
+      personality: { ...r.personality },
+    })))
+  const generateNewResidents = () =>
+    setResidents(generateRandomResidents(INITIAL_RESIDENT_PREVIEW))
+  const chooseResidentMode = (mode: 'aleatorio' | 'manual') => {
+    setResidentMode(mode)
+    // Aleatório gera logo um conjunto novo; manual mantém os nomes atuais
+    // para editar nome a nome, sem perder o que já lá está.
+    if (mode === 'aleatorio') generateNewResidents()
+  }
   const def = biomeById(biome)
   const [visiting, setVisiting] = useState<NeighborVillage | null>(null)
   const neighbors = generateNeighborVillages()
@@ -289,7 +307,33 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
 
           <fieldset>
             <legend>👥 Primeiros habitantes</legend>
-            <p className="setup-note">Dá-lhes o nome e o feitio que quiseres; o resto da vida tratam eles.</p>
+            <div className="setup-grid" role="radiogroup" aria-label="Como escolher os primeiros habitantes">
+              <button type="button" role="radio" aria-checked={residentMode === 'aleatorio'}
+                className={`setup-card ${residentMode === 'aleatorio' ? 'active' : ''}`}
+                onClick={() => chooseResidentMode('aleatorio')}>
+                <strong><Dices size={15} /> Gerar aleatório</strong>
+                <span>Nomes e personalidades ao acaso, sem repetidos.</span>
+              </button>
+              <button type="button" role="radio" aria-checked={residentMode === 'manual'}
+                className={`setup-card ${residentMode === 'manual' ? 'active' : ''}`}
+                onClick={() => chooseResidentMode('manual')}>
+                <strong><PenLine size={15} /> Escrever nome a nome</strong>
+                <span>Tu escolhes o nome e o feitio de cada um.</span>
+              </button>
+            </div>
+            {residentMode === 'aleatorio' ? (
+              <>
+                <button type="button" className="btn" onClick={generateNewResidents}>
+                  <Dices size={15} /> Gerar novos aleatórios
+                </button>
+                <p className="setup-note">
+                  Não gostas de algum? Toca no dado ao lado dele para trocar só esse —
+                  ou escreve por cima do nome e muda a personalidade, fica como quiseres.
+                </p>
+              </>
+            ) : (
+              <p className="setup-note">Dá-lhes o nome e o feitio que quiseres; o resto da vida tratam eles.</p>
+            )}
             <div className="setup-residents">
               {INITIAL_RESIDENT_PREVIEW.map((r, i) => (
                 <div key={i} className="setup-resident">
@@ -297,9 +341,22 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
                     aria-label={`Nome do habitante ${i + 1} (${professionForBiome(r.profession, biome)})`}
                     onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, firstName: e.target.value } : x))} />
                   <span>{professionForBiome(r.profession, biome)}, {r.age}</span>
+                  <button type="button" className="btn setup-reroll"
+                    aria-label={`Gerar outro nome e personalidade para o habitante ${i + 1}`}
+                    title="Gerar outro aleatório só para este"
+                    onClick={() => setResidents((prev) => prev.map((x, j) => j === i
+                      ? rerollResident(r, prev.filter((_, k) => k !== i).map((y) => y.firstName))
+                      : x))}>
+                    <Dices size={15} />
+                  </button>
                   <select value={residents[i].temperament}
-                    aria-label={`Personalidade de ${residents[i].firstName}`}
-                    onChange={(e) => setResidents((prev) => prev.map((x, j) => j === i ? { ...x, temperament: e.target.value as Temperament } : x))}>
+                    aria-label={`Personalidade de ${residents[i].firstName || `habitante ${i + 1}`}`}
+                    onChange={(e) => {
+                      const temperament = e.target.value as Temperament
+                      setResidents((prev) => prev.map((x, j) => j === i
+                        ? { ...x, temperament, personality: personalityForTemperament(temperament) }
+                        : x))
+                    }}>
                     {TEMPERAMENTS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>

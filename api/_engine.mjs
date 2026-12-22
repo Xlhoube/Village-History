@@ -3344,7 +3344,9 @@ INITIAL_SEEDS.slice(0, 8).map((s) => ({
 	lastName: s.lastName,
 	profession: s.profession,
 	temperament: s.temperament,
-	age: s.age
+	age: s.age,
+	gender: s.gender,
+	personality: { ...s.personality }
 }));
 // src/engine/weather.ts
 var WEATHER_LABELS = {
@@ -8219,6 +8221,16 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 				r.name = `${r.firstName} ${r.lastName}`;
 			}
 			if (o?.temperament) r.temperament = o.temperament;
+			if (o?.personality) {
+				const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+				r.personality = {
+					abertura: clamp(o.personality.abertura),
+					conscienciosidade: clamp(o.personality.conscienciosidade),
+					extroversao: clamp(o.personality.extroversao),
+					amabilidade: clamp(o.personality.amabilidade),
+					neuroticismo: clamp(o.personality.neuroticismo)
+				};
+			}
 			r.profession = professionForBiome(r.profession, biome);
 			r.money = Math.round(r.money * mult);
 		});

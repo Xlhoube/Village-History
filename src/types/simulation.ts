@@ -612,7 +612,12 @@ export interface VillageProfile {
   demonym?: string
 }
 
-export interface ResidentSetupOverride { firstName?: string; temperament?: Temperament }
+export interface ResidentSetupOverride {
+  firstName?: string
+  temperament?: Temperament
+  /** Personalidade (Big Five) gerada/escolhida na fundação. */
+  personality?: BigFive
+}
 export interface VillageSetup {
   villageName: string
   /** Gentílico dos habitantes (ex.: valadarenses); sugerido se omitido. */

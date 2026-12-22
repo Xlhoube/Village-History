@@ -515,5 +515,6 @@ export function createInitialResidents(
 /** Primeiros habitantes mostrados/editáveis no menu de configuração. */
 export const INITIAL_RESIDENT_PREVIEW = INITIAL_SEEDS.slice(0, 8).map((s) => ({
   firstName: s.firstName, lastName: s.lastName, profession: s.profession,
-  temperament: s.temperament, age: s.age,
+  temperament: s.temperament, age: s.age, gender: s.gender,
+  personality: { ...s.personality },
 }))
