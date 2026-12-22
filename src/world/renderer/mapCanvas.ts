@@ -925,7 +925,6 @@ export class VillageCanvasController {
     canvas.width = w; canvas.height = h
     const ctx = canvas.getContext('2d')!
     const seaW = 10 * TILE_SIZE, sandW = 5 * TILE_SIZE
-    const season = world.clock.season
 
     // relva: o MESMO padrão do fundo, na mesma origem do mundo
     const grass = ctx.createPattern(this.grassTile(world), 'repeat')

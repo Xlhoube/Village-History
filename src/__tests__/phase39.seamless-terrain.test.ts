@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import src from '../world/renderer/mapCanvas.ts?raw'
 import { COAST, TILE_SIZE } from '../world/renderer/mapCanvas'
 
-const src = readFileSync(new URL('../world/renderer/mapCanvas.ts', import.meta.url), 'utf8')
 
 describe('aldeia integrada no terreno (sem bloco deslocado)', () => {
   it('costa partilhada: mar/areia/passeio nos mesmos x dentro e fora', () => {
