@@ -58,6 +58,7 @@ const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) =
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
+const VisitNeighborsModal = lazy(() => import('./components/VisitNeighborsModal').then((m) => ({ default: m.VisitNeighborsModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -87,6 +88,7 @@ export function App() {
   const [configOpen, setConfigOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
   const [apisOpen, setApisOpen] = useState(false)
+  const [visitNeighborsOpen, setVisitNeighborsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -944,6 +946,7 @@ export function App() {
         onOpenConfig={() => setConfigOpen(true)}
         onOpenApis={() => setApisOpen(true)}
         onOpenGovernment={() => setGovernmentOpen(true)}
+        onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
         music={music}
@@ -1178,6 +1181,13 @@ export function App() {
 
       {apisOpen && (
         <Suspense fallback={null}><ApisModal onClose={() => setApisOpen(false)} /></Suspense>
+      )}
+
+      {visitNeighborsOpen && (
+        <Suspense fallback={null}><VisitNeighborsModal
+          ownVillageId={world.villageProfile?.id ?? null}
+          onClose={() => setVisitNeighborsOpen(false)}
+        /></Suspense>
       )}
 
       {governmentOpen && (

@@ -1003,7 +1003,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .topbar-menu .install-btn{justify-content:flex-start;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;font-size:.88rem}
 .topbar-menu .install-btn:hover{background:var(--bg-muted)}
 .topbar-menu .install-help{position:static;width:auto;box-shadow:none}
-.government-bar{display:flex;align-items:center;justify-content:flex-end}
+.government-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .destiny-btn{min-height:40px;padding:6px 14px;gap:7px}
 .destiny-points{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--ouro);color:#fff;font-size:.74rem;font-weight:700}
 @media (max-width:640px){

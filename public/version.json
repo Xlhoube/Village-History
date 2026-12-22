@@ -1,8 +1,6 @@
 {
-  "version": "2026.12.22.42",
+  "version": "2026.12.22.43",
   "notes": [
-    "Mapa Godot a arrancar a sério: a cache já não mistura versões antigas/novas do mapa (era isso que o deixava em branco), o arranque anuncia progresso, repete o sinal até a app confirmar e tenta outra vez sozinho antes de desistir.",
-    "Enquanto o mapa carrega pela primeira vez, vês um aviso discreto em vez de um ecrã vazio.",
-    "O pedido à Junta fica sempre visível no topo enquanto decides, mesmo com o mapa a carregar."
+    "Novo botão «Visitar aldeias» na barra superior, ao lado do Governo: lista as aldeias reais da rede (incluindo as de comparação) e abre a visita só de leitura — mapa, mural e jornal — sem sair da tua aldeia."
   ]
 }

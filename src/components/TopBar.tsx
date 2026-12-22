@@ -3,6 +3,7 @@ import {
   Brain,
   Clock,
   Cloud,
+  Compass,
   CloudFog,
   CloudLightning,
   CloudRain,
@@ -43,6 +44,7 @@ interface TopBarProps {
   onOpenConfig: () => void
   onOpenApis: () => void
   onOpenGovernment: () => void
+  onOpenVisitNeighbors: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
   music: MusicPrefs
@@ -84,6 +86,7 @@ export function TopBar({
   onOpenConfig,
   onOpenApis,
   onOpenGovernment,
+  onOpenVisitNeighbors,
   theme,
   onThemeChange,
   music,
@@ -284,6 +287,10 @@ export function TopBar({
           </button>
           <input className="music-volume" type="range" min={0} max={100} value={Math.round(music.volume * 100)} aria-label="Volume da música" title="Volume" onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
         </div>
+        <button id="visit-neighbors-btn" type="button" className="btn destiny-btn visit-neighbors-btn" onClick={onOpenVisitNeighbors} title="Visitar aldeias vizinhas (só leitura)" aria-label="Visitar aldeias vizinhas, só leitura">
+          <Compass size={14} aria-hidden="true" />
+          <span className="destiny-label">Visitar aldeias</span>
+        </button>
         <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${eur(world.government?.budget ?? 0)}${world.pendingDecision ? ', pedido pendente' : ''}`}>
           <Landmark size={14} aria-hidden="true" />
           <span className="destiny-label">Governo</span>
