@@ -114,7 +114,19 @@ export const SCHEMA_STATEMENTS = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
   `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS demonym TEXT`,
+  // Simulação no servidor (opt-in, desligada por defeito): o servidor
+  // avança a aldeia 1 dia/hora real mesmo com a app fechada. O lock
+  // (token+expiração) e a revisão impedem avanço a dobrar quando um
+  // aparelho grava ao mesmo tempo; last_real_ts é a âncora real do
+  // estado, para escolher candidatas sem ler o estado inteiro.
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS server_sim_enabled BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS sim_lock_token TEXT`,
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS sim_lock_until TIMESTAMPTZ`,
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS last_server_sim_at TIMESTAMPTZ`,
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS last_real_ts BIGINT`,
   `CREATE INDEX IF NOT EXISTS aldeias_updated_idx ON aldeias (updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS aldeias_server_sim_idx
+     ON aldeias (server_sim_enabled, last_real_ts)`,
   // Trocas entre aldeias reais: comércio, migrações e ideias.
   // O payload é validado no servidor (bens/quantidades/preço/limites);
   // só a aldeia recetora (com o seu token) confirma ou recusa.

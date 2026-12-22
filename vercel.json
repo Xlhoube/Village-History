@@ -56,5 +56,18 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/simulacao.ts": {
+      "maxDuration": 60
+    }
+  },
+  "schedules": {
+    "aldeia-viva-servidor": {
+      "schedule": "0 * * * *",
+      "timezone": "Europe/Lisbon",
+      "path": "/api/simulacao",
+      "requestMethod": "GET"
+    }
+  }
 }

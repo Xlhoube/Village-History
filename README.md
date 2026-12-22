@@ -34,6 +34,23 @@ notificações locais. Chaves VAPID: `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`
 sem elas, o servidor gera um par na primeira utilização e guarda-o na
 Neon (`push_config`) — a chave privada nunca sai do servidor.
 
+## Simulação no servidor (opt-in, app fechada dias a fio)
+
+Desligada por defeito; liga-se em Definições → 🌙 Aldeia viva no
+servidor. Um agendamento da Vercel (`schedules` no `vercel.json`, de
+hora em hora — o cron legacy no Hobby só corre 1x/dia) chama
+`GET /api/simulacao`, que avança cada aldeia com opt-in pelo tempo
+real devido (1 hora real = 1 dia simulado) com o mesmo motor puro do
+cliente, empacotado em `api/_engine.mjs` (`npm run build:engine`, a
+partir de `src/engine/serverSim.ts`). Eventos especiais do avanço
+vão por push. Anti-duplo-avanço: só tempo devido desde a âncora,
+lock por aldeia na Neon e gravação condicional à revisão — se um
+aparelho gravou entretanto, o servidor descarta o seu resultado.
+Tetos por corrida (aldeias/ticks/tempo) mantêm tudo nos limites
+gratuitos; sem opt-in ou sem Neon, fica o catch-up do aparelho ao
+reabrir. Se `CRON_SECRET` estiver nas env vars, o disparo exige
+`Authorization: Bearer <CRON_SECRET>`.
+
 ## Estado partilhado entre dispositivos (futuro, requer conta do dono)
 
 Hoje cada browser tem a sua aldeia. Para a mesma aldeia no telemóvel e PC,

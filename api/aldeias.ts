@@ -163,11 +163,14 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
       sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
       return
     }
-    // Outro aparelho gravou entretanto e vai à frente: não esmagar.
+    // Outro aparelho (ou o servidor, no opt-in) gravou entretanto e
+    // vai à frente ou empatado com outra história: não esmagar.
+    // O aparelho recebe 409, adota a nuvem e continua daí — é o que
+    // impede o mesmo período de avançar a dobrar nos dois lados.
     if (
       baseRevision !== null &&
       existing.revision > baseRevision &&
-      existing.total_ticks > totalTicks
+      existing.total_ticks >= totalTicks
     ) {
       sendJson(res, 409, {
         ok: false, configured: true, error: 'conflict',
@@ -200,8 +203,9 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   const { rows } = await run(
     `INSERT INTO aldeias
        (id, owner_id, name, biome, population, layout_seed, layout_fingerprint,
-        specialties, lacks, state, public_snapshot, revision, total_ticks, updated_at, demonym)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,1,$12,now(),$13)
+        specialties, lacks, state, public_snapshot, revision, total_ticks, updated_at, demonym,
+        last_real_ts)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,1,$12,now(),$13,$14)
      ON CONFLICT (id) DO UPDATE SET
        name = EXCLUDED.name, biome = EXCLUDED.biome,
        population = EXCLUDED.population,
@@ -211,7 +215,7 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
        state = EXCLUDED.state, public_snapshot = EXCLUDED.public_snapshot,
        revision = aldeias.revision + 1,
        total_ticks = EXCLUDED.total_ticks, updated_at = now(),
-       demonym = EXCLUDED.demonym
+       demonym = EXCLUDED.demonym, last_real_ts = EXCLUDED.last_real_ts
      RETURNING revision`,
     [
       villageId,
@@ -227,6 +231,12 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
       JSON.stringify(snapshot),
       totalTicks,
       typeof profile.demonym === 'string' ? profile.demonym.slice(0, 40) : null,
+      // Âncora real do estado: candidata à simulação no servidor
+      // (opt-in) só quando estiver atrasada face ao relógio real.
+      typeof state.lastRealTimestampMs === 'number' &&
+        Number.isFinite(state.lastRealTimestampMs) && state.lastRealTimestampMs > 0
+        ? Math.floor(state.lastRealTimestampMs)
+        : null,
     ],
   )
   await run(
