@@ -359,6 +359,28 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
     },
   ]
 
+  if (biome !== 'costa') {
+    const byId = (id: string) => locations.find((l) => l.id === id)!
+    const variants = {
+      floresta: { praia: ['Clareira do Bosque', 'Clareira de relva entre pinheiros, com bancos e sombra fresca.'],
+        pesca: ['Serraria do Pinhal', 'Madeira cortada, cogumelos e mel do bosque.'],
+        cais: ['Paragem da Floresta', 'Autocarros e boleias pela estrada do bosque.'],
+        cafe: 'Café da Clareira', mercado: 'Mercado do Bosque', casa_1: 'Casa do Lenhador' },
+      montanha: { praia: ['Miradouro da Serra', 'Terraço de pedra sobre os pastos e as vacas.'],
+        pesca: ['Queijaria da Serra', 'Leite das vacas e queijo curado nas prateleiras.'],
+        cais: ['Paragem da Serra', 'Autocarros pela estrada da montanha.'],
+        cafe: 'Café da Serra', mercado: 'Mercado da Serra', casa_1: 'Casa do Pastor' },
+      planicie: { praia: ['Largo da Feira', 'Terreiro amplo para feiras, jogos e convívio.'],
+        pesca: ['Celeiro da Terra Boa', 'Cereais, hortícolas e azeite da planície.'],
+        cais: ['Paragem do Campo', 'Autocarros pela estrada da planície.'],
+        cafe: 'Café da Terra Boa', mercado: 'Mercado do Campo', casa_1: 'Casa do Agricultor' },
+    }[biome]
+    const praia = byId('praia'); praia.name = variants.praia[0]; praia.description = variants.praia[1]; praia.type = 'praca'
+    const pesca = byId('pesca'); pesca.name = variants.pesca[0]; pesca.description = variants.pesca[1]
+    const cais = byId('cais'); cais.name = variants.cais[0]; cais.description = variants.cais[1]; cais.type = 'paragem_autocarro'
+    byId('cafe').name = variants.cafe; byId('mercado').name = variants.mercado; byId('casa_1').name = variants.casa_1
+  }
+
   if (layoutSeed !== undefined) {
     const rand = mulberry32(layoutSeed)
     const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa

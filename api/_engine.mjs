@@ -3,7 +3,6 @@
 var DEFAULT_VILLAGE_NAME = "Valadares";
 var DEFAULT_CONFIG = {
 	biome: "costa",
-	difficulty: "normal",
 	/** Número inicial de residentes (entre 12 e 16 por omissão) */
 	initialResidentCount: 14,
 	/** Multiplicador de fertilidade para casais casados/estáveis */
@@ -47,7 +46,7 @@ var REAL_MS_PER_SIMULATED_HOUR = 15e4;
 * nos restantes parâmetros da aldeia.
 */
 function normalizeSimulationConfig(config = {}) {
-	const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, ...rest } = config;
+	const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty, ...rest } = config;
 	return {
 		...DEFAULT_CONFIG,
 		...rest,
@@ -953,6 +952,49 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			description: "Casa moderna de traça tradicional junto à escola e à gráfica."
 		}
 	];
+	if (biome !== "costa") {
+		const byId = (id) => locations.find((l) => l.id === id);
+		const variants = {
+			floresta: {
+				praia: ["Clareira do Bosque", "Clareira de relva entre pinheiros, com bancos e sombra fresca."],
+				pesca: ["Serraria do Pinhal", "Madeira cortada, cogumelos e mel do bosque."],
+				cais: ["Paragem da Floresta", "Autocarros e boleias pela estrada do bosque."],
+				cafe: "Café da Clareira",
+				mercado: "Mercado do Bosque",
+				casa_1: "Casa do Lenhador"
+			},
+			montanha: {
+				praia: ["Miradouro da Serra", "Terraço de pedra sobre os pastos e as vacas."],
+				pesca: ["Queijaria da Serra", "Leite das vacas e queijo curado nas prateleiras."],
+				cais: ["Paragem da Serra", "Autocarros pela estrada da montanha."],
+				cafe: "Café da Serra",
+				mercado: "Mercado da Serra",
+				casa_1: "Casa do Pastor"
+			},
+			planicie: {
+				praia: ["Largo da Feira", "Terreiro amplo para feiras, jogos e convívio."],
+				pesca: ["Celeiro da Terra Boa", "Cereais, hortícolas e azeite da planície."],
+				cais: ["Paragem do Campo", "Autocarros pela estrada da planície."],
+				cafe: "Café da Terra Boa",
+				mercado: "Mercado do Campo",
+				casa_1: "Casa do Agricultor"
+			}
+		}[biome];
+		const praia = byId("praia");
+		praia.name = variants.praia[0];
+		praia.description = variants.praia[1];
+		praia.type = "praca";
+		const pesca = byId("pesca");
+		pesca.name = variants.pesca[0];
+		pesca.description = variants.pesca[1];
+		const cais = byId("cais");
+		cais.name = variants.cais[0];
+		cais.description = variants.cais[1];
+		cais.type = "paragem_autocarro";
+		byId("cafe").name = variants.cafe;
+		byId("mercado").name = variants.mercado;
+		byId("casa_1").name = variants.casa_1;
+	}
 	if (layoutSeed !== void 0) {
 		const rand = mulberry32(layoutSeed);
 		const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa;
@@ -2165,9 +2207,9 @@ var BIOMES = [
 			"madeira"
 		],
 		startingResources: {
-			peixe: 120,
-			marisco: 40,
-			sal: 30
+			peixe: 145,
+			marisco: 50,
+			sal: 35
 		},
 		nameSuggestions: [
 			"Valadares",
@@ -2196,9 +2238,9 @@ var BIOMES = [
 			"cereais"
 		],
 		startingResources: {
-			queijo: 90,
-			leite: 110,
-			lã: 50
+			queijo: 85,
+			leite: 100,
+			lã: 45
 		},
 		nameSuggestions: [
 			"Alto da Serra",
@@ -2228,9 +2270,9 @@ var BIOMES = [
 			"queijo"
 		],
 		startingResources: {
-			cereais: 160,
-			hortícolas: 90,
-			azeite: 40
+			cereais: 125,
+			hortícolas: 70,
+			azeite: 35
 		},
 		nameSuggestions: [
 			"Campo Largo",
@@ -2325,54 +2367,23 @@ function professionForBiome(profession, biome) {
 	if (profession !== "Pescador" || biome === "costa") return profession;
 	return biome === "montanha" ? "Pastor" : biome === "planicie" ? "Agricultor" : "Lenhador";
 }
-var DIFFICULTIES = [
-	{
-		id: "tranquila",
-		label: "Tranquila",
-		description: "Mais recursos iniciais e menos imprevistos. Para observar sem stress.",
-		moneyMultiplier: 1.4,
-		governmentBonus: 600,
-		configPatch: {
-			eventProbability: .07,
-			illnessProbability: 18e-5
-		}
-	},
-	{
-		id: "normal",
-		label: "Normal",
-		description: "O equilíbrio de sempre: nem fácil, nem cruel.",
-		moneyMultiplier: 1,
-		governmentBonus: 0,
-		configPatch: {}
-	},
-	{
-		id: "desafiante",
-		label: "Desafiante",
-		description: "Pouco dinheiro, mais eventos e doença. A Junta vai ter de trabalhar.",
-		moneyMultiplier: .65,
-		governmentBonus: -200,
-		configPatch: {
-			eventProbability: .16,
-			illnessProbability: 38e-5
-		}
-	}
-];
-var difficultyById = (id) => DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[1];
-/** Config completa a partir das escolhas do menu de configuração. */
-function buildSetupConfig(biome, difficulty) {
+/**
+* Config a partir do bioma escolhido. Não há dificuldade à escolha:
+* dinheiro, caixa dos serviços, orçamento da Junta e total de
+* recursos iniciais são iguais para todos os jogadores — muda só o
+* tipo de recursos de cada bioma, para haver comércio entre aldeias.
+*/
+function buildSetupConfig(biome) {
 	return {
 		biome,
-		difficulty,
-		...biomeById(biome).configPatch,
-		...difficultyById(difficulty).configPatch
+		...biomeById(biome).configPatch
 	};
 }
-function createVillageProfile(villageName, biome, difficulty, nowMs = Date.now(), demonym) {
+function createVillageProfile(villageName, biome, nowMs = Date.now(), demonym) {
 	const def = biomeById(biome);
 	return {
 		id: `aldeia_${villageName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}_${nowMs.toString(36)}`,
 		biome,
-		difficulty,
 		foundedAtRealMs: nowMs,
 		demonym: normalizeDemonym(demonym, villageName),
 		resources: { ...def.startingResources },
@@ -2380,6 +2391,56 @@ function createVillageProfile(villageName, biome, difficulty, nowMs = Date.now()
 		lacks: [...def.lacks],
 		tradePartners: []
 	};
+}
+/** Aldeias fora da costa criadas antes da correção: sem praia/cais/pesca. */
+function adaptCoastalNames(world) {
+	const biome = world.villageProfile?.biome ?? world.config?.biome ?? "costa";
+	if (biome === "costa") return;
+	const names = {
+		floresta: [
+			"Clareira do Bosque",
+			"Serraria do Pinhal",
+			"Paragem da Floresta",
+			"Café da Clareira",
+			"Mercado do Bosque"
+		],
+		montanha: [
+			"Miradouro da Serra",
+			"Queijaria da Serra",
+			"Paragem da Serra",
+			"Café da Serra",
+			"Mercado da Serra"
+		],
+		planicie: [
+			"Largo da Feira",
+			"Celeiro da Terra Boa",
+			"Paragem do Campo",
+			"Café da Terra Boa",
+			"Mercado do Campo"
+		]
+	}[biome];
+	const loc = (id) => world.locations?.find((l) => l.id === id);
+	const praia = loc("praia");
+	if (praia && /praia/i.test(praia.name)) {
+		praia.name = names[0];
+		praia.type = "praca";
+	}
+	const pesca = loc("pesca");
+	if (pesca && /cais|pesca/i.test(pesca.name)) pesca.name = names[1];
+	const cais = loc("cais");
+	if (cais && /cais|embarcadouro/i.test(cais.name)) {
+		cais.name = names[2];
+		cais.type = "paragem_autocarro";
+	}
+	const cafe = loc("cafe");
+	if (cafe && /atlântico/i.test(cafe.name)) cafe.name = names[3];
+	const mercado = loc("mercado");
+	if (mercado && /maré/i.test(mercado.name)) mercado.name = names[4];
+	for (const sv of world.services ?? []) {
+		if (sv.id === "srv_pesca" && /pesca/i.test(sv.name)) sv.name = names[1];
+		if (sv.id === "srv_cafe" && /atlântico/i.test(sv.name)) sv.name = names[3];
+		if (sv.id === "srv_mercado" && /maré/i.test(sv.name)) sv.name = names[4];
+	}
 }
 /**
 * Saves antigos (Valadares costeira) ganham perfil sem tocar em mais
@@ -2391,9 +2452,11 @@ function ensureVillageProfile(world) {
 		world.villageProfile.resources ??= {};
 		world.villageProfile.layoutFingerprint ??= "lay_classico_valadares";
 		world.villageProfile.demonym = normalizeDemonym(world.villageProfile.demonym, world.villageName ?? "Valadares");
+		delete world.villageProfile.difficulty;
+		adaptCoastalNames(world);
 		return world.villageProfile;
 	}
-	world.villageProfile = createVillageProfile(world.villageName ?? "Valadares", world.config?.biome ?? "costa", world.config?.difficulty ?? "normal", world.lastRealTimestampMs || Date.now());
+	world.villageProfile = createVillageProfile(world.villageName ?? "Valadares", world.config?.biome ?? "costa", world.lastRealTimestampMs || Date.now());
 	return world.villageProfile;
 }
 // src/engine/wall.ts
@@ -4941,10 +5004,10 @@ function uniqueLayoutSeed(baseSeed, biome, knownFingerprints = []) {
 }
 // src/world/services.ts
 /** Cria os serviços comunitários e liga donos/funcionários existentes */
-function createInitialServices(residents) {
+function createInitialServices(residents, biome = "costa") {
 	const has = (id) => residents.some((r) => r.id === id);
 	const filterExisting = (ids) => ids.filter(has);
-	return [
+	const services = [
 		{
 			id: "srv_padaria",
 			name: "Padaria do Largo",
@@ -5311,6 +5374,80 @@ function createInitialServices(residents) {
 			permanentlyClosed: false
 		}
 	];
+	if (biome !== "costa") {
+		const primary = services.find((sv) => sv.id === "srv_pesca");
+		const cafe = services.find((sv) => sv.id === "srv_cafe");
+		const mercado = services.find((sv) => sv.id === "srv_mercado");
+		if (biome === "floresta") {
+			primary.name = "Serraria do Pinhal";
+			cafe.name = "Café da Clareira";
+			mercado.name = "Mercado do Bosque";
+			primary.stock = {
+				madeira: {
+					id: "madeira",
+					name: "Madeira (m³)",
+					quantity: 22,
+					maxQuantity: 60,
+					unitPrice: 9.5,
+					restockCost: .8
+				},
+				cogumelos: {
+					id: "cogumelos",
+					name: "Cogumelos (kg)",
+					quantity: 10,
+					maxQuantity: 30,
+					unitPrice: 7,
+					restockCost: 1
+				}
+			};
+		} else if (biome === "montanha") {
+			primary.name = "Queijaria da Serra";
+			cafe.name = "Café da Serra";
+			mercado.name = "Mercado da Serra";
+			primary.stock = {
+				queijo: {
+					id: "queijo",
+					name: "Queijo Curado (kg)",
+					quantity: 16,
+					maxQuantity: 45,
+					unitPrice: 11,
+					restockCost: 1.2
+				},
+				leite: {
+					id: "leite",
+					name: "Leite (L)",
+					quantity: 30,
+					maxQuantity: 80,
+					unitPrice: 1.6,
+					restockCost: .3
+				}
+			};
+		} else {
+			primary.name = "Celeiro da Terra Boa";
+			cafe.name = "Café da Terra Boa";
+			mercado.name = "Mercado do Campo";
+			primary.stock = {
+				cereais: {
+					id: "cereais",
+					name: "Cereais (kg)",
+					quantity: 45,
+					maxQuantity: 110,
+					unitPrice: 2.2,
+					restockCost: .5
+				},
+				azeite: {
+					id: "azeite",
+					name: "Azeite (L)",
+					quantity: 14,
+					maxQuantity: 40,
+					unitPrice: 8.5,
+					restockCost: 1.5
+				}
+			};
+		}
+		delete mercado.stock.peixe;
+	}
+	return services;
 }
 // src/engine/clock.ts
 /** Feriados fixos nacionais, municipais (Gaia) e festas tradicionais de Valadares */
@@ -8193,12 +8330,9 @@ function applyOutgoingSent(state, draft, exchangeId) {
 /** Cria o estado inicial completo (determinístico pela semente) */
 function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, villageName = DEFAULT_VILLAGE_NAME, setup) {
 	const config = normalizeSimulationConfig({
-		...setup ? buildSetupConfig(setup.biome, setup.difficulty) : {},
+		...setup ? buildSetupConfig(setup.biome) : {},
 		...customConfig,
-		...setup ? {
-			biome: setup.biome,
-			difficulty: setup.difficulty
-		} : {}
+		...setup ? { biome: setup.biome } : {}
 	});
 	const clock = createInitialClock(referenceDate);
 	const weather = createInitialWeather(clock);
@@ -8210,32 +8344,27 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	};
 	const { locations, edges } = createInitialLocations(layoutSeed, biome);
 	const residents = createInitialResidents(locations, clock.year, config.initialResidentCount);
-	const services = createInitialServices(residents);
+	const services = createInitialServices(residents, biome);
 	const nowMs = Date.now();
-	if (setup) {
-		const mult = difficultyById(setup.difficulty).moneyMultiplier;
-		residents.forEach((r, i) => {
-			const o = setup.residentOverrides?.[i];
-			if (o?.firstName?.trim()) {
-				r.firstName = o.firstName.trim();
-				r.name = `${r.firstName} ${r.lastName}`;
-			}
-			if (o?.temperament) r.temperament = o.temperament;
-			if (o?.personality) {
-				const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
-				r.personality = {
-					abertura: clamp(o.personality.abertura),
-					conscienciosidade: clamp(o.personality.conscienciosidade),
-					extroversao: clamp(o.personality.extroversao),
-					amabilidade: clamp(o.personality.amabilidade),
-					neuroticismo: clamp(o.personality.neuroticismo)
-				};
-			}
-			r.profession = professionForBiome(r.profession, biome);
-			r.money = Math.round(r.money * mult);
-		});
-		for (const svc of services) svc.cash = Math.round(svc.cash * mult);
-	}
+	if (setup) residents.forEach((r, i) => {
+		const o = setup.residentOverrides?.[i];
+		if (o?.firstName?.trim()) {
+			r.firstName = o.firstName.trim();
+			r.name = `${r.firstName} ${r.lastName}`;
+		}
+		if (o?.temperament) r.temperament = o.temperament;
+		if (o?.personality) {
+			const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+			r.personality = {
+				abertura: clamp(o.personality.abertura),
+				conscienciosidade: clamp(o.personality.conscienciosidade),
+				extroversao: clamp(o.personality.extroversao),
+				amabilidade: clamp(o.personality.amabilidade),
+				neuroticismo: clamp(o.personality.neuroticismo)
+			};
+		}
+		r.profession = professionForBiome(r.profession, biome);
+	});
 	const state = {
 		version: 3,
 		villageName,
@@ -8292,7 +8421,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		billboards: [],
 		recentNews: [`Começa mais uma nova página na história de ${villageName}`],
 		villageProfile: {
-			...createVillageProfile(villageName, biome, config.difficulty ?? "normal", nowMs, setup?.demonym),
+			...createVillageProfile(villageName, biome, nowMs, setup?.demonym),
 			layoutSeed,
 			layoutFingerprint: fingerprint || layoutFingerprint(locations)
 		}
@@ -8325,7 +8454,6 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	ensureReflections(state, 168);
 	ensureWallPosts(state);
 	ensureGovernment(state);
-	if (setup && state.government) state.government.budget = Math.max(0, state.government.budget + difficultyById(setup.difficulty).governmentBonus);
 	ensureEducation(state);
 	ensureBillboards(state, false);
 	backfillAchievements(state);

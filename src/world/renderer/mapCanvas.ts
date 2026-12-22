@@ -20,6 +20,7 @@ import { BILLBOARD_PANELS } from '../../engine/billboards'
 export const TILE_SIZE = 16
 /** Costa partilhada mapa/fundo: os mesmos x dentro e fora da aldeia,
  *  para mar, areia e passeio continuarem sem salto na borda do mapa. */
+export const biomeOf = (world: WorldState) => world.villageProfile?.biome ?? world.config?.biome ?? 'costa'
 export const COAST = { sea: 10 * TILE_SIZE, sandStart: 10 * TILE_SIZE - 14, sandEnd: 15 * TILE_SIZE + 14, promenade: 15 * TILE_SIZE + 8 }
 
 interface Particle { x: number; y: number; speed: number; len: number; drift: number }
@@ -117,7 +118,7 @@ export class VillageCanvasController {
       const bus = world.services.find((sv) => sv.id === 'srv_autocarro')
       if (!bus || bus.isOpen) this.busStartMs = performance.now()
     }
-    if (tickDelta >= 1 && (world.clock.hour === 11 || world.clock.hour === 17) && !world.weather.isSevereStorm) {
+    if (biomeOf(world) === 'costa' && tickDelta >= 1 && (world.clock.hour === 11 || world.clock.hour === 17) && !world.weather.isSevereStorm) {
       this.boatStartMs = performance.now()
     }
     // Quem regressou de Gaia volta a aparecer.
@@ -538,7 +539,7 @@ export class VillageCanvasController {
 
     // 1. terreno+caminhos+praça (cache) e mar animado por cima
     ctx.drawImage(this.terrain(world, mapPxW, mapPxH), 0, 0)
-    this.drawSeaAnimation(ctx, mapPxH, now, world, view)
+    if (biomeOf(world) === 'costa') this.drawSeaAnimation(ctx, mapPxH, now, world, view)
     this.drawBackdropTrees(ctx, cssW, cssH, world, now)
     this.drawOutdoorDynamic(ctx, world, now, lightsOn)
 
@@ -571,12 +572,12 @@ export class VillageCanvasController {
       items.push({ y: cy + 13, draw: () => this.drawFountain(ctx, praca, now) })
     }
     const beach = world.locations.find((l) => l.id === 'praia')
-    if (beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
+    if (biomeOf(world) === 'costa' && beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
       for (const spot of BEACH_UMBRELLAS) {
         items.push({ y: spot[1] * TILE_SIZE + 6, draw: () => this.drawUmbrella(ctx, spot) })
       }
     }
-    const cais = world.locations.find((l) => l.id === 'cais')
+    const cais = biomeOf(world) === 'costa' ? world.locations.find((l) => l.id === 'cais') : undefined
     if (cais && boatPhase) {
       const fx = (cais.x + cais.w / 2 - 0.6) * TILE_SIZE + boatPhase.offset
       const fy = (cais.y + cais.h - 0.3) * TILE_SIZE
@@ -810,9 +811,9 @@ export class VillageCanvasController {
     // caminhos/estrada/linha a sair da aldeia: continuam para lá da borda
     this.drawBackdropRoutes(ctx, world, vx, vy, vw, vh, mapPxW, mapPxH)
 
-    // areia + passeio marítimo a continuar para norte/sul
+    // areia + passeio marítimo a continuar para norte/sul (só costa)
     const seaEdge = COAST.sea, sandEdge = COAST.sandEnd
-    if (vx < sandEdge) {
+    if (biomeOf(world) === 'costa' && vx < sandEdge) {
       const sand = ctx.createLinearGradient(COAST.sandStart, 0, sandEdge, 0)
       sand.addColorStop(0, '#f0deb4'); sand.addColorStop(0.6, '#ead8b1'); sand.addColorStop(1, '#ddc491')
       ctx.fillStyle = sand; ctx.fillRect(Math.max(vx, COAST.sandStart), vy, sandEdge - Math.max(vx, COAST.sandStart), vh)
@@ -836,8 +837,8 @@ export class VillageCanvasController {
       }
       ctx.fillStyle = '#8a7f6d'; ctx.fillRect(COAST.promenade + 12, vy, 3, vh)
     }
-    // mar a continuar, com brilhos e espuma junto à areia
-    if (vx < seaEdge) {
+    // mar a continuar, com brilhos e espuma junto à areia (só costa)
+    if (biomeOf(world) === 'costa' && vx < seaEdge) {
       const storm = world.weather.isSevereStorm
       const sea = ctx.createLinearGradient(-600, 0, seaEdge, 0)
       if (storm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
@@ -878,7 +879,7 @@ export class VillageCanvasController {
         const tx = gx + 24 + hash(seed) * 70
         const ty = gy + 30 + hash(seed + 9) * 58
         if (tx > 262 && tx < mapPxW && ty > 0 && ty < mapPxH) continue // dentro da aldeia (copa pode cruzar a borda)
-        if (tx < 282) continue // praia/passeio sem árvores
+        if (biomeOf(world) === 'costa' && tx < 282) continue // praia/passeio sem árvores
         if (hash(seed + 4) < 0.34) {
           // arbusto com flores
           ctx.fillStyle = 'rgba(74,124,70,0.9)'
@@ -939,7 +940,7 @@ export class VillageCanvasController {
 
   /** Terreno estático em cache: relva texturada, campos, areia, caminhos curvos, praça. */
   private terrain(world: WorldState, w: number, h: number): HTMLCanvasElement {
-    const key = `${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}`
+    const key = `${biomeOf(world)}_${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}`
     if (this.terrainCache && this.terrainKey === key) return this.terrainCache
     const canvas = document.createElement('canvas')
     canvas.width = w; canvas.height = h
@@ -955,8 +956,9 @@ export class VillageCanvasController {
     ctx.strokeStyle = 'rgba(150,120,60,0.35)'; ctx.lineWidth = 2
     for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(w - 146, 36 + i * 12); ctx.lineTo(w - 22, 30 + i * 12); ctx.stroke() }
 
-    // areia com textura e dunas
-    const sand = ctx.createLinearGradient(seaW - 14, 0, seaW + sandW + 14, 0)
+    if (biomeOf(world) !== 'costa') this.drawBiomeWest(ctx, world, h)
+    // areia com textura e dunas (só costa)
+    if (biomeOf(world) === 'costa') { const sand = ctx.createLinearGradient(seaW - 14, 0, seaW + sandW + 14, 0)
     sand.addColorStop(0, '#f0deb4'); sand.addColorStop(0.6, '#ead8b1'); sand.addColorStop(1, '#ddc491')
     ctx.fillStyle = sand; ctx.fillRect(seaW - 14, 0, sandW + 28, h)
     for (let i = 0; i < 260; i++) {
@@ -977,7 +979,7 @@ export class VillageCanvasController {
     const sea = ctx.createLinearGradient(-600, 0, seaW, 0)
     if (world.weather.isSevereStorm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
     else { sea.addColorStop(0, '#256d8f'); sea.addColorStop(0.7, '#2e86a8'); sea.addColorStop(1, '#45a3ba') }
-    ctx.fillStyle = sea; ctx.fillRect(0, 0, seaW, h)
+    ctx.fillStyle = sea; ctx.fillRect(0, 0, seaW, h) }
 
     this.drawSouthEast(ctx, world, w, h)
     this.drawPaths(ctx, world)
@@ -987,6 +989,30 @@ export class VillageCanvasController {
     this.terrainCache = canvas
     this.terrainKey = key
     return canvas
+  }
+
+  /** Oeste por bioma sem mar: bosque denso, pastos/rochas ou campos. */
+  private drawBiomeWest(ctx: CanvasRenderingContext2D, world: WorldState, h: number): void {
+    const biome = biomeOf(world); const westW = 15 * TILE_SIZE
+    ctx.fillStyle = biome === 'floresta' ? '#6f9e63' : biome === 'montanha' ? '#a9b78f' : '#c9bd7d'
+    ctx.fillRect(0, 0, westW, h)
+    if (biome === 'planicie') {
+      ctx.strokeStyle = 'rgba(150,120,60,0.45)'; ctx.lineWidth = 3
+      for (let y = 12; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(westW, y - 8); ctx.stroke() }
+    }
+    if (biome === 'montanha') {
+      ctx.fillStyle = 'rgba(130,135,140,0.8)'
+      for (let i = 0; i < 26; i++) { const x = hash(i * 31) * westW, y = hash(i * 37) * h
+        ctx.beginPath(); ctx.moveTo(x - 18, y + 12); ctx.lineTo(x, y - 20); ctx.lineTo(x + 20, y + 12); ctx.closePath(); ctx.fill() }
+    }
+    if (biome === 'floresta') {
+      for (let i = 0; i < 90; i++) {
+        const x = 14 + hash(i * 41) * (westW - 20), y = 18 + hash(i * 43) * (h - 24)
+        drawTree(ctx, x, y, i % 7, world.clock.season, 0, true)
+      }
+    }
+    // trilho de terra onde na costa fica o passeio marítimo
+    ctx.fillStyle = '#d8c9ae'; ctx.fillRect(westW + 8, 0, 13, h)
   }
 
   /** Sudeste vivo: hortas, parque e campo de jogos (antes era relva vazia). */

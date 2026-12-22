@@ -1,13 +1,13 @@
 // Definição inicial dos 9 serviços essenciais de Valadares e suas cadeias de abastecimento
 
-import type { Resident, Service } from '../types/simulation'
+import type { BiomeId, Resident, Service } from '../types/simulation'
 
 /** Cria os serviços comunitários e liga donos/funcionários existentes */
-export function createInitialServices(residents: Resident[]): Service[] {
+export function createInitialServices(residents: Resident[], biome: BiomeId = 'costa'): Service[] {
   const has = (id: string) => residents.some((r) => r.id === id)
   const filterExisting = (ids: string[]) => ids.filter(has)
 
-  return [
+  const services: Service[] = [
     {
       id: 'srv_padaria',
       name: 'Padaria do Largo',
@@ -236,4 +236,24 @@ export function createInitialServices(residents: Resident[]): Service[] {
       permanentlyClosed: false,
     },
   ]
+  if (biome !== 'costa') {
+    const primary = services.find((sv) => sv.id === 'srv_pesca')!
+    const cafe = services.find((sv) => sv.id === 'srv_cafe')!
+    const mercado = services.find((sv) => sv.id === 'srv_mercado')!
+    if (biome === 'floresta') {
+      primary.name = 'Serraria do Pinhal'; cafe.name = 'Café da Clareira'; mercado.name = 'Mercado do Bosque'
+      primary.stock = { madeira: { id: 'madeira', name: 'Madeira (m³)', quantity: 22, maxQuantity: 60, unitPrice: 9.5, restockCost: 0.8 },
+        cogumelos: { id: 'cogumelos', name: 'Cogumelos (kg)', quantity: 10, maxQuantity: 30, unitPrice: 7, restockCost: 1 } }
+    } else if (biome === 'montanha') {
+      primary.name = 'Queijaria da Serra'; cafe.name = 'Café da Serra'; mercado.name = 'Mercado da Serra'
+      primary.stock = { queijo: { id: 'queijo', name: 'Queijo Curado (kg)', quantity: 16, maxQuantity: 45, unitPrice: 11, restockCost: 1.2 },
+        leite: { id: 'leite', name: 'Leite (L)', quantity: 30, maxQuantity: 80, unitPrice: 1.6, restockCost: 0.3 } }
+    } else {
+      primary.name = 'Celeiro da Terra Boa'; cafe.name = 'Café da Terra Boa'; mercado.name = 'Mercado do Campo'
+      primary.stock = { cereais: { id: 'cereais', name: 'Cereais (kg)', quantity: 45, maxQuantity: 110, unitPrice: 2.2, restockCost: 0.5 },
+        azeite: { id: 'azeite', name: 'Azeite (L)', quantity: 14, maxQuantity: 40, unitPrice: 8.5, restockCost: 1.5 } }
+    }
+    delete mercado.stock.peixe
+  }
+  return services
 }
