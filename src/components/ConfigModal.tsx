@@ -1,18 +1,21 @@
 import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchBrainStatus, isAiEnabled, setAiEnabled, type BrainStatus } from '../engine/aiBrain'
+import { fetchBrainStatus, isAiEnabled, type BrainStatus } from '../engine/aiBrain'
+import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
 
 interface ConfigModalProps {
   world: WorldState
-  onApply: (config: SimulationConfig, villageName: string) => void
-  onResetWorld: (config: SimulationConfig, villageName: string) => void
+  onApply: (config: SimulationConfig, villageName: string, music: MusicPrefs, aiEnabled: boolean) => void
+  onResetWorld: (config: SimulationConfig, villageName: string, music: MusicPrefs, aiEnabled: boolean) => void
   onExportBackup: () => void
-  onRefreshWeather: (lat: number, lon: number) => Promise<void>
   music: MusicPrefs
-  onMusicChange: (prefs: MusicPrefs) => void
+  /** Pré-visualização audível sem persistir; só «Aplicar» guarda. */
+  onMusicPreview: (prefs: MusicPrefs) => void
+  /** Repõe a música como estava antes de abrir o modal. */
+  onMusicCancelPreview: () => void
   onClose: () => void
 }
 
@@ -21,9 +24,9 @@ export function ConfigModal({
   onApply,
   onResetWorld,
   onExportBackup,
-  onRefreshWeather,
   music,
-  onMusicChange,
+  onMusicPreview,
+  onMusicCancelPreview,
   onClose,
 }: ConfigModalProps) {
   const [draft, setDraft] = useState<SimulationConfig>({
@@ -35,6 +38,16 @@ export function ConfigModal({
   const [weatherTesting, setWeatherTesting] = useState(false)
   const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
   const [aiOn, setAiOn] = useState(isAiEnabled())
+  // Rascunho local: nada (música, IA, config, nome) é guardado até «Aplicar».
+  const [draftMusic, setDraftMusic] = useState<MusicPrefs>(music)
+  const handleCancel = () => {
+    onMusicCancelPreview()
+    onClose()
+  }
+  const handleMusicDraft = (prefs: MusicPrefs) => {
+    setDraftMusic(prefs)
+    onMusicPreview(prefs)
+  }
   const [brain, setBrain] = useState<BrainStatus | null>(null)
   useEffect(() => { void fetchBrainStatus().then(setBrain).catch(() => setBrain(null)) }, [])
 
@@ -42,8 +55,10 @@ export function ConfigModal({
     setWeatherTesting(true)
     setWeatherMsg(null)
     try {
-      await onRefreshWeather(draft.weatherLocation.lat, draft.weatherLocation.lon)
-      setWeatherMsg('Meteorologia real atualizada via Open-Meteo!')
+      // Só testa a ligação: aplicar a leitura ao mundo é ao «Aplicar»
+      // (senão Cancelar deixava meteorologia de coordenadas descartadas).
+      await fetchRealWeather(draft.weatherLocation.lat, draft.weatherLocation.lon)
+      setWeatherMsg('Ligação à Open-Meteo OK — prime «Aplicar» para usar esta localização.')
     } catch {
       setWeatherMsg('Sem ligação à Open-Meteo — a manter meteorologia simulada suave.')
     } finally {
@@ -52,13 +67,13 @@ export function ConfigModal({
   }
 
   return (
-    <Modal label="Definições da Aldeia" onClose={onClose}>
+    <Modal label="Definições da Aldeia" onClose={handleCancel}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Definições da Aldeia</h2>
             <div className="panel-subtitle">Nome, ritmo de tempo, meteorologia real e probabilidades</div>
           </div>
-          <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
+          <button type="button" className="zoom-btn" aria-label="Fechar" onClick={handleCancel}>
             <X size={15} />
           </button>
         </div>
@@ -147,7 +162,7 @@ export function ConfigModal({
             </div>
           </div>
           <button type="button" className="btn" style={{ marginTop: 6 }} onClick={handleTestWeather} disabled={weatherTesting}>
-            <RefreshCw size={13} /> {weatherTesting ? 'A consultar…' : 'Atualizar tempo real agora'}
+            <RefreshCw size={13} /> {weatherTesting ? 'A consultar…' : 'Testar ligação à Open-Meteo'}
           </button>
           {weatherMsg && <div style={{ fontSize: '0.74rem', marginTop: 6, color: 'var(--text-secondary)' }}>{weatherMsg}</div>}
         </div>
@@ -228,7 +243,7 @@ export function ConfigModal({
         <div className="info-box" style={{ marginBottom: 12 }}>
           <div className="info-label" style={{ marginBottom: 6 }}>🧠 Cérebro da aldeia (IA no servidor)</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
-            <input type="checkbox" checked={aiOn} onChange={(e)=>{setAiOn(e.target.checked); setAiEnabled(e.target.checked)}} />
+            <input type="checkbox" checked={aiOn} onChange={(e)=>setAiOn(e.target.checked)} />
             Diálogos gerados por IA (Gemini → OpenRouter → templates)</label></div>
           <div style={{fontSize:'0.76rem',color:'var(--text-secondary)'}}>
             {brain ? (brain.configured
@@ -240,14 +255,14 @@ export function ConfigModal({
         <div className="info-box" style={{ marginBottom: 12 }}>
           <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música ambiente generativa</div>
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
-            <input type="checkbox" checked={music.enabled}
-              onChange={(e)=>onMusicChange({ ...music, enabled: e.target.checked })} />
+            <input type="checkbox" checked={draftMusic.enabled}
+              onChange={(e)=>handleMusicDraft({ ...draftMusic, enabled: e.target.checked })} />
             Mar, acordes e pássaros gerados ao vivo — varia com a hora, a estação e o tempo, nunca se repete</label></div>
           <div className="form-row">
-            <label htmlFor="cfg-music-volume">Volume: {Math.round(music.volume * 100)}%</label>
-            <input id="cfg-music-volume" type="range" min={0} max={100} value={Math.round(music.volume * 100)}
-              disabled={!music.enabled}
-              onChange={(e)=>onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
+            <label htmlFor="cfg-music-volume">Volume: {Math.round(draftMusic.volume * 100)}%</label>
+            <input id="cfg-music-volume" type="range" min={0} max={100} value={Math.round(draftMusic.volume * 100)}
+              disabled={!draftMusic.enabled}
+              onChange={(e)=>handleMusicDraft({ ...draftMusic, volume: Number(e.target.value) / 100 })} />
           </div>
         </div>
         {confirmReset && (
@@ -262,7 +277,7 @@ export function ConfigModal({
               <button type="button" className="btn" onClick={onExportBackup}>
                 <Download size={13} /> Exportar backup JSON
               </button>
-              <button type="button" className="btn danger" onClick={() => onResetWorld(draft, villageName)}>
+              <button type="button" className="btn danger" onClick={() => onResetWorld(draft, villageName, draftMusic, aiOn)}>
                 Confirmar reinício total
               </button>
               <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
@@ -281,10 +296,10 @@ export function ConfigModal({
             <span />
           )}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={handleCancel}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName)}>
+            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName, draftMusic, aiOn)}>
               Aplicar
             </button>
           </div>

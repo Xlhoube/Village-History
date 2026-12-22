@@ -23,7 +23,7 @@ import {
   saveWorld,
   saveWorldSync,
 } from './engine/persistence'
-import { isAiEnabled, requestAiDialogue } from './engine/aiBrain'
+import { isAiEnabled, requestAiDialogue, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
@@ -341,14 +341,22 @@ export function App() {
     }
   }
 
-  const handleApplyConfig = (cfg: SimulationConfig, villageName: string) => {
+  const handleApplyConfig = (cfg: SimulationConfig, villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
+    musicPreviewSnapshotRef.current = null
+    setAiEnabled(aiEnabled)
+    if (musicDraft.enabled) musicStartedRef.current = true
+    applyMusicPrefs(musicDraft)
     bridgeRef.current?.updateConfig(cfg)
     bridgeRef.current?.setVillageName(villageName)
     setConfigOpen(false)
     showNotice('Definições atualizadas e guardadas.')
   }
 
-  const handleResetWorld = async (cfg: SimulationConfig, villageName: string) => {
+  const handleResetWorld = async (cfg: SimulationConfig, villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
+    musicPreviewSnapshotRef.current = null
+    setAiEnabled(aiEnabled)
+    if (musicDraft.enabled) musicStartedRef.current = true
+    applyMusicPrefs(musicDraft)
     await clearSavedWorld()
     setSelectedResidentId(null)
     setSelectedLocationId(null)
@@ -385,6 +393,34 @@ export function App() {
     engine.setVolume(prefs.volume)
     if (prefs.enabled && startIfEnabled) void engine.start().catch(() => {})
     else if (!prefs.enabled) engine.stop()
+  }, [getMusicEngine])
+
+  // Pré-visualização da música nas Definições: ouve-se o rascunho, mas
+  // nada é persistido nem entra no estado até «Aplicar». Cancelar (ou
+  // fechar/Esc) repõe volume/ligado e se estava a tocar, tal como antes.
+  const musicPreviewSnapshotRef = useRef<{ prefs: MusicPrefs; wasRunning: boolean; startedBefore: boolean } | null>(null)
+  const previewMusicPrefs = useCallback((prefs: MusicPrefs) => {
+    const engine = getMusicEngine()
+    if (!musicPreviewSnapshotRef.current) {
+      musicPreviewSnapshotRef.current = {
+        prefs: musicRef.current,
+        wasRunning: engine.isRunning,
+        startedBefore: musicStartedRef.current,
+      }
+    }
+    engine.setVolume(prefs.volume)
+    if (prefs.enabled) void engine.start().catch(() => {})
+    else engine.stop()
+  }, [getMusicEngine])
+  const cancelMusicPreview = useCallback(() => {
+    const snap = musicPreviewSnapshotRef.current
+    musicPreviewSnapshotRef.current = null
+    if (!snap) return
+    const engine = getMusicEngine()
+    engine.setVolume(snap.prefs.volume)
+    musicStartedRef.current = snap.startedBefore
+    if (snap.wasRunning && snap.prefs.enabled) void engine.start().catch(() => {})
+    else engine.stop()
   }, [getMusicEngine])
 
   // A música segue a aldeia: hora, estação, meteorologia e festa.
@@ -679,9 +715,9 @@ export function App() {
           onApply={handleApplyConfig}
           onResetWorld={handleResetWorld}
           onExportBackup={handleExport}
-          onRefreshWeather={refreshRealWeather}
           music={music}
-          onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
+          onMusicPreview={previewMusicPrefs}
+          onMusicCancelPreview={cancelMusicPreview}
           onClose={() => setConfigOpen(false)}
         />
       )}
