@@ -87,7 +87,7 @@ export function createInitialWorld(
         r.childIds = []; r.parentIds = []
         return r
       })
-    : createInitialResidents(locations, clock.year, config.initialResidentCount)
+    : createInitialResidents(locations, clock.year, 14)
   if (setup) {
     for (const loc of locations) {
       if (loc.type === 'casa') loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id)

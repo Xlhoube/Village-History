@@ -44,7 +44,6 @@ export function setProposalCooldown(state: WorldState, card: DecisionCard, ticks
 }
 
 export function proposalOnCooldown(state: WorldState, key: string): boolean {
-  if (state.config.destinyCooldownDisabled) return false
   return state.clock.totalTicks < (ensureGovernment(state).proposalCooldowns?.[key] ?? -Infinity)
 }
 
@@ -202,7 +201,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId)
   if (!newDay && !fNeed) return
   const cooldown = essential ? 24 : fNeed ? 24 * 2 : PROPOSAL_COOLDOWN_TICKS
-  if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return
+  if (state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return
 
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
   const adults = living.filter((r) => r.age >= 18)

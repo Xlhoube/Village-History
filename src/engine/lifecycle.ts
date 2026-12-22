@@ -65,7 +65,7 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
           valence: 5,
           locationId: r.homeId,
         })
-      } else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, 0.004 * state.config.mortalityRateMultiplier)) {
+      } else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, 0.004)) {
         handleDeath(state, r, 'complicações de saúde')
         continue
       }
@@ -112,7 +112,7 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
       // Curva de mortalidade natural recalibrada para ser visível ao longo de 1–3 anos simulados
       if (r.age >= 72) {
         const baseYearlyProb = r.age >= 87 ? 0.50 : r.age >= 80 ? 0.28 : 0.14
-        const yearlyProb = baseYearlyProb * state.config.mortalityRateMultiplier
+        const yearlyProb = baseYearlyProb
         if (chance(state, yearlyProb / 365)) {
           handleDeath(state, r, 'causas naturais')
         }
@@ -305,7 +305,7 @@ function handlePregnanciesAndBirths(state: WorldState): void {
   }
 
   if (living.length >= 42) return
-  const baseMonthlyChance = 0.085 * state.config.birthRateMultiplier
+  const baseMonthlyChance = 0.085
 
   for (const r of living) {
     if (r.gender !== 'F' || !r.isMarried || !r.partnerId || r.pregnancy || r.isClergy) continue

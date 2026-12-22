@@ -70,7 +70,7 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
   })
 
   it('gera nascimentos e mortes visíveis em 2 anos simulados', () => {
-    const state = createInitialWorld({ initialResidentCount: 16 }, 202601)
+    const state = createInitialWorld({}, 202601)
     const startTotal = state.residents.length
     stepTicks(state, 24 * 365 * 2)
     const births = state.diary.filter((d) => d.category === 'nascimento' && d.title.startsWith('Nascimento'))

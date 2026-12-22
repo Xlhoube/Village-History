@@ -44,7 +44,7 @@ export function stepEvents(state: WorldState, newDay: boolean): void {
   if (state.activeEvents.length >= 2) return
 
   // Probabilidade configurável de evento emergente diário
-  if (!chance(state, state.config.eventProbability)) return
+  if (!chance(state, 0.11)) return
 
   const isSummer = state.clock.season === 'verao'
   const isWinter = state.clock.season === 'inverno'

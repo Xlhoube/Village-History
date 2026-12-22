@@ -655,24 +655,14 @@ export interface VillageSetup {
 
 export interface SimulationConfig {
   biome?: BiomeId
-  /** Número inicial de residentes ao reiniciar (12 a 16+) */
-  initialResidentCount: number
-  /** Multiplicador da probabilidade de nascimento */
-  birthRateMultiplier: number
-  /** Multiplicador da probabilidade de mortalidade natural */
-  mortalityRateMultiplier: number
   /** Probabilidade horária base de adoecer */
   illnessProbability: number
-  /** Probabilidade diária de iniciar evento emergente */
-  eventProbability: number
   /** Probabilidade de um rumor se distorcer ao ser contado */
   rumorDistortionChance: number
   /** Taxa de deriva de personalidade em eventos marcantes */
   traitDriftRate: number
   /** Localização da meteorologia real (Open-Meteo) */
   weatherLocation: WeatherLocation
-  /** Desativa prazos/cooldown das propostas do Governo Local (útil para testes) */
-  destinyCooldownDisabled?: boolean
   /** Máximo de entradas não-marco no diário */
   maxDiaryEntries: number
   /** Máximo de memórias por residente */

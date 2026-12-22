@@ -8,16 +8,8 @@ export const DEFAULT_VILLAGE_NAME = 'Valadares'
 
 export const DEFAULT_CONFIG: SimulationConfig = {
   biome: 'costa',
-  /** Número inicial de residentes (entre 12 e 16 por omissão) */
-  initialResidentCount: 14,
-  /** Multiplicador de fertilidade para casais casados/estáveis */
-  birthRateMultiplier: 1.0,
-  /** Multiplicador da mortalidade natural em idades avançadas */
-  mortalityRateMultiplier: 1.0,
   /** Probabilidade horária base de um residente adoecer (ajustada por tempo/idade) */
   illnessProbability: 0.00025,
-  /** Probabilidade diária de surgir um evento emergente na aldeia */
-  eventProbability: 0.11,
   /** Probabilidade de um rumor se distorcer ao passar de boca em boca */
   rumorDistortionChance: 0.28,
   /** Intensidade da deriva dos traços Big Five em eventos marcantes */
@@ -28,8 +20,6 @@ export const DEFAULT_CONFIG: SimulationConfig = {
     lat: 41.0958,
     lon: -8.6367,
   },
-  /** Por defeito, a Mão do Destino tem cooldown semanal real */
-  destinyCooldownDisabled: false,
   /** Limite de entradas recentes (não-marcos) guardadas no diário */
   maxDiaryEntries: 500,
   /** Limite de memórias episódicas guardadas por residente */
@@ -52,6 +42,12 @@ type LegacySimulationConfig = Partial<SimulationConfig> & {
   tickIntervalMs?: unknown
   /** Dificuldade escolhível removida: recursos iguais para todos. */
   difficulty?: unknown
+  /** Definições obsoletas removidas (valores fixos na simulação). */
+  initialResidentCount?: unknown
+  birthRateMultiplier?: unknown
+  mortalityRateMultiplier?: unknown
+  eventProbability?: unknown
+  destinyCooldownDisabled?: unknown
 }
 
 /**
@@ -62,7 +58,12 @@ type LegacySimulationConfig = Partial<SimulationConfig> & {
 export function normalizeSimulationConfig(
   config: LegacySimulationConfig = {},
 ): SimulationConfig {
-  const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty, ...rest } = config
+  const {
+    timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty,
+    initialResidentCount: _initialResidentCount, birthRateMultiplier: _birthRateMultiplier,
+    mortalityRateMultiplier: _mortalityRateMultiplier, eventProbability: _eventProbability,
+    destinyCooldownDisabled: _destinyCooldownDisabled, ...rest
+  } = config
   return {
     ...DEFAULT_CONFIG,
     ...rest,

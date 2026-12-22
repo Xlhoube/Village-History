@@ -3,7 +3,7 @@ import { createInitialWorld, stepTicks } from '../engine/simulation'
 
 describe('Fase 13 — Equilíbrio longo prazo', () => {
   it('2 anos: população e caixa dos serviços sem explosão', () => {
-    const s = createInitialWorld({ initialResidentCount: 14 }, 42)
+    const s = createInitialWorld({}, 42)
     stepTicks(s, 24 * 365 * 2)
     const living = s.residents.filter((r) => r.alive && !r.emigrated)
     // Antes: 14 -> 55 habitantes e café com 258 mil € em 2 anos

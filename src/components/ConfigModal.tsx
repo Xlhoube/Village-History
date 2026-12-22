@@ -6,7 +6,6 @@ import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { AmbientPrefs } from '../engine/ambientSound'
 import { Modal } from './Modal'
-import { num } from '../format'
 import { InstallButton } from './InstallButton'
 import { pwaDiagnostics } from '../pwa'
 import {
@@ -169,7 +168,7 @@ export function ConfigModal({
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Definições da Aldeia</h2>
-            <div className="panel-subtitle">Nome, meteorologia real e probabilidades</div>
+            <div className="panel-subtitle">Nome, meteorologia real e visitantes</div>
           </div>
           <button type="button" className="zoom-btn" aria-label="Fechar" onClick={handleCancel}>
             <X size={15} />
@@ -267,68 +266,6 @@ export function ConfigModal({
             <RefreshCw size={13} /> {weatherTesting ? 'A consultar…' : 'Testar ligação à Open-Meteo'}
           </button>
           {weatherMsg && <div style={{ fontSize: '0.74rem', marginTop: 6, color: 'var(--text-secondary)' }}>{weatherMsg}</div>}
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-pop">Residentes iniciais (ao reiniciar): {draft.initialResidentCount}</label>
-          <input
-            id="cfg-pop"
-            type="range"
-            min={12}
-            max={16}
-            value={draft.initialResidentCount}
-            onChange={(e) => setDraft({ ...draft, initialResidentCount: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-birth">Multiplicador de natalidade: {num(draft.birthRateMultiplier)}×</label>
-          <input
-            id="cfg-birth"
-            type="range"
-            min={0.2}
-            max={3.0}
-            step={0.1}
-            value={draft.birthRateMultiplier}
-            onChange={(e) => setDraft({ ...draft, birthRateMultiplier: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-mort">Multiplicador de mortalidade: {num(draft.mortalityRateMultiplier)}×</label>
-          <input
-            id="cfg-mort"
-            type="range"
-            min={0.2}
-            max={3.0}
-            step={0.1}
-            value={draft.mortalityRateMultiplier}
-            onChange={(e) => setDraft({ ...draft, mortalityRateMultiplier: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-event">Probabilidade diária de eventos: {Math.round(draft.eventProbability * 100)}%</label>
-          <input
-            id="cfg-event"
-            type="range"
-            min={0.01}
-            max={0.4}
-            step={0.01}
-            value={draft.eventProbability}
-            onChange={(e) => setDraft({ ...draft, eventProbability: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="form-row">
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={Boolean(draft.destinyCooldownDisabled)}
-              onChange={(e) => setDraft({ ...draft, destinyCooldownDisabled: e.target.checked })}
-            />
-            Desativar prazos das propostas do Governo Local (apenas para testes)
-          </label>
         </div>
 
         <div className="info-box" style={{ marginBottom: 12 }}>

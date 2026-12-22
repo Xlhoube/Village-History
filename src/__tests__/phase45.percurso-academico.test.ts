@@ -95,7 +95,6 @@ describe('percurso académico completo', () => {
     founder.profession = 'Enfermeira (à procura de colocação)'
     Reflect.set(world, 'pendingDecision', null)
     world.lastDecisionTick = -99999
-    world.config.destinyCooldownDisabled = true
     // Sem pressão habitacional a tapar o pedido de serviço.
     for (const l of world.locations) if (l.type === 'casa') l.capacity = 20
     stepDecisions(world, true)

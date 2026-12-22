@@ -20,7 +20,7 @@ describe('Fase 14 — Correções de auditoria', () => {
     expect(a.relationships[b.id].romance).toBeLessThan(60)
   })
   it('1 ano: sem relações órfãs para visitantes partidos', () => {
-    const s = createInitialWorld({ initialResidentCount: 14 }, 42)
+    const s = createInitialWorld({}, 42)
     stepTicks(s, 24 * 365)
     const ids = new Set([...s.residents.map((r) => r.id), ...(s.visitors ?? []).map((v) => v.id)])
     for (const r of s.residents) {

@@ -5,7 +5,7 @@ import { isValidWorldState, parseWorldJson } from '../engine/persistence'
 
 describe('Fase 5 — Ciclo de Vida, Evolução e Estabilidade Multi-Ano', () => {
   it('suporta nascimento, ligação à árvore genealógica e herança após morte', () => {
-    const state = createInitialWorld({ initialResidentCount: 14 }, 1234)
+    const state = createInitialWorld({}, 1234)
     const mother = state.residents.find((r) => r.firstName === 'Beatriz')!
     const father = state.residents.find((r) => r.firstName === 'Rui')!
     const initialCount = state.residents.length
@@ -29,7 +29,7 @@ describe('Fase 5 — Ciclo de Vida, Evolução e Estabilidade Multi-Ano', () => 
   })
 
   it('mantém estabilidade numérica e económica durante 3 anos simulados', () => {
-    const state = createInitialWorld({ initialResidentCount: 14, birthRateMultiplier: 1.5 }, 2025)
+    const state = createInitialWorld({}, 2025)
     stepTicks(state, 24 * 365 * 3)
 
     expect(state.clock.year).toBe(2028)

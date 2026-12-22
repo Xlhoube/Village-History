@@ -3,16 +3,8 @@
 var DEFAULT_VILLAGE_NAME = "Valadares";
 var DEFAULT_CONFIG = {
 	biome: "costa",
-	/** Número inicial de residentes (entre 12 e 16 por omissão) */
-	initialResidentCount: 14,
-	/** Multiplicador de fertilidade para casais casados/estáveis */
-	birthRateMultiplier: 1,
-	/** Multiplicador da mortalidade natural em idades avançadas */
-	mortalityRateMultiplier: 1,
 	/** Probabilidade horária base de um residente adoecer (ajustada por tempo/idade) */
 	illnessProbability: 25e-5,
-	/** Probabilidade diária de surgir um evento emergente na aldeia */
-	eventProbability: .11,
 	/** Probabilidade de um rumor se distorcer ao passar de boca em boca */
 	rumorDistortionChance: .28,
 	/** Intensidade da deriva dos traços Big Five em eventos marcantes */
@@ -23,8 +15,6 @@ var DEFAULT_CONFIG = {
 		lat: 41.0958,
 		lon: -8.6367
 	},
-	/** Por defeito, a Mão do Destino tem cooldown semanal real */
-	destinyCooldownDisabled: false,
 	/** Limite de entradas recentes (não-marcos) guardadas no diário */
 	maxDiaryEntries: 500,
 	/** Limite de memórias episódicas guardadas por residente */
@@ -46,7 +36,7 @@ var REAL_MS_PER_SIMULATED_HOUR = 15e4;
 * nos restantes parâmetros da aldeia.
 */
 function normalizeSimulationConfig(config = {}) {
-	const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty, ...rest } = config;
+	const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty, initialResidentCount: _initialResidentCount, birthRateMultiplier: _birthRateMultiplier, mortalityRateMultiplier: _mortalityRateMultiplier, eventProbability: _eventProbability, destinyCooldownDisabled: _destinyCooldownDisabled, ...rest } = config;
 	return {
 		...DEFAULT_CONFIG,
 		...rest,
@@ -6771,7 +6761,7 @@ function stepEvents(state, newDay) {
 		if (triggerEvent(state, "eleicoes_junta")) return;
 	}
 	if (state.activeEvents.length >= 2) return;
-	if (!chance(state, state.config.eventProbability)) return;
+	if (!chance(state, .11)) return;
 	const isSummer = state.clock.season === "verao";
 	const isWinter = state.clock.season === "inverno";
 	const chosen = weightedPick(state, [
@@ -7053,7 +7043,7 @@ function stepLifecycle(state, newDay, newMonth) {
 					valence: 5,
 					locationId: r.homeId
 				});
-			} else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, .004 * state.config.mortalityRateMultiplier)) {
+			} else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, .004)) {
 				handleDeath(state, r, "complicações de saúde");
 				continue;
 			}
@@ -7090,7 +7080,7 @@ function stepLifecycle(state, newDay, newMonth) {
 				if (!r.alive) continue;
 			}
 			if (r.age >= 72) {
-				if (chance(state, (r.age >= 87 ? .5 : r.age >= 80 ? .28 : .14) * state.config.mortalityRateMultiplier / 365)) handleDeath(state, r, "causas naturais");
+				if (chance(state, (r.age >= 87 ? .5 : r.age >= 80 ? .28 : .14) / 365)) handleDeath(state, r, "causas naturais");
 			}
 		}
 		if (chance(state, .012)) {
@@ -7238,7 +7228,7 @@ function handlePregnanciesAndBirths(state) {
 		}
 	}
 	if (living.length >= 42) return;
-	const baseMonthlyChance = .085 * state.config.birthRateMultiplier;
+	const baseMonthlyChance = .085;
 	for (const r of living) {
 		if (r.gender !== "F" || !r.isMarried || !r.partnerId || r.pregnancy || r.isClergy) continue;
 		if (r.age < 20 || r.age > 42) continue;
@@ -8823,7 +8813,6 @@ function setProposalCooldown(state, card, ticks) {
 	gov.proposalCooldowns[proposalCooldownKey(card)] = state.clock.totalTicks + ticks;
 }
 function proposalOnCooldown(state, key) {
-	if (state.config.destinyCooldownDisabled) return false;
 	return state.clock.totalTicks < (ensureGovernment(state).proposalCooldowns?.[key] ?? -1e400);
 }
 function postToWall(state, author, text) {
@@ -8962,7 +8951,7 @@ function stepDecisions(state, newDay) {
 	const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId);
 	if (!newDay && !fNeed) return;
 	const cooldown = essential ? 24 : fNeed ? 48 : PROPOSAL_COOLDOWN_TICKS;
-	if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return;
+	if (state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return;
 	const living = state.residents.filter((r) => r.alive && !r.emigrated);
 	const adults = living.filter((r) => r.age >= 18);
 	if (adults.length === 0) return;
@@ -9676,7 +9665,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		r.childIds = [];
 		r.parentIds = [];
 		return r;
-	}) : createInitialResidents(locations, clock.year, config.initialResidentCount);
+	}) : createInitialResidents(locations, clock.year, 14);
 	if (setup) {
 		for (const loc of locations) if (loc.type === "casa") loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id);
 	}
