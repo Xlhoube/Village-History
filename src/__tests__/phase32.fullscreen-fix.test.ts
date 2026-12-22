@@ -38,7 +38,7 @@ describe('fullscreen: correções ao vivo (móvel)', () => {
   })
 
   it('sair do ecrã total reenquadra e sincroniza o canvas (sem faixa azul)', () => {
-    expect(villageMap).toContain('[0, 80, 300]')
+    expect(villageMap).toContain('[0, 80, 300, 700]')
     expect(villageMap).toContain('canvas.width = Math.max(1, Math.floor(r.width * dpr))')
     expect(indexCss).not.toContain('background: #2d6a87')
   })

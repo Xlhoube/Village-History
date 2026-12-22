@@ -364,10 +364,18 @@ export function fitCamera(viewW: number, viewH: number, mapW: number, mapH: numb
  * telemóvel ao alto a aldeia (64x42) ficava uma faixa central com
  * gradiente vazio em cima e em baixo.
  */
-export function coverCamera(viewW: number, viewH: number, mapW: number, mapH: number): Camera {
+export function coverCamera(
+  viewW: number, viewH: number, mapW: number, mapH: number,
+  focusX = mapW / 2, focusY = mapH / 2,
+): Camera {
   if (viewW <= 0 || viewH <= 0) return { scale: 1, offsetX: 0, offsetY: 0 }
   const scale = Math.max(viewW / mapW, viewH / mapH)
-  return { scale, offsetX: (viewW - mapW * scale) / 2, offsetY: (viewH - mapH * scale) / 2 }
+  // Centrado no foco (praça), mas sem deixar vazio: o mapa escalado cobre
+  // sempre o viewport nos dois eixos, por isso o offset fica entre
+  // (viewport - mapa escalado) e 0.
+  const offsetX = clamp(viewW / 2 - focusX * scale, viewW - mapW * scale, 0)
+  const offsetY = clamp(viewH / 2 - focusY * scale, viewH - mapH * scale, 0)
+  return { scale, offsetX, offsetY }
 }
 
 /**

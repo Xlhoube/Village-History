@@ -92,7 +92,7 @@ export function VillageMap({
       if (fullscreen && !fsFitAll) controllerRef.current.coverViewport(r.width, r.height)
       else controllerRef.current.fitToViewport(r.width, r.height, true)
     }
-    const timers = [0, 80, 300].map((ms) => setTimeout(frame, ms))
+    const timers = [0, 80, 300, 700].map((ms) => setTimeout(frame, ms))
     return () => timers.forEach(clearTimeout)
   }, [fullscreen, fsFitAll])
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
@@ -113,10 +113,13 @@ export function VillageMap({
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.max(1, Math.floor(rect.width * dpr))
       canvas.height = Math.max(1, Math.floor(rect.height * dpr))
-      const flipped = lastW > 0 && (lastW > lastH) !== (rect.width > rect.height)
+      const sizeChanged = Math.abs(rect.width - lastW) > 1 || Math.abs(rect.height - lastH) > 1
       lastW = rect.width; lastH = rect.height
-      if (fullscreenRef.current && flipped) {
-        // rodar o telemóvel em ecrã total: preencher outra vez
+      if (fullscreenRef.current && sizeChanged) {
+        // Ecrã total: qualquer assentamento de tamanho (fullscreen nativo,
+        // barra do browser a esconder, rotação) volta a preencher o ecrã.
+        // Sem isto, o cover calculado com a altura intermédia ficava uma
+        // faixa central com relva/mar vazios em cima e em baixo.
         if (fsFitAllRef.current) ctrl.fitToViewport(rect.width, rect.height, true)
         else ctrl.coverViewport(rect.width, rect.height)
       } else {

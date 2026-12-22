@@ -66,6 +66,8 @@ export class VillageCanvasController {
   private lastTime = 0
   private terrainCache: HTMLCanvasElement | null = null
   private terrainKey = ''
+  private grassPattern: CanvasPattern | null = null
+  private grassPatternKey = ''
   readonly reducedMotion: boolean
 
   // Câmara atual (suavizada) e alvo
@@ -328,7 +330,10 @@ export class VillageCanvasController {
   coverViewport(width: number, height: number): void {
     this.viewW = width; this.viewH = height
     if (!this.world || width <= 0 || height <= 0) return
-    const cover = coverCamera(width, height, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE)
+    const praca = this.world.locations.find((l) => l.id === 'praca')
+    const focusX = praca ? (praca.x + praca.w / 2) * TILE_SIZE : this.world.mapWidth * TILE_SIZE / 2
+    const focusY = praca ? (praca.y + praca.h / 2) * TILE_SIZE : this.world.mapHeight * TILE_SIZE / 2
+    const cover = coverCamera(width, height, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, focusX, focusY)
     this.targetScale = cover.scale; this.targetOffsetX = cover.offsetX; this.targetOffsetY = cover.offsetY
     this.scale = cover.scale; this.offsetX = cover.offsetX; this.offsetY = cover.offsetY
     this.cameraInit = true
@@ -498,14 +503,13 @@ export class VillageCanvasController {
 
     ctx.save()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    // Fundo fora do mapa: a costa continua para norte/sul (mar, areia,
-    // passeio e relva alinhados com o mapa) em vez de gradiente vazio —
-    // é o que se vê em ecrã total ao alto / zoom afastado.
-    this.drawBackdrop(ctx, cssW, cssH, world, now)
-
     ctx.translate(this.offsetX, this.offsetY)
     ctx.scale(this.scale, this.scale)
     ctx.imageSmoothingEnabled = true
+    // Fundo fora do mapa em coordenadas do mundo: a costa e o campo
+    // continuam para norte/sul/este com detalhe fino (sem manchas
+    // grandes) — é o que se vê em "ver a aldeia inteira" / zoom afastado.
+    this.drawBackdrop(ctx, cssW, cssH, world, now)
 
     // 1. terreno+caminhos+praça (cache) e mar animado por cima
     ctx.drawImage(this.terrain(world, mapPxW, mapPxH), 0, 0)
@@ -633,40 +637,143 @@ export class VillageCanvasController {
       : world.clock.season === 'inverno' ? '#7f9a78' : '#8db379'
   }
 
-  /** Costa estendida em espaço de ecrã, alinhada com mar/areia do mapa. */
+  /** Padrão fino de relva (tufos, flores, faixas de corte) em cache. */
+  private backdropGrass(ctx: CanvasRenderingContext2D, world: WorldState): CanvasPattern | string {
+    const key = world.clock.season
+    if (this.grassPattern && this.grassPatternKey === key) return this.grassPattern
+    const tile = document.createElement('canvas')
+    tile.width = 256; tile.height = 256
+    const t = tile.getContext('2d')
+    if (!t) return this.grassColor(world)
+    t.fillStyle = this.grassColor(world); t.fillRect(0, 0, 256, 256)
+    // faixas de relva cortada, muito suaves
+    t.fillStyle = 'rgba(255,255,240,0.05)'
+    for (let y = 0; y < 256; y += 64) t.fillRect(0, y, 256, 32)
+    // grão fino determinístico (nada de manchas grandes)
+    for (let i = 0; i < 1100; i++) {
+      const gx = hash(i * 13 + 5) * 256, gy = hash(i * 17 + 6) * 256
+      t.fillStyle = i % 4 === 0 ? 'rgba(60,110,55,0.20)' : 'rgba(255,255,230,0.10)'
+      t.fillRect(gx, gy, 2.2, 1.4)
+    }
+    // tufos
+    t.strokeStyle = 'rgba(70,125,65,0.5)'; t.lineWidth = 1.1; t.lineCap = 'round'
+    for (let i = 0; i < 220; i++) {
+      const gx = 4 + hash(i * 29 + 3) * 248, gy = 6 + hash(i * 31 + 4) * 246
+      t.beginPath()
+      t.moveTo(gx, gy); t.lineTo(gx - 1.8, gy - 4.6)
+      t.moveTo(gx + 2, gy); t.lineTo(gx + 3.4, gy - 4.2)
+      t.stroke()
+      if (world.clock.season !== 'inverno' && i % 11 === 0) {
+        t.fillStyle = ['#ffffff', '#fbbf24', '#f9a8d4'][i % 3]
+        t.beginPath(); t.arc(gx + 5, gy - 3, 1.7, 0, Math.PI * 2); t.fill()
+      }
+    }
+    const pattern = ctx.createPattern(tile, 'repeat')
+    if (!pattern) return this.grassColor(world)
+    this.grassPattern = pattern; this.grassPatternKey = key
+    return pattern
+  }
+
+  /**
+   * Mundo estendido fora do mapa (coordenadas do mundo): costa a continuar
+   * para norte/sul, campo com árvores/arbustos e leiras a este. Só aparece
+   * em "ver a aldeia inteira" ou zoom afastado — em cover a aldeia enche
+   * o ecrã e nada disto se vê.
+   */
   private drawBackdrop(ctx: CanvasRenderingContext2D, cssW: number, cssH: number, world: WorldState, now: number): void {
-    const seaEdge = this.offsetX + 146 * this.scale // fim do mar no terreno (10 tiles - 14px)
-    const sandEdge = this.offsetX + 254 * this.scale // fim da areia/passeio
-    const storm = world.weather.isSevereStorm
-    // relva base
-    ctx.fillStyle = this.grassColor(world); ctx.fillRect(0, 0, cssW, cssH)
-    // manchas de relva determinísticas fora da faixa do mapa
-    ctx.fillStyle = 'rgba(54,92,58,0.14)'
-    for (let i = 0; i < 46; i++) {
-      const gx = sandEdge + ((i * 173) % Math.max(60, cssW - sandEdge))
-      const gy = (i * 211) % Math.max(60, cssH)
-      ctx.beginPath(); ctx.ellipse(gx, gy, 22 + (i % 5) * 9, 10 + (i % 3) * 6, i, 0, Math.PI * 2); ctx.fill()
+    const mapPxW = world.mapWidth * TILE_SIZE
+    const mapPxH = world.mapHeight * TILE_SIZE
+    // retângulo visível em coordenadas do mundo
+    const vx = -this.offsetX / this.scale - 40
+    const vy = -this.offsetY / this.scale - 40
+    const vw = cssW / this.scale + 80
+    const vh = cssH / this.scale + 80
+    if (vx >= 0 && vy >= 0 && vx + vw <= mapPxW && vy + vh <= mapPxH) return // cover: nada fora do mapa
+
+    // relva fina em todo o fundo visível
+    ctx.fillStyle = this.backdropGrass(ctx, world)
+    ctx.fillRect(vx, vy, vw, vh)
+
+    // leiras/campos a este do mapa e a norte/sul, com linhas de cultura
+    const fieldCols = ['rgba(190,160,90,0.35)', 'rgba(140,170,95,0.35)', 'rgba(170,140,80,0.30)']
+    for (let fx = Math.floor(vx / 340) * 340; fx < vx + vw; fx += 340) {
+      for (let fy = Math.floor(vy / 260) * 260; fy < vy + vh; fy += 260) {
+        const inside = fx + 320 > 250 && fx < mapPxW && fy + 240 > 0 && fy < mapPxH
+        if (inside || fx + 320 < 270) continue
+        const seed = Math.abs(Math.round(fx / 340) * 7 + Math.round(fy / 260) * 13)
+        ctx.fillStyle = fieldCols[seed % 3]
+        ctx.beginPath(); ctx.roundRect(fx + 14, fy + 14, 312, 232, 14); ctx.fill()
+        ctx.strokeStyle = 'rgba(120,95,55,0.28)'; ctx.lineWidth = 2
+        for (let ry = fy + 34; ry < fy + 240; ry += 22) {
+          ctx.beginPath(); ctx.moveTo(fx + 26, ry); ctx.lineTo(fx + 314, ry - 8); ctx.stroke()
+        }
+      }
     }
-    // areia + passeio marítimo a continuar
-    if (sandEdge > 0) {
-      const sand = ctx.createLinearGradient(Math.max(0, seaEdge - 14 * this.scale), 0, sandEdge, 0)
+
+    // areia + passeio marítimo a continuar para norte/sul
+    const seaEdge = 146, sandEdge = 254
+    if (vx < sandEdge) {
+      const sand = ctx.createLinearGradient(seaEdge - 14, 0, sandEdge, 0)
       sand.addColorStop(0, '#f0deb4'); sand.addColorStop(1, '#ddc491')
-      ctx.fillStyle = sand; ctx.fillRect(Math.max(0, seaEdge - 14 * this.scale), 0, sandEdge - Math.max(0, seaEdge - 14 * this.scale), cssH)
-      ctx.fillStyle = '#c9c0b2'; ctx.fillRect(sandEdge - 16 * this.scale, 0, Math.max(3, 13 * this.scale), cssH)
+      ctx.fillStyle = sand; ctx.fillRect(Math.max(vx, seaEdge - 14), vy, sandEdge - Math.max(vx, seaEdge - 14), vh)
+      // grão da areia
+      ctx.fillStyle = 'rgba(190,160,105,0.35)'
+      for (let i = 0; i < 90; i++) {
+        const gx = seaEdge + hash(i * 19 + Math.floor(vy / 300)) * 92
+        const gy = vy + hash(i * 23 + 1) * vh
+        ctx.beginPath(); ctx.arc(gx, gy, 1.4, 0, Math.PI * 2); ctx.fill()
+      }
+      ctx.fillStyle = '#c9c0b2'; ctx.fillRect(sandEdge - 16, vy, 13, vh)
+      ctx.strokeStyle = 'rgba(120,110,95,0.5)'; ctx.lineWidth = 1
+      for (let y = Math.floor(vy / 16) * 16; y < vy + vh; y += 16) {
+        ctx.beginPath(); ctx.moveTo(sandEdge - 16, y); ctx.lineTo(sandEdge - 3, y); ctx.stroke()
+      }
     }
-    // mar a continuar, com espuma animada junto à areia
-    if (seaEdge > 0) {
-      const sea = ctx.createLinearGradient(0, 0, Math.max(1, seaEdge), 0)
+    // mar a continuar, com brilhos e espuma junto à areia
+    if (vx < seaEdge) {
+      const storm = world.weather.isSevereStorm
+      const sea = ctx.createLinearGradient(Math.max(vx, -400), 0, seaEdge, 0)
       if (storm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
       else { sea.addColorStop(0, '#256d8f'); sea.addColorStop(0.7, '#2e86a8'); sea.addColorStop(1, '#45a3ba') }
-      ctx.fillStyle = sea; ctx.fillRect(0, 0, seaEdge, cssH)
-      ctx.strokeStyle = 'rgba(245,252,253,0.55)'; ctx.lineWidth = 2
-      for (let i = 0; i < 7; i++) {
-        const wy = ((i * 149 + (this.reducedMotion ? 0 : now / 60)) % (cssH + 80)) - 40
+      ctx.fillStyle = sea; ctx.fillRect(vx, vy, seaEdge - vx, vh)
+      const t = this.reducedMotion ? 0 : now
+      ctx.strokeStyle = 'rgba(220,245,252,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round'
+      for (let wy = Math.floor(vy / 54) * 54; wy < vy + vh; wy += 54) {
+        const drift = Math.sin(t / 900 + wy / 40) * 6
         ctx.beginPath()
-        ctx.moveTo(Math.max(0, seaEdge - 34 * this.scale), wy)
-        ctx.quadraticCurveTo(seaEdge - 12 * this.scale, wy + 7, seaEdge + 4, wy + 2)
+        ctx.moveTo(Math.max(vx + 8, seaEdge - 120) + drift, wy)
+        ctx.quadraticCurveTo(seaEdge - 70 + drift, wy - 5, seaEdge - 34 + drift, wy)
         ctx.stroke()
+      }
+      const surge = Math.sin(t / 1150) * 7
+      ctx.fillStyle = 'rgba(245,252,253,0.78)'
+      for (let wy = Math.floor(vy / 30) * 30 - 20; wy < vy + vh + 20; wy += 30) {
+        const shift = Math.sin(t / 620 + wy / 46) * 4
+        ctx.beginPath(); ctx.ellipse(seaEdge - 12 + surge + shift, wy, 9, 15, 0.15, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+
+    // árvores e arbustos fora do mapa (grelha determinística do mundo)
+    for (let gx = Math.floor(vx / 118) * 118; gx < vx + vw; gx += 118) {
+      for (let gy = Math.floor(vy / 104) * 104; gy < vy + vh; gy += 104) {
+        const seed = Math.round(gx / 118) * 31 + Math.round(gy / 104) * 57
+        const tx = gx + 24 + hash(seed) * 70
+        const ty = gy + 30 + hash(seed + 9) * 58
+        if (tx > 262 && tx < mapPxW + 26 && ty > -26 && ty < mapPxH + 26) continue // dentro da aldeia
+        if (tx < 282) continue // praia/passeio sem árvores
+        if (hash(seed + 4) < 0.34) {
+          // arbusto com flores
+          ctx.fillStyle = 'rgba(74,124,70,0.9)'
+          ctx.beginPath(); ctx.ellipse(tx, ty, 13, 8, 0.2, 0, Math.PI * 2); ctx.fill()
+          ctx.fillStyle = 'rgba(95,150,85,0.9)'
+          ctx.beginPath(); ctx.ellipse(tx - 5, ty - 4, 9, 6, -0.2, 0, Math.PI * 2); ctx.fill()
+          if (world.clock.season !== 'inverno') {
+            ctx.fillStyle = '#f9a8d4'
+            for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(tx - 8 + hash(seed + i) * 16, ty - 6 + hash(seed + i + 3) * 8, 1.8, 0, Math.PI * 2); ctx.fill() }
+          }
+        } else {
+          drawTree(ctx, tx, ty, Math.abs(seed) % 7, world.clock.season, now, this.reducedMotion)
+        }
       }
     }
   }
@@ -686,12 +793,12 @@ export class VillageCanvasController {
     g.addColorStop(0, this.grassColor(world))
     g.addColorStop(1, season === 'verao' ? '#8fa45f' : season === 'outono' ? '#98955c' : '#74976e')
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
-    const patchCols = ['rgba(54,92,58,0.16)', 'rgba(255,255,220,0.10)', 'rgba(70,110,60,0.14)']
+    const patchCols = ['rgba(54,92,58,0.07)', 'rgba(255,255,220,0.05)', 'rgba(70,110,60,0.06)']
     for (let i = 0; i < 130; i++) {
       const gx = seaW + sandW + hash(i * 3 + 1) * (w - seaW - sandW - 20)
       const gy = hash(i * 7 + 2) * (h - 16)
       ctx.fillStyle = patchCols[i % 3]
-      ctx.beginPath(); ctx.ellipse(gx, gy, 14 + hash(i) * 30, 8 + hash(i + 9) * 15, hash(i + 4) * 3, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.ellipse(gx, gy, 10 + hash(i) * 18, 6 + hash(i + 9) * 9, hash(i + 4) * 3, 0, Math.PI * 2); ctx.fill()
     }
     // tufos de relva e flores
     for (let i = 0; i < 420; i++) {
