@@ -310,6 +310,9 @@ export async function handleAldeias(
         sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
         return
       }
+      await run(
+        `DELETE FROM trocas WHERE from_village = $1 OR to_village = $1`, [id],
+      ).catch(() => undefined)
       await run(`DELETE FROM aldeias WHERE id = $1`, [id])
       sendJson(res, 200, { ok: true, configured: true, deleted: id })
       return
