@@ -1,9 +1,13 @@
-/* PWA: instalação + atualização automática.
+/* PWA: instalação + pop-up de nova versão.
    - Captura o beforeinstallprompt para o botão «Instalar app».
-   - Regista o service worker, verifica atualizações periodicamente e ao
-     voltar à aba; quando uma versão nova assume o controlo, recarrega uma
-     vez (o save vive em localStorage/IndexedDB, não se perde) e mostra um
-     aviso discreto «Nova versão instalada». */
+   - Regista o service worker e verifica atualizações periodicamente e ao
+     voltar à aba. Quando há versão nova (service worker à espera e/ou
+     /version.json diferente), mostra um pop-up com as novidades e os
+     botões «Atualizar agora» / «Mais tarde», uma vez por versão, sem
+     interromper um modal aberto. Só ao aceitar é que o novo service
+     worker assume o controlo e a página recarrega (o save vive em
+     localStorage/IndexedDB, não se perde). */
+import { APP_VERSION, type VersionInfo } from './version'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -68,6 +72,7 @@ if (typeof window !== 'undefined') {
 }
 
 const UPDATED_FLAG = 'aldeia-viva-nova-versao'
+const DISMISSED_KEY = 'aldeia-viva-update-adiada'
 const RELOAD_GUARD = 'aldeia-viva-ultimo-reload-update'
 const UPDATE_CHECK_MS = 15 * 60 * 1000
 
@@ -88,6 +93,94 @@ function showUpdatedToast() {
   ].join(';')
   document.body.appendChild(el)
   window.setTimeout(() => el.remove(), 4500)
+}
+
+/* --- Pop-up de nova versão ------------------------------------------- */
+let pendingUpdate: { info: VersionInfo; apply: () => void } | null = null
+let popupShownFor: string | null = null
+
+function dismissedVersion(): string | null {
+  try { return localStorage.getItem(DISMISSED_KEY) } catch { return null }
+}
+
+/** Não interrompe ação crítica: modal aberto ou campo a ser editado. */
+function busyNow(): boolean {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return true
+  const a = document.activeElement
+  return Boolean(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'))
+}
+
+function showUpdatePopup() {
+  if (!pendingUpdate || popupShownFor === pendingUpdate.info.version) return
+  if (dismissedVersion() === pendingUpdate.info.version) return
+  if (busyNow()) { window.setTimeout(showUpdatePopup, 4000); return }
+  popupShownFor = pendingUpdate.info.version
+  const { info, apply } = pendingUpdate
+
+  const backdrop = document.createElement('div')
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(10,18,14,.48);display:flex;align-items:flex-end;justify-content:center;padding:16px'
+  const card = document.createElement('div')
+  card.setAttribute('role', 'dialog')
+  card.setAttribute('aria-modal', 'true')
+  card.setAttribute('aria-label', 'Nova versão da Aldeia Viva disponível')
+  card.style.cssText = 'background:var(--bg-surface,#fff);color:var(--text-primary,#222);border:1px solid var(--border,#ccc);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.3);max-width:430px;width:100%;padding:20px;font:400 .95rem/1.45 system-ui,sans-serif'
+  const title = document.createElement('h2')
+  title.textContent = '✨ Nova versão da aldeia'
+  title.style.cssText = 'margin:0 0 4px;font-size:1.15rem'
+  const sub = document.createElement('p')
+  sub.textContent = `Versão ${info.version} — o que muda:`
+  sub.style.cssText = 'margin:0 0 10px;opacity:.75'
+  const list = document.createElement('ul')
+  list.style.cssText = 'margin:0 0 16px;padding-left:20px;display:grid;gap:6px'
+  for (const note of info.notes.slice(0, 6)) {
+    const li = document.createElement('li')
+    li.textContent = note
+    list.appendChild(li)
+  }
+  if (!info.notes.length) {
+    const li = document.createElement('li')
+    li.textContent = 'Melhorias e correções na aldeia.'
+    list.appendChild(li)
+  }
+  const row = document.createElement('div')
+  row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap'
+  const later = document.createElement('button')
+  later.type = 'button'
+  later.textContent = 'Mais tarde'
+  later.style.cssText = 'flex:1;min-height:46px;border-radius:12px;border:1px solid var(--border,#bbb);background:transparent;color:inherit;font:600 .95rem system-ui,sans-serif;cursor:pointer'
+  const now = document.createElement('button')
+  now.type = 'button'
+  now.textContent = 'Atualizar agora'
+  now.style.cssText = 'flex:1;min-height:46px;border-radius:12px;border:0;background:#1e7a4c;color:#fff;font:700 .95rem system-ui,sans-serif;cursor:pointer'
+  const close = () => backdrop.remove()
+  later.addEventListener('click', () => {
+    try { localStorage.setItem(DISMISSED_KEY, info.version) } catch { /* ignore */ }
+    close()
+  })
+  now.addEventListener('click', () => {
+    now.disabled = true
+    now.textContent = 'A atualizar…'
+    try { sessionStorage.setItem(UPDATED_FLAG, '1') } catch { /* ignore */ }
+    apply()
+    // Se o service worker não assumir (ex.: sem waiting), recarrega na
+    // mesma para apanhar os assets novos da rede.
+    window.setTimeout(() => window.location.reload(), 2500)
+  })
+  row.append(later, now)
+  card.append(title, sub, list, row)
+  backdrop.appendChild(card)
+  document.body.appendChild(backdrop)
+  now.focus({ preventScroll: true })
+}
+
+async function fetchLatestVersion(): Promise<VersionInfo | null> {
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const data = await res.json() as Partial<VersionInfo>
+    if (!data.version || data.version === APP_VERSION) return null
+    return { version: data.version, notes: Array.isArray(data.notes) ? data.notes.filter((n) => typeof n === 'string') : [] }
+  } catch { return null }
 }
 
 export type PwaBrowser = 'chrome' | 'samsung' | 'firefox' | 'ios' | 'outro'
@@ -135,26 +228,54 @@ export function registerPwa() {
 
     const hadController = Boolean(navigator.serviceWorker.controller)
     let reloading = false
+    let userAccepted = false
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      // Primeira instalação não recarrega; só quando uma versão nova
-      // substitui a anterior.
-      if (!hadController || reloading) return
+      // Só recarrega depois de o utilizador aceitar no pop-up (ou na
+      // primeira instalação nunca recarrega).
+      if (!hadController || reloading || !userAccepted) return
       try {
         const last = Number(sessionStorage.getItem(RELOAD_GUARD) ?? 0)
         if (Date.now() - last < 30_000) return // anti-loop
         sessionStorage.setItem(RELOAD_GUARD, String(Date.now()))
-        sessionStorage.setItem(UPDATED_FLAG, '1')
       } catch { /* sem sessionStorage: recarrega na mesma, uma vez */ }
       reloading = true
-      // Pequena espera para não apanhar o utilizador a meio de um clique;
-      // o save já está persistido e o catch-up repõe o tempo decorrido.
-      window.setTimeout(() => window.location.reload(), 600)
+      window.setTimeout(() => window.location.reload(), 400)
     })
 
     navigator.serviceWorker
       .register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
-        const check = () => { reg.update().catch(() => {}) }
+        const announce = async (waiting: ServiceWorker | null) => {
+          const info = await fetchLatestVersion()
+            ?? { version: 'nova', notes: [] }
+          pendingUpdate = {
+            info,
+            apply: () => {
+              userAccepted = true
+              const target = reg.waiting ?? waiting
+              if (target) target.postMessage('SKIP_WAITING')
+              else reg.update().catch(() => {})
+            },
+          }
+          showUpdatePopup()
+        }
+        // Já havia uma versão à espera de uma visita anterior.
+        if (reg.waiting && hadController) void announce(reg.waiting)
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing
+          if (!installing) return
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && hadController) void announce(reg.waiting ?? installing)
+          })
+        })
+        const check = () => {
+          reg.update().catch(() => {})
+          // Mesmo sem service worker novo detetado, uma versão nova no
+          // servidor merece pop-up (ex.: assets novos, SW igual).
+          void fetchLatestVersion().then((info) => {
+            if (info && pendingUpdate?.info.version !== info.version) void announce(reg.waiting)
+          })
+        }
         check()
         window.setInterval(check, UPDATE_CHECK_MS)
         document.addEventListener('visibilitychange', () => {
