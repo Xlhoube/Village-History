@@ -98,6 +98,9 @@ export class VillageCanvasController {
     }
   }
 
+  private mapPxW(): number { const w=this.world?.mapWidth; return (Number.isFinite(w)&&w!>0?w!:64)*TILE_SIZE }
+  private mapPxH(): number { const h=this.world?.mapHeight; return (Number.isFinite(h)&&h!>0?h!:42)*TILE_SIZE }
+
   setWorld(world: WorldState): void {
     const tickDelta = this.lastTick === null ? 0 : world.clock.totalTicks - this.lastTick
     const firstWorld = this.lastTick === null
@@ -309,8 +312,8 @@ export class VillageCanvasController {
   fitToViewport(width: number, height: number, force = false): void {
     this.viewW = width; this.viewH = height
     if (!this.world) return
-    const mapPxW = this.world.mapWidth * TILE_SIZE
-    const mapPxH = this.world.mapHeight * TILE_SIZE
+    const mapPxW = this.mapPxW()
+    const mapPxH = this.mapPxH()
     if (this.cameraInit && this.userAdjustedCamera && !force) {
       const clamped = clampCamera(
         { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
@@ -335,9 +338,9 @@ export class VillageCanvasController {
     this.viewW = width; this.viewH = height
     if (!this.world || width <= 0 || height <= 0) return
     const praca = this.world.locations.find((l) => l.id === 'praca')
-    const focusX = praca ? (praca.x + praca.w / 2) * TILE_SIZE : this.world.mapWidth * TILE_SIZE / 2
-    const focusY = praca ? (praca.y + praca.h / 2) * TILE_SIZE : this.world.mapHeight * TILE_SIZE / 2
-    const cover = coverCamera(width, height, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, focusX, focusY)
+    const focusX = praca ? (praca.x + praca.w / 2) * TILE_SIZE : this.mapPxW() / 2
+    const focusY = praca ? (praca.y + praca.h / 2) * TILE_SIZE : this.mapPxH() / 2
+    const cover = coverCamera(width, height, this.mapPxW(), this.mapPxH(), focusX, focusY)
     this.targetScale = cover.scale; this.targetOffsetX = cover.offsetX; this.targetOffsetY = cover.offsetY
     this.scale = cover.scale; this.offsetX = cover.offsetX; this.offsetY = cover.offsetY
     this.cameraInit = true
@@ -348,7 +351,7 @@ export class VillageCanvasController {
     if (!this.world || this.viewW <= 0) return
     const clamped = clampCamera(
       { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
-      this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 8,
+      this.viewW, this.viewH, this.mapPxW(), this.mapPxH(), 8,
     )
     this.targetScale = clamped.scale; this.targetOffsetX = clamped.offsetX; this.targetOffsetY = clamped.offsetY
   }
@@ -356,7 +359,7 @@ export class VillageCanvasController {
   /** Zoom suave centrado num ponto do ecrã (botões, roda e pinça). */
   zoomAt(cx: number, cy: number, factor: number): void {
     if (!this.world) return
-    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE, 8, 10)
+    const minScale = fitScale(this.viewW, this.viewH, this.mapPxW(), this.mapPxH(), 8, 10)
     const next = clamp(this.targetScale * factor, minScale, 2.8)
     const wx = (cx - this.targetOffsetX) / this.targetScale
     const wy = (cy - this.targetOffsetY) / this.targetScale
@@ -379,10 +382,21 @@ export class VillageCanvasController {
     if (this.rafId !== null) return
     this.lastTime = performance.now()
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000)
-      this.lastTime = now
-      this.render(now, dt)
+      // Agendar o próximo frame ANTES de desenhar: uma exceção num frame
+      // (ex.: após atualização da PWA) não pode matar o loop e deixar
+      // o mapa vazio para sempre.
       this.rafId = requestAnimationFrame(loop)
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000))
+      this.lastTime = now
+      try {
+        this.render(now, dt)
+      } catch (err) {
+        // Auto-recuperação: limpar caches de terreno/padrão e reenquadrar.
+        console.error('[Aldeia Viva] erro no render do mapa, a recuperar', err)
+        this.terrainCache = null; this.terrainKey = ''
+        this.grassPattern = null; this.grassPatternKey = ''
+        if (this.viewW > 0 && this.viewH > 0) this.fitToViewport(this.viewW, this.viewH, true)
+      }
     }
     this.rafId = requestAnimationFrame(loop)
   }
@@ -432,8 +446,14 @@ export class VillageCanvasController {
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const cssW = this.canvas.width / dpr
     const cssH = this.canvas.height / dpr
-    const mapPxW = world.mapWidth * TILE_SIZE
-    const mapPxH = world.mapHeight * TILE_SIZE
+    if (cssW < 10 || cssH < 10) return
+    // Save antigo sem dimensões do mapa (ou câmara NaN) = mapa invisível.
+    const mapPxW = (Number.isFinite(world.mapWidth) && world.mapWidth > 0 ? world.mapWidth : 64) * TILE_SIZE
+    const mapPxH = (Number.isFinite(world.mapHeight) && world.mapHeight > 0 ? world.mapHeight : 42) * TILE_SIZE
+    if (!Number.isFinite(this.scale) || this.scale <= 0 || !Number.isFinite(this.offsetX) || !Number.isFinite(this.offsetY)
+      || !Number.isFinite(this.targetScale) || this.targetScale <= 0) {
+      this.fitToViewport(cssW, cssH, true)
+    }
     const lightsOn = world.clock.ambientLight < 0.55
 
     // Movimento contínuo entre ticks horários: rota pelos caminhos quando
@@ -750,8 +770,8 @@ export class VillageCanvasController {
    * o ecrã e nada disto se vê.
    */
   private drawBackdrop(ctx: CanvasRenderingContext2D, cssW: number, cssH: number, world: WorldState, now: number): void {
-    const mapPxW = world.mapWidth * TILE_SIZE
-    const mapPxH = world.mapHeight * TILE_SIZE
+    const mapPxW = (Number.isFinite(world.mapWidth)&&world.mapWidth>0?world.mapWidth:64) * TILE_SIZE
+    const mapPxH = (Number.isFinite(world.mapHeight)&&world.mapHeight>0?world.mapHeight:42) * TILE_SIZE
     // retângulo visível em coordenadas do mundo
     const vx = -this.offsetX / this.scale - 40
     const vy = -this.offsetY / this.scale - 40
@@ -845,8 +865,8 @@ export class VillageCanvasController {
   /** Árvores/arbustos fora do mapa, desenhados DEPOIS do terreno para a
    *  copa poder sobrepor a borda — sem halo vazio à volta do retângulo. */
   private drawBackdropTrees(ctx: CanvasRenderingContext2D, cssW: number, cssH: number, world: WorldState, now: number): void {
-    const mapPxW = world.mapWidth * TILE_SIZE
-    const mapPxH = world.mapHeight * TILE_SIZE
+    const mapPxW = (Number.isFinite(world.mapWidth)&&world.mapWidth>0?world.mapWidth:64) * TILE_SIZE
+    const mapPxH = (Number.isFinite(world.mapHeight)&&world.mapHeight>0?world.mapHeight:42) * TILE_SIZE
     const vx = -this.offsetX / this.scale - 40
     const vy = -this.offsetY / this.scale - 40
     const vw = cssW / this.scale + 80
@@ -1314,8 +1334,8 @@ export class VillageCanvasController {
 
   /** Retângulo do rótulo: acima do telhado nos edifícios (não sobre corpos). */
   private labelRect(ctx: CanvasRenderingContext2D, loc: Location, world: WorldState): (BubbleRect & { loc: Location }) | null {
-    const mapW = world.mapWidth * TILE_SIZE
-    const mapH = world.mapHeight * TILE_SIZE
+    const mapW = (Number.isFinite(world.mapWidth)&&world.mapWidth>0?world.mapWidth:64) * TILE_SIZE
+    const mapH = (Number.isFinite(world.mapHeight)&&world.mapHeight>0?world.mapHeight:42) * TILE_SIZE
     if (loc.type === 'casa' && loc.id !== this.selectedLocationId) return null
     if (loc.type === 'estacao_comboio') return null // já tem letreiro VALADARES
     ctx.save()
@@ -1360,7 +1380,7 @@ export class VillageCanvasController {
   }
 
   private drawDialogueBubbles(ctx: CanvasRenderingContext2D, world: WorldState, now: number, avoid: BubbleRect[] = []): void {
-    const mapW = world.mapWidth * TILE_SIZE
+    const mapW = (Number.isFinite(world.mapWidth)&&world.mapWidth>0?world.mapWidth:64) * TILE_SIZE
     ctx.save()
     ctx.font = '500 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'

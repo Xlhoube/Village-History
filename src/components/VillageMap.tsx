@@ -87,8 +87,12 @@ export function VillageMap({
       const r = c.getBoundingClientRect()
       if (r.width < 10 || r.height < 10) return
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.max(1, Math.floor(r.width * dpr))
-      canvas.height = Math.max(1, Math.floor(r.height * dpr))
+      // Só mexer no bitmap se o tamanho mudou: atribuir width/height
+      // apaga o canvas (mapa em branco até ao próximo frame).
+      const bw = Math.max(1, Math.floor(r.width * dpr))
+      const bh = Math.max(1, Math.floor(r.height * dpr))
+      if (canvas.width !== bw) canvas.width = bw
+      if (canvas.height !== bh) canvas.height = bh
       if (fullscreen && !fsFitAll) controllerRef.current.coverViewport(r.width, r.height)
       else controllerRef.current.fitToViewport(r.width, r.height, true)
     }
@@ -110,9 +114,12 @@ export function VillageMap({
     let lastH = 0
     const resize = () => {
       const rect = container.getBoundingClientRect()
+      if (rect.width < 10 || rect.height < 10) return // ainda sem layout (PWA a abrir)
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr))
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+      const bw = Math.max(1, Math.floor(rect.width * dpr))
+      const bh = Math.max(1, Math.floor(rect.height * dpr))
+      if (canvas.width !== bw) canvas.width = bw
+      if (canvas.height !== bh) canvas.height = bh
       const sizeChanged = Math.abs(rect.width - lastW) > 1 || Math.abs(rect.height - lastH) > 1
       lastW = rect.width; lastH = rect.height
       if (fullscreenRef.current && sizeChanged) {

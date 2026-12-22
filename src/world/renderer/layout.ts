@@ -383,6 +383,13 @@ export function coverCamera(
  * Se o mapa escalado for menor que o viewport, fica centrado.
  */
 export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: number, mapH: number, margin = 0): Camera {
+  // Câmara corrompida (NaN/Infinity vindo de pinch/resize/save antigo)
+  // deixava o mapa completamente vazio: sanitizar sempre.
+  if (!Number.isFinite(cam.scale) || cam.scale <= 0 || !Number.isFinite(cam.offsetX) || !Number.isFinite(cam.offsetY)
+    || !Number.isFinite(viewW) || !Number.isFinite(viewH) || viewW <= 0 || viewH <= 0
+    || !Number.isFinite(mapW) || !Number.isFinite(mapH) || mapW <= 0 || mapH <= 0) {
+    return fitCamera(Math.max(1, viewW || 1), Math.max(1, viewH || 1), Math.max(1, mapW || 1024), Math.max(1, mapH || 672), margin)
+  }
   const scale = clamp(cam.scale, 0.15, 2.8)
   const scaledW = mapW * scale, scaledH = mapH * scale
   const m = margin * scale

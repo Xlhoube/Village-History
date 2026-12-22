@@ -2,7 +2,7 @@
 
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
-import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, WORLD_SCHEMA_VERSION } from './config'
+import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, WORLD_SCHEMA_VERSION } from './config'
 import { createInitialLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
@@ -99,6 +99,10 @@ export function migrateWorldState(raw: WorldState): WorldState {
   for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
   const migrated: WorldState = {
     ...raw,
+    // Saves muito antigos sem dimensões do mapa: sem isto a câmara
+    // ficava NaN e o mapa desaparecia (progresso intacto, só render).
+    mapWidth: Number.isFinite(raw.mapWidth) && raw.mapWidth > 0 ? raw.mapWidth : MAP_WIDTH,
+    mapHeight: Number.isFinite(raw.mapHeight) && raw.mapHeight > 0 ? raw.mapHeight : MAP_HEIGHT,
     locations,
     edges,
     visitors: Array.isArray(raw.visitors) ? raw.visitors : [],
