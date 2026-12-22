@@ -141,8 +141,32 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
               Pedido de {card.requesterName ?? 'um habitante'} · Custo: {eur(card.budgetCost ?? 0)} · Prazo: {daysLeft} dia(s)
             </div>
             <p style={{ fontSize: '0.84rem', margin: '6px 0' }}>{card.body}</p>
+            {card.facts && card.facts.length > 0 && (
+              <div style={{ fontSize: '0.8rem', background: 'var(--surface-muted, rgba(0,0,0,0.04))', borderRadius: 8, padding: '8px 10px' }}>
+                <strong>Porquê este pedido — os números:</strong>
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  {card.facts.map((f, i) => <li key={i}>{f}</li>)}
+                </ul>
+              </div>
+            )}
+            {card.publicOpinion && (
+              <div style={{ fontSize: '0.8rem', background: 'var(--surface-muted, rgba(0,0,0,0.04))', borderRadius: 8, padding: '8px 10px' }}>
+                <strong>🗳️ Consulta pública:</strong> {card.publicOpinion.support} apoiam · {card.publicOpinion.oppose} opõem-se · {card.publicOpinion.undecided} indecisos ({card.publicOpinion.supportPct}% de apoio)
+                <div aria-hidden="true" style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', margin: '6px 0' }}>
+                  <div style={{ flex: card.publicOpinion.support, background: '#2f855a' }} />
+                  <div style={{ flex: card.publicOpinion.undecided, background: '#a0aec0' }} />
+                  <div style={{ flex: card.publicOpinion.oppose, background: '#c53030' }} />
+                </div>
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  {card.publicOpinion.reasons.map((r, i) => <li key={i}>{r.stance === 'apoia' ? '✅' : '❌'} {r.residentName}: {r.text}</li>)}
+                </ul>
+              </div>
+            )}
             {card.consequence && (
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Se aprovares: {card.consequence}</div>
+            )}
+            {card.rejectConsequence && (
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Se recusares: {card.rejectConsequence}</div>
             )}
             {gov.budget < (card.budgetCost ?? 0) && (
               <div style={{ fontSize: '0.76rem', color: 'var(--terracota)' }}>
@@ -157,7 +181,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
               disabled={gov.budget < (card.budgetCost ?? 0)}
               onClick={() => { onResolve(true); onClose() }}
             >
-              {card.approveLabel} (−{eur(card.budgetCost ?? 0)})
+              {card.approveLabel}{(card.budgetCost ?? 0) > 0 ? ` (−${eur(card.budgetCost ?? 0)})` : ''}
             </button>
             <button type="button" className="btn" onClick={() => { onResolve(false); onClose() }}>
               {card.rejectLabel}

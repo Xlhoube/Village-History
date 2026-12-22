@@ -5,6 +5,7 @@ import { findAvailableHouseSlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
+import { closeAndListForSale } from './subsidy'
 
 const NEW_HOUSE_NAMES = [
   'Casa do Mar',
@@ -98,16 +99,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
       s.insolvencyDays = Math.max(0, s.insolvencyDays - 1)
     }
     if (s.insolvencyDays >= 45 && !s.ownerId) {
-      s.permanentlyClosed = true
-      s.isOpen = false
-      s.closedReason = 'Encerrou por falta de procura'
-      addDiaryEntry(state, {
-        category: 'evolucao',
-        title: `${s.name} encerrou portas`,
-        text: `Após semanas sem cliente nem responsável, ${s.name} acabou por fechar.`,
-        locationId: s.locationId,
-        isMilestone: true,
-      })
+      closeAndListForSale(state, s, `Após ${s.insolvencyDays} dias de insolvência sem cliente nem responsável, ${s.name} encerrou.`)
     }
   }
 }

@@ -40,6 +40,10 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
 
   if (newDay) {
     for (const s of services) {
+      // Fecha o dia anterior no histórico (diagnóstico p/ pedidos à Junta)
+      if (s.dailyRevenue > 0 || s.dailyExpenses > 0 || s.todayCustomerIds.length > 0) {
+        s.recentDays = [...(s.recentDays ?? []), { revenue: Math.round(s.dailyRevenue*100)/100, expenses: Math.round(s.dailyExpenses*100)/100, customers: s.todayCustomerIds.length }].slice(-7)
+      }
       s.dailyRevenue = 0
       s.dailyExpenses = 0
       s.todayCustomerIds = []

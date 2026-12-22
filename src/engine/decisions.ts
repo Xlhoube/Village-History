@@ -14,6 +14,7 @@ import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
 import { buildOrExpandLodging, lodgingCapacity, lodgingOccupied, lodgingPressure } from './lodging'
 import { detectVillageProblems } from './problems'
+import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, recordSubsidyOutcome, subsidyEligibility, transferServiceSale, PUBLIC_SERVICES, SUBSIDY_MAX_IN_WINDOW } from './subsidy'
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
 const PROPOSAL_DEADLINE_TICKS = 24 * 5 // 5 dias para responder
@@ -47,6 +48,47 @@ function presentProposal(state: WorldState, card: DecisionCard): void {
   if (requester) postToWall(state, requester, `Entreguei um pedido à Junta: ${card.title}. Agora é esperar pela deliberação 🏛️`)
 }
 
+
+/** Diagnóstico com números de um serviço em dificuldades (não é aleatório:
+ *  o pedido só nasce com caixa < 60€ ou dias de insolvência acumulados). */
+export function subsidyDiagnosis(state: WorldState, s: import('../types/simulation').Service): { facts: string[]; motive: string } {
+  const days = s.recentDays ?? []
+  const n = days.length
+  const rev = days.reduce((a, d) => a + d.revenue, 0)
+  const exp = days.reduce((a, d) => a + d.expenses, 0)
+  const cust = days.reduce((a, d) => a + d.customers, 0)
+  const facts: string[] = [
+    `Caixa atual: ${eur(s.cash)}${s.cash < 60 ? ' (abaixo dos 60€ que disparam o pedido)' : ''}.`,
+    s.insolvencyDays > 0
+      ? `Dias de insolvência acumulados: ${s.insolvencyDays} (caixa a zero e sem receita nesses dias).`
+      : 'Sem dias de insolvência acumulados — a caixa está baixa, mas ainda entra receita.',
+  ]
+  if (n > 0) {
+    facts.push(`Últimos ${n} dia(s): receita ${eur(rev)} (${eur(rev / n)}/dia), despesas ${eur(exp)} (${eur(exp / n)}/dia), saldo ${eur(rev - exp)}.`)
+    facts.push(`Clientes: ${cust} em ${n} dia(s) (${(cust / n).toFixed(1).replace('.', ',')}/dia; ${s.totalCustomers} no total).`)
+  } else {
+    facts.push(`Hoje: receita ${eur(s.dailyRevenue)}, despesas ${eur(s.dailyExpenses)}, ${s.todayCustomerIds.length} cliente(s) (${s.totalCustomers} no total). Sem histórico de dias fechados ainda.`)
+  }
+  const fees = state.services.filter((x) => !x.permanentlyClosed && !['escola','centro_saude','igreja'].includes(x.type)).map((x) => x.serviceFee).sort((a,b)=>a-b)
+  const medianFee = fees.length ? fees[Math.floor(fees.length/2)] : s.serviceFee
+  facts.push(`Preço médio cobrado: ${eur(s.serviceFee)} (mediana dos serviços da aldeia: ${eur(medianFee)}).`)
+  const emptyStock = Object.values(s.stock ?? {}).filter((i) => i.quantity <= 0).map((i) => i.name)
+  if (emptyStock.length) facts.push(`Stock esgotado: ${emptyStock.join(', ')}.`)
+  if (!s.isOpen && s.closedReason && s.closedReason !== 'Fora de horário') facts.push(`Estado agora: fechado — ${s.closedReason}.`)
+  const staff = (s.ownerId ? 1 : 0) + s.employeeIds.length
+  facts.push(`Equipa: ${staff} pessoa(s)${s.ownerId ? '' : ' e sem dono responsável'}.`)
+
+  const avgCust = n > 0 ? cust / n : s.todayCustomerIds.length
+  let motive: string
+  if (emptyStock.length && avgCust < 3) motive = `Motivo provável: falta de stock (${emptyStock.join(', ')}) a afastar clientes — só ${avgCust.toFixed(1).replace('.', ',')} clientes/dia.`
+  else if (n > 0 && exp > rev && avgCust >= 3) motive = `Motivo provável: custos acima da receita (${eur(exp/n)}/dia de despesas contra ${eur(rev/n)}/dia de receita), apesar de haver clientes.`
+  else if (avgCust < 2) motive = `Motivo provável: poucos clientes (${avgCust.toFixed(1).replace('.', ',')}/dia) para cobrir os custos fixos diários.`
+  else if (s.serviceFee > medianFee * 1.3) motive = `Motivo provável: preços acima da aldeia (${eur(s.serviceFee)} contra mediana de ${eur(medianFee)}) podem estar a afastar clientes.`
+  else if (n > 0 && exp > rev) motive = `Motivo provável: despesas (${eur(exp/n)}/dia) acima da receita (${eur(rev/n)}/dia) nos últimos dias.`
+  else motive = 'Motivo provável: uma quebra temporária de caixa — a receita recente não mostra colapso, mas a tesouraria ficou sem margem.'
+  return { facts, motive }
+}
+
 export function stepDecisions(state: WorldState, newDay: boolean): void {
   ensureGovernment(state)
   if (newDay) {
@@ -74,6 +116,15 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     state.pendingDecision = null
     state.lastDecisionTick = state.clock.totalTicks
     recordGovernmentOutcome(state, card.title, 'expirada', 0)
+    if (card.kind === 'subsidio_servico') {
+      const s = state.services.find((x) => x.id === card.targetId)
+      if (s && !s.permanentlyClosed) {
+        recordSubsidyOutcome(state, s, 'expirado')
+        if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) {
+          closeAndListForSale(state, s, `O pedido de subsídio expirou e a consulta pública era maioritariamente contra (${card.publicOpinion.oppose} contra, ${card.publicOpinion.support} a favor).`)
+        }
+      }
+    }
     const requester = state.residents.find((r) => r.id === card.requesterId)
     if (requester) {
       shiftMood(requester, -8)
@@ -102,19 +153,47 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   let card: DecisionCard | null = null
 
+  // 0) Serviço que esgotou subsídios e continua inviável: encerra e vende-se.
+  for (const s of state.services) {
+    if (s.permanentlyClosed || PUBLIC_SERVICES.includes(s.type)) continue
+    const elig = subsidyEligibility(state, s)
+    if (!elig.eligible && elig.approvedInWindow >= SUBSIDY_MAX_IN_WINDOW && (s.cash < 60 || s.insolvencyDays > 0)) {
+      closeAndListForSale(state, s, elig.reason)
+    }
+  }
+  // 0b) Leilão/proposta de compra de serviço encerrado à venda.
+  const forSale = state.services.find((s) => s.forSale && state.clock.totalTicks - (s.forSale.lastProposalTick ?? 0) >= 24 * 14)
+  if (forSale) {
+    const cand = bestBuyerCandidate(state, forSale)
+    if (cand) {
+      forSale.forSale!.lastProposalTick = state.clock.totalTicks
+      card = {
+        ...base, kind: 'compra_servico', targetId: forSale.id, requesterId: cand.buyer.id, requesterName: cand.buyer.name, budgetCost: 0,
+        title: `Proposta de compra: ${forSale.name}`,
+        body: `${cand.buyer.name} propõe à Junta adquirir ${forSale.name}, encerrado e à venda por ${eur(forSale.forSale!.price)}, e reabri-lo com nova gestão. Atributos do candidato (competência, formação, rigor, meios): ${cand.score} pontos${cand.previousScore ? `, contra ${cand.previousScore} do anterior dono` : ''}.`,
+        approveLabel: 'Autorizar a venda', rejectLabel: 'Recusar a proposta',
+        facts: [`Preço de venda: ${eur(forSale.forSale!.price)} (metade ao anterior dono, metade à Junta; orçamento não gasta).`, `Candidato: ${cand.buyer.name}, ${cand.buyer.age} anos, com ${eur(cand.buyer.money)} próprios.`, `Motivo do encerramento: ${forSale.forSale!.reason}`],
+        consequence: `${forSale.name} reabre com ${cand.buyer.firstName} ao leme; a Junta recebe metade do preço.`,
+        rejectConsequence: `${forSale.name} continua encerrado e à venda; nova proposta só daqui a pelo menos 14 dias.`,
+      }
+    }
+  }
+
   // 1) Nova casa: pressão habitacional
   const houses = state.locations.filter((l) => l.type === 'casa')
   const capacity = houses.reduce((a, h) => a + h.capacity, 0)
   const crowded = houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)
   const slot = findAvailableHouseSlot(state.locations)
-  if (slot && (living.length > capacity * 0.7 || crowded)) {
+  if (!card && slot && (living.length > capacity * 0.7 || crowded)) {
     const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60))
     card = {
       ...base, kind: 'nova_casa', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 900,
       title: 'Licença e apoio para uma nova casa',
       body: `${requester.name} pede autorização e apoio da Junta para construir uma nova moradia — as casas atuais estão cheias (${living.length} habitantes para ${capacity} lugares).`,
       approveLabel: 'Autorizar a construção', rejectLabel: 'Recusar por agora',
+      facts: [`Habitantes: ${living.length} para ${capacity} lugares nas ${houses.length} casas (${Math.round(living.length/Math.max(1,capacity)*100)}% de ocupação).`, crowded ? 'Há pelo menos uma casa completamente cheia.' : 'A ocupação passou dos 70% — a pressão vai crescer.', `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
       consequence: 'Nasce uma casa nova no mapa e uma família ganha espaço. Custa 900€ do orçamento.',
+      rejectConsequence: 'As casas continuam cheias: casais novos têm dificuldade em sair de casa dos pais e a pressão habitacional volta a gerar pedido.',
     }
   }
   // 1b) Alojamento: visitantes/turistas sem cama (problema detetado nos dados)
@@ -138,6 +217,8 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         consequence: existing
           ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${cost}€ do orçamento.`
           : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${cost}€ do orçamento.`,
+        facts: [`Visitantes agora: ${state.visitors?.length ?? 0}; quartos: ${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados.`, problem.detail, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
+        rejectConsequence: 'Visitantes continuam sem cama: reclamam, gastam menos, partem mais cedo e a pressão volta a gerar pedido.',
       }
     }
   }
@@ -165,21 +246,31 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
           ? `${founder.name} concluiu a formação na área e quer abrir ${biz.name} — um ofício novo para a aldeia. Pede licença e um apoio inicial da Junta para construir/abrir o serviço.`
           : `${founder.name} quer abrir ${biz.name} e pede licença e um apoio inicial da Junta. Um serviço novo traz emprego e vida à aldeia.`,
         approveLabel: 'Autorizar a abertura', rejectLabel: 'Recusar por agora',
+        facts: [`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios${formed ? ' e formação concluída na área' : ''}.`, `População atual: ${living.length} habitantes; serviços existentes: ${state.services.filter(x=>!x.permanentlyClosed).length}.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         consequence: `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento.`,
+        rejectConsequence: `${founder.firstName} continua sem colocação${formed ? ' apesar da formação' : ''} e a aldeia fica sem este ofício — pode emigrar ou voltar a pedir.`,
       }
     }
   }
   // 3) Subsídio a serviço em dificuldades
   if (!card) {
-    const struggling = state.services.find((s) => !s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0)) // públicos têm financiamento próprio; sem isto a escola monopolizava os pedidos
+    const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible) // públicos têm financiamento próprio; limite/cooldown impede recorrência
     if (struggling) {
       const owner = adults.find((r) => r.id === struggling.ownerId) ?? pickOne(state, adults)
+      const diag = subsidyDiagnosis(state, struggling)
+      const elig = subsidyEligibility(state, struggling)
+      const opinion = publicOpinionOnSubsidy(state, struggling)
       card = {
         ...base, kind: 'subsidio_servico', targetId: struggling.id, requesterId: owner.id, requesterName: owner.name, budgetCost: 250,
         title: `Subsídio para ${struggling.name}`,
-        body: `${owner.name} pede um subsídio da Junta: a tesouraria de ${struggling.name} está fraca e o serviço pode fechar.`,
+        body: `${owner.name} pede um subsídio da Junta. Não é aleatório: o pedido nasce porque a caixa de ${struggling.name} caiu para ${eur(struggling.cash)}${struggling.insolvencyDays > 0 ? ` e já acumula ${struggling.insolvencyDays} dia(s) de insolvência` : ''}. ${diag.motive} Consulta pública: ${opinion.support} apoiam, ${opinion.oppose} opõem-se, ${opinion.undecided} indecisos.`,
+        facts: [...diag.facts, elig.reason, `Consulta pública: ${opinion.supportPct}% de apoio (${opinion.support} a favor, ${opinion.oppose} contra, ${opinion.undecided} indecisos).`],
+        publicOpinion: opinion,
         approveLabel: 'Aprovar subsídio', rejectLabel: 'Recusar',
-        consequence: 'O serviço recebe 250€ e ganha fôlego. Custa 250€ do orçamento.',
+        consequence: `O serviço recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego. Fica em cooldown de 60 dias e conta para o limite de ${SUBSIDY_MAX_IN_WINDOW} em 180 dias. Custa 250€ do orçamento.`,
+        rejectConsequence: opinion.oppose > opinion.support
+          ? `A consulta pública é maioritariamente contra: recusar encerra ${struggling.name} e põe-no à venda, para outro habitante com melhores atributos propor adquiri-lo e reabri-lo.`
+          : `Sem subsídio, ${struggling.name} continua com ${eur(struggling.cash)} de caixa e só pode voltar a pedir após 30 dias de cooldown; se esgotar os subsídios sem viabilidade, encerra e é vendido.`,
       }
     }
   }
@@ -192,7 +283,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         title: `Apoio social para ${poor.firstName}`,
         body: `${poor.name} está quase sem dinheiro e pede, com discrição, um apoio da Junta para atravessar o mês.`,
         approveLabel: 'Aprovar apoio', rejectLabel: 'Recusar',
+        facts: [`Dinheiro atual de ${poor.name}: ${eur(poor.money)}.`, `Idade: ${poor.age} anos · Profissão: ${poor.profession}.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         consequence: `${poor.firstName} recebe 120€ e ânimo. Custa 120€ do orçamento.`,
+        rejectConsequence: `${poor.firstName} continua quase sem dinheiro, com ânimo em queda; a rede familiar/social pode aguentar, mas o pedido tende a voltar.`,
       }
     }
   }
@@ -205,7 +298,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         title: 'Obras de melhoramento na Praça e passeios',
         body: `${requester.name} propõe obras da Junta: reparar passeios, bancos e iluminação da Praça da Aldeia.`,
         approveLabel: 'Aprovar as obras', rejectLabel: 'Adiar',
+        facts: [`População que beneficia: ${living.length} habitantes.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)} (as obras são ${Math.round(350/Math.max(1,ensureGovernment(state).budget)*100)}% do saldo).`],
         consequence: 'A aldeia fica mais bonita e toda a gente ganha ânimo. Custa 350€ do orçamento.',
+        rejectConsequence: 'Nada se perde de imediato — passeios e iluminação ficam como estão e o orçamento fica para pedidos urgentes.',
       }
     } else {
       card = {
@@ -213,7 +308,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         title: 'Festa da aldeia na Praça',
         body: `${requester.name} pede apoio da Junta para uma festa na Praça da Aldeia, com música e bancas dos serviços.`,
         approveLabel: 'Aprovar a festa', rejectLabel: 'Recusar',
+        facts: [`População: ${living.length} habitantes; visitantes agora: ${state.visitors?.length ?? 0}.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         consequence: 'Festa na Praça e serviços animados. Custa 180€ do orçamento.',
+        rejectConsequence: 'Sem festa apoiada desta vez; os serviços perdem um dia de movimento extra, sem dano permanente.',
       }
     }
   }
@@ -236,6 +333,15 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
 
   if (!approve) {
     recordGovernmentOutcome(state, card.title, 'rejeitada', 0)
+    if (card.kind === 'subsidio_servico') {
+      const s = state.services.find((x) => x.id === card.targetId)
+      if (s && !s.permanentlyClosed) {
+        recordSubsidyOutcome(state, s, 'recusado')
+        if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) {
+          closeAndListForSale(state, s, `A Junta recusou o subsídio e a consulta pública era maioritariamente contra (${card.publicOpinion.oppose} contra, ${card.publicOpinion.support} a favor): ${card.publicOpinion.reasons.filter((r) => r.stance === 'opoe-se').map((r) => r.text).join('; ')}.`)
+        }
+      }
+    }
     if (requester) {
       shiftMood(requester, -6)
       addMemory(state, requester, { type: 'evento', summary: `A Junta recusou o meu pedido («${card.title}»).`, importance: 6, valence: -5, locationId: 'praca' })
@@ -278,7 +384,12 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     msg = 'Obras aprovadas: Praça e passeios renovados.'
   } else if (card.kind === 'subsidio_servico') {
     const s = state.services.find((x) => x.id === card.targetId)
-    if (s) { s.cash += cost; s.insolvencyDays = 0; msg = `Subsídio de ${cost}€ entregue a ${s.name}.` }
+    if (s) { s.cash += cost; s.insolvencyDays = 0; recordSubsidyOutcome(state, s, 'aprovado', cost); msg = `Subsídio de ${cost}€ entregue a ${s.name} (cooldown de 60 dias; limite de ${SUBSIDY_MAX_IN_WINDOW} em 180 dias).` }
+  } else if (card.kind === 'compra_servico') {
+    const s = state.services.find((x) => x.id === card.targetId)
+    const buyer = state.residents.find((x) => x.id === card.requesterId)
+    if (s?.forSale && buyer) msg = transferServiceSale(state, s, buyer)
+    else msg = 'A venda já não está disponível.'
   } else if (card.kind === 'ajuda_residente') {
     const r = state.residents.find((x) => x.id === card.targetId)
     if (r) { r.money += cost; shiftMood(r, 14); msg = `Apoio de ${cost}€ entregue a ${r.firstName}.` }

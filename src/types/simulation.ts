@@ -183,6 +183,12 @@ export interface Service {
   permanentlyClosed: boolean
   /** Quartos de alojamento (pensão/hotel/alojamento local); ausente = sem hospedagem */
   lodgingRooms?: number
+  /** Últimos 7 dias fechados (receita/despesas/clientes) p/ diagnóstico */
+  recentDays?: { revenue: number; expenses: number; customers: number }[]
+  /** Histórico de subsídios da Junta (limite/cooldown — não recorrente) */
+  subsidyHistory?: { tick: number; outcome: 'aprovado' | 'recusado' | 'expirado'; amount: number }[]
+  /** Encerrado e à venda: outro habitante pode propor à Junta adquiri-lo */
+  forSale?: { sinceTick: number; price: number; reason: string; previousOwnerId: string | null; lastProposalTick: number } | null
 }
 
 /** Traços Big Five simplificados (0 a 100) */
@@ -532,9 +538,11 @@ export interface Visitor {
 
 /** Legado da Mão do Destino: pontos antigos convertem em orçamento da Junta */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
-export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'
+export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'|'compra_servico'
+/** Consulta pública antes da deliberação (apoio/oposição com razões). */
+export interface PublicOpinion { support:number; oppose:number; undecided:number; supportPct:number; reasons:{residentName:string;stance:'apoia'|'opoe-se';text:string}[] }
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
-export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string }
+export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
 export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[] }
