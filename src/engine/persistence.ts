@@ -3,6 +3,7 @@
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, WORLD_SCHEMA_VERSION } from './config'
+import { createInitialLocations } from '../world/locations'
 
 const DB_NAME = 'aldeia-viva-db'
 const STORE_NAME = 'worlds'
@@ -58,8 +59,16 @@ export function migrateWorldState(raw: WorldState): WorldState {
     isClergy: r.isClergy ?? r.id === 'res_12',
   }))
 
+  const fresh = createInitialLocations()
+  const locations = [...raw.locations]
+  for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
+  const edges = [...(raw.edges ?? [])]
+  for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
   return {
     ...raw,
+    locations,
+    edges,
+    visitors: Array.isArray(raw.visitors) ? raw.visitors : [],
     version: WORLD_SCHEMA_VERSION,
     villageName: raw.villageName ?? DEFAULT_VILLAGE_NAME,
     config,
@@ -91,6 +100,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
       summary: raw.counters?.summary ?? 0,
       newspaper: raw.counters?.newspaper ?? 0,
       photo: raw.counters?.photo ?? 0,
+      visitor: raw.counters?.visitor ?? 0,
     },
   }
 }

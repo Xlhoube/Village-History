@@ -7,6 +7,7 @@ import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 import { triggerEvent } from './events'
 import { pickOne } from './prng'
+import { spawnVisitor } from './visitors'
 
 const REGEN_INTERVAL_MS = 24 * 60 * 60 * 1000 // +1 ponto de destino a cada 24h reais
 const WEEKLY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000 // 1 intervenção por semana real
@@ -23,6 +24,12 @@ export const DESTINY_ACTIONS: DestinyMeta[] = [
     action: 'turistas',
     title: 'Onda de turistas',
     description: 'Traz visitantes à praia e ao café, animando a economia local.',
+    cost: 1,
+  },
+  {
+    action: 'visita',
+    title: 'Uma visita inesperada',
+    description: 'Provoca a chegada de um visitante de comboio ou barco (conta como intervenção).',
     cost: 1,
   },
   {
@@ -104,6 +111,9 @@ export function invokeDestiny(
   } else if (action === 'avaria') {
     triggerEvent(state, 'avaria')
     message = 'Mão do destino: uma avaria inesperada atingiu um serviço local.'
+  } else if (action === 'visita') {
+    const v = spawnVisitor(state, 'comboio')
+    message = v ? `Mão do destino: ${v.name} chegou de comboio.` : 'Mão do destino: a aldeia está cheia de visitantes.'
   } else if (action === 'lotaria') {
     const eligible = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18)
     if (eligible.length === 0) return { ok: false, message: 'Sem residentes elegíveis.' }

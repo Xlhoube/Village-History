@@ -1,0 +1,42 @@
+import { Ship, TrainFront } from 'lucide-react'
+import { useState } from 'react'
+import { visitorKindLabel } from '../engine/visitors'
+import type { Visitor, WorldState } from '../types/simulation'
+
+export function VisitorsPanel({ world }: { world: WorldState }) {
+  const [selected, setSelected] = useState<Visitor | null>(null)
+  const visitors = world.visitors ?? []
+  return (
+    <div className="card">
+      <div className="panel-header"><div>
+        <h2 className="panel-title">Visitantes</h2>
+        <div className="panel-subtitle">Chegadas de comboio (09:00/15:00) e barco (11:00/17:00) · {visitors.length}/{world.config.maxVisitors} presentes</div>
+      </div></div>
+      {visitors.length === 0 && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Sem visitantes agora. A aldeia aguarda o próximo comboio ou barco…</p>}
+      {visitors.map(v => {
+        const daysLeft = Math.max(0, Math.ceil((v.departureTick - world.clock.totalTicks)/24))
+        const daysHere = Math.max(0, Math.floor((world.clock.totalTicks - v.arrivalTick)/24))
+        const host = v.hostResidentId ? world.residents.find(r=>r.id===v.hostResidentId) : null
+        return (
+          <div key={v.id} className="list-item clickable" onClick={()=>setSelected(v)}>
+            <div><strong>{v.kind==='circo'?'🎪 ':''}{v.name}</strong>
+              <div style={{fontSize:'0.72rem',color:'var(--text-secondary)'}}>
+                {visitorKindLabel(v.kind)} de {v.origin} · {v.reason} · há {daysHere}d, parte em {daysLeft}d{host?` · anfitrião: ${host.name}`:''}
+              </div></div>
+            <span className="badge">{v.transport==='comboio'?<TrainFront size={13}/>:<Ship size={13}/>} {v.transport}</span>
+          </div>
+        )
+      })}
+      {selected && (
+        <div className="info-box" style={{marginTop:12}}>
+          <div style={{fontWeight:700}}>{selected.name}, {selected.age} anos — {visitorKindLabel(selected.kind)}</div>
+          <div style={{fontSize:'0.8rem',color:'var(--text-secondary)'}}>
+            Veio de {selected.origin} de {selected.transport} para {selected.reason}. Temperamento {selected.temperament}.
+            Já gastou {Math.round(selected.spent)}€ nos serviços locais{selected.knownFace?' · cara conhecida na aldeia':''}.
+          </div>
+          <button type="button" className="btn" style={{marginTop:8}} onClick={()=>setSelected(null)}>Fechar ficha</button>
+        </div>
+      )}
+    </div>
+  )
+}
