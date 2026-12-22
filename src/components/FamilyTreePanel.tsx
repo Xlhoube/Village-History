@@ -34,13 +34,15 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
   const [familyFilter, setFamilyFilter] = useState<string>('todas')
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
-  const dragRef = useRef<{ active: boolean; sx: number; sy: number; ox: number; oy: number }>({
+  const dragRef = useRef<{ active: boolean; moved: boolean; sx: number; sy: number; ox: number; oy: number }>({
     active: false,
+    moved: false,
     sx: 0,
     sy: 0,
     ox: 0,
     oy: 0,
   })
+  const canvasRef = useRef<HTMLDivElement>(null)
 
   const lastNames = useMemo(() => {
     return Array.from(new Set(world.residents.map((r) => r.lastName))).sort()
@@ -139,11 +141,37 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
   })
   const svgH = singles.length > 0 ? singlesStartY + singleRows * (nodeH + 14) + padY : padY + (maxGen + 1) * (nodeH + rowGap) + padY
 
+  // Centra (e enquadra) os cartões atualmente visíveis — com filtro, centra essa família
+  const centerTree = () => {
+    const pts = shownResidents.map((r) => pos.get(r.id)).filter((p): p is { x: number; y: number } => Boolean(p))
+    const el = canvasRef.current
+    if (pts.length === 0 || !el) {
+      setZoom(1)
+      setPan({ x: 0, y: 0 })
+      return
+    }
+    const minX = Math.min(...pts.map((p) => p.x))
+    const maxX = Math.max(...pts.map((p) => p.x + nodeW))
+    const minY = Math.min(...pts.map((p) => p.y))
+    const maxY = Math.max(...pts.map((p) => p.y + nodeH))
+    const cw = el.clientWidth
+    const ch = el.clientHeight
+    const fit = Math.max(0.3, Math.min(1.4, Math.min((cw - 24) / (maxX - minX), (ch - 24) / (maxY - minY))))
+    // O SVG está centrado (margin auto) com transform-origin 'center top':
+    // centro do conteúdo em coords do contentor = cw/2 + (cx - topWidth/2)
+    const contentCx = cw / 2 + ((minX + maxX) / 2 - topWidth / 2)
+    setZoom(+fit.toFixed(3))
+    setPan({
+      x: Math.round(cw / 2 - (cw / 2 + (contentCx - cw / 2) * fit)),
+      y: Math.round(ch / 2 - (minY + (maxY - minY) / 2) * fit),
+    })
+  }
+
   return (
     <div>
       <div className="filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <select className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
+          <select className="select" value={familyFilter} onChange={(e) => { setFamilyFilter(e.target.value); setZoom(1); setPan({ x: 0, y: 0 }) }}>
             <option value="todas">Todas as famílias ({world.residents.length})</option>
             {lastNames.map((ln) => (
               <option key={ln} value={ln}>
@@ -166,10 +194,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
           <button
             type="button"
             className="zoom-btn"
-            onClick={() => {
-              setZoom(1)
-              setPan({ x: 0, y: 0 })
-            }}
+            onClick={centerTree}
             title="Centrar árvore"
           >
             <Maximize2 size={14} />
@@ -178,18 +203,19 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
       </div>
 
       <div
+        ref={canvasRef}
         className="family-canvas"
         style={{ height: 480, overflow: 'hidden', position: 'relative', cursor: 'grab' }}
         onPointerDown={(e) => {
-          dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y }
-          e.currentTarget.setPointerCapture(e.pointerId)
+          dragRef.current = { active: true, moved: false, sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y }
         }}
         onPointerMove={(e) => {
           if (!dragRef.current.active) return
-          setPan({
-            x: dragRef.current.ox + (e.clientX - dragRef.current.sx),
-            y: dragRef.current.oy + (e.clientY - dragRef.current.sy),
-          })
+          const dx = e.clientX - dragRef.current.sx
+          const dy = e.clientY - dragRef.current.sy
+          if (!dragRef.current.moved && Math.hypot(dx, dy) < 5) return
+          dragRef.current.moved = true
+          setPan({ x: dragRef.current.ox + dx, y: dragRef.current.oy + dy })
         }}
         onPointerUp={() => {
           dragRef.current.active = false
@@ -269,9 +295,10 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                   key={r.id}
                   transform={`translate(${p.x}, ${p.y})`}
                   style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
-                    onSelectResident(r.id)
+                    if (!dragRef.current.moved) onSelectResident(r.id)
                   }}
                 >
                   <rect

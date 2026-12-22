@@ -34,7 +34,10 @@ export function DestinyModal({ world, onInvoke, onClose }: DestinyModalProps) {
         </div>
 
         <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-          Podes provocar <strong>circunstâncias</strong> com limites (1 vez por semana real, regenera 1 ponto por dia real).
+          Podes provocar <strong>circunstâncias</strong> com dois travões ao mesmo tempo: cada intervenção custa{' '}
+          <strong>1 ponto</strong> (regenera 1 por dia real, máximo {world.destiny.maxPoints}) <strong>e</strong> só
+          podes intervir <strong>1 vez por semana real</strong> — vale o limite que demorar mais. Os pontos servem
+          de reserva para quando a semana passar.
           Nunca mata, ressuscita ou força casamentos — as decisões continuam nas mãos dos residentes.
           Cada ato fica registado no Diário como <em>“mão do destino”</em>.
         </p>

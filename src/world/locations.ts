@@ -400,6 +400,32 @@ function buildAdjacency(edges: PathEdge[]): Map<string, { to: string; waypoints:
   return adj
 }
 
+// Cache da adjacência: as arestas só mudam quando nasce uma casa nova.
+// Chave = array de arestas + comprimento (push invalida).
+const adjacencyCache = new WeakMap<PathEdge[], { len: number; adj: ReturnType<typeof buildAdjacency> }>()
+function cachedAdjacency(edges: PathEdge[]) {
+  const hit = adjacencyCache.get(edges)
+  if (hit && hit.len === edges.length) return hit.adj
+  const adj = buildAdjacency(edges)
+  adjacencyCache.set(edges, { len: edges.length, adj })
+  return adj
+}
+
+const pathCache = new WeakMap<PathEdge[], { len: number; paths: Map<string, GridPoint[]> }>()
+function cachedPath(edges: PathEdge[], fromId: string, toId: string): GridPoint[] | null {
+  const hit = pathCache.get(edges)
+  if (!hit || hit.len !== edges.length) return null
+  return hit.paths.get(`${fromId}>${toId}`) ?? null
+}
+function storePath(edges: PathEdge[], fromId: string, toId: string, path: GridPoint[]): void {
+  let hit = pathCache.get(edges)
+  if (!hit || hit.len !== edges.length) {
+    hit = { len: edges.length, paths: new Map() }
+    pathCache.set(edges, hit)
+  }
+  if (hit.paths.size < 4000) hit.paths.set(`${fromId}>${toId}`, path)
+}
+
 /** Encontra caminho mais curto entre dois locais (BFS ponderado simples) e devolve waypoints */
 export function findPath(
   locations: Location[],
@@ -410,8 +436,10 @@ export function findPath(
   const dest = locations.find((l) => l.id === toId)
   if (!dest) return []
   if (fromId === toId) return [{ x: dest.doorX, y: dest.doorY }]
+  const cached = cachedPath(edges, fromId, toId)
+  if (cached) return cached
 
-  const adj = buildAdjacency(edges)
+  const adj = cachedAdjacency(edges)
   const visited = new Set<string>([fromId])
   const queue: { id: string; path: GridPoint[] }[] = [{ id: fromId, path: [] }]
 
@@ -422,6 +450,7 @@ export function findPath(
       if (visited.has(n.to)) continue
       const nextPoints = [...current.path, ...n.waypoints]
       if (n.to === toId) {
+        storePath(edges, fromId, toId, nextPoints)
         return nextPoints
       }
       visited.add(n.to)

@@ -6,6 +6,34 @@ import { computeLighting } from './clock'
 import { clamp } from './prng'
 import { computeWeatherModifiers } from './weather'
 
+/** Temperatura média mensal típica em Valadares/Gaia (°C), para transpor o tempo real para a estação simulada */
+export const SEASONAL_NORM_C = [10, 11, 13, 15, 18, 21, 23, 23, 21, 17, 13, 11]
+
+/**
+ * Transpõe uma leitura real para a data simulada: mantém a condição
+ * (chuva/sol/vento de hoje em Valadares) mas desloca a temperatura pela
+ * diferença entre a norma sazonal do mês simulado e a do mês real.
+ * Assim, chuva real de dezembro aparece como chuva de verão amena em
+ * julho simulado, em vez de 15°C desencontrados. Condições extremas
+ * (onda de calor/frio) são reavaliadas com a temperatura transposta.
+ */
+export function transposeReadingToSimulatedMonth(
+  reading: RealWeatherReading,
+  simulatedMonth: number,
+  realMonth: number = new Date(reading.fetchedAtMs).getMonth() + 1
+): RealWeatherReading {
+  const sim = Math.min(12, Math.max(1, Math.round(simulatedMonth)))
+  const real = Math.min(12, Math.max(1, Math.round(realMonth)))
+  if (sim === real) return reading
+  const temperature = Math.round((reading.temperature + SEASONAL_NORM_C[sim - 1] - SEASONAL_NORM_C[real - 1]) * 10) / 10
+  let condition = reading.condition
+  if (condition === 'onda_calor' && temperature < 33) condition = 'sol'
+  if (condition === 'onda_frio' && temperature > 5) condition = 'nublado'
+  if (condition === 'sol' && temperature >= 33) condition = 'onda_calor'
+  if (condition === 'nublado' && temperature <= 5) condition = 'onda_frio'
+  return { ...reading, temperature, condition }
+}
+
 export interface RealWeatherReading {
   condition: WeatherCondition
   temperature: number
@@ -89,7 +117,8 @@ export async function fetchRealWeather(
 }
 
 /** Aplica uma leitura real da Open-Meteo ao mundo com transição suave */
-export function applyRealWeatherToWorld(state: WorldState, reading: RealWeatherReading): void {
+export function applyRealWeatherToWorld(state: WorldState, rawReading: RealWeatherReading): void {
+  const reading = transposeReadingToSimulatedMonth(rawReading, state.clock.month)
   const w = state.weather
   w.condition = reading.condition
   // Transição suave (evita saltos bruscos)

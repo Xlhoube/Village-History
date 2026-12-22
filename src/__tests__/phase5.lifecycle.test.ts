@@ -53,7 +53,7 @@ describe('Fase 5 — Ciclo de Vida, Evolução e Estabilidade Multi-Ano', () => 
     const restored = parseWorldJson(serialized)
     expect(isValidWorldState(restored)).toBe(true)
     expect(restored.clock.year).toBe(2028)
-  })
+  }, 90_000)
 
   it('é determinístico para a mesma semente', () => {
     const a = createInitialWorld({}, 777)

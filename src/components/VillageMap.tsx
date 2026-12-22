@@ -176,7 +176,7 @@ export function VillageMap({
       >
         <canvas ref={canvasRef} id="village-map-canvas" />
 
-        <div className="map-overlay-top">
+        <div className="map-overlay-top" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {followed && (
               <button type="button" className="event-banner" onClick={onStopFollow} style={{ color: 'var(--azulejo)', cursor: 'pointer' }}>
@@ -192,13 +192,13 @@ export function VillageMap({
           </div>
 
           <div className="zoom-controls">
-            <button type="button" className="zoom-btn" onClick={() => adjustZoom(1.18)} title="Aproximar">
+            <button type="button" className="zoom-btn" onClick={() => adjustZoom(1.18)} title="Aproximar" aria-label="Aproximar">
               <ZoomIn size={15} />
             </button>
-            <button type="button" className="zoom-btn" onClick={() => adjustZoom(0.84)} title="Afastar">
+            <button type="button" className="zoom-btn" onClick={() => adjustZoom(0.84)} title="Afastar" aria-label="Afastar">
               <ZoomOut size={15} />
             </button>
-            <button type="button" className="zoom-btn" onClick={resetView} title="Centrar mapa">
+            <button type="button" className="zoom-btn" onClick={resetView} title="Centrar mapa" aria-label="Centrar mapa">
               <Maximize2 size={14} />
             </button>
           </div>

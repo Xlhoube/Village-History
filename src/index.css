@@ -779,7 +779,19 @@ select {
   }
 
   .btn-label {
+    font-size: 0.68rem;
+  }
+
+  .brand-subtitle {
     display: none;
+  }
+
+  .status-strip {
+    gap: 4px;
+  }
+
+  .controls-group .btn {
+    padding: 4px 6px;
   }
 
   .metric-chip {
@@ -808,13 +820,19 @@ select {
   }
 
   .nav-tabs {
-    padding: 0 6px;
+    padding: 0 4px;
     gap: 0;
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
 
   .nav-tab {
-    padding: 8px 9px;
-    font-size: 0.76rem;
+    flex: 1 1 23%;
+    justify-content: center;
+    padding: 7px 2px;
+    font-size: 0.7rem;
+    gap: 3px;
+    white-space: nowrap;
   }
 
   .map-viewport {

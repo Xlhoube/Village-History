@@ -76,3 +76,14 @@ export function locationMemoryBias(resident: Resident, locationId: string): numb
   }
   return Math.max(-18, Math.min(18, bias))
 }
+
+/** Bias emocional por local, calculado numa só passagem pelas memórias */
+export function locationMemoryBiasMap(resident: Resident): Map<string, number> {
+  const map = new Map<string, number>()
+  for (const m of resident.memories) {
+    if (!m.locationId) continue
+    map.set(m.locationId, (map.get(m.locationId) ?? 0) + m.valence * (m.importance / 6))
+  }
+  for (const [k, v] of map) map.set(k, Math.max(-18, Math.min(18, v)))
+  return map
+}

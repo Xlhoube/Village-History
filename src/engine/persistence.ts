@@ -41,7 +41,16 @@ export function migrateWorldState(raw: WorldState): WorldState {
   const config = {
     ...DEFAULT_CONFIG,
     ...raw.config,
-    weatherLocation: raw.config?.weatherLocation ?? { ...DEFAULT_CONFIG.weatherLocation },
+    // Saves antigos traziam Lisboa (38.72/-9.14) por defeito: corrigir para Valadares/Gaia.
+    // Só quando o nome também é o antigo/defeito — uma localização escolhida pelo utilizador fica.
+    weatherLocation: (() => {
+      const loc = raw.config?.weatherLocation
+      if (!loc) return { ...DEFAULT_CONFIG.weatherLocation }
+      const isOldLisbonDefault =
+        Math.abs(loc.lat - 38.72) < 0.05 && Math.abs(loc.lon - -9.14) < 0.05 &&
+        (!loc.name || /lisboa/i.test(loc.name) || /valadares/i.test(loc.name))
+      return isOldLisbonDefault ? { ...DEFAULT_CONFIG.weatherLocation } : loc
+    })(),
   }
   const weather = {
     ...raw.weather,

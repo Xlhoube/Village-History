@@ -38,6 +38,7 @@ type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jo
 
 const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
 const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
+const FOLLOW_KEY = 'aldeia-viva-follow-resident-id'
 
 function readTabFromHash(): TabKey {
   const hash = window.location.hash.replace('#', '') as TabKey
@@ -49,7 +50,13 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash)
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const [followResidentId, setFollowResidentId] = useState<string | null>(null)
+  const [followResidentId, setFollowResidentId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(FOLLOW_KEY)
+    } catch {
+      return null
+    }
+  })
   const [resetCameraSignal, setResetCameraSignal] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
   const [destinyOpen, setDestinyOpen] = useState(false)
@@ -81,6 +88,23 @@ export function App() {
       document.title = `Aldeia Viva — ${world.villageName}`
     }
   }, [world?.villageName])
+
+  // Persistir quem estamos a seguir (sobrevive a recarregar a página)
+  useEffect(() => {
+    try {
+      if (followResidentId) localStorage.setItem(FOLLOW_KEY, followResidentId)
+      else localStorage.removeItem(FOLLOW_KEY)
+    } catch {
+      // Ignorar
+    }
+  }, [followResidentId])
+
+  // Se o residente seguido já não existe/está vivo, parar de seguir
+  useEffect(() => {
+    if (!world || !followResidentId) return
+    const r = world.residents.find((x) => x.id === followResidentId)
+    if (!r || !r.alive || r.emigrated) setFollowResidentId(null)
+  }, [world, followResidentId])
 
   // Deep-links via hash na URL (#mapa, #familias, #jornal, etc.)
   useEffect(() => {

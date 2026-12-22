@@ -122,29 +122,29 @@ export function TopBar({
           ))}
         </div>
 
-        <button id="step-1h-btn" type="button" className="btn" onClick={() => onStepHours(1)}>
+        <button id="step-1h-btn" type="button" className="btn" onClick={() => onStepHours(1)} title="Avançar uma hora" aria-label="Avançar uma hora">
           +1h
         </button>
-        <button id="step-1d-btn" type="button" className="btn" onClick={() => onStepHours(24)}>
+        <button id="step-1d-btn" type="button" className="btn" onClick={() => onStepHours(24)} title="Avançar um dia" aria-label="Avançar um dia">
           +1 dia
         </button>
-        <button id="step-1w-btn" type="button" className="btn hide-xs" onClick={() => onStepHours(24 * 7)}>
+        <button id="step-1w-btn" type="button" className="btn" onClick={() => onStepHours(24 * 7)} title="Avançar uma semana" aria-label="Avançar uma semana">
           +1 sem
         </button>
 
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino">
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino" aria-label="Mão do Destino">
           <Sparkles size={13} />
           <span>Destino ({world.destiny.points})</span>
         </button>
-        <button id="export-btn" type="button" className="btn" onClick={onExport} title="Exportar JSON">
+        <button id="export-btn" type="button" className="btn" onClick={onExport} title="Exportar JSON" aria-label="Exportar JSON">
           <Download size={13} />
           <span className="btn-label">Exportar</span>
         </button>
-        <button id="import-btn" type="button" className="btn" onClick={onOpenImport} title="Importar JSON">
+        <button id="import-btn" type="button" className="btn" onClick={onOpenImport} title="Importar JSON" aria-label="Importar JSON">
           <Upload size={13} />
           <span className="btn-label">Importar</span>
         </button>
-        <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar">
+        <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar" aria-label="Definições e reiniciar">
           <Settings size={13} />
           <span className="btn-label">Definições</span>
         </button>

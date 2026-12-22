@@ -3,7 +3,7 @@
 import type { Location, Resident, Service, StatusIcon, WorldState } from '../types/simulation'
 import { clamp, weightedPick } from '../engine/prng'
 import { findPath } from '../world/locations'
-import { locationMemoryBias } from './memory'
+import { locationMemoryBiasMap } from './memory'
 import { updateMoodFromState } from './personality'
 
 interface ActionCandidate {
@@ -133,6 +133,8 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
 
   // Construção da lista de opções com pesos dinâmicos
   const candidates: ActionCandidate[] = []
+  const memoryBias = locationMemoryBiasMap(resident)
+  const biasFor = (loc: string) => memoryBias.get(loc) ?? 0
 
   // 1. Casa / Dormir
   const sleepNeed = 100 - n.sono
@@ -142,7 +144,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     (100 - n.energia) * 0.6 +
     (weather.isSevereStorm ? 55 : weather.condition === 'chuva' ? 20 : 0) +
     (resident.griefTicksLeft > 0 ? 28 : 0) +
-    locationMemoryBias(resident, resident.homeId)
+    biasFor(resident.homeId)
 
   candidates.push({
     locationId: resident.homeId,
@@ -191,7 +193,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       (100 - n.socializacao) * (0.4 + p.extroversao / 220) +
       weather.cafeBonus +
       (isLunch || isDinner ? 35 : 0) +
-      locationMemoryBias(resident, 'cafe')
+      biasFor('cafe')
     candidates.push({
       locationId: 'cafe',
       action: hungerUrgency > 45 ? 'A almoçar/lanchar no café' : 'A pôr a conversa em dia no café',
@@ -227,7 +229,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       weather.beachPenalty +
       (clock.season === 'verao' ? 28 : 0) +
       (resident.likes.some((l) => l.toLowerCase().includes('praia') || l.toLowerCase().includes('mar')) ? 18 : 0) +
-      locationMemoryBias(resident, 'praia')
+      biasFor('praia')
     if (beachWeight > 4) {
       candidates.push({
         locationId: 'praia',
@@ -247,7 +249,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       p.extroversao * 0.25 +
       holidayBoost -
       (weather.condition === 'chuva' ? 28 : 0) +
-      locationMemoryBias(resident, 'praca')
+      biasFor('praca')
     candidates.push({
       locationId: 'praca',
       action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday}` : 'A apanhar ar na praça',

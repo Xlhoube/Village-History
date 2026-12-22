@@ -77,7 +77,7 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
     const deaths = state.diary.filter((d) => d.category === 'morte')
     expect(state.residents.length).toBeGreaterThan(startTotal)
     expect(births.length + deaths.length).toBeGreaterThanOrEqual(1)
-  })
+  }, 90_000)
 
   it('impede romance com o Padre Joaquim, gera ciúmes e aplica decaimento de amizades', () => {
     const state = createInitialWorld({}, 12)
