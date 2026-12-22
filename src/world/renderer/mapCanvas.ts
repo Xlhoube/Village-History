@@ -457,7 +457,7 @@ export class VillageCanvasController {
       || !Number.isFinite(this.targetScale) || this.targetScale <= 0) {
       this.fitToViewport(cssW, cssH, true)
     }
-    const lightsOn = world.clock.ambientLight < 0.55
+    const lightsOn = world.clock.ambientLight < 0.55 && mapGrowth(world).power // sem rede elétrica, janelas às escuras
 
     // Movimento contínuo entre ticks horários: rota pelos caminhos quando
     // mudam de local; depois passeio ocioso à volta da âncora (a aldeia

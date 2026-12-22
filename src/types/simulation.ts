@@ -100,6 +100,8 @@ export type LocationType =
   | 'cais'
   | 'cemiterio'
   | 'pesca'
+  | 'agua'
+  | 'luz'
 
 /** Ponto de coordenadas na grelha lógica do mapa */
 export interface GridPoint {
@@ -147,6 +149,8 @@ export type ServiceType =
   | 'pesca'
   | 'igreja'
   | 'autocarro'
+  | 'agua'
+  | 'luz'
 
 /** Item em stock num serviço */
 export interface ServiceStockItem {

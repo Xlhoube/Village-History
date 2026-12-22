@@ -332,6 +332,8 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
 
   const roofBase = loc.type === 'oficina_grafica' ? '#54606e'
     : loc.type === 'centro_saude' ? '#2b7a78'
+    : loc.type === 'agua' ? '#2471a3'
+    : loc.type === 'luz' ? '#7d6608'
     : loc.type === 'escola' ? '#a04a28'
     : loc.type === 'casa' ? variant.roofColor : '#b8542f'
   drawRoof(ctx, 2, 2, w - 4, roofH, roofBase, loc.type === 'casa' ? variant.roofShape : 'duas-aguas')
@@ -349,6 +351,11 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   else if (loc.type === 'centro_saude') {
     ctx.fillStyle = '#ffffff'; rr(ctx, w / 2 - 11, 6, 22, 22, 4); ctx.fill()
     ctx.fillStyle = '#c53030'; ctx.fillRect(w / 2 - 3, 9, 6, 16); ctx.fillRect(w / 2 - 8, 14, 16, 6)
+  } else if (loc.type === 'agua' || loc.type === 'luz') {
+    ctx.fillStyle = '#ffffff'; rr(ctx, w / 2 - 11, 6, 22, 22, 4); ctx.fill()
+    ctx.fillStyle = loc.type === 'agua' ? '#2471a3' : '#d4ac0d'
+    ctx.font = '700 15px system-ui'; ctx.textAlign = 'center'
+    ctx.fillText(loc.type === 'agua' ? '💧' : '⚡', w / 2, 23)
   } else if (loc.type === 'escola') {
     ctx.fillStyle = '#1e3a5f'; rr(ctx, frontW / 2 - 24, wallY + 5, 48, 13, 3); ctx.fill()
     ctx.fillStyle = '#fff'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ESCOLA', frontW / 2, wallY + 14.5)

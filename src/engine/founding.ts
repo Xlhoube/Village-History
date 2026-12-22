@@ -58,14 +58,39 @@ function arriveCouple(state: WorldState, withChild: boolean): boolean {
   return true
 }
 
+export interface FoundingInfrastructure { water: boolean; power: boolean; health: boolean; missing: string[] }
+
+/** Serviços mínimos dos primeiros colonos: água, luz e saúde. */
+export function foundingInfrastructure(state: WorldState): FoundingInfrastructure {
+  const has = (id: string) => state.services.some((s) => s.id === id && !s.permanentlyClosed)
+  const infra = { water: has('srv_agua'), power: has('srv_luz'), health: has('srv_saude') }
+  return { ...infra, missing: [
+    ...(!infra.water ? ['água'] : []), ...(!infra.power ? ['luz'] : []), ...(!infra.health ? ['saúde'] : []),
+  ] }
+}
+
 export function stepFounding(state: WorldState, newDay: boolean): void {
   const founding = state.villageProfile?.founding
   if (!founding || !newDay) return
+  const infra = foundingInfrastructure(state)
+  // Sem serviços mínimos a vida pesa — mas não colapsa: os colonos
+  // acarretam água, vivem à luz de velas e tratam-se em casa enquanto
+  // a Junta não aprova. Cada falta custa saúde/energia/ânimo e rende
+  // menos na subsistência; aprovar água/luz/saúde acaba com a penalização.
+  for (const r of state.residents) {
+    if (!r.alive || r.emigrated) continue
+    if (!infra.water) r.needs.saude = Math.max(0, r.needs.saude - 1.5)
+    if (!infra.power) r.needs.energia = Math.max(0, r.needs.energia - 2)
+    if (!infra.health) r.needs.saude = Math.max(0, r.needs.saude - (r.isSick ? 2 : 0.8))
+    if (infra.missing.length) r.mood = Math.max(-100, r.mood - infra.missing.length * 0.7)
+  }
   // Subsistência: quem ainda não tem serviço trabalha a terra/ofício em
-  // casa e vende o excedente fora — economia inicial viável sem serviços.
+  // casa e vende o excedente fora — economia inicial viável sem serviços,
+  // mas rende menos sem água nem luz.
+  const subsistence = 16 - (!infra.water ? 3 : 0) - (!infra.power ? 3 : 0)
   for (const r of state.residents) {
     if (r.alive && !r.emigrated && r.age >= 18 && !r.workplaceServiceId) {
-      r.money = Math.round((r.money + 16) * 100) / 100
+      r.money = Math.round((r.money + subsistence) * 100) / 100
       r.needs.proposito = Math.min(100, r.needs.proposito + 4)
     }
   }
@@ -90,10 +115,14 @@ export function foundingNeed(state: WorldState): { businessId: string; reason: s
   const children = living.filter((r) => r.age >= 6 && r.age <= 12).length
   const sick = living.filter((r) => r.isSick).length
   const avgHunger = pop ? living.reduce((a, r) => a + r.needs.fome, 0) / pop : 100
+  // Prioridade dos primeiros colonos: serviços mínimos primeiro —
+  // água, luz e saúde antes de mercado, padaria ou qualquer outro.
+  if (!has('srv_agua')) return { businessId: 'srv_agua', reason: 'os colonos acarretam água e não há água potável canalizada — é o primeiro serviço mínimo da aldeia' }
+  if (!has('srv_luz')) return { businessId: 'srv_luz', reason: 'as casas vivem à luz de velas e as ruas estão às escuras — falta eletricidade, o segundo serviço mínimo' }
+  if (!has('srv_saude')) return { businessId: 'srv_saude', reason: sick >= 1 ? 'há habitantes doentes e nenhum posto de saúde — saúde é serviço mínimo, antes de mercado ou padaria' : 'sem posto de saúde, qualquer doença obriga a sair da aldeia — saúde é serviço mínimo, antes de mercado ou padaria' }
   if (!has('srv_mercado') && pop >= 6) return { businessId: 'srv_mercado', reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia` }
   if (!has('srv_padaria') && (pop >= 8 || avgHunger < 45)) return { businessId: 'srv_padaria', reason: 'o pão faz falta todos os dias e ainda ninguém o coze na aldeia' }
   if (!has('srv_cafe') && pop >= 10) return { businessId: 'srv_cafe', reason: 'falta um ponto de convívio — a praça sozinha já não chega' }
-  if (!has('srv_saude') && (pop >= 12 || sick >= 2)) return { businessId: 'srv_saude', reason: sick >= 2 ? 'há habitantes doentes e nenhum posto médico' : 'a aldeia cresceu e precisa de cuidados de saúde perto' }
   if (!has('srv_escola') && children >= 1 && pop >= 10) return { businessId: 'srv_escola', reason: `há ${children} criança(s) em idade escolar sem escola na aldeia` }
   if (!has('srv_igreja') && pop >= 14) return { businessId: 'srv_igreja', reason: 'a comunidade pede um lugar para celebrações e despedidas' }
   if (!has('srv_autocarro') && pop >= 14) return { businessId: 'srv_autocarro', reason: 'ligação regular à cidade faz falta a quem cá vive' }

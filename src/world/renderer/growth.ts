@@ -22,11 +22,15 @@ export interface MapGrowth {
   trails: boolean
   /** Painéis publicitários: só com Oficina Gráfica aberta. */
   billboards: boolean
+  /** Serviços mínimos já instalados (água/luz/saúde). */
+  water: boolean
+  power: boolean
+  health: boolean
 }
 
 const FULL: MapGrowth = {
   phase: 3, lamps: 9, fountain: true, gardens: true, football: true,
-  promenade: true, umbrellas: true, trails: true, billboards: true,
+  promenade: true, umbrellas: true, trails: true, billboards: true, water: true, power: true, health: true,
 }
 
 export function mapGrowth(world: WorldState): MapGrowth {
@@ -34,6 +38,9 @@ export function mapGrowth(world: WorldState): MapGrowth {
   const pop = world.residents.filter((r) => r.alive && !r.emigrated).length
   const services = world.services.filter((s) => !s.permanentlyClosed)
   const hasGrafica = services.some((s) => s.id === 'srv_grafica')
+  const water = services.some((s) => s.id === 'srv_agua')
+  const power = services.some((s) => s.id === 'srv_luz')
+  const health = services.some((s) => s.id === 'srv_saude')
   const phase: MapGrowth['phase'] =
     pop >= 14 || services.length >= 5 ? 3
     : pop >= 10 || services.length >= 3 ? 2
@@ -42,13 +49,15 @@ export function mapGrowth(world: WorldState): MapGrowth {
   return {
     phase,
     // Candeeiros acompanham os caminhos: primeiro os da praça, depois o resto.
-    lamps: phase === 0 ? 0 : phase === 1 ? 3 : phase === 2 ? 6 : 9,
-    fountain: phase >= 1,
+    // Candeeiros só com rede elétrica; fonte só com água canalizada.
+    lamps: !power ? 0 : phase === 0 ? 3 : phase === 1 ? 3 : phase === 2 ? 6 : 9,
+    fountain: water && phase >= 1,
     gardens: phase >= 1,
     football: phase >= 3,
     promenade: phase >= 2,
     umbrellas: phase >= 2,
     trails: phase >= 1,
     billboards: hasGrafica,
+    water, power, health,
   }
 }

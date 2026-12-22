@@ -63,8 +63,15 @@ export function updateNeeds(resident: Resident, state: WorldState): void {
     n.saude = clamp(n.saude - (1.8 + resident.sicknessSeverity * 0.4), 5, 100)
   } else {
     const recovery = resident.locationId === 'centro_saude' ? 12 : isSleeping ? 3.5 : 1.5
-    const maxHealth = resident.age >= 75 ? 80 : 100
+    // Aldeia de colonos sem serviços mínimos: a saúde não recupera por
+    // inteiro — sem água potável nem posto de saúde há um teto real.
+    const founding = Boolean(state.villageProfile?.founding)
+    const hasSvc = (id: string) => state.services.some((s) => s.id === id && !s.permanentlyClosed)
+    const infraCap = founding ? (hasSvc('srv_agua') ? 0 : 18) + (hasSvc('srv_saude') ? 0 : 8) : 0
+    const maxHealth = (resident.age >= 75 ? 80 : 100) - infraCap
     n.saude = clamp(n.saude + recovery, 10, maxHealth)
+    // Sem eletricidade, as noites rendem menos: energia com teto.
+    if (founding && !hasSvc('srv_luz')) n.energia = Math.min(n.energia, 85)
   }
 
   if (resident.griefTicksLeft > 0) {

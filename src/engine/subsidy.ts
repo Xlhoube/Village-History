@@ -16,7 +16,7 @@ export const SUBSIDY_COOLDOWN_TICKS = 24 * 60
 export const SUBSIDY_REFUSAL_COOLDOWN_TICKS = 24 * 30
 export const SUBSIDY_WINDOW_TICKS = 24 * 180
 export const SUBSIDY_MAX_IN_WINDOW = 2
-export const PUBLIC_SERVICES = ['escola', 'centro_saude', 'igreja']
+export const PUBLIC_SERVICES = ['escola', 'centro_saude', 'igreja', 'agua', 'luz']
 
 const AREA_BY_TYPE: Record<string, CourseArea> = {
   padaria: 'comercio', cafe: 'comercio', mercado: 'comercio',

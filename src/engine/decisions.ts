@@ -71,7 +71,7 @@ export function subsidyDiagnosis(state: WorldState, s: import('../types/simulati
   } else {
     facts.push(`Hoje: receita ${eur(s.dailyRevenue)}, despesas ${eur(s.dailyExpenses)}, ${s.todayCustomerIds.length} cliente(s) (${s.totalCustomers} no total). Sem histórico de dias fechados ainda.`)
   }
-  const fees = state.services.filter((x) => !x.permanentlyClosed && !['escola','centro_saude','igreja'].includes(x.type)).map((x) => x.serviceFee).sort((a,b)=>a-b)
+  const fees = state.services.filter((x) => !x.permanentlyClosed && !['escola','centro_saude','igreja','agua','luz'].includes(x.type)).map((x) => x.serviceFee).sort((a,b)=>a-b)
   const medianFee = fees.length ? fees[Math.floor(fees.length/2)] : s.serviceFee
   facts.push(`Preço médio cobrado: ${eur(s.serviceFee)} (mediana dos serviços da aldeia: ${eur(medianFee)}).`)
   const emptyStock = Object.values(s.stock ?? {}).filter((i) => i.quantity <= 0).map((i) => i.name)

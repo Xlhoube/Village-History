@@ -31,7 +31,7 @@ describe('mapa de fundação por fases', () => {
     addResidents(2) // 6 habitantes
     let g = mapGrowth(s)
     expect(g.phase).toBe(1)
-    expect(g.lamps).toBeGreaterThan(0)
+    expect(g.lamps).toBe(0) // sem rede elétrica não há candeeiros
     expect(g.gardens).toBe(true)
     expect(g.football).toBe(false)
     expect(g.billboards).toBe(false)
@@ -46,7 +46,7 @@ describe('mapa de fundação por fases', () => {
     g = mapGrowth(s)
     expect(g.phase).toBe(3)
     expect(g.football).toBe(true)
-    expect(g.lamps).toBe(9)
+    expect(g.lamps).toBe(0) // crescida mas ainda sem rede elétrica
     expect(g.billboards).toBe(false) // ainda sem Oficina Gráfica
 
     s.services.push({ id: 'srv_grafica' } as never)

@@ -20,7 +20,7 @@ const TAX_SERVICE_CAP = 90
 const TAX_RESIDENT_FLOOR = 350
 const TAX_SERVICE_FLOOR = 400
 export const BUDGET_CAP = 5000
-const EXEMPT_SERVICE_TYPES = new Set(['escola', 'centro_saude', 'igreja'])
+const EXEMPT_SERVICE_TYPES = new Set(['escola', 'centro_saude', 'igreja', 'agua', 'luz'])
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 export function clampTaxRate(rate: number): number {

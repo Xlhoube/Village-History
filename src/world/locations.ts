@@ -553,3 +553,13 @@ export function findAvailableHouseSlot(
 export function getLocation(locations: Location[], id: string): Location | undefined {
   return locations.find((l) => l.id === id)
 }
+
+/** Infraestrutura de serviços mínimos (água/luz): só nasce numa aldeia de
+ *  colonos quando a Junta aprova — nunca entra no mapa clássico nem é
+ *  reposta pela migração em aldeias existentes. */
+export function createInfrastructureLocations(): Location[] {
+  return [
+    { id: 'deposito_agua', name: 'Depósito e Rede de Água', type: 'agua', x: 50, y: 8, w: 5, h: 4, doorX: 50, doorY: 10, capacity: 6, serviceId: 'srv_agua', facadeColor: '#eaf2f8', accentColor: '#2471a3', isOutdoor: false, description: 'Depósito, captação e rede de água potável da aldeia.' },
+    { id: 'posto_luz', name: 'Posto de Eletricidade', type: 'luz', x: 44, y: 27, w: 5, h: 4, doorX: 44, doorY: 29, capacity: 6, serviceId: 'srv_luz', facadeColor: '#fdf6e3', accentColor: '#b7950b', isOutdoor: false, description: 'Posto de transformação e rede elétrica que ilumina casas e ruas.' },
+  ]
+}

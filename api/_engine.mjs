@@ -186,7 +186,9 @@ var BUDGET_CAP = 5e3;
 var EXEMPT_SERVICE_TYPES = /* @__PURE__ */ new Set([
 	"escola",
 	"centro_saude",
-	"igreja"
+	"igreja",
+	"agua",
+	"luz"
 ]);
 var round2 = (n) => Math.round(n * 100) / 100;
 function clampTaxRate(rate) {
@@ -1319,6 +1321,44 @@ function findAvailableHouseSlot(locations) {
 	for (const slot of NEW_HOUSE_SLOTS) if (!locations.some((l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4)) return slot;
 	return null;
 }
+/** Infraestrutura de serviços mínimos (água/luz): só nasce numa aldeia de
+*  colonos quando a Junta aprova — nunca entra no mapa clássico nem é
+*  reposta pela migração em aldeias existentes. */
+function createInfrastructureLocations() {
+	return [{
+		id: "deposito_agua",
+		name: "Depósito e Rede de Água",
+		type: "agua",
+		x: 50,
+		y: 8,
+		w: 5,
+		h: 4,
+		doorX: 50,
+		doorY: 10,
+		capacity: 6,
+		serviceId: "srv_agua",
+		facadeColor: "#eaf2f8",
+		accentColor: "#2471a3",
+		isOutdoor: false,
+		description: "Depósito, captação e rede de água potável da aldeia."
+	}, {
+		id: "posto_luz",
+		name: "Posto de Eletricidade",
+		type: "luz",
+		x: 44,
+		y: 27,
+		w: 5,
+		h: 4,
+		doorX: 44,
+		doorY: 29,
+		capacity: 6,
+		serviceId: "srv_luz",
+		facadeColor: "#fdf6e3",
+		accentColor: "#b7950b",
+		isOutdoor: false,
+		description: "Posto de transformação e rede elétrica que ilumina casas e ruas."
+	}];
+}
 // src/format.ts
 /** Formatação pt-PT: decimais com vírgula, milhares com ponto/espaço. */
 function eur(n) {
@@ -1332,7 +1372,9 @@ var SUBSIDY_COOLDOWN_TICKS = 1440;
 var PUBLIC_SERVICES = [
 	"escola",
 	"centro_saude",
-	"igreja"
+	"igreja",
+	"agua",
+	"luz"
 ];
 var AREA_BY_TYPE = {
 	padaria: "comercio",
@@ -1556,6 +1598,33 @@ var ACCENT_COLORS = [
 /** Ofícios novos que um formando pode desbloquear e propor à Junta. */
 var NEW_BUSINESSES = [
 	{
+		id: "srv_agua",
+		name: "Rede de Água",
+		locationId: "deposito_agua",
+		type: "agua",
+		fee: 2,
+		area: "construcao",
+		foundingOnly: true
+	},
+	{
+		id: "srv_luz",
+		name: "Rede de Eletricidade",
+		locationId: "posto_luz",
+		type: "luz",
+		fee: 2.5,
+		area: "tecnologia",
+		foundingOnly: true
+	},
+	{
+		id: "srv_saude",
+		name: "Posto de Saúde",
+		locationId: "centro_saude",
+		type: "centro_saude",
+		fee: 6,
+		area: "saude",
+		foundingOnly: true
+	},
+	{
 		id: "srv_mercado",
 		name: "Mercado da Aldeia",
 		locationId: "mercado",
@@ -1578,14 +1647,6 @@ var NEW_BUSINESSES = [
 		type: "cafe",
 		fee: 5.5,
 		area: "turismo"
-	},
-	{
-		id: "srv_saude",
-		name: "Centro de Saúde",
-		locationId: "centro_saude",
-		type: "centro_saude",
-		fee: 6,
-		area: "saude"
 	},
 	{
 		id: "srv_escola",
@@ -1750,7 +1811,7 @@ function stepEvolution(state, newDay) {
 		if (slot) buildNewHouse(state, slot);
 	}
 	if (pop >= 16 && avgWealth >= 950) {
-		const nextBiz = NEW_BUSINESSES.find((b) => !state.services.some((s) => s.id === b.id));
+		const nextBiz = NEW_BUSINESSES.find((b) => !b.foundingOnly && !state.services.some((s) => s.id === b.id));
 		const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600);
 		if (nextBiz && founder) openNextBusiness(state, founder);
 	}
@@ -1758,7 +1819,9 @@ function stepEvolution(state, newDay) {
 		if (s.permanentlyClosed || [
 			"escola",
 			"centro_saude",
-			"igreja"
+			"igreja",
+			"agua",
+			"luz"
 		].includes(s.type)) continue;
 		if (s.cash <= 0 && s.dailyRevenue === 0) s.insolvencyDays += 1;
 		else s.insolvencyDays = Math.max(0, s.insolvencyDays - 1);
@@ -1831,14 +1894,14 @@ function buildNewHouse(state, slot) {
 }
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 function nextBusinessAvailable(state, area) {
-	return NEW_BUSINESSES.find((b) => (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null;
+	return NEW_BUSINESSES.find((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null;
 }
 /** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
 function openNextBusiness(state, founder, businessId) {
 	const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state);
 	if (!nextBiz) return null;
 	if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
-		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId);
+		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations().find((l) => l.id === nextBiz.locationId);
 		if (template) {
 			template.name = nextBiz.name;
 			template.builtYear = state.clock.year;
@@ -1956,7 +2019,23 @@ function openNextBusiness(state, founder, businessId) {
 				unitPrice: 12,
 				restockCost: 3.5
 			} },
-			igreja: {}
+			igreja: {},
+			agua: { agua: {
+				id: "agua",
+				name: "Água potável",
+				quantity: 80,
+				maxQuantity: 120,
+				unitPrice: 2,
+				restockCost: .5
+			} },
+			luz: { energia: {
+				id: "energia",
+				name: "Energia elétrica",
+				quantity: 80,
+				maxQuantity: 120,
+				unitPrice: 2.5,
+				restockCost: .7
+			} }
 		}[nextBiz.type] ?? { produtos: {
 			id: "produtos",
 			name: "Produtos",
@@ -1978,7 +2057,7 @@ function openNextBusiness(state, founder, businessId) {
 	};
 	state.services.push(service);
 	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novo negócio: abriu ${nextBiz.name}!`,
@@ -4855,8 +4934,12 @@ function updateNeeds(resident, state) {
 	if (resident.isSick) n.saude = clamp(n.saude - (1.8 + resident.sicknessSeverity * .4), 5, 100);
 	else {
 		const recovery = resident.locationId === "centro_saude" ? 12 : isSleeping ? 3.5 : 1.5;
-		const maxHealth = resident.age >= 75 ? 80 : 100;
+		const founding = Boolean(state.villageProfile?.founding);
+		const hasSvc = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
+		const infraCap = founding ? (hasSvc("srv_agua") ? 0 : 18) + (hasSvc("srv_saude") ? 0 : 8) : 0;
+		const maxHealth = (resident.age >= 75 ? 80 : 100) - infraCap;
 		n.saude = clamp(n.saude + recovery, 10, maxHealth);
+		if (founding && !hasSvc("srv_luz")) n.energia = Math.min(n.energia, 85);
 	}
 	if (resident.griefTicksLeft > 0) {
 		resident.griefTicksLeft -= 1;
@@ -8143,11 +8226,37 @@ function arriveCouple(state, withChild) {
 	});
 	return true;
 }
+/** Serviços mínimos dos primeiros colonos: água, luz e saúde. */
+function foundingInfrastructure(state) {
+	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
+	const infra = {
+		water: has("srv_agua"),
+		power: has("srv_luz"),
+		health: has("srv_saude")
+	};
+	return {
+		...infra,
+		missing: [
+			...!infra.water ? ["água"] : [],
+			...!infra.power ? ["luz"] : [],
+			...!infra.health ? ["saúde"] : []
+		]
+	};
+}
 function stepFounding(state, newDay) {
 	const founding = state.villageProfile?.founding;
 	if (!founding || !newDay) return;
+	const infra = foundingInfrastructure(state);
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated) continue;
+		if (!infra.water) r.needs.saude = Math.max(0, r.needs.saude - 1.5);
+		if (!infra.power) r.needs.energia = Math.max(0, r.needs.energia - 2);
+		if (!infra.health) r.needs.saude = Math.max(0, r.needs.saude - (r.isSick ? 2 : .8));
+		if (infra.missing.length) r.mood = Math.max(-100, r.mood - infra.missing.length * .7);
+	}
+	const subsistence = 16 - (!infra.water ? 3 : 0) - (!infra.power ? 3 : 0);
 	for (const r of state.residents) if (r.alive && !r.emigrated && r.age >= 18 && !r.workplaceServiceId) {
-		r.money = Math.round((r.money + 16) * 100) / 100;
+		r.money = Math.round((r.money + subsistence) * 100) / 100;
 		r.needs.proposito = Math.min(100, r.needs.proposito + 4);
 	}
 	if (state.residents.filter((r) => r.alive && !r.emigrated).length >= TARGET_POPULATION) return;
@@ -8166,6 +8275,18 @@ function foundingNeed(state) {
 	const children = living.filter((r) => r.age >= 6 && r.age <= 12).length;
 	const sick = living.filter((r) => r.isSick).length;
 	const avgHunger = pop ? living.reduce((a, r) => a + r.needs.fome, 0) / pop : 100;
+	if (!has("srv_agua")) return {
+		businessId: "srv_agua",
+		reason: "os colonos acarretam água e não há água potável canalizada — é o primeiro serviço mínimo da aldeia"
+	};
+	if (!has("srv_luz")) return {
+		businessId: "srv_luz",
+		reason: "as casas vivem à luz de velas e as ruas estão às escuras — falta eletricidade, o segundo serviço mínimo"
+	};
+	if (!has("srv_saude")) return {
+		businessId: "srv_saude",
+		reason: sick >= 1 ? "há habitantes doentes e nenhum posto de saúde — saúde é serviço mínimo, antes de mercado ou padaria" : "sem posto de saúde, qualquer doença obriga a sair da aldeia — saúde é serviço mínimo, antes de mercado ou padaria"
+	};
 	if (!has("srv_mercado") && pop >= 6) return {
 		businessId: "srv_mercado",
 		reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia`
@@ -8177,10 +8298,6 @@ function foundingNeed(state) {
 	if (!has("srv_cafe") && pop >= 10) return {
 		businessId: "srv_cafe",
 		reason: "falta um ponto de convívio — a praça sozinha já não chega"
-	};
-	if (!has("srv_saude") && (pop >= 12 || sick >= 2)) return {
-		businessId: "srv_saude",
-		reason: sick >= 2 ? "há habitantes doentes e nenhum posto médico" : "a aldeia cresceu e precisa de cuidados de saúde perto"
 	};
 	if (!has("srv_escola") && children >= 1 && pop >= 10) return {
 		businessId: "srv_escola",
@@ -8246,7 +8363,9 @@ function subsidyDiagnosis(state, s) {
 	const fees = state.services.filter((x) => !x.permanentlyClosed && ![
 		"escola",
 		"centro_saude",
-		"igreja"
+		"igreja",
+		"agua",
+		"luz"
 	].includes(x.type)).map((x) => x.serviceFee).sort((a, b) => a - b);
 	const medianFee = fees.length ? fees[Math.floor(fees.length / 2)] : s.serviceFee;
 	facts.push(`Preço médio cobrado: ${eur(s.serviceFee)} (mediana dos serviços da aldeia: ${eur(medianFee)}).`);
