@@ -39,3 +39,15 @@ Avalia migrar só a camada visual/mapa para Godot 4 exportado para web.
 godot --headless --path godot --check-only --script scripts/main.gd
 godot --headless --path godot --export-release Web ../public/godot/index.html
 ```
+
+## Publicado para ver
+
+- Página separada: https://village-history.vercel.app/godot/
+- O export web vai zipado em `godot/godot-prototipo.zip` (~7,8 MB; solto
+  seriam 35 MB, wasm 34 MB / ~8 MB gzip). No build, `scripts/unpack-godot.mjs`
+  descompacta para `dist/godot/`; se falhar, fica o placeholder de
+  `public/godot/index.html` e a app principal publica na mesma.
+- Cache: `index.html` sempre revalidado; restantes ficheiros 1 dia +
+  stale-while-revalidate (ver `vercel.json`).
+- Atualizar o protótipo: reexportar, zipar por cima de
+  `godot/godot-prototipo.zip` e publicar.
