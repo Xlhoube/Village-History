@@ -12,7 +12,7 @@ describe('phase106 ondas a rolar para a costa', () => {
     expect(three).toContain("biome === 'costa' ? 44 : 16")
     expect(three).toContain('const thick = biome === \'costa\' ? 0.3 + hash01(i * 3) * 0.22 : 0.14')
     expect(three).toContain('m.scale.set(thick, 0.16, len)')
-    expect(three).toContain("crest.position.y = (biome === 'costa' ? 0.28 : 0.09)")
+    expect(three).toContain("crest.position.y = (biome === 'costa' ? 0.36 : 0.13)")
   })
 
   it('rolam depressa rumo à praia e rebentam a alargar', () => {

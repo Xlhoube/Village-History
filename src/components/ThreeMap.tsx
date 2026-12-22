@@ -550,9 +550,20 @@ function buildScene(
   let foamLace: THREE.Mesh | null = null
   if (biome === 'costa') {
     waterTex = tex('agua', 20, 64)
+    // fundo do mar azul por baixo da água: sem isto, as cavas das ondas
+    // desciam abaixo do plano verde do terreno e via-se verde a furar
+    // o azul do mar ao ritmo das ondas
+    const seabed = new T.Mesh(
+      new T.PlaneGeometry(170, MH + 380),
+      new T.MeshBasicMaterial({ color: '#1d5f8f' }),
+    )
+    seabed.rotation.x = -Math.PI / 2
+    seabed.position.set(gx(10) - 85, -0.01, 0)
+    scene.add(seabed)
     water = new T.Mesh(
       new T.PlaneGeometry(170, MH + 380, 24, 40),
-      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.94 }),
+      // opaco: transparente deixava o verde do terreno tingir o mar
+      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.05 }),
     )
     water.rotation.x = -Math.PI / 2
     water.position.set(gx(10) - 85, 0.02, 0) // mar até ao horizonte, sem fim visível
@@ -604,7 +615,7 @@ function buildScene(
       const thick = biome === 'costa' ? 0.3 + hash01(i * 3) * 0.22 : 0.14
       if (biome === 'costa') {
         m.scale.set(thick, 0.16, len)
-        m.position.set(gx(-6 + hash01(i * 11) * 16.4), 0.28, gz(hash01(i * 13) * MH))
+        m.position.set(gx(-6 + hash01(i * 11) * 16.4), 0.36, gz(hash01(i * 13) * MH))
       } else {
         m.scale.set(len, 0.05, thick)
         m.position.set(gx(MW - 4) + (hash01(i * 11) - 0.5) * 1.3, 0.08, gz(hash01(i * 13) * MH))
@@ -2489,13 +2500,15 @@ function buildScene(
       waterTex.offset.x = Math.sin(t * 0.35) * 0.03
       if (waterBase) {
         const pos = (water.geometry as THREE.PlaneGeometry).attributes.position
-        const amp = 0.13 * seaState
+        const amp = 0.1 * seaState
         for (let i = 0; i < pos.count; i++) {
           const bx = waterBase[i * 3], by = waterBase[i * 3 + 1]
-          // onda principal a caminhar para a costa + marulho cruzado
-          pos.setZ(i,
-            Math.sin(bx * 0.85 - t * 2.7 * seaState + by * 0.22) * amp +
-            Math.cos(by * 0.55 + t * 1.8 * seaState) * amp * 0.6)
+          // onda principal a caminhar para a costa + marulho cruzado;
+          // deslocada para cima: a cava nunca desce abaixo do fundo
+          // (antes furava o terreno verde e o mar ficava verde/azul)
+          const wave = Math.sin(bx * 0.85 - t * 2.7 * seaState + by * 0.22) * amp +
+            Math.cos(by * 0.55 + t * 1.8 * seaState) * amp * 0.6
+          pos.setZ(i, wave * 0.55 + amp * 0.9)
         }
         pos.needsUpdate = true
       }
@@ -2520,7 +2533,7 @@ function buildScene(
             0.34 + 0.2 * Math.sin(t * 2.6 + crest.userData.phase)
         }
         // acima da ondulação dos vértices da água, senão a crista submerge
-        crest.position.y = (biome === 'costa' ? 0.28 : 0.09) + Math.sin(t * 2.4 + crest.userData.phase) * 0.07
+        crest.position.y = (biome === 'costa' ? 0.36 : 0.13) + Math.sin(t * 2.4 + crest.userData.phase) * 0.07
       }
     }
     if (foamStrip && !reduced) {
