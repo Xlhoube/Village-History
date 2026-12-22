@@ -1,6 +1,7 @@
 import app from '../App.tsx?raw'
 import css from '../index.css?raw'
 import landing from '../components/LandingPage.tsx?raw'
+import setupMenu from '../components/SetupMenu.tsx?raw'
 import canvas from '../world/renderer/mapCanvas.ts?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
 import { describe, expect, it } from 'vitest'
@@ -125,9 +126,12 @@ describe('landing page', () => {
   it('primeira visita mostra entrada; quem já entrou vai direto; botão Entrada volta', () => {
     expect(app).toContain("localStorage.getItem(ENTERED_KEY) !== '1'")
     expect(app).toContain('onOpenLanding')
-    expect(landing).toContain('Continuar a observar')
-    expect(landing).toContain('Entrar na aldeia')
-    expect(landing).toContain('Música ambiente')
+    // menu inicial (SetupMenu dentro da landing): continuar a aldeia
+    // guardada ou fundar uma nova, com controlo de música
+    expect(landing).toContain('<SetupMenu')
+    expect(setupMenu).toContain('Continuar {currentVillageName')
+    expect(setupMenu).toContain('Fundar uma nova aldeia')
+    expect(setupMenu).toContain("Música {music.enabled ? 'ligada' : 'desligada'}")
     expect(css).toContain('.landing-hero')
     expect(css).toContain('@media (max-width:820px)')
   })
