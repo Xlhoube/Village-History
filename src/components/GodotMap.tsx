@@ -28,7 +28,11 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
   const [ready, setReady] = useState(false)
   const [slow, setSlow] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [lowQuality, setLowQuality] = useState(false)
+  const [recovering, setRecovering] = useState(false)
   const readyRef = useRef(false)
+  const recoveringRef = useRef(false)
+  const contextRecoveriesRef = useRef(0)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const lastPhotoKeyRef = useRef('')
   const worldRef = useRef(world); worldRef.current = world
@@ -74,7 +78,31 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
         // Está a descarregar/compilar: dá-lhe tempo, não é falha.
         deadline = Math.max(deadline, Date.now() + 45_000)
       } else if (msg.type === 'error') {
-        fail(`O mapa Godot não arrancou neste aparelho. (${msg.message})`)
+        fail('O mapa não conseguiu arrancar neste aparelho.')
+      } else if (msg.type === 'context-lost') {
+        // O browser retirou o contexto WebGL (memória/GPU). Sem alerta:
+        // desmonta o iframe para libertar o contexto antigo e remonta
+        // em qualidade leve. Duas tentativas; depois painel em pt-PT.
+        if (recoveringRef.current) return
+        if (contextRecoveriesRef.current >= 2) {
+          cb.current.onFallback('O mapa perdeu o contexto gráfico neste aparelho.')
+          return
+        }
+        contextRecoveriesRef.current += 1
+        recoveringRef.current = true
+        readyRef.current = false
+        setReady(false)
+        setLowQuality(true)
+        setRecovering(true)
+        setSlow(true)
+        window.setTimeout(() => {
+          recoveringRef.current = false
+          setRecovering(false)
+          setAttempt((a) => a + 1)
+        }, 450)
+      } else if (msg.type === 'context-restored') {
+        // Mesmo com o contexto restaurado, os recursos do Godot já não
+        // são fiáveis: a remontagem leve acima é a recuperação.
       } else if (msg.type === 'ready') {
         readyRef.current = true; setReady(true)
         const win = frameRef.current?.contentWindow as (Window & { __aldeiaReadyAck?: boolean }) | null
@@ -145,8 +173,10 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
   }, [ready])
   return (
     <div className="godot-map-wrap">
-      <iframe key={attempt} ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
-        src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}${isVisit ? '&state=visit' : ''}`} title={isVisit ? "Mapa da aldeia visitada em Godot" : "Mapa da aldeia em Godot"} allow="fullscreen" />
+      {!recovering && (
+        <iframe key={attempt} ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
+          src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}${isVisit || lowQuality ? '&quality=low' : ''}${isVisit ? '&state=visit' : ''}`} title={isVisit ? "Mapa da aldeia visitada em Godot" : "Mapa da aldeia em Godot"} allow="fullscreen" />
+      )}
       {ready && (
         <div ref={navRef} className="godot-map-nav" role="application"
           aria-label="Mapa da aldeia. Arrasta para navegar, pinça ou botões para zoom. Alternativa operável por teclado: separadores Residentes e Serviços."
@@ -218,7 +248,7 @@ export function GodotMap({ world, visitState, onSelectResident, onSelectLocation
       {!ready && (
         <span className="godot-map-loading" role="status">
           <span className="godot-map-spinner" aria-hidden="true" />
-          {slow && <span>A carregar o mapa… na primeira vez pode demorar um pouco.</span>}
+          {slow && <span>{recovering ? 'A recuperar o mapa…' : 'A carregar o mapa… na primeira vez pode demorar um pouco.'}</span>}
         </span>
       )}
     </div>

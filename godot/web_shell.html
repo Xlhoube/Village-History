@@ -32,21 +32,67 @@ document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { p
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 const loading = document.getElementById('loading');
 const notice = document.getElementById('notice');
+const params = new URLSearchParams(window.location.search);
+const lowQuality = params.get('quality') === 'low';
+let unloading = false;
+window.addEventListener('pagehide', function () { unloading = true; });
+// Resolução contida: telemóveis com DPR 3 desenhavam ~9x os píxeis CSS
+// e o browser retirava o contexto WebGL por memória/GPU. Normal no
+// máximo 1,5x; qualidade leve (visita/recuperação) 1x.
+try {
+  const nativeDpr = window.devicePixelRatio || 1;
+  const cap = lowQuality ? 1 : 1.5;
+  Object.defineProperty(window, 'devicePixelRatio', {
+    configurable: true,
+    get: function () { return Math.min(nativeDpr, cap); },
+  });
+} catch (e) {}
 function post(type, extra) {
   try { window.parent.postMessage(Object.assign({ type: type }, extra || {}), window.location.origin); } catch (e) {}
 }
+function showNotice(message) {
+  notice.textContent = message;
+  notice.style.display = 'block';
+}
+// O Godot regista no canvas um alerta em inglês.
+// Intercetamos em captura, antes de lá chegar: sem alerta, preventDefault
+// permite restauração e a app remonta o mapa em qualidade leve.
+window.addEventListener('webglcontextlost', function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+  if (unloading) return;
+  showNotice('O mapa perdeu o contexto gráfico. A recuperar…');
+  post('aldeia-godot-context-lost');
+  if (!params.has('embed') && params.get('recovered') !== '1') {
+    const next = new URL(window.location.href);
+    next.searchParams.set('quality', 'low');
+    next.searchParams.set('recovered', '1');
+    window.setTimeout(function () { window.location.replace(next.href); }, 450);
+  }
+}, true);
+window.addEventListener('webglcontextrestored', function (e) {
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+  if (unloading) return;
+  showNotice('A recuperar o mapa…');
+  post('aldeia-godot-context-restored');
+}, true);
 post('aldeia-godot-boot');
 function fail(err) {
   console.error(err);
-  loading.remove();
-  const message = err instanceof Error ? err.message : String(err);
-  notice.textContent = message;
-  notice.style.display = 'block';
+  if (loading) loading.remove();
+  const raw = err instanceof Error ? err.message : String(err);
+  // Nunca mostrar o erro cru do motor (inglês) ao utilizador.
+  const message = /webgl|context/i.test(raw)
+    ? 'O mapa perdeu o contexto gráfico neste aparelho.'
+    : 'O mapa não conseguiu arrancar neste aparelho.';
+  showNotice(message);
   post('aldeia-godot-error', { message: message });
 }
 const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 if (missing.length !== 0) {
-  fail('Faltam funcionalidades do browser para correr o mapa: ' + missing.join(', '));
+  fail('missing features');
 } else {
   engine.startGame({
     onProgress: function (current, total) {

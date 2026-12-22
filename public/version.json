@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.49",
+  "version": "2026.12.22.50",
   "notes": [
-    "Mapa a navegar como o clássico: arrastar, pinça, roda e botões +/−/⌂ respondem no telemóvel, com zoom suave."
+    "Mapa mais leve no telemóvel: se o contexto gráfico se perder, recupera sozinho em qualidade leve, sem alertas em inglês."
   ]
 }

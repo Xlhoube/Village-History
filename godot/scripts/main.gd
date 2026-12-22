@@ -94,6 +94,15 @@ var _last_tap_time := -10.0
 var _last_tap_pos := Vector2.ZERO
 
 func _ready() -> void:
+	# Telemóvel: 30 fps (20 em qualidade leve) chega para o mapa e
+	# poupa GPU/memória — menos risco de o browser retirar o WebGL.
+	if OS.has_feature("web"):
+		var search := str(JavaScriptBridge.eval("window.location.search"))
+		var coarse = JavaScriptBridge.eval("window.matchMedia('(pointer: coarse)').matches")
+		if "quality=low" in search:
+			Engine.max_fps = 20
+		elif coarse == true:
+			Engine.max_fps = 30
 	rng.seed = 20261222
 	font = ThemeDB.fallback_font
 	_build_scenery()

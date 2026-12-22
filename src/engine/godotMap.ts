@@ -61,6 +61,8 @@ export type GodotMessage =
   | { type: 'ready' }
   | { type: 'boot' }
   | { type: 'error'; message: string }
+  | { type: 'context-lost' }
+  | { type: 'context-restored' }
   | { type: 'click'; kind: 'resident' | 'location'; id: string }
   | { type: 'photo'; dataUrl: string }
 
@@ -70,6 +72,8 @@ export function parseGodotMessage(data: unknown): GodotMessage | null {
   const d = data as Record<string, unknown>
   if (d.type === 'aldeia-godot-ready') return { type: 'ready' }
   if (d.type === 'aldeia-godot-boot') return { type: 'boot' }
+  if (d.type === 'aldeia-godot-context-lost') return { type: 'context-lost' }
+  if (d.type === 'aldeia-godot-context-restored') return { type: 'context-restored' }
   if (d.type === 'aldeia-godot-error' && typeof d.message === 'string') return { type: 'error', message: d.message.slice(0, 200) }
   if (d.type === 'aldeia-godot-photo' && typeof d.dataUrl === 'string'
     && d.dataUrl.startsWith('data:image/png;base64,') && d.dataUrl.length < 900_000) {
