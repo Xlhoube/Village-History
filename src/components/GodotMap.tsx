@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { WEATHER_LABELS } from '../engine/weather'
 import { buildGodotState, parseGodotMessage } from '../engine/godotMap'
+import { APP_VERSION } from '../version'
 
 interface Props {
   world: WorldState
@@ -14,9 +15,15 @@ declare global { interface Window { aldeiaStateJson?: string } }
 
 /** Mapa Godot embutido — o único mapa, sem ecrã de apresentação.
  * Estado real via window.aldeiaStateJson; cliques/ready/foto do dia
- * por postMessage validado. Sem ready a tempo: onFallback (retry). */
+ * por postMessage validado.
+ * Arranque fiável: o shell anuncia boot/progresso, o Godot repete o
+ * ready até ack, a 1.ª carga (wasm ~8 MB comprimidos) tem 90 s e uma
+ * falha/timeout tenta outra vez automaticamente (cache-bust) antes
+ * de mostrar o painel de erro. */
 export function GodotMap({ world, onSelectResident, onSelectLocation, onCapturePhoto, onFallback }: Props) {
   const [ready, setReady] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const readyRef = useRef(false)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const lastPhotoKeyRef = useRef('')
@@ -39,12 +46,29 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onCaptureP
   }, [world, ready])
 
   useEffect(() => {
+    readyRef.current = false
+    setReady(false)
+    setSlow(false)
+    let deadline = Date.now() + 90_000
+    const fail = (reason: string) => {
+      if (readyRef.current) return
+      if (attempt === 0) setAttempt(1)
+      else cb.current.onFallback(reason)
+    }
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return
       const msg = parseGodotMessage(e.data)
       if (!msg) return
-      if (msg.type === 'ready') { readyRef.current = true; setReady(true) }
-      else if (msg.type === 'photo') {
+      if (msg.type === 'boot') {
+        // Está a descarregar/compilar: dá-lhe tempo, não é falha.
+        deadline = Math.max(deadline, Date.now() + 45_000)
+      } else if (msg.type === 'error') {
+        fail(`O mapa Godot não arrancou neste aparelho. (${msg.message})`)
+      } else if (msg.type === 'ready') {
+        readyRef.current = true; setReady(true)
+        const win = frameRef.current?.contentWindow as (Window & { __aldeiaReadyAck?: boolean }) | null
+        if (win) win.__aldeiaReadyAck = true
+      } else if (msg.type === 'photo') {
         const w = worldRef.current
         const dateKey = `${w.clock.year}-${String(w.clock.month).padStart(2, '0')}-${String(w.clock.day).padStart(2, '0')}`
         if (lastPhotoKeyRef.current === dateKey) return
@@ -60,17 +84,26 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onCaptureP
       else cb.current.onSelectLocation(msg.id)
     }
     window.addEventListener('message', onMessage)
-    const timer = setTimeout(() => {
-      if (!readyRef.current) cb.current.onFallback('O mapa Godot não arrancou neste aparelho.')
-    }, 25000)
-    return () => { window.removeEventListener('message', onMessage); clearTimeout(timer) }
-  }, [])
+    const slowTimer = setTimeout(() => { if (!readyRef.current) setSlow(true) }, 8_000)
+    const tick = setInterval(() => {
+      if (!readyRef.current && Date.now() > deadline) {
+        clearInterval(tick)
+        fail('O mapa Godot não arrancou neste aparelho.')
+      }
+    }, 2_000)
+    return () => { window.removeEventListener('message', onMessage); clearTimeout(slowTimer); clearInterval(tick) }
+  }, [attempt])
 
   return (
     <div className="godot-map-wrap">
-      <iframe ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
-        src="/godot/index.html?embed=1" title="Mapa da aldeia em Godot" allow="fullscreen" />
-      {!ready && <span className="godot-map-spinner" role="status" aria-label="A carregar o mapa" />}
+      <iframe key={attempt} ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
+        src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}`} title="Mapa da aldeia em Godot" allow="fullscreen" />
+      {!ready && (
+        <span className="godot-map-loading" role="status">
+          <span className="godot-map-spinner" aria-hidden="true" />
+          {slow && <span>A carregar o mapa… na primeira vez pode demorar um pouco.</span>}
+        </span>
+      )}
     </div>
   )
 }

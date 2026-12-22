@@ -27,17 +27,27 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 const loading = document.getElementById('loading');
 const notice = document.getElementById('notice');
+function post(type, extra) {
+  try { window.parent.postMessage(Object.assign({ type: type }, extra || {}), window.location.origin); } catch (e) {}
+}
+post('aldeia-godot-boot');
 function fail(err) {
   console.error(err);
   loading.remove();
-  notice.textContent = err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  notice.textContent = message;
   notice.style.display = 'block';
+  post('aldeia-godot-error', { message: message });
 }
 const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 if (missing.length !== 0) {
   fail('Faltam funcionalidades do browser para correr o mapa: ' + missing.join(', '));
 } else {
-  engine.startGame().then(() => loading.remove(), fail);
+  engine.startGame({
+    onProgress: function (current, total) {
+      if (total > 0) post('aldeia-godot-boot');
+    },
+  }).then(() => { loading.remove(); post('aldeia-godot-ready'); }, fail);
 }
 </script>
 </body>

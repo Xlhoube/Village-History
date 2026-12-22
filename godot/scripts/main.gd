@@ -64,6 +64,8 @@ var phase := "dia"
 var weather := "sol"
 var biome := "costa"
 var poll_acc := 0.0
+var ready_acc := 0.0
+var ready_acked := false
 var people: Dictionary = {}  # id -> {name,pos,target,tex,phase,facing,status,age}
 
 # Câmara navegável: zoom 1 = aldeia inteira encaixada no ecrã.
@@ -135,7 +137,14 @@ func _poll_capture() -> void:
 	JavaScriptBridge.eval("window.parent.postMessage({type:'aldeia-godot-photo',dataUrl:%s}, window.location.origin)" % JSON.stringify("data:image/png;base64," + b64))
 
 func _announce_ready() -> void:
+	# Repete até a app confirmar (__aldeiaReadyAck): um único postMessage
+	# perdido (listener ainda a montar, iframe recarregado) deixava o
+	# mapa invisível até ao timeout, mesmo a correr bem.
 	if OS.has_feature("web"):
+		var ack = JavaScriptBridge.eval("window.__aldeiaReadyAck === true")
+		if ack == true:
+			ready_acked = true
+			return
 		JavaScriptBridge.eval(
 			"window.parent.postMessage({type:'aldeia-godot-ready'}, window.location.origin)")
 
@@ -231,6 +240,11 @@ func _sync_people(residents: Array) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	poll_acc += delta
+	if not ready_acked:
+		ready_acc += delta
+		if ready_acc >= 1.0:
+			ready_acc = 0.0
+			_announce_ready()
 	if poll_acc >= 0.5:
 		poll_acc = 0.0
 		_poll_js_state()

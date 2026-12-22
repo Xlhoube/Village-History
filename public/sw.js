@@ -4,7 +4,7 @@
    - Restantes GET da mesma origem: stale-while-revalidate.
    - /api/* e não-GET: nunca cache.
    - CACHE_URLS: guarda assets já carregados p/ offline após 1.ª visita. */
-const CACHE = 'aldeia-viva-v6'
+const CACHE = 'aldeia-viva-v7'
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']
 self.addEventListener('install', (event) => {
   /* Sem skipWaiting: a versão nova fica à espera até o utilizador aceitar
@@ -26,8 +26,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/version.json') return
+  /* Godot fora do SW: filenames fixos (index.wasm/pck/js) mudam a cada
+     deploy — servir uma mistura de versões em cache impedia o arranque. */
+  if (url.pathname.startsWith('/godot/') || url.pathname === '/godot') return
   if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)) } return res }).catch(() => caches.match('/')))
+    const isShell = url.pathname === '/' || url.pathname === '/index.html'
+    event.respondWith(fetch(event.request).then((res) => { if (res.ok && isShell) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)) } return res }).catch(() => isShell ? caches.match('/') : Response.error()))
     return
   }
   if (url.pathname.startsWith('/assets/')) {

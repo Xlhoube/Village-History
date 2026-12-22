@@ -952,7 +952,7 @@ export function App() {
       />
 
       {world.pendingDecision && (
-        <section className="card" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
+        <section className="card junta-request" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
           <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
           <h2 className="panel-title">{world.pendingDecision.title}</h2>
           <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>

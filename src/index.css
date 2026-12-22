@@ -1191,9 +1191,10 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 @media (max-width:380px){.music-volume{display:none}.music-track{max-width:44px}}
 
 /* Mapa Godot embutido (único mapa) */
+.junta-request{position:sticky;top:8px;z-index:40;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .godot-map-wrap{position:relative;width:min(100%,calc(min(68vh,640px) * 64 / 42));margin-inline:auto;aspect-ratio:64/42;background:#8db379;overflow:hidden}
 .godot-map-frame{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .25s ease}.godot-map-frame.is-ready{opacity:1}
-.godot-map-spinner{position:absolute;right:12px;bottom:12px;width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.45);border-top-color:#fff;animation:godot-spin .8s linear infinite;pointer-events:none}@keyframes godot-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.godot-map-spinner{animation:none}.godot-map-frame{transition:none}}
+.godot-map-loading{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;font-size:.82rem;color:#23401f;background:rgba(255,255,255,.75);border-radius:999px;padding:4px 10px 4px 6px;pointer-events:none}.godot-map-spinner{position:relative;flex:none;width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.45);border-top-color:#fff;animation:godot-spin .8s linear infinite;pointer-events:none}@keyframes godot-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.godot-map-spinner{animation:none}.godot-map-frame{transition:none}}
 .godot-map-error{display:grid;place-items:center;align-content:center;gap:8px;min-height:280px;padding:24px;text-align:center;background:var(--bg-muted);color:var(--text-primary)}
 .godot-map-error p{margin:0;max-width:42ch}
 .godot-map-error button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--border-strong);background:var(--bg-surface);color:var(--text-primary);font-weight:700;cursor:pointer}
