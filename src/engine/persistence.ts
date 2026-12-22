@@ -96,6 +96,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     dailySummaries: Array.isArray(raw.dailySummaries) ? raw.dailySummaries : [],
     newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
     photos: Array.isArray(raw.photos) ? raw.photos : [],
+    wallPosts: Array.isArray(raw.wallPosts) ? raw.wallPosts : [],
     destiny: raw.destiny ?? {
       points: 2,
       maxPoints: 3,

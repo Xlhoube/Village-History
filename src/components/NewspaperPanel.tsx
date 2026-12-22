@@ -6,20 +6,32 @@ interface NewspaperPanelProps {
 }
 
 export function NewspaperPanel({ world }: NewspaperPanelProps) {
+  const mural = (<>      <section className="card" aria-label="Mural da aldeia">
+        <h2 className="panel-title">📌 Mural de {world.villageName}</h2>
+        {(world.wallPosts?.length ?? 0)===0 ? <p style={{color:'var(--text-secondary)',fontSize:'0.86rem'}}>Ainda ninguém escreveu no mural. Os habitantes publicam pensamentos, queixas e celebrações ao longo dos dias.</p> :
+        world.wallPosts!.slice(0,20).map(post=>(
+          <article key={post.id} className="memory-item" style={{marginBottom:8}}>
+            <div><strong>{post.residentName}</strong> <span style={{color:'var(--text-muted)',fontSize:'0.75rem'}}>{post.mood>=20?'😊':post.mood<=-20?'😔':'😐'} · ❤️ {post.likes}</span></div>
+            <div>{post.text}</div>
+            {post.comments.map((c,i)=><div key={i} style={{fontSize:'0.8rem',color:'var(--text-secondary)',marginLeft:12}}>↳ <strong>{c.residentName}:</strong> {c.text}</div>)}
+          </article>))}
+      </section>
+</>)
   if (world.newspapers.length === 0) {
     return (
-      <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
+      <div style={{display:'flex',flexDirection:'column',gap:14}}>{mural}<div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
         <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
         <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
         <p style={{ margin: 0, fontSize: '0.86rem' }}>
           A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira (ou clique em <strong>+1 sem</strong> para ver já uma edição!).
         </p>
-      </div>
+      </div></div>
     )
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {mural}
       {world.newspapers.map((ed) => (
         <article key={ed.id} className="newspaper-sheet">
           <header className="newspaper-header">

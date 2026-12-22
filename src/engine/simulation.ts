@@ -27,6 +27,7 @@ import { stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
 import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { stepVisitors } from './visitors'
+import { stepWall } from './wall'
 import { createInitialWeather, stepWeather } from './weather'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
@@ -98,6 +99,7 @@ export function createInitialWorld(
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
+    wallPosts: [],
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
   }
 
@@ -202,6 +204,7 @@ export function stepTick(state: WorldState): void {
     decideNextAction(r, state)
   }
 
+  stepWall(state,newDay)
   stepDialogues(state)
   stepEvolution(state, newDay)
 }

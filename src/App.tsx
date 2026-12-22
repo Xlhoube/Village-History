@@ -534,7 +534,7 @@ export function App() {
           <BookOpen size={15} /> Diário
         </button>
         <button id="tab-jornal" type="button" className={`nav-tab ${activeTab === 'jornal' ? 'active' : ''}`} aria-current={activeTab === 'jornal' ? 'page' : undefined} onClick={() => switchTab('jornal')}>
-          <Newspaper size={15} /> Jornal
+          <Newspaper size={15} /> Mural/Jornal
         </button>
         <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} aria-current={activeTab === 'estatisticas' ? 'page' : undefined} onClick={() => switchTab('estatisticas')}>
           <BarChart3 size={15} /> Estatísticas
