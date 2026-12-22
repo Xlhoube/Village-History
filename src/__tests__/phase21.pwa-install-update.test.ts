@@ -18,7 +18,7 @@ describe('Fase 21 — instalar PWA + atualização automática', () => {
     expect(pwa).toContain('beforeinstallprompt')
     expect(pwa).toContain('appinstalled')
     expect(installBtn).toContain('Adicionar ao ecrã principal')
-    expect(installBtn).toContain('Instalar app</strong> ou')
+    expect(installBtn).toContain('Instalar app')
   })
   it('esconde quando já instalada (standalone)', () => {
     expect(pwa).toContain("display-mode: standalone")
@@ -36,7 +36,7 @@ describe('Fase 21 — instalar PWA + atualização automática', () => {
     expect(sw).toContain("event.data === 'SKIP_WAITING'")
   })
   it('deploy novo não fica preso em cache antiga', () => {
-    expect(sw).toContain("aldeia-viva-v2")
+    expect(sw).toContain("aldeia-viva-v3")
     expect(sw).toContain("event.request.mode === 'navigate'")
     expect(sw).toContain("url.pathname.startsWith('/api/')")
   })

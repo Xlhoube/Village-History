@@ -6,6 +6,7 @@ import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '.
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
 import { InstallButton } from './InstallButton'
+import { pwaDiagnostics } from '../pwa'
 
 interface ConfigModalProps {
   world: WorldState
@@ -259,6 +260,11 @@ export function ConfigModal({
             <InstallButton />
             <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
               Instalada, abre em ecrã inteiro a partir do ícone e atualiza-se automaticamente sempre que houver uma versão nova — o progresso da aldeia mantém-se.
+            </span>
+            <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+              {(() => { const d = pwaDiagnostics(); return d.standalone
+                ? '✅ App instalada e a correr em ecrã inteiro.'
+                : `Estado: browser ${d.browser} · service worker ${d.controlled ? 'ativo' : d.serviceWorker ? 'a registar' : 'indisponível'} · prompt de instalação ${d.canPrompt ? 'disponível' : 'ainda não oferecido pelo browser'}.` })()}
             </span>
           </div>
           <div className="info-label" style={{ marginBottom: 6 }}>🎵 Música ambiente generativa</div>

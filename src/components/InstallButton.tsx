@@ -1,6 +1,6 @@
 import { Download, Share, SquarePlus } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
-import { canPromptInstall, isIos, isStandalone, promptInstall, subscribeInstall } from '../pwa'
+import { canPromptInstall, isIos, isStandalone, promptInstall, pwaBrowser, subscribeInstall } from '../pwa'
 
 /** Botão «Instalar app»: usa o prompt nativo quando existe; sem prompt
  *  (iOS/Safari, Android sem critério), mostra instruções claras.
@@ -44,11 +44,19 @@ export function InstallButton() {
               depois em <SquarePlus size={13} aria-hidden="true" /> <strong>Adicionar ao ecrã principal</strong>.
             </>
           ) : (
-            <>
-              No menu do browser (<strong>⋮</strong> no Android/Chrome) escolhe{' '}
-              <strong>Instalar app</strong> ou <strong>Adicionar ao ecrã principal</strong>.
-              Fica com ícone próprio, abre em ecrã inteiro e atualiza-se sozinha.
-            </>
+            pwaBrowser() === 'chrome' ? (
+              <>
+                No menu do Chrome (<strong>⋮</strong>) escolhe <strong>Instalar app</strong> ou{' '}
+                <strong>Adicionar ao ecrã principal</strong>. Se a opção não aparecer, fecha e
+                reabre esta página no Chrome e tenta outra vez.
+              </>
+            ) : (
+              <>
+                Este browser não oferece instalação direta. Abre{' '}
+                <strong>village-history.vercel.app</strong> no <strong>Chrome</strong> e toca em{' '}
+                <strong>Instalar app</strong> (ou menu <strong>⋮</strong> → Instalar app).
+              </>
+            )
           )}
         </span>
       )}

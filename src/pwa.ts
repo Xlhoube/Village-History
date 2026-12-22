@@ -90,9 +90,46 @@ function showUpdatedToast() {
   window.setTimeout(() => el.remove(), 4500)
 }
 
+export type PwaBrowser = 'chrome' | 'samsung' | 'firefox' | 'ios' | 'outro'
+
+/** Só o Chrome/Edge oferecem beforeinstallprompt; Samsung/Firefox e
+    browsers dentro de outras apps não disparam o prompt de instalação. */
+export function pwaBrowser(): PwaBrowser {
+  if (typeof navigator === 'undefined') return 'outro'
+  const ua = navigator.userAgent
+  if (isIos()) return 'ios'
+  if (/SamsungBrowser/i.test(ua)) return 'samsung'
+  if (/Firefox|FxiOS/i.test(ua)) return 'firefox'
+  if (/Chrome|Chromium|EdgA|OPR/i.test(ua) && !/wv\)|FBAN|FBAV|Instagram/i.test(ua)) return 'chrome'
+  return 'outro'
+}
+
+export interface PwaDiagnostics {
+  standalone: boolean
+  canPrompt: boolean
+  browser: PwaBrowser
+  serviceWorker: boolean
+  controlled: boolean
+}
+
+export function pwaDiagnostics(): PwaDiagnostics {
+  return {
+    standalone: isStandalone(),
+    canPrompt: canPromptInstall(),
+    browser: pwaBrowser(),
+    serviceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
+    controlled: typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller),
+  }
+}
+
+let registered = false
+
 export function registerPwa() {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-  window.addEventListener('load', () => {
+  if (registered || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
+  registered = true
+  // Registo imediato (sem esperar pelo load): o Chrome só avalia a
+  // instalabilidade com o service worker ativo e a controlar a página.
+  const start = () => {
     showUpdatedToast()
     navigator.storage?.persist?.().catch(() => {})
 
@@ -125,7 +162,20 @@ export function registerPwa() {
         })
         window.addEventListener('online', check)
         window.addEventListener('focus', check)
+        // Offline logo após a 1.ª visita: pede ao SW para guardar os
+        // assets (JS/CSS com hash) que esta visita já carregou.
+        navigator.serviceWorker.ready.then((ready) => {
+          const urls = performance.getEntriesByType('resource')
+            .map((e) => e.name)
+            .filter((u) => u.startsWith(window.location.origin))
+          ready.active?.postMessage({ type: 'CACHE_URLS', urls: ['/', ...urls] })
+        }).catch(() => {})
       })
       .catch(() => {})
-  })
+  }
+  if (document.readyState === 'complete') start()
+  else {
+    start()
+    window.addEventListener('load', showUpdatedToast)
+  }
 }
