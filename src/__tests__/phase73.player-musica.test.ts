@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { MUSIC_TRACKS, nextTrackId, trackById } from '../engine/musicPlayer'
 import { parseMusicPrefs } from '../engine/ambientMusic'
 
@@ -8,6 +8,13 @@ describe('phase73 player de música na barra', () => {
     expect(MUSIC_TRACKS[0].kind).toBe('generativa')
     expect(MUSIC_TRACKS.filter((t) => t.kind === 'ficheiro').map((t) => t.src))
       .toEqual(['/music/aldeia-dia.mp3', '/music/aldeia-noite.mp3', '/music/aldeia-festa.mp3'])
+  })
+  it('faixa «Aldeia de dia» existe no repo e é um MP3 leve', () => {
+    const st = statSync('public/music/aldeia-dia.mp3')
+    expect(st.size).toBeGreaterThan(500_000)
+    expect(st.size).toBeLessThan(3_000_000)
+    const head = readFileSync('public/music/aldeia-dia.mp3').subarray(0, 3).toString('latin1')
+    expect(head === 'ID3' || head.charCodeAt(0) === 0xff).toBe(true)
   })
   it('próxima faixa avança e dá a volta', () => {
     expect(nextTrackId('generativa')).toBe('dia')

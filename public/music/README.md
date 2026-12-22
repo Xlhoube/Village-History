@@ -1,5 +1,5 @@
-Colocar aqui as faixas geradas (ACE-Step/Suno), em loop suave:
-- aldeia-dia.mp3
-- aldeia-noite.mp3
-- aldeia-festa.mp3
+Faixas do player da barra, em loop suave:
+- aldeia-dia.mp3 — Stable Audio (take 1, 22 dez 2026), crossfade de 4 s fim→início, 160 kbps, −16 LUFS
+- aldeia-noite.mp3 — por gerar
+- aldeia-festa.mp3 — por gerar
 Sem o ficheiro, o player cai para a música generativa.
