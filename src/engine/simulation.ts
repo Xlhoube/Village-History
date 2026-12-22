@@ -29,6 +29,7 @@ import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { stepVisitors } from './visitors'
 import { stepWall } from './wall'
 import { stepDecisions } from './decisions'
+import { stepAchievements } from './achievements'
 import { createInitialWeather, stepWeather } from './weather'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
@@ -100,7 +101,7 @@ export function createInitialWorld(
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
-    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999,
+    wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [],
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
   }
 
@@ -205,6 +206,7 @@ export function stepTick(state: WorldState): void {
     decideNextAction(r, state)
   }
 
+  stepAchievements(state,newDay)
   stepDecisions(state,newDay)
   stepWall(state,newDay)
   stepDialogues(state)

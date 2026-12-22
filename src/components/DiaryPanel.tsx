@@ -1,5 +1,5 @@
 import { Calendar, Camera, ScrollText } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { groupDiaryEntries, visitorGroupSummary } from '../engine/diaryGroups'
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 
@@ -31,6 +31,9 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
   const [residentId, setResidentId] = useState<string>('todos')
   const [summaryDate, setSummaryDate] = useState<string>('')
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
+  const [timelapseIdx, setTimelapseIdx] = useState<number|null>(null)
+  const chronoPhotos = useMemo(()=>[...world.photos].reverse(),[world.photos])
+  useEffect(()=>{ if(timelapseIdx===null) return; const id=setInterval(()=>setTimelapseIdx(i=>i===null?null:(i+1)%Math.max(1,chronoPhotos.length)),900); return ()=>clearInterval(id) },[timelapseIdx!==null,chronoPhotos.length])
   const toggleGroup = (id: string) =>
     setOpenGroups((curr) => {
       const next = new Set(curr)
@@ -244,12 +247,26 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
         </>
       )}
 
+      {(world.achievements?.length ?? 0)>0 && (
+        <section className="card" aria-label="Marcos da aldeia"><h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements!.length})</h3>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{world.achievements!.map(a=><span key={a.id} className="badge" title={a.description}>{a.title}</span>)}</div></section>
+      )}
       {subTab === 'album' && (
         world.photos.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
             O álbum "Foto do Dia" ainda está vazio. A primeira fotografia é tirada automaticamente entre as 10h e as 16h no Mapa Vivo.
           </div>
         ) : (
+          <div>
+            <div style={{display:'flex',gap:8,alignItems:'center',marginBottom:10}}>
+              <button type="button" className="btn primary" onClick={()=>setTimelapseIdx(timelapseIdx===null?0:null)}>{timelapseIdx===null?'▶ Timelapse':'⏸ Parar timelapse'}</button>
+              <span style={{color:'var(--text-secondary)',fontSize:'0.82rem'}}>{chronoPhotos.length} fotos diárias, da mais antiga à mais recente</span>
+            </div>
+            {timelapseIdx!==null && chronoPhotos[timelapseIdx] && (
+              <figure className="card" style={{margin:'0 0 12px',padding:10}}>
+                <img src={chronoPhotos[timelapseIdx].dataUrl} alt={chronoPhotos[timelapseIdx].caption} style={{width:'100%',borderRadius:6,display:'block'}}/>
+                <figcaption style={{marginTop:8,fontWeight:700}}>{chronoPhotos[timelapseIdx].label} · {timelapseIdx+1}/{chronoPhotos.length}</figcaption>
+              </figure>)}
           <div className="cards-grid">
             {world.photos.map((photo) => (
               <figure key={photo.id} className="card" style={{ margin: 0, padding: 10 }}>
@@ -264,7 +281,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                 </figcaption>
               </figure>
             ))}
-          </div>
+          </div></div>
         )
       )}
     </div>
