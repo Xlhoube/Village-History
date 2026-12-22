@@ -10,7 +10,7 @@ import main from '../main.tsx?raw'
 describe('Fase 21 — instalar PWA + atualização automática', () => {
   it('botão Instalar na landing, barra e definições', () => {
     expect(landing).toContain('<InstallButton />')
-    expect(topbar).toContain('<InstallButton compact />')
+    expect(topbar).toContain('<InstallButton />')
     expect(config).toContain('<InstallButton />')
     expect(installBtn).toContain('Instalar app')
   })
