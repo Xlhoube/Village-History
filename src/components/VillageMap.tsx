@@ -120,12 +120,7 @@ export function VillageMap({
     const container = containerRef.current
     if (!ctrl || !container) return
     const rect = container.getBoundingClientRect()
-    const next = Math.max(0.5, Math.min(2.4, ctrl.scale * factor))
-    const cx = rect.width / 2
-    const cy = rect.height / 2
-    ctrl.offsetX = cx - ((cx - ctrl.offsetX) / ctrl.scale) * next
-    ctrl.offsetY = cy - ((cy - ctrl.offsetY) / ctrl.scale) * next
-    ctrl.scale = next
+    ctrl.zoomAt(rect.width / 2, rect.height / 2, factor)
   }
 
   const resetView = () => {
@@ -160,7 +155,10 @@ export function VillageMap({
           if (pointersRef.current.size === 2 && pinchRef.current) {
             const [a, b] = [...pointersRef.current.values()]
             const dist = Math.hypot(a.x - b.x, a.y - b.y)
-            if (dist > 0) adjustZoom(dist / pinchRef.current)
+            if (dist > 0 && controllerRef.current && containerRef.current) {
+              const rect = containerRef.current.getBoundingClientRect()
+              controllerRef.current.zoomAt((a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top, dist / pinchRef.current)
+            }
             pinchRef.current = dist
             dragRef.current.startX = e.clientX
             dragRef.current.startY = e.clientY
@@ -173,8 +171,7 @@ export function VillageMap({
             dragRef.current.moved = true
             if (followResidentId) onStopFollow()
           }
-          controllerRef.current.offsetX += dx
-          controllerRef.current.offsetY += dy
+          controllerRef.current.panBy(dx, dy)
           dragRef.current.startX = e.clientX
           dragRef.current.startY = e.clientY
         }}
@@ -191,7 +188,8 @@ export function VillageMap({
         }}
         onWheel={(e) => {
           e.preventDefault()
-          adjustZoom(e.deltaY < 0 ? 1.12 : 0.89)
+          const rect = e.currentTarget.getBoundingClientRect()
+          controllerRef.current?.zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.12 : 0.89)
         }}
       >
         <canvas ref={canvasRef} id="village-map-canvas" role="img" aria-label="Mapa vivo da aldeia. Alternativa operável por teclado: separadores Residentes e Serviços." />

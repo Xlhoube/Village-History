@@ -1,231 +1,336 @@
-// Sprites pixel-art desenhados 100% por código (offscreen canvases)
-// Estética costeira portuguesa: cal branca, azulejo azul, telha terracota e pinheiros marítimos.
+// Sprites desenhados 100% por código, estilo ilustrado suave (não pixel-art):
+// cal branca, azulejo azul, telha terracota, pinheiros marítimos de Valadares.
+// Edifícios em cache offscreen; personagens desenhados por frame com ciclo de andar.
 
 import type { Location, Resident, StatusIcon } from '../../types/simulation'
 
-/** Cria um offscreen canvas pixel-art */
-function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+function makeCanvas(w: number, h: number) {
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  canvas.width = w; canvas.height = h
   const ctx = canvas.getContext('2d')!
-  ctx.imageSmoothingEnabled = false
+  ctx.imageSmoothingEnabled = true
   return { canvas, ctx }
+}
+
+/** Escurece/clareia uma cor hex por um fator (-1..1). Exportado para testes. */
+export function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.replace('#', ''), 16)
+  if (Number.isNaN(n)) return hex
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt))))
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`
+}
+
+/** Acessório visual por profissão. Exportado para testes. */
+export function professionAccessory(profession: string): string {
+  const p = profession.toLowerCase()
+  if (p.includes('pescador')) return 'rede'
+  if (p.includes('padeir') || p.includes('ajudante de padaria')) return 'avental'
+  if (p.includes('café') || p.includes('cafe')) return 'avental'
+  if (p.includes('médic') || p.includes('medic') || p.includes('enferm')) return 'bata'
+  if (p.includes('pároco') || p.includes('padre')) return 'colarinho'
+  if (p.includes('professor')) return 'livro'
+  if (p.includes('estudante')) return 'mochila'
+  if (p.includes('merceeira') || p.includes('mercado')) return 'avental'
+  if (p.includes('tipógrafo') || p.includes('gráfica')) return 'avental'
+  if (p.includes('motorista')) return 'bone'
+  return 'nenhum'
 }
 
 const buildingCache = new Map<string, HTMLCanvasElement>()
 
-/** Devolve o sprite pixel-art em cache para um edifício */
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r)
+}
+
+/** Janela com moldura, vidro com reflexo e portadas; acesa à noite. */
+function drawWindow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lightsOn: boolean, accent: string, seed = 0) {
+  // portadas
+  ctx.fillStyle = shade(accent.startsWith('#') ? accent : '#2563a6', -0.15)
+  rr(ctx, x - w * 0.42, y, w * 0.36, h, 2); ctx.fill()
+  rr(ctx, x + w * 1.06, y, w * 0.36, h, 2); ctx.fill()
+  ctx.fillStyle = '#ffffff'
+  rr(ctx, x - 1.5, y - 1.5, w + 3, h + 3, 2.5); ctx.fill()
+  const lit = lightsOn && seed % 3 !== 2
+  const g = ctx.createLinearGradient(x, y, x, y + h)
+  if (lit) { g.addColorStop(0, '#ffe9a8'); g.addColorStop(1, '#ffb84d') }
+  else { g.addColorStop(0, '#bfe0ef'); g.addColorStop(0.55, '#7fb2cc'); g.addColorStop(1, '#5d8dab') }
+  ctx.fillStyle = g
+  rr(ctx, x, y, w, h, 2); ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.beginPath()
+  ctx.moveTo(x + 1, y + h - 1); ctx.lineTo(x + w * 0.45, y + 1); ctx.lineTo(x + w * 0.7, y + 1); ctx.lineTo(x + w * 0.3, y + h - 1)
+  ctx.closePath(); ctx.fill()
+  ctx.strokeStyle = 'rgba(51,65,85,0.7)'; ctx.lineWidth = 1
+  ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h); ctx.stroke()
+  // floreira
+  ctx.fillStyle = '#8a5a3b'; rr(ctx, x - 2, y + h + 1, w + 4, 4, 2); ctx.fill()
+  const cols = ['#e11d48', '#f59e0b', '#ec4899', '#ffffff']
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = cols[(i + seed) % cols.length]
+    ctx.beginPath(); ctx.arc(x + 2 + i * (w - 3) / 3, y + h + 1, 2.1, 0, Math.PI * 2); ctx.fill()
+  }
+}
+
+/** Telhado de duas águas com cumeeira, fiadas de telha e beiral. */
+function drawRoof(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, roofH: number, base: string) {
+  const ridgeY = y + 2
+  const eaveY = y + roofH
+  const inset = Math.min(14, w * 0.16)
+  // água esquerda (mais clara) e direita (sombra)
+  ctx.fillStyle = shade(base, 0.08)
+  ctx.beginPath()
+  ctx.moveTo(x - 3, eaveY); ctx.lineTo(x + inset, ridgeY); ctx.lineTo(x + w / 2, ridgeY); ctx.lineTo(x + w / 2, eaveY)
+  ctx.closePath(); ctx.fill()
+  ctx.fillStyle = shade(base, -0.16)
+  ctx.beginPath()
+  ctx.moveTo(x + w / 2, ridgeY); ctx.lineTo(x + w - inset, ridgeY); ctx.lineTo(x + w + 3, eaveY); ctx.lineTo(x + w / 2, eaveY)
+  ctx.closePath(); ctx.fill()
+  // fiadas de telha
+  ctx.strokeStyle = 'rgba(90,35,15,0.28)'; ctx.lineWidth = 1.4
+  for (let i = 1; i <= 3; i++) {
+    const t = i / 4
+    const yy = ridgeY + (eaveY - ridgeY) * t
+    ctx.beginPath()
+    ctx.moveTo(x - 3 + (inset + 3) * t, yy); ctx.lineTo(x + w + 3 - (inset + 3) * t, yy)
+    ctx.stroke()
+  }
+  // cumeeira
+  ctx.strokeStyle = shade(base, 0.28); ctx.lineWidth = 3.4; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(x + inset, ridgeY); ctx.lineTo(x + w - inset, ridgeY); ctx.stroke()
+  // beiral com sombra sobre a parede
+  ctx.fillStyle = 'rgba(60,30,15,0.30)'
+  ctx.fillRect(x - 3, eaveY, w + 6, 4)
+}
+
+function drawAwning(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, c1: string, c2: string) {
+  const stripe = 9
+  for (let ax = 0; ax < w; ax += stripe) {
+    ctx.fillStyle = (ax / stripe) % 2 === 0 ? c1 : c2
+    ctx.beginPath()
+    ctx.moveTo(x + ax, y); ctx.lineTo(x + Math.min(ax + stripe, w), y)
+    ctx.lineTo(x + Math.min(ax + stripe, w) - 2, y + 11); ctx.lineTo(x + ax - 2, y + 11)
+    ctx.closePath(); ctx.fill()
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x - 2, y + 11, w + 2, 3)
+}
+
 export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boolean): HTMLCanvasElement {
-  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}`
+  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v2`
   const cached = buildingCache.get(key)
   if (cached) return cached
-
-  const w = loc.w * tileSize
-  const h = loc.h * tileSize
+  const w = loc.w * tileSize, h = loc.h * tileSize
   const { canvas, ctx } = makeCanvas(w, h)
   const facade = loc.facadeColor ?? '#f6f1e7'
   const accent = loc.accentColor ?? '#2563a6'
-  const winColor = lightsOn ? '#ffd97a' : '#4a6b82'
 
-  // Sombra suave no chão
-  ctx.fillStyle = 'rgba(20, 32, 42, 0.22)'
-  ctx.fillRect(3, h - 7, w - 4, 7)
+  // sombra projetada suave
+  const sh = ctx.createRadialGradient(w / 2, h - 4, 4, w / 2, h - 4, w * 0.58)
+  sh.addColorStop(0, 'rgba(25,40,35,0.34)'); sh.addColorStop(1, 'rgba(25,40,35,0)')
+  ctx.fillStyle = sh
+  ctx.beginPath(); ctx.ellipse(w / 2 + 4, h - 4, w * 0.56, 9, 0, 0, Math.PI * 2); ctx.fill()
+
+  if (loc.type === 'estacao_comboio') {
+    // plataforma, carris, edifício da estação e placa
+    ctx.fillStyle = '#b8ab98'; rr(ctx, 0, h - 22, w, 20, 3); ctx.fill()
+    ctx.fillStyle = '#8d7f6a'; ctx.fillRect(0, h - 8, w, 3)
+    ctx.strokeStyle = '#5b6470'; ctx.lineWidth = 2.4
+    ctx.beginPath(); ctx.moveTo(0, h - 14); ctx.lineTo(w, h - 14); ctx.moveTo(0, h - 6); ctx.lineTo(w, h - 6); ctx.stroke()
+    ctx.fillStyle = '#6b4a2f'
+    for (let tx = 4; tx < w; tx += 11) ctx.fillRect(tx, h - 16, 5, 12)
+    const bw = w * 0.72, bx = (w - bw) / 2, by = 16
+    ctx.fillStyle = facade; rr(ctx, bx, by + 14, bw, h - by - 34, 3); ctx.fill()
+    ctx.fillStyle = shade(facade, -0.14); ctx.fillRect(bx + bw - 9, by + 14, 9, h - by - 34)
+    drawRoof(ctx, bx - 3, by - 4, bw + 6, 20, '#8a4a2b')
+    ctx.fillStyle = '#1e3a5f'; rr(ctx, bx + bw / 2 - 30, by + 17, 60, 13, 3); ctx.fill()
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 8.5px system-ui, sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText('VALADARES', bx + bw / 2, by + 26.5)
+    drawWindow(ctx, bx + 10, by + 36, 13, 14, lightsOn, accent, 1)
+    drawWindow(ctx, bx + bw - 23, by + 36, 13, 14, lightsOn, accent, 2)
+    ctx.fillStyle = '#5c3b28'; rr(ctx, bx + bw / 2 - 7, h - 42, 14, 20, 6); ctx.fill()
+    buildingCache.set(key, canvas); return canvas
+  }
+
+  if (loc.type === 'cais') {
+    // pontão de madeira sobre a água, postes e barco (o balanço é dinâmico no mapa)
+    ctx.fillStyle = '#8a6844'
+    ctx.beginPath(); ctx.moveTo(6, h - 18); ctx.lineTo(w - 4, h - 26); ctx.lineTo(w - 4, h - 14); ctx.lineTo(6, h - 6); ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = 'rgba(70,45,25,0.5)'; ctx.lineWidth = 1.4
+    for (let px = 12; px < w - 6; px += 10) { ctx.beginPath(); ctx.moveTo(px, h - 20 - (px / w) * 6); ctx.lineTo(px, h - 8 - (px / w) * 6); ctx.stroke() }
+    ctx.fillStyle = '#5f4630'
+    for (const px of [14, w / 2, w - 16]) ctx.fillRect(px, h - 22, 5, 20)
+    ctx.fillStyle = '#e8e2d4'; rr(ctx, w - 34, 8, 30, 15, 3); ctx.fill()
+    ctx.fillStyle = '#1e3a5f'; ctx.font = '700 8px system-ui, sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText('BARCO', w - 19, 18.5)
+    ctx.fillStyle = '#5f4630'; ctx.fillRect(w - 21, 22, 3, 18)
+    buildingCache.set(key, canvas); return canvas
+  }
 
   if (loc.type === 'igreja') {
-    // Corpo branco da igreja matriz
-    ctx.fillStyle = facade
-    ctx.fillRect(4, Math.floor(h * 0.34), w - 8, Math.floor(h * 0.62))
-    // Barra de azulejo azul típica de Gaia
-    ctx.fillStyle = '#22558f'
-    ctx.fillRect(4, h - 18, w - 8, 14)
+    const bodyY = h * 0.36
+    ctx.fillStyle = facade; rr(ctx, 5, bodyY, w - 10, h - bodyY - 4, 3); ctx.fill()
+    ctx.fillStyle = shade(facade, -0.13); ctx.fillRect(w - 16, bodyY, 11, h - bodyY - 4)
+    // faixa de azulejo
+    ctx.fillStyle = '#22558f'; ctx.fillRect(5, h - 20, w - 10, 15)
     ctx.fillStyle = '#d9e8f5'
-    for (let px = 6; px < w - 8; px += 8) {
-      ctx.fillRect(px, h - 16, 4, 4)
-    }
-    // Telhado triangular terracota
-    ctx.fillStyle = '#b4532a'
-    ctx.fillRect(2, Math.floor(h * 0.26), w - 4, 12)
-    ctx.fillStyle = '#923f1e'
-    ctx.fillRect(2, Math.floor(h * 0.32), w - 4, 4)
-    // Torre sineira central
-    const tw = Math.floor(w * 0.34)
-    const tx = Math.floor((w - tw) / 2)
-    ctx.fillStyle = '#fcfaf6'
-    ctx.fillRect(tx, 6, tw, Math.floor(h * 0.45))
-    ctx.fillStyle = '#22558f'
-    ctx.fillRect(tx, 6, tw, 5)
-    // Sino
-    ctx.fillStyle = '#c4962c'
-    ctx.fillRect(tx + Math.floor(tw / 2) - 4, 16, 8, 9)
-    // Cruz
+    for (let px = 9; px < w - 12; px += 10) { ctx.save(); ctx.translate(px + 3, h - 12.5); ctx.rotate(Math.PI / 4); ctx.fillRect(-3, -3, 6, 6); ctx.restore() }
+    drawRoof(ctx, 3, bodyY - 16, w - 6, 18, '#b4532a')
+    // torre sineira
+    const tw = Math.max(26, w * 0.3), tx = (w - tw) / 2
+    ctx.fillStyle = '#fcfaf6'; rr(ctx, tx, 12, tw, bodyY + 8, 3); ctx.fill()
+    ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fillRect(tx + tw - 7, 12, 7, bodyY + 8)
+    ctx.fillStyle = '#22558f'; ctx.fillRect(tx, 12, tw, 6)
+    drawRoof(ctx, tx - 3, 0, tw + 6, 14, '#22558f')
+    // abertura do sino
+    ctx.fillStyle = '#334155'; rr(ctx, tx + tw / 2 - 7, 22, 14, 18, 7); ctx.fill()
+    ctx.fillStyle = '#d9a441'
+    ctx.beginPath(); ctx.moveTo(tx + tw / 2 - 5, 36); ctx.quadraticCurveTo(tx + tw / 2, 24, tx + tw / 2 + 5, 36); ctx.closePath(); ctx.fill()
     ctx.fillStyle = '#475569'
-    ctx.fillRect(Math.floor(w / 2) - 1, 0, 2, 8)
-    ctx.fillRect(Math.floor(w / 2) - 4, 2, 8, 2)
-    // Porta em arco
-    ctx.fillStyle = '#5c3b28'
-    ctx.fillRect(Math.floor(w / 2) - 7, h - 22, 14, 18)
-    // Rosácea
-    ctx.fillStyle = winColor
-    ctx.fillRect(Math.floor(w / 2) - 5, Math.floor(h * 0.48), 10, 10)
-    buildingCache.set(key, canvas)
-    return canvas
+    ctx.fillRect(w / 2 - 1.2, -0, 2.4, 0) // (cruz desenhada abaixo, dentro do canvas)
+    ctx.fillRect(w / 2 - 1.2, 0, 2.4, 7); ctx.fillRect(w / 2 - 4.5, 2.4, 9, 2.2)
+    // rosácea
+    ctx.fillStyle = lightsOn ? '#ffd97a' : '#7fb2cc'
+    ctx.beginPath(); ctx.arc(w / 2, bodyY + 16, 8, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.strokeStyle = 'rgba(34,85,143,0.8)'; ctx.lineWidth = 1.2
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(w / 2 - Math.cos(a) * 8, bodyY + 16 - Math.sin(a) * 8); ctx.lineTo(w / 2 + Math.cos(a) * 8, bodyY + 16 + Math.sin(a) * 8); ctx.stroke() }
+    // porta em arco
+    ctx.fillStyle = '#5c3b28'; rr(ctx, w / 2 - 8, h - 30, 16, 26, 8); ctx.fill()
+    ctx.strokeStyle = '#e8e2d4'; ctx.lineWidth = 2; ctx.stroke()
+    buildingCache.set(key, canvas); return canvas
   }
 
   if (loc.type === 'pesca') {
-    // Abrigo do Zé Manel + barco no areal
-    ctx.fillStyle = '#6d4c3d'
-    ctx.fillRect(6, Math.floor(h * 0.3), w - 18, Math.floor(h * 0.46))
-    ctx.fillStyle = '#2b5f8f'
-    ctx.fillRect(4, Math.floor(h * 0.24), w - 14, 9)
-    // Barco pintado em azul/vermelho (estilo barco de Valadares)
+    ctx.fillStyle = '#7a5a41'; rr(ctx, 8, h * 0.34, w - 26, h * 0.42, 3); ctx.fill()
+    ctx.strokeStyle = 'rgba(60,40,25,0.45)'; ctx.lineWidth = 1.3
+    for (let py = h * 0.34 + 7; py < h * 0.74; py += 7) { ctx.beginPath(); ctx.moveTo(9, py); ctx.lineTo(w - 19, py); ctx.stroke() }
+    drawRoof(ctx, 5, h * 0.34 - 15, w - 20, 16, '#2b5f8f')
+    drawWindow(ctx, 18, h * 0.46, 12, 12, lightsOn, '#2b5f8f', 1)
+    // barco de Valadares no areal
     ctx.fillStyle = '#c0392b'
-    ctx.fillRect(10, h - 22, w - 26, 12)
-    ctx.fillStyle = '#f8fafc'
-    ctx.fillRect(10, h - 25, w - 26, 4)
-    ctx.fillStyle = '#1e3a5f'
-    ctx.fillRect(14, h - 18, w - 34, 4)
-    // Redes de pesca
+    ctx.beginPath(); ctx.moveTo(12, h - 20); ctx.lineTo(w - 22, h - 20); ctx.lineTo(w - 32, h - 8); ctx.lineTo(22, h - 8); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(12, h - 24, w - 34, 5)
+    ctx.fillStyle = '#1e3a5f'; ctx.fillRect(20, h - 17, w - 50, 4)
     ctx.fillStyle = '#b9935a'
-    ctx.fillRect(w - 18, Math.floor(h * 0.48), 12, 16)
-    buildingCache.set(key, canvas)
-    return canvas
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(w - 16, h * 0.52 + i * 9, 6, 0, Math.PI * 2); ctx.strokeStyle = '#b9935a'; ctx.lineWidth = 1.6; ctx.stroke() }
+    buildingCache.set(key, canvas); return canvas
   }
 
   if (loc.type === 'paragem_autocarro') {
-    // Abrigo metálico verde/azul da linha para Gaia
-    ctx.fillStyle = '#2e4756'
-    ctx.fillRect(6, 10, w - 12, 6)
     ctx.fillStyle = '#47687d'
-    ctx.fillRect(8, 16, 4, h - 24)
-    ctx.fillRect(w - 12, 16, 4, h - 24)
-    // Vidro traseiro
-    ctx.fillStyle = lightsOn ? '#ffe7a3' : '#b7d5e5'
-    ctx.fillRect(12, 16, w - 24, h - 26)
-    // Poste de sinalização
-    ctx.fillStyle = '#f59e0b'
-    ctx.fillRect(w - 10, 4, 8, 8)
-    buildingCache.set(key, canvas)
-    return canvas
+    ctx.fillRect(9, 18, 4, h - 24); ctx.fillRect(w - 13, 18, 4, h - 24)
+    const g = ctx.createLinearGradient(0, 18, 0, h - 8)
+    g.addColorStop(0, lightsOn ? 'rgba(255,231,163,0.95)' : 'rgba(183,213,229,0.9)')
+    g.addColorStop(1, lightsOn ? 'rgba(255,200,110,0.9)' : 'rgba(140,180,205,0.9)')
+    ctx.fillStyle = g; rr(ctx, 13, 18, w - 26, h - 28, 3); ctx.fill()
+    ctx.fillStyle = '#2e4756'; rr(ctx, 4, 10, w - 8, 9, 4); ctx.fill()
+    ctx.fillStyle = '#7a5a41'; ctx.fillRect(16, h - 20, w - 32, 4) // banco
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(w - 9, 8, 6, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#1e293b'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('BUS', w - 9, 11)
+    buildingCache.set(key, canvas); return canvas
   }
 
   if (loc.type === 'cemiterio') {
-    // Muro branco com gradeamento e ciprestes
-    ctx.fillStyle = '#e2e8e0'
-    ctx.fillRect(4, 12, w - 8, h - 16)
-    ctx.fillStyle = '#9aa899'
-    ctx.fillRect(4, 10, w - 8, 4)
-    ctx.fillRect(4, h - 8, w - 8, 4)
-    // Cruzes / lápides subtis
-    ctx.fillStyle = '#cbd5d0'
-    for (let gx = 16; gx < w - 14; gx += 22) {
-      for (let gy = 26; gy < h - 16; gy += 22) {
-        ctx.fillRect(gx, gy, 8, 10)
-        ctx.fillStyle = '#64748b'
-        ctx.fillRect(gx + 3, gy - 4, 2, 5)
-        ctx.fillStyle = '#cbd5d0'
+    ctx.fillStyle = '#dfe6da'; rr(ctx, 4, 14, w - 8, h - 18, 4); ctx.fill()
+    ctx.fillStyle = '#aebba8'
+    for (let i = 0; i < 26; i++) { ctx.beginPath(); ctx.arc(10 + (i * 37) % (w - 20), 20 + (i * 53) % (h - 34), 5, 0, Math.PI * 2); ctx.fill() }
+    ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 4; rr(ctx, 4, 14, w - 8, h - 18, 4); ctx.stroke()
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4
+    for (let gx = 12; gx < w - 8; gx += 9) { ctx.beginPath(); ctx.moveTo(gx, 12); ctx.lineTo(gx, 20); ctx.stroke() }
+    for (let gx = 18; gx < w - 16; gx += 24) {
+      for (let gy = 30; gy < h - 18; gy += 24) {
+        ctx.fillStyle = '#e8ece7'; rr(ctx, gx, gy, 10, 13, 4); ctx.fill()
+        ctx.strokeStyle = '#94a39a'; ctx.lineWidth = 1; ctx.stroke()
+        ctx.fillStyle = '#64748b'; ctx.fillRect(gx + 4, gy + 3, 2, 7); ctx.fillRect(gx + 2, gy + 5, 6, 2)
       }
     }
-    // Ciprestes
-    ctx.fillStyle = '#284b36'
-    ctx.fillRect(10, 14, 7, 18)
-    ctx.fillRect(w - 18, 14, 7, 18)
-    buildingCache.set(key, canvas)
-    return canvas
-  }
-
-  // Edifício padrão português (casas, café, padaria, mercado, escola, saúde, gráfica)
-  const roofH = Math.floor(h * 0.36)
-  // Corpo caiado
-  ctx.fillStyle = facade
-  ctx.fillRect(3, roofH, w - 6, h - roofH - 4)
-
-  // Rodapé de azulejo/pedra
-  ctx.fillStyle = accent
-  ctx.fillRect(3, h - 14, w - 6, 10)
-
-  // Telhado terracota às fiadas
-  const roofBase = loc.type === 'oficina_grafica' ? '#4a5568' : loc.type === 'centro_saude' ? '#2b7a78' : '#b8542f'
-  const roofShade = loc.type === 'oficina_grafica' ? '#2d3748' : loc.type === 'centro_saude' ? '#1f5a59' : '#963f20'
-  ctx.fillStyle = roofBase
-  ctx.fillRect(1, 5, w - 2, roofH - 2)
-  ctx.fillStyle = roofShade
-  for (let ry = 10; ry < roofH; ry += 6) {
-    ctx.fillRect(2, ry, w - 4, 2)
-  }
-  ctx.fillStyle = '#d47448'
-  ctx.fillRect(6, 4, w - 12, 3)
-
-  // Pormenores específicos de cada negócio
-  if (loc.type === 'cafe') {
-    // Toldo às riscas azuis e brancas
-    for (let ax = 6; ax < w - 6; ax += 8) {
-      ctx.fillStyle = ((ax / 8) % 2 === 0) ? '#2563a6' : '#ffffff'
-      ctx.fillRect(ax, roofH + 2, 8, 9)
+    for (const cx of [13, w - 13]) {
+      ctx.fillStyle = '#284b36'
+      ctx.beginPath(); ctx.ellipse(cx, 30, 6, 17, 0, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#35634a'
+      ctx.beginPath(); ctx.ellipse(cx - 2, 26, 3.4, 12, 0, 0, Math.PI * 2); ctx.fill()
     }
-  } else if (loc.type === 'padaria') {
-    // Chaminé com fumo quente
-    ctx.fillStyle = '#8b5e3c'
-    ctx.fillRect(w - 16, 0, 8, 12)
-    ctx.fillStyle = '#d98a2b'
-    ctx.fillRect(6, roofH + 2, w - 12, 6)
-  } else if (loc.type === 'centro_saude') {
-    // Cruz vermelha discreta
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(Math.floor(w / 2) - 8, 9, 16, 16)
-    ctx.fillStyle = '#c53030'
-    ctx.fillRect(Math.floor(w / 2) - 2, 11, 4, 12)
-    ctx.fillRect(Math.floor(w / 2) - 6, 15, 12, 4)
-  } else if (loc.type === 'mercado') {
-    // Toldo verde de feira
-    for (let ax = 6; ax < w - 6; ax += 8) {
-      ctx.fillStyle = ((ax / 8) % 2 === 0) ? '#2f6f55' : '#f4e8c1'
-      ctx.fillRect(ax, roofH + 2, 8, 8)
-    }
+    buildingCache.set(key, canvas); return canvas
   }
 
-  // Porta central
-  const doorX = Math.floor(w / 2) - 6
-  ctx.fillStyle = '#5c3b28'
-  ctx.fillRect(doorX, h - 22, 12, 18)
-  ctx.fillStyle = '#e2c07d'
-  ctx.fillRect(doorX + 9, h - 13, 2, 2)
+  // Edifício padrão: parede frontal + lateral em sombra (2.5D), telhado, porta, janelas
+  const roofH = Math.max(20, h * 0.34)
+  const wallY = roofH + 2
+  const wallH = h - wallY - 4
+  const sideW = Math.min(13, w * 0.14)
+  // lateral direita
+  ctx.fillStyle = shade(facade, -0.18)
+  ctx.beginPath()
+  ctx.moveTo(w - 5 - sideW, wallY); ctx.lineTo(w - 5, wallY - 7); ctx.lineTo(w - 5, h - 11); ctx.lineTo(w - 5 - sideW, h - 4)
+  ctx.closePath(); ctx.fill()
+  // frontal com gradiente quente
+  const wg = ctx.createLinearGradient(0, wallY, 0, h)
+  wg.addColorStop(0, shade(facade, 0.05)); wg.addColorStop(1, shade(facade, -0.07))
+  ctx.fillStyle = wg; rr(ctx, 5, wallY, w - 10 - sideW, wallH, 3); ctx.fill()
+  // rodapé de azulejo
+  ctx.fillStyle = accent; ctx.fillRect(5, h - 15, w - 10 - sideW, 11)
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'
+  for (let px = 9; px < w - 18 - sideW; px += 11) { ctx.save(); ctx.translate(px + 3, h - 9.5); ctx.rotate(Math.PI / 4); ctx.fillRect(-2.6, -2.6, 5.2, 5.2); ctx.restore() }
+  // faixa de cor sob o beiral
+  ctx.fillStyle = accent; ctx.fillRect(5, wallY, w - 10 - sideW, 4)
 
-  // Janelas iluminadas à noite
-  const winY = roofH + 14
-  if (w >= 72) {
-    drawWindow(ctx, 11, winY, 12, 11, winColor, accent)
-    drawWindow(ctx, w - 23, winY, 12, 11, winColor, accent)
-  }
-  if (w >= 100) {
-    drawWindow(ctx, Math.floor(w / 2) - 6, winY - 2, 12, 9, winColor, accent)
+  const roofBase = loc.type === 'oficina_grafica' ? '#54606e' : loc.type === 'centro_saude' ? '#2b7a78' : loc.type === 'escola' ? '#a04a28' : '#b8542f'
+  drawRoof(ctx, 2, 2, w - 4, roofH, roofBase)
+  // chaminé (casas e padaria) — o fumo é animado no mapa
+  if (loc.type === 'casa' || loc.type === 'padaria') {
+    ctx.fillStyle = '#9a6a4a'; rr(ctx, w - 26, 2, 10, 16, 2); ctx.fill()
+    ctx.fillStyle = '#7c5238'; ctx.fillRect(w - 28, 0, 14, 5)
   }
 
+  const frontW = w - 10 - sideW
+  if (loc.type === 'cafe') drawAwning(ctx, 8, wallY + 7, frontW - 6, '#2563a6', '#ffffff')
+  else if (loc.type === 'mercado') drawAwning(ctx, 8, wallY + 7, frontW - 6, '#2f6f55', '#f4e8c1')
+  else if (loc.type === 'padaria') drawAwning(ctx, 8, wallY + 7, frontW - 6, '#d98a2b', '#fff3df')
+  else if (loc.type === 'centro_saude') {
+    ctx.fillStyle = '#ffffff'; rr(ctx, w / 2 - 11, 6, 22, 22, 4); ctx.fill()
+    ctx.fillStyle = '#c53030'; ctx.fillRect(w / 2 - 3, 9, 6, 16); ctx.fillRect(w / 2 - 8, 14, 16, 6)
+  } else if (loc.type === 'escola') {
+    ctx.fillStyle = '#1e3a5f'; rr(ctx, frontW / 2 - 24, wallY + 5, 48, 13, 3); ctx.fill()
+    ctx.fillStyle = '#fff'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ESCOLA', frontW / 2, wallY + 14.5)
+  } else if (loc.type === 'oficina_grafica') {
+    ctx.fillStyle = '#1e293b'; rr(ctx, 10, wallY + 6, frontW - 10, 13, 3); ctx.fill()
+    ctx.fillStyle = '#fbbf24'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('GRÁFICA', frontW / 2 + 3, wallY + 15.5)
+  }
+
+  // porta com arco, degrau e maçaneta
+  const doorX = 5 + frontW / 2 - 8
+  ctx.fillStyle = '#cbb99e'; rr(ctx, doorX - 3, h - 8, 22, 5, 2); ctx.fill()
+  ctx.fillStyle = shade(accent, -0.25); rr(ctx, doorX, h - 32, 16, 28, 7); ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(doorX + 2, h - 30, 3, 24)
+  ctx.fillStyle = '#e2c07d'; ctx.beginPath(); ctx.arc(doorX + 12.5, h - 18, 1.8, 0, Math.PI * 2); ctx.fill()
+
+  const winY = wallY + (loc.type === 'casa' ? 13 : 26)
+  const winW = 13, winH = 15
+  if (frontW >= 64) {
+    drawWindow(ctx, 15, winY, winW, winH, lightsOn, accent, loc.id.length)
+    drawWindow(ctx, 5 + frontW - 15 - winW, winY, winW, winH, lightsOn, accent, loc.id.length + 1)
+  }
+  if (frontW >= 118 && loc.type !== 'casa') {
+    drawWindow(ctx, 5 + frontW / 2 - winW / 2, winY, winW, winH, lightsOn, accent, 2)
+  }
+  // arbustos junto à fachada
+  for (const bx of [12, 5 + frontW - 12]) {
+    ctx.fillStyle = '#3f7a4e'
+    ctx.beginPath(); ctx.arc(bx, h - 7, 7, 0, Math.PI * 2); ctx.arc(bx + 6, h - 5, 5.5, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#57965f'
+    ctx.beginPath(); ctx.arc(bx - 2, h - 10, 4, 0, Math.PI * 2); ctx.fill()
+  }
   buildingCache.set(key, canvas)
   return canvas
 }
 
-function drawWindow(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string,
-  frame: string
-): void {
-  ctx.fillStyle = frame
-  ctx.fillRect(x - 1, y - 1, w + 2, h + 2)
-  ctx.fillStyle = fill
-  ctx.fillRect(x, y, w, h)
-  ctx.fillStyle = 'rgba(255,255,255,0.4)'
-  ctx.fillRect(x + 1, y + 1, 3, h - 3)
-  ctx.fillStyle = '#334155'
-  ctx.fillRect(x + Math.floor(w / 2), y, 1, h)
-  ctx.fillRect(x, y + Math.floor(h / 2), w, 1)
+export interface SpriteMotion {
+  phase: number
+  facing: 1 | -1
+  vertical: -1 | 0 | 1
+  speed: number
 }
 
-/** Desenha um residente em estilo pixel-art compacto com sombra e distinção por idade */
+/** Personagem ilustrado com ciclo de andar: pernas/braços alternados, balanço e direção. */
 export function drawResidentSprite(
   ctx: CanvasRenderingContext2D,
   r: Resident,
@@ -233,144 +338,303 @@ export function drawResidentSprite(
   py: number,
   isSelected: boolean,
   timeMs: number,
-  isMoving: boolean
+  isMoving: boolean,
+  motion?: SpriteMotion,
+  reducedMotion = false,
 ): void {
   const isChild = r.lifeStage === 'crianca' || r.lifeStage === 'bebe'
-  const scale = isChild ? 0.8 : 1.0
-  const bob = isMoving ? Math.sin(timeMs / 95) * 1.8 : Math.sin(timeMs / 700 + px) * 0.4
+  const isElder = r.lifeStage === 'idoso' || r.age >= 72
+  const scale = isChild ? 0.72 : isElder ? 0.94 : 1.06
+  const phase = motion?.phase ?? timeMs / 95
+  const facing = motion?.facing ?? 1
+  const vertical = motion?.vertical ?? 1
+  const speedT = Math.min(1, (motion?.speed ?? (isMoving ? 60 : 0)) / 90)
+  const swing = isMoving && !reducedMotion ? Math.sin(phase) : 0
+  const bob = reducedMotion ? 0 : isMoving ? Math.abs(Math.cos(phase)) * -2.2 * (0.5 + speedT * 0.7) : Math.sin(timeMs / 900 + px * 0.7) * 0.5
+  const lean = isMoving && !reducedMotion ? facing * 0.06 * speedT + (isElder ? facing * 0.05 : 0) : 0
 
   ctx.save()
-  ctx.translate(Math.round(px), Math.round(py + bob))
-  ctx.scale(scale, scale)
-
-  // Halo se selecionado
+  ctx.translate(px, py)
+  // sombra elíptica (encolhe quando salta no balanço)
+  ctx.fillStyle = 'rgba(20,35,30,0.30)'
+  ctx.beginPath(); ctx.ellipse(1, 7, 9 - Math.abs(bob) * 0.7, 3.4, 0, 0, Math.PI * 2); ctx.fill()
   if (isSelected) {
-    ctx.strokeStyle = '#f59e0b'
-    ctx.lineWidth = 2.2
-    ctx.beginPath()
-    ctx.ellipse(0, 6, 11, 5, 0, 0, Math.PI * 2)
-    ctx.stroke()
+    const pulse = reducedMotion ? 0 : Math.sin(timeMs / 280) * 1.6
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4
+    ctx.beginPath(); ctx.ellipse(0, 7, 13 + pulse, 5.5 + pulse * 0.4, 0, 0, Math.PI * 2); ctx.stroke()
+  }
+  ctx.translate(0, bob)
+  ctx.scale(scale * facing, scale)
+  ctx.rotate(lean)
+
+  const app = r.appearance
+  const accessory = professionAccessory(r.profession)
+  const legSwing = swing * 5.2
+  const armSwing = -swing * 4.4
+
+  // mochila (atrás do corpo)
+  if (accessory === 'mochila') {
+    ctx.fillStyle = '#2563a6'; rr(ctx, -9.5, -13, 6, 11, 3); ctx.fill()
+    ctx.fillStyle = '#f59e0b'; rr(ctx, -9.5, -9, 6, 4, 2); ctx.fill()
   }
 
-  // Sombra
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)'
-  ctx.fillRect(-5, 4, 10, 3)
+  // pernas com sapatos (alternam no andar; parado = juntas)
+  ctx.lineCap = 'round'
+  for (const side of [-1, 1] as const) {
+    const hipX = side * 3.1
+    const footX = hipX + (side < 0 ? legSwing : -legSwing)
+    const lift = isMoving && !reducedMotion ? Math.max(0, side < 0 ? Math.cos(phase) : -Math.cos(phase)) * 2.6 : 0
+    ctx.strokeStyle = app.pantsColor; ctx.lineWidth = 4.6
+    ctx.beginPath(); ctx.moveTo(hipX, -3); ctx.lineTo(footX, 5.5 - lift); ctx.stroke()
+    ctx.fillStyle = '#3b2f2a'
+    ctx.beginPath(); ctx.ellipse(footX + 1.6, 6.4 - lift, 3.4, 1.9, 0, 0, Math.PI * 2); ctx.fill()
+  }
 
-  // Pernas
-  ctx.fillStyle = r.appearance.pantsColor
-  const legOffset = isMoving ? Math.round(Math.sin(timeMs / 95)) : 0
-  ctx.fillRect(-4, -2 + legOffset, 3, 7)
-  ctx.fillRect(1, -2 - legOffset, 3, 7)
+  // braço de trás
+  ctx.strokeStyle = shade(app.shirtColor, -0.18); ctx.lineWidth = 4.2
+  ctx.beginPath(); ctx.moveTo(-5.4, -12.5); ctx.lineTo(-7 + armSwing * 0.8, -4.5); ctx.stroke()
+  ctx.fillStyle = app.skinTone
+  ctx.beginPath(); ctx.arc(-7 + armSwing * 0.8, -4, 2.3, 0, Math.PI * 2); ctx.fill()
 
-  // Tronco / Camisola
-  ctx.fillStyle = r.appearance.shirtColor
-  ctx.fillRect(-5, -10, 10, 9)
-  // Pequeno detalhe de sombra lateral
-  ctx.fillStyle = 'rgba(0,0,0,0.14)'
-  ctx.fillRect(3, -10, 2, 9)
+  // tronco arredondado com sombra lateral
+  const tg = ctx.createLinearGradient(-7, 0, 7, 0)
+  tg.addColorStop(0, shade(app.shirtColor, 0.10)); tg.addColorStop(0.65, app.shirtColor); tg.addColorStop(1, shade(app.shirtColor, -0.16))
+  ctx.fillStyle = tg
+  rr(ctx, -6.8, -15.5, 13.6, 13.5, 5.5); ctx.fill()
+  if (accessory === 'avental') {
+    ctx.fillStyle = '#f8f4ea'; rr(ctx, -4.6, -12.5, 9.2, 11, 3); ctx.fill()
+    ctx.strokeStyle = 'rgba(120,90,60,0.5)'; ctx.lineWidth = 1; ctx.stroke()
+  } else if (accessory === 'bata') {
+    ctx.fillStyle = '#f8fafc'; rr(ctx, -5.4, -15, 10.8, 13, 4); ctx.fill()
+    ctx.fillStyle = '#c53030'; ctx.fillRect(2.4, -13.4, 3.4, 1.6); ctx.fillRect(3.3, -14.3, 1.6, 3.4)
+  } else if (accessory === 'colarinho') {
+    ctx.fillStyle = '#1f2937'; rr(ctx, -6.8, -15.5, 13.6, 13.5, 5.5); ctx.fill()
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-1.8, -15.5, 3.6, 3.2)
+  }
+  if (r.pregnancy) {
+    ctx.fillStyle = shade(app.shirtColor, 0.06)
+    ctx.beginPath(); ctx.ellipse(2.5, -6, 5.6, 5, 0, 0, Math.PI * 2); ctx.fill()
+  }
 
-  // Cabeça
-  ctx.fillStyle = r.appearance.skinTone
-  ctx.fillRect(-4, -17, 8, 7)
+  // braço da frente (+ acessório na mão)
+  ctx.strokeStyle = app.shirtColor; ctx.lineWidth = 4.4
+  const handX = 7.2 - armSwing * 0.8, handY = -4.5
+  ctx.beginPath(); ctx.moveTo(5.4, -12.5); ctx.lineTo(handX, handY); ctx.stroke()
+  ctx.fillStyle = app.skinTone
+  ctx.beginPath(); ctx.arc(handX, handY + 0.5, 2.4, 0, Math.PI * 2); ctx.fill()
+  if (accessory === 'livro') {
+    ctx.fillStyle = '#7c3aed'; rr(ctx, handX - 1, handY - 1, 7, 9, 1.5); ctx.fill()
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(handX + 1.6, handY + 0.5, 3.4, 1.4)
+  } else if (accessory === 'rede') {
+    ctx.strokeStyle = 'rgba(160,130,80,0.9)'; ctx.lineWidth = 1.1
+    ctx.beginPath(); ctx.arc(handX + 3, handY + 5, 5.5, 0, Math.PI * 2); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(handX - 2, handY + 5); ctx.lineTo(handX + 8, handY + 5); ctx.moveTo(handX + 3, handY); ctx.lineTo(handX + 3, handY + 10); ctx.stroke()
+  }
+  if (isElder) { // bengala
+    ctx.strokeStyle = '#7a5a41'; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.moveTo(handX + 1, handY); ctx.lineTo(handX + 3.4, 7); ctx.stroke()
+  }
 
-  // Cabelo / Lenço / Chapéu de pescador
-  ctx.fillStyle = r.appearance.hairColor
-  if (r.appearance.hairStyle === 'lenco') {
+  // cabeça
+  const headY = -21.5
+  ctx.fillStyle = app.skinTone
+  ctx.beginPath(); ctx.arc(0, headY, 6.4, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = 'rgba(0,0,0,0.08)'
+  ctx.beginPath(); ctx.arc(2.6, headY + 1, 4.6, -0.6, 1.2); ctx.fill()
+  // orelha
+  ctx.fillStyle = app.skinTone
+  ctx.beginPath(); ctx.arc(-6.2, headY + 0.6, 1.9, 0, Math.PI * 2); ctx.fill()
+
+  // cabelo / lenço / chapéu
+  if (app.hairStyle === 'lenco') {
     ctx.fillStyle = '#c53030'
-    ctx.fillRect(-5, -18, 10, 4)
-    ctx.fillRect(3, -15, 2, 5)
-  } else if (r.appearance.hairStyle === 'comprido') {
-    ctx.fillRect(-5, -18, 10, 4)
-    ctx.fillRect(-5, -15, 2, 6)
-    ctx.fillRect(3, -15, 2, 6)
-  } else if (r.appearance.hairStyle === 'careca') {
-    ctx.fillRect(-4, -16, 1, 3)
-    ctx.fillRect(3, -16, 1, 3)
+    ctx.beginPath(); ctx.arc(0, headY - 1.4, 6.9, Math.PI * 0.95, Math.PI * 2.05); ctx.fill()
+    ctx.beginPath(); ctx.moveTo(5.4, headY - 3); ctx.lineTo(8.6, headY + 4); ctx.lineTo(4.6, headY + 5); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    for (const [dx, dy] of [[-3, -4], [1, -6], [4, -3]] as const) { ctx.beginPath(); ctx.arc(dx, headY + dy, 1.1, 0, Math.PI * 2); ctx.fill() }
+  } else if (app.hairStyle === 'comprido') {
+    ctx.fillStyle = app.hairColor
+    ctx.beginPath(); ctx.arc(0, headY - 1.2, 7, Math.PI * 0.9, Math.PI * 2.1); ctx.fill()
+    rr(ctx, -7.4, headY - 3, 3.6, 13, 1.8); ctx.fill()
+    rr(ctx, 3.8, headY - 3, 3.6, 11, 1.8); ctx.fill()
+  } else if (app.hairStyle === 'caracol') {
+    ctx.fillStyle = app.hairColor
+    for (const [dx, dy, rad] of [[-4.6, -3.4, 3.2], [-1.6, -5.6, 3.6], [1.8, -5.8, 3.6], [4.8, -3.6, 3.2], [0, -3.8, 3.8]] as const) {
+      ctx.beginPath(); ctx.arc(dx, headY + dy, rad, 0, Math.PI * 2); ctx.fill()
+    }
+  } else if (app.hairStyle === 'careca') {
+    ctx.fillStyle = app.hairColor
+    ctx.beginPath(); ctx.arc(-5.6, headY - 1, 2, 0, Math.PI * 2); ctx.arc(5.6, headY - 1, 2, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'
+    ctx.beginPath(); ctx.ellipse(-1.8, headY - 4.2, 2.6, 1.5, -0.5, 0, Math.PI * 2); ctx.fill()
   } else {
-    ctx.fillRect(-4, -19, 8, 3)
+    ctx.fillStyle = app.hairColor
+    ctx.beginPath(); ctx.arc(0, headY - 1.6, 6.7, Math.PI * 1.02, Math.PI * 1.98); ctx.fill()
+    rr(ctx, -6.7, headY - 4.4, 13.4, 3.4, 1.7); ctx.fill()
+  }
+  if (app.hasHat || accessory === 'bone') {
+    ctx.fillStyle = accessory === 'bone' ? '#b91c1c' : '#1e3a5f'
+    ctx.beginPath(); ctx.arc(0, headY - 3.4, 6.6, Math.PI, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.ellipse(4.6, headY - 3.2, 6.4, 2, 0, 0, Math.PI * 2); ctx.fill()
   }
 
-  if (r.appearance.hasHat) {
-    ctx.fillStyle = '#1e3a5f'
-    ctx.fillRect(-5, -20, 10, 3)
-    ctx.fillStyle = '#0f2540'
-    ctx.fillRect(-6, -18, 12, 1)
+  // rosto (não quando de costas)
+  if (vertical !== -1) {
+    const look = vertical === 0 ? 1.6 : 0
+    ctx.fillStyle = '#1e293b'
+    ctx.beginPath(); ctx.arc(-2.4 + look, headY + 0.4, 1.05, 0, Math.PI * 2); ctx.fill()
+    if (vertical !== 0) { ctx.beginPath(); ctx.arc(2.4 + look, headY + 0.4, 1.05, 0, Math.PI * 2); ctx.fill() }
+    ctx.strokeStyle = 'rgba(120,60,40,0.75)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round'
+    ctx.beginPath()
+    if (r.isSick) ctx.arc(look, headY + 4.6, 2, Math.PI * 1.15, Math.PI * 1.85)
+    else ctx.arc(look, headY + 2.2, 2.3, Math.PI * 0.15, Math.PI * 0.85)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(244,114,182,0.4)'
+    ctx.beginPath(); ctx.arc(-4.2 + look, headY + 2.6, 1.7, 0, Math.PI * 2); ctx.fill()
+    if (vertical !== 0) { ctx.beginPath(); ctx.arc(4.2, headY + 2.6, 1.7, 0, Math.PI * 2); ctx.fill() }
+  } else {
+    // nuca: cabelo cobre a parte de trás
+    ctx.fillStyle = app.hairStyle === 'lenco' ? '#c53030' : app.hairColor
+    ctx.beginPath(); ctx.arc(0, headY - 0.6, 6.5, Math.PI * 0.85, Math.PI * 2.15); ctx.fill()
   }
-
-  // Olhos
-  ctx.fillStyle = '#1e293b'
-  ctx.fillRect(-2, -14, 1, 2)
-  ctx.fillRect(1, -14, 1, 2)
-
   ctx.restore()
 
-  // Ícone de estado flutuante acima da cabeça
   if (r.statusIcon !== 'none' || r.isSick) {
     const icon: StatusIcon = r.isSick ? 'sick' : r.statusIcon
-    drawStatusBadge(ctx, px, py - (isChild ? 22 : 27) + bob, icon)
+    const floatY = reducedMotion ? 0 : Math.sin(timeMs / 620 + px) * 1.6
+    drawStatusBadge(ctx, px + 11, py - (isChild ? 26 : 34) + bob + floatY, icon)
   }
 }
 
+/** Visitante externo como personagem (com mala), não emoji. */
+export function drawVisitorSprite(
+  ctx: CanvasRenderingContext2D,
+  kind: string,
+  firstName: string,
+  px: number,
+  py: number,
+  timeMs: number,
+  motion?: SpriteMotion,
+  isMoving = false,
+  reducedMotion = false,
+): void {
+  const fake = {
+    lifeStage: 'adulto', age: 34, profession: '', isSick: false, statusIcon: 'none', pregnancy: null,
+    appearance: {
+      skinTone: '#e8b48c', hairColor: kind === 'circo' ? '#7c3aed' : '#4a3220',
+      shirtColor: kind === 'circo' ? '#e11d48' : '#0e7490', pantsColor: '#334155',
+      hairStyle: kind === 'circo' ? 'caracol' : 'curto', hasHat: kind !== 'circo',
+    },
+  } as unknown as Resident
+  drawResidentSprite(ctx, fake, px, py, false, timeMs, isMoving, motion, reducedMotion)
+  // mala com rodinhas
+  const bob = isMoving && !reducedMotion ? Math.abs(Math.cos(motion?.phase ?? 0)) * -1.4 : 0
+  ctx.save(); ctx.translate(px - 13, py + bob)
+  ctx.fillStyle = 'rgba(20,35,30,0.28)'
+  ctx.beginPath(); ctx.ellipse(0, 7, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = kind === 'circo' ? '#f59e0b' : '#b45309'
+  rr(ctx, -5, -6, 10, 12, 2.5); ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-5, -2, 10, 2.4)
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6
+  ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(9, -13); ctx.stroke()
+  ctx.fillStyle = '#1e293b'
+  ctx.beginPath(); ctx.arc(-3, 7, 1.8, 0, Math.PI * 2); ctx.arc(3, 7, 1.8, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+  // nome
+  ctx.save()
+  ctx.font = '600 8.5px system-ui, sans-serif'; ctx.textAlign = 'center'
+  const tw = ctx.measureText(firstName).width + 9
+  ctx.fillStyle = 'rgba(255,252,245,0.88)'
+  rr(ctx, px - tw / 2, py + 10, tw, 12, 6); ctx.fill()
+  ctx.fillStyle = '#7c4a12'; ctx.fillText(firstName, px, py + 19)
+  ctx.restore()
+}
+
 const ICON_EMOJI: Record<StatusIcon, string> = {
-  none: '',
-  sleeping: '💤',
-  working: '💼',
-  sick: '🤒',
-  in_love: '❤️',
-  eating: '🥖',
-  socializing: '💬',
-  grieving: '🕊️',
-  fishing: '🎣',
-  studying: '📚',
-  praying: '🙏',
-  traveling: '🚌',
+  none: '', sleeping: '💤', working: '💼', sick: '🤒', in_love: '❤️', eating: '🥖',
+  socializing: '💬', grieving: '🕊️', fishing: '🎣', studying: '📚', praying: '🙏', traveling: '🚌',
 }
 
 function drawStatusBadge(ctx: CanvasRenderingContext2D, x: number, y: number, icon: StatusIcon): void {
   const symbol = ICON_EMOJI[icon]
   if (!symbol) return
   ctx.save()
-  ctx.font = '10px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = 'rgba(255, 252, 246, 0.92)'
-  ctx.beginPath()
-  ctx.arc(x, y, 7, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(30, 58, 95, 0.25)'
-  ctx.lineWidth = 1
-  ctx.stroke()
+  ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillStyle = 'rgba(255,252,246,0.95)'
+  ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = 'rgba(30,58,95,0.28)'; ctx.lineWidth = 1; ctx.stroke()
   ctx.fillText(symbol, x, y + 0.5)
   ctx.restore()
 }
 
-/** Desenha um pinheiro costeiro estilizado */
-export function drawPineTree(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)'
-  ctx.fillRect(x - 6, y + 2, 12, 4)
-  ctx.fillStyle = '#5c4033'
-  ctx.fillRect(x - 2, y - 5, 4, 8)
-  ctx.fillStyle = '#2d5a43'
-  ctx.fillRect(x - 8, y - 14, 16, 10)
-  ctx.fillStyle = '#3b7355'
-  ctx.fillRect(x - 6, y - 20, 12, 8)
-  ctx.fillStyle = '#4e8d68'
-  ctx.fillRect(x - 4, y - 24, 8, 5)
+/** Árvore variada por semente: pinheiro marítimo, oliveira ou árvore de folha (outono dourado). */
+export function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, seed = 0, season = 'primavera', timeMs = 0, reducedMotion = false): void {
+  const sway = reducedMotion ? 0 : Math.sin(timeMs / 1400 + seed * 1.7) * 1.3
+  const s = 0.85 + ((seed * 37) % 40) / 100
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s)
+  ctx.fillStyle = 'rgba(20,40,30,0.24)'
+  ctx.beginPath(); ctx.ellipse(3, 4, 13, 4.2, 0, 0, Math.PI * 2); ctx.fill()
+  const kind = seed % 3
+  if (kind === 0) {
+    // pinheiro marítimo: tronco inclinado e copa em guarda-chuva
+    ctx.strokeStyle = '#6b4a33'; ctx.lineWidth = 4.6; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(0, 3); ctx.quadraticCurveTo(2, -12, 5 + sway, -22); ctx.stroke()
+    const greens = season === 'inverno' ? ['#2c5240', '#38654e', '#477a5e'] : ['#2d5a43', '#3b7355', '#57965f']
+    for (const [dx, dy, rx, ry, c] of [[-7, -25, 13, 6.5, greens[0]], [8, -26, 13, 6.5, greens[0]], [0, -31, 16, 7.5, greens[1]], [-3, -35, 11, 5.5, greens[2]]] as const) {
+      ctx.fillStyle = c
+      ctx.beginPath(); ctx.ellipse(dx + sway, dy, rx, ry, 0, 0, Math.PI * 2); ctx.fill()
+    }
+  } else if (kind === 1) {
+    // oliveira / árvore redonda
+    ctx.strokeStyle = '#7a5c42'; ctx.lineWidth = 5; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(sway * 0.4, -13); ctx.stroke()
+    ctx.lineWidth = 3
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-7 + sway, -16); ctx.moveTo(0, -9); ctx.lineTo(7 + sway, -17); ctx.stroke()
+    const cols = season === 'outono' ? ['#c97b2d', '#e09a3e', '#edb45e'] : season === 'inverno' ? ['#5d7a5a', '#6d8a68', '#7f9a78'] : ['#3f7a4e', '#57965f', '#74b57c']
+    for (const [dx, dy, rad, c] of [[-9, -19, 10, cols[0]], [9, -20, 10.5, cols[0]], [0, -27, 13, cols[1]], [-4, -31, 8.5, cols[2]]] as const) {
+      ctx.fillStyle = c
+      ctx.beginPath(); ctx.arc(dx + sway, dy, rad, 0, Math.PI * 2); ctx.fill()
+    }
+    if (season === 'primavera') {
+      ctx.fillStyle = 'rgba(249,168,212,0.85)'
+      for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.arc(-10 + ((i * 29 + seed * 7) % 21) + sway, -32 + ((i * 17) % 15), 1.9, 0, Math.PI * 2); ctx.fill() }
+    }
+  } else {
+    // cipreste / pinheiro alto
+    ctx.fillStyle = '#5c4033'; ctx.fillRect(-2.2, -6, 4.4, 9)
+    const cols = ['#284b36', '#35634a', '#477a5e']
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = cols[i]
+      const wdt = 17 - i * 4.5, yy = -12 - i * 10
+      ctx.beginPath()
+      ctx.moveTo(-wdt / 2 + sway * (i * 0.4), yy); ctx.lineTo(wdt / 2 + sway * (i * 0.4), yy); ctx.lineTo(sway * (i * 0.4 + 0.5), yy - 13)
+      ctx.closePath(); ctx.fill()
+    }
+  }
+  ctx.restore()
 }
 
-/** Desenha um candeeiro de rua com halo luminoso à noite */
-export function drawStreetLamp(ctx: CanvasRenderingContext2D, x: number, y: number, lightsOn: boolean): void {
+export function drawPineTree(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  drawTree(ctx, x, y, 0)
+}
+
+/** Candeeiro com poste curvo e halo quente à noite. */
+export function drawStreetLamp(ctx: CanvasRenderingContext2D, x: number, y: number, lightsOn: boolean, timeMs = 0, reducedMotion = false): void {
   if (lightsOn) {
-    const grad = ctx.createRadialGradient(x, y - 16, 2, x, y - 16, 40)
-    grad.addColorStop(0, 'rgba(255, 224, 130, 0.45)')
-    grad.addColorStop(1, 'rgba(255, 224, 130, 0)')
+    const flicker = reducedMotion ? 1 : 0.94 + Math.sin(timeMs / 340 + x) * 0.06
+    const grad = ctx.createRadialGradient(x, y - 24, 2, x, y - 24, 52 * flicker)
+    grad.addColorStop(0, 'rgba(255,224,130,0.50)')
+    grad.addColorStop(0.5, 'rgba(255,205,110,0.18)')
+    grad.addColorStop(1, 'rgba(255,205,110,0)')
     ctx.fillStyle = grad
-    ctx.beginPath()
-    ctx.arc(x, y - 16, 40, 0, Math.PI * 2)
-    ctx.fill()
+    ctx.beginPath(); ctx.arc(x, y - 24, 52 * flicker, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(255,220,150,0.20)'
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 20, 6, 0, 0, Math.PI * 2); ctx.fill()
   }
-  ctx.fillStyle = '#334155'
-  ctx.fillRect(x - 1, y - 16, 2, 16)
+  ctx.strokeStyle = '#2f3e4d'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.lineTo(x, y - 20); ctx.quadraticCurveTo(x, y - 26, x + 6, y - 26); ctx.stroke()
+  ctx.fillStyle = '#2f3e4d'; rr(ctx, x + 1.5, y - 29, 9, 6, 3); ctx.fill()
   ctx.fillStyle = lightsOn ? '#ffe484' : '#cbd5e1'
-  ctx.fillRect(x - 2, y - 19, 4, 4)
+  ctx.beginPath(); ctx.arc(x + 6, y - 24.5, 2.8, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#2f3e4d'; ctx.beginPath(); ctx.ellipse(x, y + 2.5, 4.4, 2, 0, 0, Math.PI * 2); ctx.fill()
 }
