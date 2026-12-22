@@ -2354,6 +2354,43 @@ function stepEducation(state, newDay) {
 	}
 	fillVacancies(state);
 }
+/** Ordinal feminino em pt-PT: 1.ª, 2.ª, … */
+function ordinalGeneration(generation) {
+	return `${Math.max(1, Math.floor(generation))}.ª`;
+}
+/**
+* Geração a partir do ano simulado atual e do ano simulado da fundação.
+* O ano da fundação é o ano 1 da 1.ª geração.
+*/
+function generationForYear(currentYear, foundedYear) {
+	const yearsSinceFounding = Math.max(1, Math.floor(currentYear) - Math.floor(foundedYear) + 1);
+	const generation = Math.floor((yearsSinceFounding - 1) / 25) + 1;
+	const yearInGeneration = (yearsSinceFounding - 1) % 25 + 1;
+	return {
+		generation,
+		yearInGeneration,
+		yearsSinceFounding,
+		label: `${ordinalGeneration(generation)} geração · ano ${yearInGeneration}`,
+		longLabel: `${ordinalGeneration(generation)} geração, ano ${yearInGeneration} (ano ${yearsSinceFounding} desde a fundação)`
+	};
+}
+/**
+* Ano simulado da fundação. Aldeias novas guardam-no no perfil; saves
+* antigos (sem esse campo) estimam-no a partir dos ticks já vividos
+* (1 tick = 1 hora simulada), sem tocar em progresso nem residentes.
+*/
+function foundedYearOf(world) {
+	const stored = world.villageProfile?.foundedYear;
+	if (typeof stored === "number" && Number.isFinite(stored)) return Math.floor(stored);
+	const yearsLived = Math.floor(Math.max(0, world.clock.totalTicks) / 8760);
+	return world.clock.year - yearsLived;
+}
+/** Grava o ano de fundação no perfil se ainda não existir (migração). */
+function ensureFoundedYear(world) {
+	const year = foundedYearOf(world);
+	if (world.villageProfile && world.villageProfile.foundedYear !== year) world.villageProfile.foundedYear = year;
+	return year;
+}
 // src/engine/biomes.ts
 var BIOMES = [
 	{
@@ -2613,10 +2650,12 @@ function ensureVillageProfile(world) {
 		world.villageProfile.layoutFingerprint ??= "lay_classico_valadares";
 		world.villageProfile.demonym = normalizeDemonym(world.villageProfile.demonym, world.villageName ?? "Valadares");
 		delete world.villageProfile.difficulty;
+		ensureFoundedYear(world);
 		adaptCoastalNames(world);
 		return world.villageProfile;
 	}
 	world.villageProfile = createVillageProfile(world.villageName ?? "Valadares", world.config?.biome ?? "costa", world.lastRealTimestampMs || Date.now());
+	ensureFoundedYear(world);
 	return world.villageProfile;
 }
 // src/engine/wall.ts
@@ -7201,7 +7240,7 @@ function generateWeeklyNewspaper(state) {
 		year: clock.year,
 		month: clock.month,
 		day: clock.day,
-		dateRange: `Semana até ${String(clock.day).padStart(2, "0")}/${String(clock.month).padStart(2, "0")}/${clock.year}`,
+		dateRange: `Semana até ${String(clock.day).padStart(2, "0")}/${String(clock.month).padStart(2, "0")}/${clock.year} · ${generationForYear(clock.year, foundedYearOf(state)).label}`,
 		villageName: state.villageName,
 		leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
 		leadBody: milestone ? milestone.text : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
@@ -9068,6 +9107,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		recentNews: [`Começa mais uma nova página na história de ${villageName}`],
 		villageProfile: {
 			...createVillageProfile(villageName, biome, nowMs, setup?.demonym),
+			foundedYear: clock.year,
 			layoutSeed,
 			layoutFingerprint: fingerprint || layoutFingerprint(locations),
 			...setup ? { founding: {
@@ -9117,7 +9157,9 @@ function stepTick(state) {
 	const prevYear = state.clock.year;
 	const prevMonth = state.clock.month;
 	const prevDay = state.clock.day;
-	const { newDay, newMonth, holidayStarted, holidayPostponedNow } = advanceClock(state.clock, state.weather.isSevereStorm, state.weather.realSunriseHour, state.weather.realSunsetHour);
+	const foundedYear = ensureFoundedYear(state);
+	const prevGeneration = generationForYear(prevYear, foundedYear).generation;
+	const { newDay, newMonth, newYear, holidayStarted, holidayPostponedNow } = advanceClock(state.clock, state.weather.isSevereStorm, state.weather.realSunriseHour, state.weather.realSunsetHour);
 	if (newDay) {
 		generateDailySummary(state, prevYear, prevMonth, prevDay);
 		decayRelationships(state);
@@ -9125,6 +9167,16 @@ function stepTick(state) {
 		const lastEd = state.newspapers[0];
 		const staleNews = !lastEd || Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day) - Date.UTC(lastEd.year, lastEd.month - 1, lastEd.day) > 6912e5;
 		if (state.clock.weekday === 1 || staleNews) generateWeeklyNewspaper(state);
+	}
+	if (newYear) {
+		const gen = generationForYear(state.clock.year, foundedYear);
+		if (gen.generation > prevGeneration) addDiaryEntry(state, {
+			category: "evolucao",
+			title: `Começa a ${ordinalGeneration(gen.generation)} geração de ${state.villageName}`,
+			text: `Vinte e cinco anos depois, ${state.villageName} entra na sua ${ordinalGeneration(gen.generation)} geração (ano ${gen.yearsSinceFounding} desde a fundação). Os filhos dos fundadores são agora os mais velhos da terra, e os ${demonymOf(state)} mais novos herdam as casas, os ofícios e as histórias.`,
+			locationId: "praca",
+			isMilestone: true
+		});
 	}
 	if (holidayStarted) addDiaryEntry(state, {
 		category: "evento",

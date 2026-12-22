@@ -21,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
+import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
@@ -142,6 +143,9 @@ export function TopBar({
           </span>
           <span className="metric-chip hide-md" title="Estação e fase do dia">
             {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
+          </span>
+          <span className="metric-chip" title={generationOf(world).longLabel}>
+            🌱 {generationOf(world).label}
           </span>
           <span
             className="metric-chip weather-chip"

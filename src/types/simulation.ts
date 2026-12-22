@@ -597,6 +597,8 @@ export interface VillageProfile {
   id: string
   biome: BiomeId
   foundedAtRealMs: number
+  /** Ano simulado da fundação — base do calendário por gerações (25 anos). */
+  foundedYear?: number
   /** Stock inicial/especialidades (peixe, queijo, cereais, madeira…) p/ comércio entre aldeias. */
   resources: Record<string, number>
   specialties: string[]

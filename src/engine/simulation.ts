@@ -2,7 +2,7 @@
 // Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Governo Local.
 
 import type { AwaySummary, SimulationConfig, VillageSetup, WorldState } from '../types/simulation'
-import { buildSetupConfig, createVillageProfile } from './biomes'
+import { buildSetupConfig, createVillageProfile, demonymOf } from './biomes'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
 import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
@@ -40,6 +40,7 @@ import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
 import { stepInterVillage } from './interactions'
 import { stepFounding } from './founding'
+import { ensureFoundedYear, generationForYear, ordinalGeneration } from './generations'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -169,6 +170,7 @@ export function createInitialWorld(
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
     villageProfile: {
       ...createVillageProfile(villageName, biome, nowMs, setup?.demonym),
+      foundedYear: clock.year,
       layoutSeed, layoutFingerprint: fingerprint || layoutFingerprint(locations),
       ...(setup ? { founding: { nextArrivalTick: clock.totalTicks + 24 * 7, arrivals: 0 } } : {}),
     },
@@ -228,7 +230,9 @@ export function stepTick(state: WorldState): void {
   const prevMonth = state.clock.month
   const prevDay = state.clock.day
 
-  const { newDay, newMonth, holidayStarted, holidayPostponedNow } = advanceClock(
+  const foundedYear = ensureFoundedYear(state)
+  const prevGeneration = generationForYear(prevYear, foundedYear).generation
+  const { newDay, newMonth, newYear, holidayStarted, holidayPostponedNow } = advanceClock(
     state.clock,
     state.weather.isSevereStorm,
     state.weather.realSunriseHour,
@@ -245,6 +249,23 @@ export function stepTick(state: WorldState): void {
       Date.UTC(lastEd.year, lastEd.month - 1, lastEd.day)) > 8 * 86400000
     if (state.clock.weekday === 1 || staleNews) {
       generateWeeklyNewspaper(state)
+    }
+  }
+
+  // Mudança de geração (de 25 em 25 anos desde a fundação): marco na crónica.
+  if (newYear) {
+    const gen = generationForYear(state.clock.year, foundedYear)
+    if (gen.generation > prevGeneration) {
+      addDiaryEntry(state, {
+        category: 'evolucao',
+        title: `Começa a ${ordinalGeneration(gen.generation)} geração de ${state.villageName}`,
+        text:
+          `Vinte e cinco anos depois, ${state.villageName} entra na sua ${ordinalGeneration(gen.generation)} geração ` +
+          `(ano ${gen.yearsSinceFounding} desde a fundação). Os filhos dos fundadores são agora os mais velhos da terra, ` +
+          `e os ${demonymOf(state)} mais novos herdam as casas, os ofícios e as histórias.`,
+        locationId: 'praca',
+        isMilestone: true,
+      })
     }
   }
 

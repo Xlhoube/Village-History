@@ -5,6 +5,7 @@
 // da floresta). Sem servidor ainda: o perfil fica guardado no save.
 
 import type { BiomeId, SimulationConfig, VillageProfile, WorldState } from '../types/simulation'
+import { ensureFoundedYear } from './generations'
 
 export interface BiomeDef {
   id: BiomeId
@@ -183,6 +184,8 @@ export function ensureVillageProfile(world: WorldState): VillageProfile {
       world.villageProfile.demonym, world.villageName ?? 'Valadares')
     // Migração: a dificuldade escolhível acabou (recursos iguais).
     delete (world.villageProfile as { difficulty?: unknown }).difficulty
+    // Migração: calendário por gerações — ano de fundação estimado dos ticks.
+    ensureFoundedYear(world)
     adaptCoastalNames(world)
     return world.villageProfile
   }
@@ -191,5 +194,6 @@ export function ensureVillageProfile(world: WorldState): VillageProfile {
     world.config?.biome ?? 'costa',
     world.lastRealTimestampMs || Date.now(),
   )
+  ensureFoundedYear(world)
   return world.villageProfile
 }

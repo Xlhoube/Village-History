@@ -5,6 +5,7 @@ import { MAX_DAILY_SUMMARIES, MAX_NEWSPAPERS } from './config'
 import { eur } from '../format'
 import { WEATHER_LABELS } from './weather'
 import { demonymOf } from './biomes'
+import { generationForYear, foundedYearOf } from './generations'
 
 /** Gera o resumo automático para o dia que acabou de terminar */
 export function generateDailySummary(state: WorldState, year: number, month: number, day: number): DailySummary {
@@ -109,7 +110,7 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
     year: clock.year,
     month: clock.month,
     day: clock.day,
-    dateRange: `Semana até ${String(clock.day).padStart(2, '0')}/${String(clock.month).padStart(2, '0')}/${clock.year}`,
+    dateRange: `Semana até ${String(clock.day).padStart(2, '0')}/${String(clock.month).padStart(2, '0')}/${clock.year} · ${generationForYear(clock.year, foundedYearOf(state)).label}`,
     villageName: state.villageName,
     leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
     leadBody: milestone

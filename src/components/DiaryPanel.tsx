@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { groupDiaryEntries, visitorGroupSummary } from '../engine/diaryGroups'
 import { ACHIEVEMENT_DEFS } from '../engine/achievements'
 import { isLikelyBlankPhotoDataUrl } from '../engine/persistence'
+import { generationLabelForYear, generationOf } from '../engine/generations'
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 
 interface DiaryPanelProps {
@@ -98,7 +99,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
         </div>
         <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
           {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
-          {String(entry.hour).padStart(2, '0')}:00
+          {String(entry.hour).padStart(2, '0')}:00 · {generationLabelForYear(world, entry.year)}
         </span>
       </div>
       <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
@@ -122,6 +123,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
 
       <section className="card" aria-label="Marcos da aldeia" style={{marginBottom:14}}>
         <h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements?.length ?? 0}/{ACHIEVEMENT_DEFS.length})</h3>
+        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai na {generationOf(world).longLabel} — cada geração dura 25 anos.</p>
         <div style={{display:'grid',gap:8}}>
           {ACHIEVEMENT_DEFS.map(def=>{
             const unlocked=world.achievements?.some(a=>a.id===def.id)

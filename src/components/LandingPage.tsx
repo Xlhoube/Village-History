@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, Users, Waves } from 'lucide-react'
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
+import { generationOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import type { CloudIdentity } from '../engine/cloud'
@@ -208,6 +209,7 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
               <div className="landing-status" role="status">
                 <div className="landing-status-row">
                   <span>{formatDateFull(world.clock)} · {String(world.clock.hour).padStart(2, '0')}:00</span>
+                  <span>🌱 {generationOf(world).longLabel}</span>
                   <span>{SEASON_LABELS[world.clock.season]} · {DAY_PHASE_LABELS[world.clock.dayPhase]}</span>
                 </div>
                 <div className="landing-status-row">
