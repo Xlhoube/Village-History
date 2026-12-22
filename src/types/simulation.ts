@@ -1,4 +1,4 @@
-// Tipos centrais da simulação "Aldeia Viva" (Valadares, Vila Nova de Gaia)
+// Tipos centrais da simulação "Aldeia Viva" (v2)
 
 /** Estações do ano em Portugal */
 export type Season = 'primavera' | 'verao' | 'outono' | 'inverno'
@@ -16,19 +16,29 @@ export type WeatherCondition =
   | 'onda_calor'
   | 'onda_frio'
 
+/** Modo de progressão temporal da simulação */
+export type TimeMode = 'real_24x' | 'real_1x' | 'custom'
+
+/** Localização geográfica para a meteorologia real (Open-Meteo) */
+export interface WeatherLocation {
+  name: string
+  lat: number
+  lon: number
+}
+
 /** Estado do relógio e calendário simulado (1 tick = 1 hora) */
 export interface SimClock {
   /** Total de horas desde o início da simulação */
   totalTicks: number
   /** Hora do dia (0-23) */
   hour: number
-  /** Dia do mês (1-30 para calendário simplificado, ou real) */
+  /** Dia do mês (calendário real) */
   day: number
   /** Dia da semana (0 = Domingo, 6 = Sábado) */
   weekday: number
   /** Mês (1-12) */
   month: number
-  /** Ano simulado (ex.: 2025) */
+  /** Ano simulado (ex.: 2026) */
   year: number
   season: Season
   dayPhase: DayPhase
@@ -38,11 +48,15 @@ export interface SimClock {
   sunProgress: number
   /** Nome do feriado ou festa atual, se existir */
   activeHoliday: string | null
+  /** Tipo de decoração associada ao feriado atual */
+  holidayDecoration: HolidayDecoration | null
   /** Indica se a festa ao ar livre está adiada devido ao tempo */
   holidayPostponed: boolean
 }
 
-/** Estado meteorológico dinâmico */
+export type HolidayDecoration = 'sao_joao' | 'natal' | 'carnaval' | 'pascoa' | 'arraial' | 'ano_novo'
+
+/** Estado meteorológico dinâmico (real via Open-Meteo ou simulado em fallback) */
 export interface WeatherState {
   condition: WeatherCondition
   /** Temperatura atual em graus Celsius */
@@ -53,8 +67,16 @@ export interface WeatherState {
   rainIntensity: number
   /** Densidade do nevoeiro (0 a 1) */
   fogIntensity: number
-  /** Horas restantes para a condição atual tender a mudar */
+  /** Horas restantes para a condição atual tender a mudar (no modo simulado) */
   durationLeft: number
+  /** Fonte atual da meteorologia */
+  source: 'open-meteo' | 'simulado'
+  /** Última vez que a API Open-Meteo respondeu (timestamp real ms) */
+  lastFetchedMs: number | null
+  /** Nascer do sol real (hora decimal ex: 7.8) */
+  realSunriseHour: number | null
+  /** Pôr do sol real (hora decimal ex: 17.3) */
+  realSunsetHour: number | null
   /** Modificadores calculados para o motor de decisão e serviços */
   beachPenalty: number
   cafeBonus: number
@@ -93,25 +115,16 @@ export interface Location {
   type: LocationType
   x: number
   y: number
-  /** Largura/altura em tiles para desenho e hit-testing */
   w: number
   h: number
-  /** Ponto de entrada/ligação ao grafo de caminhos */
   doorX: number
   doorY: number
-  /** Capacidade máxima de residentes */
   capacity: number
-  /** ID do serviço associado (se aplicável) */
   serviceId?: string
-  /** Lista de moradores se for uma casa */
   residentIds?: string[]
-  /** Cor da fachada (para variedade das casas portuguesas) */
   facadeColor?: string
-  /** Cor do telhado/pormenores */
   accentColor?: string
-  /** Ano de construção (para casas novas) */
   builtYear?: number
-  /** Se é um espaço exterior (afetado diretamente pelo tempo) */
   isOutdoor: boolean
   description: string
 }
@@ -120,7 +133,6 @@ export interface Location {
 export interface PathEdge {
   from: string
   to: string
-  /** Pontos intermédios na grelha para desenhar ruas curvas/direitas */
   waypoints: GridPoint[]
   distance: number
 }
@@ -155,33 +167,20 @@ export interface Service {
   locationId: string
   ownerId: string | null
   employeeIds: string[]
-  /** Hora de abertura (0-23) */
   openHour: number
-  /** Hora de fecho (0-23) */
   closeHour: number
-  /** Dias de semana em que abre (0=Dom..6=Sáb) */
   openDays: number[]
   isOpen: boolean
-  /** Motivo do fecho, se fechado */
   closedReason: string | null
   stock: Record<string, ServiceStockItem>
-  /** Caixa acumulado do negócio (€) */
   cash: number
-  /** Salário por hora de trabalho pago ao funcionário */
   hourlyWage: number
-  /** Preço base de serviço/consulta/bilhete (€) */
   serviceFee: number
-  /** Receita acumulada no dia atual */
   dailyRevenue: number
-  /** Despesa acumulada no dia atual */
   dailyExpenses: number
-  /** IDs dos residentes atendidos hoje */
   todayCustomerIds: string[]
-  /** Total acumulado de clientes históricos */
   totalCustomers: number
-  /** Número consecutivo de dias em dificuldades financeiras */
   insolvencyDays: number
-  /** Se o serviço está temporariamente encerrado permanentemente */
   permanentlyClosed: boolean
 }
 
@@ -209,7 +208,6 @@ export interface Needs {
   sono: number
   energia: number
   saude: number
-  /** Bem-estar financeiro percebido (0-100) derivado de money */
   dinheiro: number
   socializacao: number
   diversao: number
@@ -234,9 +232,6 @@ export type StatusIcon =
 /** Fases de vida */
 export type LifeStage = 'bebe' | 'crianca' | 'jovem' | 'adulto' | 'idoso'
 
-/** Tipo de relação */
-export type RelationshipKind = 'familia' | 'amigo' | 'amor' | 'rival' | 'conhecido'
-
 /** Ligação interpessoal unilateral ou sincronizada */
 export interface Relationship {
   targetId: string
@@ -250,6 +245,10 @@ export interface Relationship {
   familyRole?: 'conjuge' | 'pai' | 'mae' | 'filho' | 'filha' | 'irmao' | 'irma' | 'avo'
   /** Se já houve um convite/promessa pendente */
   pendingPromise?: string | null
+  /** Tick em que a promessa foi feita (para verificar cumprimento/falha) */
+  promiseTick?: number | null
+  /** Local combinado na promessa */
+  promiseLocationId?: string | null
   /** Último tick em que interagiram */
   lastInteractionTick: number
 }
@@ -276,13 +275,9 @@ export interface Memory {
   month: number
   type: MemoryType
   summary: string
-  /** Importância entre 1 e 10 */
   importance: number
-  /** Impacto emocional (-10 a +10) */
   valence: number
-  /** ID do outro residente envolvido, se aplicável */
   relatedResidentId?: string
-  /** ID do local onde ocorreu */
   locationId?: string
 }
 
@@ -317,15 +312,14 @@ export interface Resident {
   deathYear?: number
   deathCause?: string
   alive: boolean
-  /** Se emigrou para fora da aldeia */
   emigrated: boolean
+  /** Indica membro do clero (ex.: Padre Joaquim) — evita casamentos sem sentido narrativo */
+  isClergy?: boolean
   lifeStage: LifeStage
   profession: string
   homeId: string
   workplaceServiceId: string | null
-  /** Saldo monetário em euros (€) */
   money: number
-  /** Estado de humor geral (-100 a 100) */
   mood: number
   personality: BigFive
   temperament: Temperament
@@ -334,38 +328,27 @@ export interface Resident {
   fears: string[]
   lifeGoal: string
   needs: Needs
-  /** Saúde clínica: se está doente e ticks restantes */
   isSick: boolean
   sicknessSeverity: number
   sicknessTicksLeft: number
-  /** Luto ativo (ticks restantes) */
   griefTicksLeft: number
-  /** Gravidez atual, se existir */
   pregnancy: PregnancyState | null
-  /** Árvore genealógica */
   parentIds: string[]
   partnerId: string | null
   isMarried: boolean
   childIds: string[]
-  /** Posição lógica atual */
   locationId: string
   targetLocationId: string
   x: number
   y: number
-  /** Caminho pendente na grelha para interpolação visual */
   currentPath: GridPoint[]
   currentAction: string
   statusIcon: StatusIcon
-  /** Relações indexadas pelo ID do outro residente */
   relationships: Record<string, Relationship>
-  /** Memórias episódicas */
   memories: Memory[]
-  /** Rumores que o residente conhece */
   knownRumorIds: string[]
-  /** Contador de dias trabalhados no mês / experiência */
   workStreak: number
   appearance: ResidentAppearance
-  /** Educação acumulada (relevante para crianças/jovens) */
   educationLevel: number
 }
 
@@ -373,7 +356,6 @@ export interface Resident {
 export interface ActiveDialogue {
   id: string
   tick: number
-  /** Ticks de simulação restantes para desaparecer (ou duração no canvas) */
   ttlTicks: number
   locationId: string
   x: number
@@ -411,6 +393,7 @@ export type VillageEventType =
   | 'temporal_maritimo'
   | 'novo_negocio'
   | 'nova_casa'
+  | 'lotaria'
 
 /** Evento emergente ativo na aldeia */
 export interface VillageEvent {
@@ -421,9 +404,7 @@ export interface VillageEvent {
   startTick: number
   durationTicks: number
   remainingTicks: number
-  /** Serviço afetado, se aplicável */
   affectedServiceId?: string
-  /** Residente vencedor (ex.: eleições) */
   electedPresidentId?: string
 }
 
@@ -439,6 +420,7 @@ export type DiaryCategory =
   | 'saude'
   | 'tempo'
   | 'evolucao'
+  | 'destino'
 
 /** Registo da crónica automática */
 export interface DiaryEntry {
@@ -453,8 +435,75 @@ export interface DiaryEntry {
   text: string
   residentIds: string[]
   locationId?: string
-  /** Marcos históricos nunca são apagados na poda de histórico */
   isMilestone: boolean
+}
+
+/** Resumo automático diário ("Resumo de hoje/ontem") */
+export interface DailySummary {
+  id: string
+  dateKey: string
+  year: number
+  month: number
+  day: number
+  headline: string
+  narrative: string
+  weatherSummary: string
+  holiday: string | null
+  births: number
+  deaths: number
+  marriages: number
+  notableEvents: string[]
+}
+
+/** Edição semanal da Gazeta da aldeia */
+export interface NewspaperEdition {
+  id: string
+  editionNumber: number
+  year: number
+  month: number
+  day: number
+  dateRange: string
+  villageName: string
+  leadHeadline: string
+  leadBody: string
+  highlights: string[]
+  weatherNote: string
+  economyNote: string
+}
+
+/** Snapshot visual do mapa guardado no álbum diário */
+export interface PhotoSnapshot {
+  id: string
+  dateKey: string
+  label: string
+  year: number
+  month: number
+  day: number
+  dataUrl: string
+  caption: string
+}
+
+/** Tipos de intervenção permitidos na "Mão do Destino" (apenas circunstâncias) */
+export type DestinyAction = 'temporal' | 'turistas' | 'lotaria' | 'avaria'
+
+/** Estado de pontos e cooldown da Mão do Destino */
+export interface DestinyState {
+  points: number
+  maxPoints: number
+  lastRegenRealMs: number
+  cooldownUntilRealMs: number
+  totalInterventions: number
+}
+
+/** Relatório devolvido após catch-up offline ("Enquanto estiveste fora...") */
+export interface AwaySummary {
+  realElapsedMs: number
+  simulatedHours: number
+  simulatedDays: number
+  births: string[]
+  deaths: string[]
+  marriages: string[]
+  highlights: string[]
 }
 
 /** Ponto histórico diário para gráficos de evolução */
@@ -478,10 +527,14 @@ export interface StatsSnapshot {
 export interface SimulationConfig {
   /** Número inicial de residentes ao reiniciar (12 a 16+) */
   initialResidentCount: number
-  /** Intervalo base em ms para 1 tick a velocidade 1x */
+  /** Modo de tempo: real_24x (1h real = 1 dia), real_1x (tempo real), custom (teste/personalizado) */
+  timeMode: TimeMode
+  /** Intervalo base em ms para 1 tick no modo custom a velocidade 1x */
   tickIntervalMs: number
   /** Multiplicador da probabilidade de nascimento */
   birthRateMultiplier: number
+  /** Multiplicador da probabilidade de mortalidade natural */
+  mortalityRateMultiplier: number
   /** Probabilidade horária base de adoecer */
   illnessProbability: number
   /** Probabilidade diária de iniciar evento emergente */
@@ -490,6 +543,10 @@ export interface SimulationConfig {
   rumorDistortionChance: number
   /** Taxa de deriva de personalidade em eventos marcantes */
   traitDriftRate: number
+  /** Localização da meteorologia real (Open-Meteo) */
+  weatherLocation: WeatherLocation
+  /** Desativa cooldown semanal da Mão do Destino (útil para testes) */
+  destinyCooldownDisabled?: boolean
   /** Máximo de entradas não-marco no diário */
   maxDiaryEntries: number
   /** Máximo de memórias por residente */
@@ -499,12 +556,32 @@ export interface SimulationConfig {
 /** Velocidades suportadas */
 export type SimSpeed = 0 | 1 | 4 | 16
 
+/** Dados para adicionar um residente manualmente */
+export interface NewResidentInput {
+  firstName: string
+  lastName: string
+  gender: 'F' | 'M'
+  age: number
+  profession: string
+  homeId: string
+  workplaceServiceId: string | null
+  temperament: Temperament
+  lifeGoal: string
+}
+
 /** Estado completo e serializável do mundo */
 export interface WorldState {
   version: number
+  /** Nome personalizável da aldeia */
+  villageName: string
   seed: number
   rngState: number
   config: SimulationConfig
+  /** Estado persistido de pausa e velocidade */
+  isPaused: boolean
+  speed: SimSpeed
+  /** Último instante real (ms) processado para catch-up offline */
+  lastRealTimestampMs: number
   clock: SimClock
   weather: WeatherState
   mapWidth: number
@@ -517,10 +594,12 @@ export interface WorldState {
   rumors: Rumor[]
   activeEvents: VillageEvent[]
   diary: DiaryEntry[]
+  dailySummaries: DailySummary[]
+  newspapers: NewspaperEdition[]
+  photos: PhotoSnapshot[]
+  destiny: DestinyState
   statsHistory: StatsSnapshot[]
-  /** Presidente atual da Junta de Freguesia */
   juntaPresidentId: string | null
-  /** Contadores sequenciais para IDs determinísticos */
   counters: {
     diary: number
     memory: number
@@ -530,11 +609,11 @@ export interface WorldState {
     house: number
     resident: number
     service: number
+    summary: number
+    newspaper: number
+    photo: number
   }
-  /** Fluxo de caixa acumulado no dia atual */
   todayCashCirculation: number
-  /** Último dia registado nas estatísticas */
   lastStatsDayKey: string
-  /** Notícia/aviso curto para residentes comentarem */
   recentNews: string[]
 }

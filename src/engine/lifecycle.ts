@@ -1,6 +1,7 @@
 // Ciclo de vida completo: aniversários, doenças, gravidez, nascimento, crescimento, profissão, reforma, morte, luto e herança
+// Recalibrado na v2 para ritmo visível de nascimentos, mortes, mudanças de casa e emprego + concordância de género PT-PT.
 
-import type { Resident, WorldState } from '../types/simulation'
+import type { NewResidentInput, Resident, WorldState } from '../types/simulation'
 import { getLifeStage } from '../agents/initialResidents'
 import { addMemory } from '../agents/memory'
 import { applyAgingPersonalityDrift, driftPersonality, shiftMood } from '../agents/personality'
@@ -18,6 +19,11 @@ const HAIR_COLORS = ['#2d1f18', '#4a321f', '#6d3f22', '#8d5524', '#3b2f2f', '#54
 const SKIN_TONES = ['#f0cbb0', '#e7be9c', '#dfb08a', '#d9a47e']
 const SHIRT_COLORS = ['#2563a6', '#c96f3a', '#2f6f55', '#b54c3b', '#e0a938', '#486581', '#c26e75']
 
+/** Helper de concordância de género em português */
+function g(r: Pick<Resident, 'gender'>, masc: string, fem: string): string {
+  return r.gender === 'F' ? fem : masc
+}
+
 /** Executa a lógica horária e diária de saúde, envelhecimento, natalidade e mortalidade */
 export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: boolean): void {
   const { clock, weather } = state
@@ -34,23 +40,22 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
         shiftMood(r, 10)
         addMemory(state, r, {
           type: 'doenca',
-          summary: 'Recuperei da doença e voltei à vida normal.',
+          summary: 'Recuperei da doença e voltei à rotina normal.',
           importance: 5,
           valence: 5,
           locationId: r.homeId,
         })
-      } else if (r.age >= 72 && r.sicknessSeverity >= 3 && chance(state, 0.0025)) {
-        // Risco raro de complicação grave em idosos
+      } else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, 0.004 * state.config.mortalityRateMultiplier)) {
         handleDeath(state, r, 'complicações de saúde')
         continue
       }
     } else {
-      const ageRisk = r.age >= 70 ? 2.6 : r.age >= 55 ? 1.4 : r.lifeStage === 'bebe' ? 1.2 : 0.8
+      const ageRisk = r.age >= 68 ? 2.8 : r.age >= 55 ? 1.5 : r.lifeStage === 'bebe' ? 1.3 : 0.85
       const p = state.config.illnessProbability * weather.illnessRiskMultiplier * ageRisk
       if (chance(state, p)) {
         r.isSick = true
-        r.sicknessSeverity = nextInt(state, 1, r.age >= 68 ? 3 : 2)
-        r.sicknessTicksLeft = nextInt(state, 18, 48)
+        r.sicknessSeverity = nextInt(state, 1, r.age >= 66 ? 3 : 2)
+        r.sicknessTicksLeft = nextInt(state, 18, 46)
         shiftMood(r, -12)
         addMemory(state, r, {
           type: 'doenca',
@@ -70,7 +75,7 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
     }
   }
 
-  // 2. Eventos diários: aniversários, mortalidade natural por velhice
+  // 2. Eventos diários: aniversários, mortalidade natural e pequenas mudanças de emprego/casa de jovens
   if (newDay) {
     for (const r of [...state.residents]) {
       if (!r.alive || r.emigrated) continue
@@ -80,11 +85,51 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
         if (!r.alive) continue
       }
 
-      // Mortalidade natural gradual a partir dos 78 anos
-      if (r.age >= 78) {
-        const yearlyProb = r.age >= 92 ? 0.35 : r.age >= 85 ? 0.16 : 0.06
+      // Curva de mortalidade natural recalibrada para ser visível ao longo de 1–3 anos simulados
+      if (r.age >= 72) {
+        const baseYearlyProb = r.age >= 87 ? 0.50 : r.age >= 80 ? 0.28 : 0.14
+        const yearlyProb = baseYearlyProb * state.config.mortalityRateMultiplier
         if (chance(state, yearlyProb / 365)) {
           handleDeath(state, r, 'causas naturais')
+        }
+      }
+    }
+
+    // Jovens adultos ocasionalmente mudam de emprego ou procuram casa própria
+    if (chance(state, 0.012)) {
+      const youngAdult = state.residents.find(
+        (r) =>
+          r.alive &&
+          !r.emigrated &&
+          !r.isClergy &&
+          r.age >= 20 &&
+          r.age <= 35 &&
+          (!r.workplaceServiceId || r.money < 180)
+      )
+      if (youngAdult) {
+        const targetSrv = state.services.find(
+          (s) =>
+            !s.permanentlyClosed &&
+            s.id !== youngAdult.workplaceServiceId &&
+            s.type !== 'igreja' &&
+            s.type !== 'escola' &&
+            s.employeeIds.length < 3
+        )
+        if (targetSrv) {
+          if (youngAdult.workplaceServiceId) {
+            const old = state.services.find((s) => s.id === youngAdult.workplaceServiceId)
+            if (old) old.employeeIds = old.employeeIds.filter((id) => id !== youngAdult.id)
+          }
+          targetSrv.employeeIds.push(youngAdult.id)
+          youngAdult.workplaceServiceId = targetSrv.id
+          youngAdult.profession = `${g(youngAdult, 'Colaborador', 'Colaboradora')} (${targetSrv.name})`
+          addDiaryEntry(state, {
+            category: 'evolucao',
+            title: `${youngAdult.firstName} mudou de emprego`,
+            text: `${youngAdult.name} aceitou um novo desafio em ${targetSrv.name}.`,
+            residentIds: [youngAdult.id],
+            locationId: targetSrv.locationId,
+          })
         }
       }
     }
@@ -111,7 +156,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
     addDiaryEntry(state, {
       category: 'evolucao',
       title: `${r.firstName} entrou na Escola Básica`,
-      text: `${r.name} começou a frequentar as aulas com o Prof. Carlos.`,
+      text: `${r.name} começou a frequentar as aulas na escola da aldeia.`,
       residentIds: [r.id],
       locationId: 'escola',
       isMilestone: true,
@@ -123,13 +168,12 @@ function handleBirthday(state: WorldState, r: Resident): void {
     assignAdultCareer(state, r)
   }
 
-  // Reforma aos 66 anos (exceto o Padre Joaquim se continuar ativo até aos 75)
-  if (r.age === 66 && r.workplaceServiceId && r.workplaceServiceId !== 'srv_igreja') {
+  // Reforma aos 66 anos (exceto clero)
+  if (r.age === 66 && r.workplaceServiceId && !r.isClergy) {
     const srv = state.services.find((s) => s.id === r.workplaceServiceId)
     if (srv) {
       srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id)
       if (srv.ownerId === r.id) {
-        // Passar o negócio para um filho adulto ou funcionário disponível
         const heir = findHeir(state, r)
         if (heir) {
           srv.ownerId = heir.id
@@ -149,17 +193,16 @@ function handleBirthday(state: WorldState, r: Resident): void {
       }
     }
     r.workplaceServiceId = null
-    r.profession = 'Reformado(a)'
+    r.profession = g(r, 'Reformado', 'Reformada')
     addMemory(state, r, {
       type: 'trabalho',
-      summary: 'Chegou o dia da minha reforma em Valadares.',
+      summary: `Chegou o dia da minha reforma em ${state.villageName}.`,
       importance: 9,
       valence: 5,
       locationId: r.homeId,
     })
   }
 
-  // Aviso discreto apenas para idades redondas
   if (r.age % 10 === 0 || r.age === 18) {
     addDiaryEntry(state, {
       category: 'evento',
@@ -173,13 +216,13 @@ function handleBirthday(state: WorldState, r: Resident): void {
 
 /** Atribui profissão a um jovem que chegou à idade adulta */
 function assignAdultCareer(state: WorldState, r: Resident): void {
-  const needsStaff = state.services.find(
+  const needsOwner = state.services.find(
     (s) => !s.permanentlyClosed && !s.ownerId && s.type !== 'igreja'
   )
-  if (needsStaff) {
-    needsStaff.ownerId = r.id
-    r.workplaceServiceId = needsStaff.id
-    r.profession = `Gestor(a) (${needsStaff.name})`
+  if (needsOwner) {
+    needsOwner.ownerId = r.id
+    r.workplaceServiceId = needsOwner.id
+    r.profession = `${g(r, 'Gestor', 'Gestora')} (${needsOwner.name})`
   } else {
     const hiring = state.services.filter(
       (s) => !s.permanentlyClosed && s.type !== 'igreja' && s.type !== 'escola' && s.employeeIds.length < 3
@@ -187,7 +230,7 @@ function assignAdultCareer(state: WorldState, r: Resident): void {
     const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services[0]
     chosen.employeeIds.push(r.id)
     r.workplaceServiceId = chosen.id
-    r.profession = `Colaborador(a) (${chosen.name})`
+    r.profession = `${g(r, 'Colaborador', 'Colaboradora')} (${chosen.name})`
   }
 
   driftPersonality(r, { conscienciosidade: 3, extroversao: 1 }, state.config.traitDriftRate)
@@ -200,11 +243,10 @@ function assignAdultCareer(state: WorldState, r: Resident): void {
   })
 }
 
-/** Evolui gravidezes e gera conceções entre casais estáveis em idade fértil */
+/** Evolui gravidezes e gera conceções com probabilidade visível em 6–12 meses */
 function handlePregnanciesAndBirths(state: WorldState): void {
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
 
-  // Avançar gravidezes em curso
   for (const mother of [...living]) {
     if (!mother.pregnancy) continue
     mother.pregnancy.monthsRemaining -= 1
@@ -215,15 +257,14 @@ function handlePregnanciesAndBirths(state: WorldState): void {
     }
   }
 
-  // Avaliar novas conceções (evitar superpopulação descontrolada > 40)
-  if (living.length >= 40) return
-  const baseMonthlyChance = 0.028 * state.config.birthRateMultiplier
+  if (living.length >= 42) return
+  const baseMonthlyChance = 0.085 * state.config.birthRateMultiplier
 
   for (const r of living) {
-    if (r.gender !== 'F' || !r.isMarried || !r.partnerId || r.pregnancy) continue
-    if (r.age < 20 || r.age > 41) continue
+    if (r.gender !== 'F' || !r.isMarried || !r.partnerId || r.pregnancy || r.isClergy) continue
+    if (r.age < 20 || r.age > 42) continue
     if (r.childIds.length >= 3) continue
-    const partner = living.find((p) => p.id === r.partnerId)
+    const partner = living.find((p) => p.id === r.partnerId && !p.isClergy)
     if (!partner) continue
     if (chance(state, baseMonthlyChance)) {
       r.pregnancy = {
@@ -234,7 +275,7 @@ function handlePregnanciesAndBirths(state: WorldState): void {
       addDiaryEntry(state, {
         category: 'nascimento',
         title: `${r.firstName} e ${partner.firstName} esperam um bebé`,
-        text: `Boas notícias em Valadares: ${r.name} está grávida!`,
+        text: `Boas notícias em ${state.villageName}: ${r.name} está grávida!`,
         residentIds: [r.id, partner.id],
         locationId: r.homeId,
         isMilestone: true,
@@ -250,6 +291,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   const firstName = gender === 'F' ? pickOne(state, FEMALE_NAMES) : pickOne(state, MALE_NAMES)
   const lastName = father?.lastName ?? mother.lastName
   const home = state.locations.find((l) => l.id === mother.homeId)
+  const childLabel = gender === 'F' ? 'a minha filha' : 'o meu filho'
 
   const baby: Resident = {
     id: `res_${state.counters.resident}`,
@@ -263,6 +305,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
     birthYear: state.clock.year,
     alive: true,
     emigrated: false,
+    isClergy: false,
     lifeStage: 'bebe',
     profession: 'Bebé',
     homeId: mother.homeId,
@@ -280,7 +323,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
     values: ['Família', 'Afecto'],
     likes: ['Colo dos pais', 'Som das ondas'],
     fears: ['Barulhos altos'],
-    lifeGoal: 'Crescer feliz em Valadares',
+    lifeGoal: `Crescer feliz em ${state.villageName}`,
     needs: {
       fome: 85,
       sono: 85,
@@ -334,7 +377,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   shiftMood(mother, 30)
   addMemory(state, mother, {
     type: 'familia',
-    summary: `Nasceu o(a) meu/minha filho(a) ${baby.firstName}!`,
+    summary: `Nasceu ${childLabel} ${baby.firstName}!`,
     importance: 10,
     valence: 10,
     relatedResidentId: baby.id,
@@ -349,7 +392,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
     shiftMood(father, 30)
     addMemory(state, father, {
       type: 'familia',
-      summary: `Nasceu o(a) meu/minha filho(a) ${baby.firstName}!`,
+      summary: `Nasceu ${childLabel} ${baby.firstName}!`,
       importance: 10,
       valence: 10,
       relatedResidentId: baby.id,
@@ -360,7 +403,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   addDiaryEntry(state, {
     category: 'nascimento',
     title: `Nascimento de ${baby.firstName} ${baby.lastName}`,
-    text: `Valadares deu as boas-vindas a ${baby.name}, filho(a) de ${mother.name}${father ? ` e ${father.name}` : ''}.`,
+    text: `${state.villageName} deu as boas-vindas a ${baby.name}, ${gender === 'F' ? 'filha' : 'filho'} de ${mother.name}${father ? ` e ${father.name}` : ''}.`,
     residentIds: [baby.id, mother.id, ...(father ? [father.id] : [])],
     locationId: mother.homeId,
     isMilestone: true,
@@ -369,7 +412,144 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   return baby
 }
 
-/** Encontra o herdeiro principal de um residente (cônjuge → filho adulto → amigo próximo) */
+/** Adiciona um novo residente personalizado criado pelo utilizador */
+export function addCustomResident(state: WorldState, input: NewResidentInput): Resident {
+  state.counters.resident += 1
+  const firstName = input.firstName.trim() || 'Novo'
+  const lastName = input.lastName.trim() || 'Vizinho'
+  const age = Math.max(0, Math.min(95, Math.round(input.age)))
+  const home =
+    state.locations.find((l) => l.id === input.homeId) ??
+    state.locations.find((l) => l.type === 'casa')!
+
+  const temperamentPersonality: Record<Resident['temperament'], Resident['personality']> = {
+    calmo: { abertura: 58, conscienciosidade: 76, extroversao: 52, amabilidade: 78, neuroticismo: 30 },
+    impulsivo: { abertura: 68, conscienciosidade: 42, extroversao: 74, amabilidade: 56, neuroticismo: 72 },
+    melancolico: { abertura: 62, conscienciosidade: 68, extroversao: 32, amabilidade: 68, neuroticismo: 74 },
+    alegre: { abertura: 70, conscienciosidade: 64, extroversao: 76, amabilidade: 82, neuroticismo: 34 },
+    reservado: { abertura: 54, conscienciosidade: 78, extroversao: 28, amabilidade: 64, neuroticismo: 48 },
+    sociavel: { abertura: 66, conscienciosidade: 62, extroversao: 88, amabilidade: 80, neuroticismo: 40 },
+  }
+
+  const resident: Resident = {
+    id: `res_${state.counters.resident}`,
+    name: `${firstName} ${lastName}`,
+    firstName,
+    lastName,
+    gender: input.gender,
+    age,
+    birthMonth: state.clock.month,
+    birthDay: state.clock.day,
+    birthYear: state.clock.year - age,
+    alive: true,
+    emigrated: false,
+    isClergy: false,
+    lifeStage: getLifeStage(age),
+    profession: input.profession.trim() || (age < 18 ? 'Estudante' : 'Artesão'),
+    homeId: home.id,
+    workplaceServiceId: input.workplaceServiceId,
+    money: age < 18 ? 40 : 950,
+    mood: 30,
+    personality: { ...temperamentPersonality[input.temperament] },
+    temperament: input.temperament,
+    values: ['Boa vizinhança', 'Esperança'],
+    likes: ['Passear na praia', 'Café quente'],
+    fears: ['Ficar isolado'],
+    lifeGoal: input.lifeGoal.trim() || `Fazer parte da história de ${state.villageName}`,
+    needs: {
+      fome: 80,
+      sono: 80,
+      energia: 80,
+      saude: 92,
+      dinheiro: age < 18 ? 40 : 58,
+      socializacao: 55,
+      diversao: 65,
+      proposito: 68,
+    },
+    isSick: false,
+    sicknessSeverity: 0,
+    sicknessTicksLeft: 0,
+    griefTicksLeft: 0,
+    pregnancy: null,
+    parentIds: [],
+    partnerId: null,
+    isMarried: false,
+    childIds: [],
+    locationId: home.id,
+    targetLocationId: home.id,
+    x: home.doorX,
+    y: home.doorY,
+    currentPath: [],
+    currentAction: `Acabou de chegar a ${state.villageName}`,
+    statusIcon: 'none',
+    relationships: {},
+    memories: [],
+    knownRumorIds: [],
+    workStreak: 0,
+    appearance: {
+      skinTone: pickOne(state, SKIN_TONES),
+      hairColor: pickOne(state, HAIR_COLORS),
+      shirtColor: pickOne(state, SHIRT_COLORS),
+      pantsColor: '#374151',
+      hairStyle: input.gender === 'F' ? 'comprido' : 'curto',
+    },
+    educationLevel: age >= 18 ? 72 : age * 6,
+  }
+
+  state.residents.push(resident)
+  if (!home.residentIds) home.residentIds = []
+  home.residentIds.push(resident.id)
+
+  if (input.workplaceServiceId) {
+    const srv = state.services.find((s) => s.id === input.workplaceServiceId)
+    if (srv && !srv.employeeIds.includes(resident.id) && srv.ownerId !== resident.id) {
+      srv.employeeIds.push(resident.id)
+    }
+  }
+
+  addDiaryEntry(state, {
+    category: 'evolucao',
+    title: `${resident.firstName} chegou a ${state.villageName}`,
+    text: `${resident.name} (${resident.age} anos, ${resident.profession}) mudou-se para ${home.name}.`,
+    residentIds: [resident.id],
+    locationId: home.id,
+    isMilestone: true,
+  })
+  return resident
+}
+
+/** Remove um residente da aldeia e limpa referências em casas e serviços */
+export function removeResidentById(state: WorldState, residentId: string): boolean {
+  const idx = state.residents.findIndex((r) => r.id === residentId)
+  if (idx === -1) return false
+  const target = state.residents[idx]
+
+  for (const loc of state.locations) {
+    if (loc.residentIds) loc.residentIds = loc.residentIds.filter((id) => id !== residentId)
+  }
+  for (const srv of state.services) {
+    srv.employeeIds = srv.employeeIds.filter((id) => id !== residentId)
+    if (srv.ownerId === residentId) srv.ownerId = null
+  }
+  for (const r of state.residents) {
+    if (r.partnerId === residentId) {
+      r.partnerId = null
+      r.isMarried = false
+    }
+    delete r.relationships[residentId]
+  }
+  if (state.juntaPresidentId === residentId) state.juntaPresidentId = null
+  state.residents.splice(idx, 1)
+
+  addDiaryEntry(state, {
+    category: 'evolucao',
+    title: `${target.name} partiu de ${state.villageName}`,
+    text: `${target.name} foi removido da população ativa da aldeia.`,
+    isMilestone: true,
+  })
+  return true
+}
+
 function findHeir(state: WorldState, r: Resident): Resident | null {
   const living = state.residents.filter((x) => x.alive && !x.emigrated && x.id !== r.id)
   if (r.partnerId) {
@@ -389,17 +569,15 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   r.alive = false
   r.deathYear = state.clock.year
   r.deathCause = cause
-  r.currentAction = 'Falecido(a)'
+  r.currentAction = g(r, 'Falecido', 'Falecida')
   r.statusIcon = 'none'
   r.locationId = 'cemiterio'
 
-  // Libertar casa
   const home = state.locations.find((l) => l.id === r.homeId)
   if (home?.residentIds) {
     home.residentIds = home.residentIds.filter((id) => id !== r.id)
   }
 
-  // Herança de dinheiro e negócio
   const heir = findHeir(state, r)
   let inheritanceText = ''
   if (heir && r.money > 0) {
@@ -424,7 +602,6 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
     }
   }
 
-  // Libertar cônjuge e iniciar luto em familiares e amigos
   if (r.partnerId) {
     const partner = state.residents.find((x) => x.id === r.partnerId)
     if (partner) {

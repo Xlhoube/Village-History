@@ -8,12 +8,12 @@ import {
   Pause,
   Play,
   Settings,
+  Sparkles,
   Sun,
   Thermometer,
   Upload,
   Waves,
 } from 'lucide-react'
-import { useRef } from 'react'
 import { DAY_PHASE_LABELS, formatDateShort, formatHour, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { SimSpeed, WorldState } from '../types/simulation'
@@ -24,8 +24,9 @@ interface TopBarProps {
   onSpeedChange: (speed: SimSpeed) => void
   onStepHours: (hours: number) => void
   onExport: () => void
-  onImport: (file: File) => void
+  onOpenImport: () => void
   onOpenConfig: () => void
+  onOpenDestiny: () => void
 }
 
 function WeatherIcon({ condition }: { condition: WorldState['weather']['condition'] }) {
@@ -53,41 +54,55 @@ export function TopBar({
   onSpeedChange,
   onStepHours,
   onExport,
-  onImport,
+  onOpenImport,
   onOpenConfig,
+  onOpenDestiny,
 }: TopBarProps) {
-  const fileRef = useRef<HTMLInputElement>(null)
   const { clock, weather } = world
+  const timeModeLabel =
+    world.config.timeMode === 'real_24x'
+      ? '1h=1d'
+      : world.config.timeMode === 'real_1x'
+        ? '1:1'
+        : 'Teste'
 
   return (
     <header className="topbar">
-      <div className="brand-group">
-        <div className="brand-mark" aria-hidden="true">
-          <Waves size={20} />
+      <div className="brand-row">
+        <div className="brand-group">
+          <div className="brand-mark" aria-hidden="true">
+            <Waves size={18} />
+          </div>
+          <div>
+            <h1 className="brand-title">{world.villageName}</h1>
+            <div className="brand-subtitle">
+              Aldeia Viva · {timeModeLabel}
+              {weather.source === 'open-meteo' ? ' · Tempo real' : ' · Simulado'}
+            </div>
+          </div>
         </div>
-        <div>
-          <h1 className="brand-title">Aldeia Viva</h1>
-          <div className="brand-subtitle">Valadares, Vila Nova de Gaia</div>
-        </div>
-      </div>
 
-      <div className="status-strip">
-        <span className="metric-chip mono" title="Relógio e data simulada">
-          {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · {formatHour(clock.hour)}
-        </span>
-        <span className="metric-chip" title="Estação e fase do dia">
-          {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
-        </span>
-        <span className="metric-chip" title={`Vento: ${Math.round(weather.windKmh)} km/h`}>
-          <WeatherIcon condition={weather.condition} />
-          {WEATHER_LABELS[weather.condition]} · {Math.round(weather.temperature)}°C
-        </span>
-        {clock.activeHoliday && (
-          <span className="metric-chip holiday">
-            {clock.activeHoliday}
-            {clock.holidayPostponed ? ' (adiada)' : ''}
+        <div className="status-strip">
+          <span className="metric-chip mono" title="Relógio e data simulada">
+            {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · {formatHour(clock.hour)}
           </span>
-        )}
+          <span className="metric-chip hide-xs" title="Estação e fase do dia">
+            {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
+          </span>
+          <span
+            className="metric-chip"
+            title={`Vento: ${Math.round(weather.windKmh)} km/h · Fonte: ${weather.source === 'open-meteo' ? 'Open-Meteo' : 'Simulado'}`}
+          >
+            <WeatherIcon condition={weather.condition} />
+            {WEATHER_LABELS[weather.condition]} · {Math.round(weather.temperature)}°C
+          </span>
+          {clock.activeHoliday && (
+            <span className="metric-chip holiday">
+              {clock.activeHoliday}
+              {clock.holidayPostponed ? ' (adiada)' : ''}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="controls-group">
@@ -101,7 +116,7 @@ export function TopBar({
               onClick={() => onSpeedChange(s)}
               title={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
             >
-              {s === 0 ? <Pause size={13} /> : s === 1 ? <Play size={13} /> : <FastForward size={13} />}
+              {s === 0 ? <Pause size={12} /> : s === 1 ? <Play size={12} /> : <FastForward size={12} />}
               {s === 0 ? 'Pausa' : `${s}x`}
             </button>
           ))}
@@ -113,35 +128,25 @@ export function TopBar({
         <button id="step-1d-btn" type="button" className="btn" onClick={() => onStepHours(24)}>
           +1 dia
         </button>
-        <button id="step-1w-btn" type="button" className="btn" onClick={() => onStepHours(24 * 7)}>
+        <button id="step-1w-btn" type="button" className="btn hide-xs" onClick={() => onStepHours(24 * 7)}>
           +1 sem
         </button>
 
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenDestiny} title="Mão do Destino">
+          <Sparkles size={13} />
+          <span>Destino ({world.destiny.points})</span>
+        </button>
         <button id="export-btn" type="button" className="btn" onClick={onExport} title="Exportar JSON">
-          <Download size={14} />
+          <Download size={13} />
+          <span className="btn-label">Exportar</span>
         </button>
-        <button
-          id="import-btn"
-          type="button"
-          className="btn"
-          onClick={() => fileRef.current?.click()}
-          title="Importar JSON"
-        >
-          <Upload size={14} />
+        <button id="import-btn" type="button" className="btn" onClick={onOpenImport} title="Importar JSON">
+          <Upload size={13} />
+          <span className="btn-label">Importar</span>
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) onImport(file)
-            e.target.value = ''
-          }}
-        />
         <button id="config-btn" type="button" className="btn" onClick={onOpenConfig} title="Definições e reiniciar">
-          <Settings size={14} />
+          <Settings size={13} />
+          <span className="btn-label">Definições</span>
         </button>
       </div>
     </header>

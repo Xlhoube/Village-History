@@ -1,4 +1,5 @@
 // Sistema de meteorologia dinâmica costeira (Valadares / Vila Nova de Gaia)
+// Usado inicialmente e como fallback suave quando Open-Meteo não está disponível.
 
 import type { Season, SimClock, WeatherCondition, WeatherState, WorldState } from '../types/simulation'
 import { clamp, nextFloat, nextInt, weightedPick } from './prng'
@@ -13,7 +14,6 @@ export const WEATHER_LABELS: Record<WeatherCondition, string> = {
   onda_frio: 'Onda de frio',
 }
 
-/** Temperaturas base sazonais típicas da costa de Vila Nova de Gaia (°C) */
 const SEASON_TEMP_RANGE: Record<Season, { min: number; max: number }> = {
   primavera: { min: 11, max: 21 },
   verao: { min: 16, max: 28 },
@@ -21,7 +21,6 @@ const SEASON_TEMP_RANGE: Record<Season, { min: number; max: number }> = {
   inverno: { min: 7, max: 14 },
 }
 
-/** Pesos das condições meteorológicas por estação */
 const SEASON_WEATHER_WEIGHTS: Record<Season, { item: WeatherCondition; weight: number }[]> = {
   primavera: [
     { item: 'sol', weight: 38 },
@@ -33,7 +32,7 @@ const SEASON_WEATHER_WEIGHTS: Record<Season, { item: WeatherCondition; weight: n
   verao: [
     { item: 'sol', weight: 56 },
     { item: 'nublado', weight: 14 },
-    { item: 'nevoeiro', weight: 14 }, // Nortada / nevoeiro costeiro
+    { item: 'nevoeiro', weight: 14 },
     { item: 'onda_calor', weight: 10 },
     { item: 'chuva', weight: 5 },
     { item: 'temporal', weight: 1 },
@@ -62,7 +61,16 @@ export function computeWeatherModifiers(
   windKmh: number
 ): Omit<
   WeatherState,
-  'condition' | 'temperature' | 'windKmh' | 'rainIntensity' | 'fogIntensity' | 'durationLeft'
+  | 'condition'
+  | 'temperature'
+  | 'windKmh'
+  | 'rainIntensity'
+  | 'fogIntensity'
+  | 'durationLeft'
+  | 'source'
+  | 'lastFetchedMs'
+  | 'realSunriseHour'
+  | 'realSunsetHour'
 > {
   let beachPenalty = 0
   let cafeBonus = 0
@@ -73,7 +81,7 @@ export function computeWeatherModifiers(
 
   switch (condition) {
     case 'sol':
-      beachPenalty = temperature >= 20 ? -25 : -10 // valor negativo = incentiva praia
+      beachPenalty = temperature >= 20 ? -25 : -10
       cafeBonus = temperature >= 24 ? 10 : 5
       fishingMultiplier = 1.15
       illnessRiskMultiplier = 0.85
@@ -109,7 +117,7 @@ export function computeWeatherModifiers(
       isSevereStorm = true
       break
     case 'onda_calor':
-      beachPenalty = -18 // muitos procuram o mar
+      beachPenalty = -18
       cafeBonus = 15
       fishingMultiplier = 0.9
       illnessRiskMultiplier = 1.4
@@ -139,7 +147,6 @@ export function computeWeatherModifiers(
   }
 }
 
-/** Calcula temperatura realista em função da estação, hora e condição */
 function computeTemperature(
   season: Season,
   hour: number,
@@ -147,7 +154,6 @@ function computeTemperature(
   jitter: number
 ): number {
   const range = SEASON_TEMP_RANGE[season]
-  // Pico de calor pelas 15:00, mínimo pelas 05:00
   const curve = Math.sin(((hour - 9) / 24) * Math.PI * 2) * 0.5 + 0.5
   let temp = range.min + (range.max - range.min) * curve + jitter
 
@@ -161,7 +167,6 @@ function computeTemperature(
   return Math.round(clamp(temp, -1, 41) * 10) / 10
 }
 
-/** Gera intensidade de vento/chuva/nevoeiro coerente com a condição */
 function conditionMetrics(
   state: Pick<WorldState, 'rngState'>,
   condition: WeatherCondition
@@ -192,9 +197,9 @@ function conditionMetrics(
   }
 }
 
-/** Cria o estado meteorológico inicial agradável de Primavera */
+/** Cria o estado meteorológico inicial */
 export function createInitialWeather(clock: SimClock): WeatherState {
-  const condition: WeatherCondition = 'sol'
+  const condition: WeatherCondition = clock.season === 'inverno' ? 'nublado' : 'sol'
   const temperature = computeTemperature(clock.season, clock.hour, condition, 0.5)
   const windKmh = 12
   return {
@@ -202,42 +207,55 @@ export function createInitialWeather(clock: SimClock): WeatherState {
     temperature,
     windKmh,
     rainIntensity: 0,
-    fogIntensity: 0,
+    fogIntensity: condition === 'nublado' ? 0.06 : 0,
     durationLeft: 9,
+    source: 'simulado',
+    lastFetchedMs: null,
+    realSunriseHour: null,
+    realSunsetHour: null,
     ...computeWeatherModifiers(condition, temperature, windKmh),
   }
 }
 
-/** Atualiza o tempo em cada tick horário */
+/** Atualiza o tempo em cada tick horário (respeitando leitura Open-Meteo recente se existir) */
 export function stepWeather(state: WorldState): { changed: boolean; condition: WeatherCondition } {
   const weather = state.weather
   const prevCondition = weather.condition
-  weather.durationLeft -= 1
 
+  // Se houver leitura real muito recente (< 45 min reais), manter a condição real mas ajustar ligeiramente vento/temperatura se o relógio simulado avançar muito
+  const isFreshReal =
+    weather.source === 'open-meteo' &&
+    weather.lastFetchedMs !== null &&
+    Date.now() - weather.lastFetchedMs < 45 * 60 * 1000
+
+  weather.durationLeft -= 1
   let changed = false
-  if (weather.durationLeft <= 0) {
+
+  if (!isFreshReal && weather.durationLeft <= 0) {
+    // Se a leitura real expirou, voltar suavemente para modo simulado
+    weather.source = 'simulado'
     const nextCond = weightedPick(state, SEASON_WEATHER_WEIGHTS[state.clock.season])
     weather.condition = nextCond
     weather.durationLeft =
       nextCond === 'temporal'
-        ? nextInt(state, 3, 7)
+        ? nextInt(state, 4, 8)
         : nextCond === 'onda_calor' || nextCond === 'onda_frio'
           ? nextInt(state, 14, 30)
-          : nextInt(state, 5, 16)
+          : nextInt(state, 6, 16)
     const metrics = conditionMetrics(state, nextCond)
-    weather.windKmh = metrics.windKmh
+    weather.windKmh = Math.round(weather.windKmh * 0.4 + metrics.windKmh * 0.6)
     weather.rainIntensity = metrics.rainIntensity
     weather.fogIntensity = metrics.fogIntensity
     changed = nextCond !== prevCondition
   } else {
-    // Pequena variação orgânica do vento
-    weather.windKmh = clamp(weather.windKmh + nextInt(state, -3, 3), 2, 78)
+    weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 78)
   }
 
-  const jitter = (nextFloat(state) - 0.5) * 1.4
-  const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter)
-  // Transição suave para evitar saltos térmicos bruscos
-  weather.temperature = Math.round((weather.temperature * 0.65 + targetTemp * 0.35) * 10) / 10
+  if (!isFreshReal) {
+    const jitter = (nextFloat(state) - 0.5) * 1.4
+    const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter)
+    weather.temperature = Math.round((weather.temperature * 0.72 + targetTemp * 0.28) * 10) / 10
+  }
 
   const mods = computeWeatherModifiers(weather.condition, weather.temperature, weather.windKmh)
   weather.beachPenalty = mods.beachPenalty

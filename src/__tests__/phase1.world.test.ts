@@ -14,8 +14,8 @@ describe('Fase 1 — Mundo, Relógio, Calendário e Meteorologia', () => {
     expect(clock.activeHoliday).toBe('Dia do Trabalhador')
     expect(getSeason(6, 24)).toBe('verao')
     expect(getSeason(12, 25)).toBe('inverno')
-    expect(getHolidayInfo(24, 6)?.name).toBe('Festa de São João')
-    expect(getHolidayInfo(15, 8)?.name).toBe('Festas de Valadares')
+    expect(getHolidayInfo(24, 6)?.name).toBe('Festa de São João (Gaia)')
+    expect(getHolidayInfo(15, 8)?.name).toBe('Assunção / Festas de Valadares')
 
     // Avançar 24h muda o dia
     for (let i = 0; i < 24; i++) {
@@ -40,7 +40,7 @@ describe('Fase 1 — Mundo, Relógio, Calendário e Meteorologia', () => {
     clock.hour = 9
     clock.holidayPostponed = false
     const res = advanceClock(clock, true)
-    expect(clock.activeHoliday).toBe('Festa de São João')
+    expect(clock.activeHoliday).toBe('Festa de São João (Gaia)')
     expect(clock.holidayPostponed).toBe(true)
     expect(res.holidayPostponedNow).toBe(true)
   })
@@ -49,11 +49,15 @@ describe('Fase 1 — Mundo, Relógio, Calendário e Meteorologia', () => {
     const clock = createInitialClock()
     const weather = createInitialWeather(clock)
     const { locations, edges } = createInitialLocations()
-    const fakeState = {
-      version: 1,
+    const fakeState: WorldState = {
+      version: 2,
+      villageName: 'Valadares',
       seed: 42,
       rngState: 42,
       config: DEFAULT_CONFIG,
+      isPaused: false,
+      speed: 1,
+      lastRealTimestampMs: 0,
       clock,
       weather,
       mapWidth: MAP_WIDTH,
@@ -66,13 +70,17 @@ describe('Fase 1 — Mundo, Relógio, Calendário e Meteorologia', () => {
       rumors: [],
       activeEvents: [],
       diary: [],
+      dailySummaries: [],
+      newspapers: [],
+      photos: [],
+      destiny: { points: 2, maxPoints: 3, lastRegenRealMs: 0, cooldownUntilRealMs: 0, totalInterventions: 0 },
       statsHistory: [],
       juntaPresidentId: null,
-      counters: { diary: 0, memory: 0, dialogue: 0, rumor: 0, event: 0, house: 7, resident: 0, service: 0 },
+      counters: { diary: 0, memory: 0, dialogue: 0, rumor: 0, event: 0, house: 7, resident: 0, service: 0, summary: 0, newspaper: 0, photo: 0 },
       todayCashCirculation: 0,
       lastStatsDayKey: '',
       recentNews: [],
-    } as WorldState
+    }
 
     const seenConditions = new Set<string>()
     for (let i = 0; i < 24 * 365; i++) {

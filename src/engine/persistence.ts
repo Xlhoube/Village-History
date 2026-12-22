@@ -1,8 +1,8 @@
-// Persistência local em IndexedDB (via idb) com fallback automático para localStorage e Exportar/Importar JSON
+// Persistência local fiável: IndexedDB (idb) + espelho síncrono localStorage + migração v1→v2 + Exportar/Importar JSON
 
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
-import { WORLD_SCHEMA_VERSION } from './config'
+import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, WORLD_SCHEMA_VERSION } from './config'
 
 const DB_NAME = 'aldeia-viva-db'
 const STORE_NAME = 'worlds'
@@ -34,41 +34,126 @@ export function isValidWorldState(data: unknown): data is WorldState {
   )
 }
 
-/** Guarda o estado da aldeia no IndexedDB (ou localStorage como fallback) */
+/** Migra saves v1 para o esquema v2 sem perder nenhum dado existente */
+export function migrateWorldState(raw: WorldState): WorldState {
+  const now = Date.now()
+  const config = {
+    ...DEFAULT_CONFIG,
+    ...raw.config,
+    weatherLocation: raw.config?.weatherLocation ?? { ...DEFAULT_CONFIG.weatherLocation },
+  }
+  const weather = {
+    ...raw.weather,
+    source: raw.weather.source ?? 'simulado',
+    lastFetchedMs: raw.weather.lastFetchedMs ?? null,
+    realSunriseHour: raw.weather.realSunriseHour ?? null,
+    realSunsetHour: raw.weather.realSunsetHour ?? null,
+  }
+  const clock = {
+    ...raw.clock,
+    holidayDecoration: raw.clock.holidayDecoration ?? null,
+  }
+  const residents = raw.residents.map((r) => ({
+    ...r,
+    isClergy: r.isClergy ?? r.id === 'res_12',
+  }))
+
+  return {
+    ...raw,
+    version: WORLD_SCHEMA_VERSION,
+    villageName: raw.villageName ?? DEFAULT_VILLAGE_NAME,
+    config,
+    clock,
+    weather,
+    residents,
+    isPaused: raw.isPaused ?? false,
+    speed: raw.speed ?? 1,
+    lastRealTimestampMs: raw.lastRealTimestampMs ?? now,
+    dailySummaries: Array.isArray(raw.dailySummaries) ? raw.dailySummaries : [],
+    newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
+    photos: Array.isArray(raw.photos) ? raw.photos : [],
+    destiny: raw.destiny ?? {
+      points: 2,
+      maxPoints: 3,
+      lastRegenRealMs: now,
+      cooldownUntilRealMs: 0,
+      totalInterventions: 0,
+    },
+    counters: {
+      diary: raw.counters?.diary ?? 0,
+      memory: raw.counters?.memory ?? 0,
+      dialogue: raw.counters?.dialogue ?? 0,
+      rumor: raw.counters?.rumor ?? 0,
+      event: raw.counters?.event ?? 0,
+      house: raw.counters?.house ?? 7,
+      resident: raw.counters?.resident ?? residents.length,
+      service: raw.counters?.service ?? raw.services.length,
+      summary: raw.counters?.summary ?? 0,
+      newspaper: raw.counters?.newspaper ?? 0,
+      photo: raw.counters?.photo ?? 0,
+    },
+  }
+}
+
+/** Gravação síncrona de emergência em localStorage (usada no beforeunload/visibilitychange) */
+export function saveWorldSync(state: WorldState): void {
+  try {
+    // Remover dataUrls pesados apenas no espelho síncrono se ultrapassar quota
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    try {
+      const lighter: WorldState = { ...state, photos: state.photos.slice(0, 5) }
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(lighter))
+    } catch {
+      // Ignorar se localStorage estiver bloqueado ou cheio
+    }
+  }
+}
+
+/** Guarda o estado exato da aldeia no IndexedDB e espelho localStorage */
 export async function saveWorld(state: WorldState): Promise<void> {
   try {
     const db = await getDb()
     await db.put(STORE_NAME, state, ACTIVE_KEY)
-    return
   } catch {
-    // Fallback para localStorage
+    // Fallback segue para localStorage
   }
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Ignorar se o armazenamento estiver cheio ou indisponível
-  }
+  saveWorldSync(state)
 }
 
-/** Carrega o último estado guardado da aldeia */
+/** Carrega o estado mais recente (compara timestamp entre IndexedDB e localStorage para evitar rollback!) */
 export async function loadWorld(): Promise<WorldState | null> {
+  let idbState: WorldState | null = null
+  let lsState: WorldState | null = null
+
   try {
     const db = await getDb()
     const saved = await db.get(STORE_NAME, ACTIVE_KEY)
-    if (isValidWorldState(saved)) return saved
+    if (isValidWorldState(saved)) idbState = migrateWorldState(saved)
   } catch {
     // Tentar localStorage
   }
+
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (isValidWorldState(parsed)) return parsed
+      if (isValidWorldState(parsed)) lsState = migrateWorldState(parsed)
     }
   } catch {
-    return null
+    // Ignorar parse inválido
   }
-  return null
+
+  if (idbState && lsState) {
+    // Escolher sempre o estado com mais progresso simulado ou timestamp real mais recente
+    const idbScore = idbState.clock.totalTicks * 1e6 + (idbState.lastRealTimestampMs % 1e6)
+    const lsScore = lsState.clock.totalTicks * 1e6 + (lsState.lastRealTimestampMs % 1e6)
+    if (lsState.clock.totalTicks > idbState.clock.totalTicks) return lsState
+    if (idbState.clock.totalTicks > lsState.clock.totalTicks) return idbState
+    return lsScore >= idbScore ? lsState : idbState
+  }
+
+  return idbState ?? lsState
 }
 
 /** Remove o estado guardado */
@@ -89,22 +174,25 @@ export async function clearSavedWorld(): Promise<void> {
 /** Exporta o estado completo para ficheiro JSON */
 export function exportWorldJson(state: WorldState): void {
   const payload = { ...state, version: WORLD_SCHEMA_VERSION }
+  const safeName = state.villageName.toLowerCase().replace(/[^a-z0-9]+/gi, '-')
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `aldeia-viva-valadares-${state.clock.year}-${String(state.clock.month).padStart(2, '0')}.json`
+  link.download = `aldeia-viva-${safeName}-${state.clock.year}-${String(state.clock.month).padStart(2, '0')}-${String(state.clock.day).padStart(2, '0')}.json`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
 }
 
-/** Importa um estado completo a partir de uma string JSON */
+/** Importa e migra um estado completo a partir de uma string JSON */
 export function parseWorldJson(jsonText: string): WorldState {
   const parsed = JSON.parse(jsonText)
   if (!isValidWorldState(parsed)) {
-    throw new Error('O ficheiro JSON não corresponde a um save válido da Aldeia Viva.')
+    throw new Error(
+      'Formato inválido: o ficheiro precisa de conter clock, weather, locations, services, residents, diary e config.'
+    )
   }
-  return parsed
+  return migrateWorldState(parsed)
 }

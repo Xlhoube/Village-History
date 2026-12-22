@@ -1,13 +1,18 @@
-import { X } from 'lucide-react'
+import { Check, Crosshair, Pencil, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
 import { TEMPERAMENT_LABELS } from '../agents/personality'
 import type { Resident, WorldState } from '../types/simulation'
 
 interface ResidentInspectorProps {
   resident: Resident
   world: WorldState
+  isFollowing: boolean
   onClose: () => void
+  onToggleFollow: () => void
   onSelectResident: (id: string) => void
   onSelectLocation: (id: string) => void
+  onRename: (id: string, firstName: string, lastName: string) => void
+  onRemove: (id: string) => void
 }
 
 const FAMILY_ROLE_LABELS: Record<string, string> = {
@@ -30,10 +35,19 @@ function barColor(value: number): string {
 export function ResidentInspector({
   resident,
   world,
+  isFollowing,
   onClose,
+  onToggleFollow,
   onSelectResident,
   onSelectLocation,
+  onRename,
+  onRemove,
 }: ResidentInspectorProps) {
+  const [editingName, setEditingName] = useState(false)
+  const [firstName, setFirstName] = useState(resident.firstName)
+  const [lastName, setLastName] = useState(resident.lastName)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+
   const home = world.locations.find((l) => l.id === resident.homeId)
   const workplace = world.services.find((s) => s.id === resident.workplaceServiceId)
   const loc = world.locations.find((l) => l.id === resident.locationId)
@@ -47,7 +61,7 @@ export function ResidentInspector({
       const scoreB = Math.abs(b.rel.friendship) + b.rel.romance * 1.5 + b.rel.rivalry + (b.rel.familyRole ? 80 : 0)
       return scoreB - scoreA
     })
-    .slice(0, 7)
+    .slice(0, 8)
 
   const needsList: [string, number][] = [
     ['Fome', resident.needs.fome],
@@ -71,15 +85,52 @@ export function ResidentInspector({
   return (
     <aside className="side-panel" id="resident-inspector">
       <div className="panel-header">
-        <div>
-          <h2 className="panel-title">{resident.name}</h2>
+        <div style={{ flex: 1 }}>
+          {editingName ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  className="input"
+                  style={{ width: '50%', padding: '4px 7px' }}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="Nome"
+                />
+                <input
+                  className="input"
+                  style={{ width: '50%', padding: '4px 7px' }}
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Apelido"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    onRename(resident.id, firstName, lastName)
+                    setEditingName(false)
+                  }}
+                >
+                  <Check size={13} /> Guardar
+                </button>
+                <button type="button" className="btn" onClick={() => setEditingName(false)}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <h2 className="panel-title">{resident.name}</h2>
+          )}
           <div className="panel-subtitle">
             {resident.age} anos · {resident.profession}
-            {!resident.alive && ` · Falecido(a) (${resident.deathYear})`}
+            {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
             <span className="badge blue">{TEMPERAMENT_LABELS[resident.temperament]}</span>
             <span className="badge">Humor: {Math.round(resident.mood)}</span>
+            {resident.isClergy && <span className="badge">Clero</span>}
             {resident.isSick && <span className="badge closed">Doente</span>}
             {resident.griefTicksLeft > 0 && <span className="badge warm">Em luto</span>}
             {resident.pregnancy && <span className="badge warm">Grávida ({resident.pregnancy.monthsRemaining}m)</span>}
@@ -89,6 +140,45 @@ export function ResidentInspector({
         <button type="button" className="zoom-btn" onClick={onClose} title="Fechar ficha">
           <X size={15} />
         </button>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+        {resident.alive && (
+          <button
+            type="button"
+            className={`btn ${isFollowing ? 'primary' : ''}`}
+            onClick={onToggleFollow}
+          >
+            <Crosshair size={13} /> {isFollowing ? 'A seguir' : 'Seguir'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setFirstName(resident.firstName)
+            setLastName(resident.lastName)
+            setEditingName(true)
+          }}
+        >
+          <Pencil size={13} /> Renomear
+        </button>
+        {!confirmRemove ? (
+          <button type="button" className="btn danger" onClick={() => setConfirmRemove(true)}>
+            <Trash2 size={13} /> Remover
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => {
+              onRemove(resident.id)
+              onClose()
+            }}
+          >
+            Confirmar remoção
+          </button>
+        )}
       </div>
 
       <div className="info-grid">
@@ -177,7 +267,11 @@ export function ResidentInspector({
         >
           <div>
             <strong>{other?.firstName}</strong>
-            {rel.familyRole && <span className="badge blue" style={{ marginLeft: 6 }}>{FAMILY_ROLE_LABELS[rel.familyRole] ?? rel.familyRole}</span>}
+            {rel.familyRole && (
+              <span className="badge blue" style={{ marginLeft: 6 }}>
+                {FAMILY_ROLE_LABELS[rel.familyRole] ?? rel.familyRole}
+              </span>
+            )}
             {!other?.alive && <span className="badge" style={{ marginLeft: 6 }}>†</span>}
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
@@ -190,7 +284,7 @@ export function ResidentInspector({
       {resident.memories.length === 0 ? (
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ainda sem memórias registadas.</div>
       ) : (
-        resident.memories.slice(0, 8).map((m) => (
+        resident.memories.slice(0, 10).map((m) => (
           <div key={m.id} className={`memory-item ${m.valence >= 2 ? 'pos' : m.valence <= -2 ? 'neg' : ''}`}>
             <div>{m.summary}</div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>

@@ -45,6 +45,7 @@ export class VillageCanvasController {
   public offsetY = 0
   private selectedResidentId: string | null = null
   private selectedLocationId: string | null = null
+  private followResidentId: string | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -81,12 +82,33 @@ export class VillageCanvasController {
     this.selectedLocationId = locationId
   }
 
+  setFollowResident(residentId: string | null): void {
+    this.followResidentId = residentId
+  }
+
+  /** Captura uma miniatura JPEG leve do mapa para o álbum "Foto do Dia" */
+  captureThumbnail(): string | null {
+    try {
+      const thumb = document.createElement('canvas')
+      thumb.width = 320
+      thumb.height = 210
+      const tctx = thumb.getContext('2d')
+      if (!tctx) return null
+      tctx.fillStyle = '#2d6a87'
+      tctx.fillRect(0, 0, thumb.width, thumb.height)
+      tctx.drawImage(this.canvas, 0, 0, thumb.width, thumb.height)
+      return thumb.toDataURL('image/jpeg', 0.55)
+    } catch {
+      return null
+    }
+  }
+
   fitToViewport(width: number, height: number): void {
     if (!this.world) return
     const mapPxW = this.world.mapWidth * TILE_SIZE
     const mapPxH = this.world.mapHeight * TILE_SIZE
     const fitScale = Math.min(width / mapPxW, height / mapPxH)
-    this.scale = Math.max(0.55, Math.min(1.6, fitScale * 0.98))
+    this.scale = Math.max(0.52, Math.min(1.85, fitScale * 1.0))
     this.offsetX = (width - mapPxW * this.scale) / 2
     this.offsetY = (height - mapPxH * this.scale) / 2
   }
@@ -153,9 +175,29 @@ export class VillageCanvasController {
 
     ctx.save()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    // Fundo do Atlântico ao redor
-    ctx.fillStyle = '#2d6a87'
-    ctx.fillRect(0, 0, cssW, cssH)
+    // Fundo harmonioso (mar a oeste / campo a este) sem barras escuras agressivas
+    ctx.fillStyle = '#317691'
+    ctx.fillRect(0, 0, cssW / 2, cssH)
+    ctx.fillStyle =
+      world.clock.season === 'verao'
+        ? '#9db071'
+        : world.clock.season === 'outono'
+          ? '#a3a56d'
+          : world.clock.season === 'inverno'
+            ? '#7f9a78'
+            : '#8db379'
+    ctx.fillRect(cssW / 2, 0, cssW / 2 + 2, cssH)
+
+    // Seguir residente suavemente (sem nunca alterar o zoom!)
+    if (this.followResidentId) {
+      const targetVis = this.visualAgents.get(this.followResidentId)
+      if (targetVis) {
+        const desiredX = cssW / 2 - targetVis.x * this.scale
+        const desiredY = cssH / 2 - targetVis.y * this.scale
+        this.offsetX += (desiredX - this.offsetX) * Math.min(1, dt * 6)
+        this.offsetY += (desiredY - this.offsetY) * Math.min(1, dt * 6)
+      }
+    }
 
     ctx.translate(this.offsetX, this.offsetY)
     ctx.scale(this.scale, this.scale)
@@ -330,13 +372,44 @@ export class VillageCanvasController {
       ctx.beginPath()
       ctx.arc(x + w / 2, y + h / 2, 12, 0, Math.PI * 2)
       ctx.fill()
-      // Bandeirinhas em dias de festa ou S. João!
+      // Decorações sazonais e feriados reais portugueses
       if (world.clock.activeHoliday && !world.clock.holidayPostponed) {
-        const colors = ['#e11d48', '#f59e0b', '#2563eb', '#10b981']
+        const deco = world.clock.holidayDecoration
+        const colors =
+          deco === 'natal'
+            ? ['#b91c1c', '#15803d', '#facc15', '#ffffff']
+            : deco === 'carnaval'
+              ? ['#ec4899', '#f59e0b', '#3b82f6', '#10b981']
+              : deco === 'pascoa'
+                ? ['#f9a8d4', '#fde047', '#a7f3d0', '#c4b5fd']
+                : ['#e11d48', '#f59e0b', '#2563eb', '#10b981']
         for (let bx = x + 6; bx < x + w - 8; bx += 12) {
-          ctx.fillStyle = colors[(bx / 12) % colors.length | 0]
+          ctx.fillStyle = colors[((bx / 12) | 0) % colors.length]
           ctx.fillRect(bx, y + 6, 7, 7)
           ctx.fillRect(bx, y + h - 13, 7, 7)
+        }
+        // Árvore de Natal pixel-art na praça em Dezembro/Natal
+        if (deco === 'natal') {
+          const tx = x + w - 22
+          const ty = y + h / 2
+          ctx.fillStyle = '#5c4033'
+          ctx.fillRect(tx - 2, ty + 8, 5, 7)
+          ctx.fillStyle = '#14532d'
+          ctx.fillRect(tx - 10, ty, 20, 9)
+          ctx.fillRect(tx - 7, ty - 8, 14, 9)
+          ctx.fillRect(tx - 4, ty - 14, 8, 7)
+          ctx.fillStyle = '#facc15'
+          ctx.fillRect(tx - 2, ty - 17, 4, 4)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(tx - 5, ty + 2, 3, 3)
+          ctx.fillRect(tx + 3, ty - 4, 3, 3)
+        }
+        // Balões de São João
+        if (deco === 'sao_joao' || deco === 'ano_novo') {
+          ctx.fillStyle = '#fbbf24'
+          ctx.fillRect(x + 14, y + 18, 8, 10)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(x + w - 24, y + 16, 8, 10)
         }
       }
       if (lightsOn) {

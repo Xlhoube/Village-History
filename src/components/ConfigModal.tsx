@@ -1,28 +1,146 @@
-import { RotateCcw, X } from 'lucide-react'
+import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useState } from 'react'
-import type { SimulationConfig } from '../types/simulation'
+import type { SimulationConfig, TimeMode, WorldState } from '../types/simulation'
 
 interface ConfigModalProps {
-  config: SimulationConfig
-  onApply: (config: SimulationConfig) => void
-  onResetWorld: (config: SimulationConfig) => void
+  world: WorldState
+  onApply: (config: SimulationConfig, villageName: string) => void
+  onResetWorld: (config: SimulationConfig, villageName: string) => void
+  onExportBackup: () => void
+  onRefreshWeather: (lat: number, lon: number) => Promise<void>
   onClose: () => void
 }
 
-export function ConfigModal({ config, onApply, onResetWorld, onClose }: ConfigModalProps) {
-  const [draft, setDraft] = useState<SimulationConfig>({ ...config })
+export function ConfigModal({
+  world,
+  onApply,
+  onResetWorld,
+  onExportBackup,
+  onRefreshWeather,
+  onClose,
+}: ConfigModalProps) {
+  const [draft, setDraft] = useState<SimulationConfig>({
+    ...world.config,
+    weatherLocation: { ...world.config.weatherLocation },
+  })
+  const [villageName, setVillageName] = useState(world.villageName)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [weatherTesting, setWeatherTesting] = useState(false)
+  const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
+
+  const handleTestWeather = async () => {
+    setWeatherTesting(true)
+    setWeatherMsg(null)
+    try {
+      await onRefreshWeather(draft.weatherLocation.lat, draft.weatherLocation.lon)
+      setWeatherMsg('Meteorologia real atualizada via Open-Meteo!')
+    } catch {
+      setWeatherMsg('Sem ligação à Open-Meteo — a manter meteorologia simulada suave.')
+    } finally {
+      setWeatherTesting(false)
+    }
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Parâmetros da Simulação</h2>
-            <div className="panel-subtitle">Afine velocidades, fertilidade, doenças, rumores e população</div>
+            <h2 className="panel-title">Definições da Aldeia</h2>
+            <div className="panel-subtitle">Nome, ritmo de tempo, meteorologia real e probabilidades</div>
           </div>
           <button type="button" className="zoom-btn" onClick={onClose}>
             <X size={15} />
           </button>
+        </div>
+
+        <div className="form-row">
+          <label htmlFor="cfg-name">Nome da aldeia</label>
+          <input
+            id="cfg-name"
+            className="input"
+            value={villageName}
+            onChange={(e) => setVillageName(e.target.value)}
+          />
+        </div>
+
+        <div className="form-row">
+          <label htmlFor="cfg-time-mode">Modo de tempo</label>
+          <select
+            id="cfg-time-mode"
+            className="select"
+            value={draft.timeMode}
+            onChange={(e) => setDraft({ ...draft, timeMode: e.target.value as TimeMode })}
+          >
+            <option value="real_24x">Acelerado ancorado ao real (1 hora real = 1 dia na aldeia)</option>
+            <option value="real_1x">Tempo real 1:1 (1 hora real = 1 hora na aldeia)</option>
+            <option value="custom">Personalizado / modo teste ({draft.tickIntervalMs}ms por hora)</option>
+          </select>
+        </div>
+
+        {draft.timeMode === 'custom' && (
+          <div className="form-row">
+            <label htmlFor="cfg-tick">Duração de 1 hora simulada (ms a 1x): {draft.tickIntervalMs}ms</label>
+            <input
+              id="cfg-tick"
+              type="range"
+              min={350}
+              max={10000}
+              step={100}
+              value={draft.tickIntervalMs}
+              onChange={(e) => setDraft({ ...draft, tickIntervalMs: Number(e.target.value) })}
+            />
+          </div>
+        )}
+
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>Meteorologia real (Open-Meteo, grátis e sem chave)</div>
+          <div className="form-row" style={{ marginBottom: 8 }}>
+            <label>Localidade</label>
+            <input
+              className="input"
+              value={draft.weatherLocation.name}
+              onChange={(e) =>
+                setDraft({ ...draft, weatherLocation: { ...draft.weatherLocation, name: e.target.value } })
+              }
+            />
+          </div>
+          <div className="info-grid">
+            <div className="form-row" style={{ marginBottom: 4 }}>
+              <label>Latitude</label>
+              <input
+                className="input"
+                type="number"
+                step="0.0001"
+                value={draft.weatherLocation.lat}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    weatherLocation: { ...draft.weatherLocation, lat: Number(e.target.value) },
+                  })
+                }
+              />
+            </div>
+            <div className="form-row" style={{ marginBottom: 4 }}>
+              <label>Longitude</label>
+              <input
+                className="input"
+                type="number"
+                step="0.0001"
+                value={draft.weatherLocation.lon}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    weatherLocation: { ...draft.weatherLocation, lon: Number(e.target.value) },
+                  })
+                }
+              />
+            </div>
+          </div>
+          <button type="button" className="btn" style={{ marginTop: 6 }} onClick={handleTestWeather} disabled={weatherTesting}>
+            <RefreshCw size={13} /> {weatherTesting ? 'A consultar…' : 'Atualizar tempo real agora'}
+          </button>
+          {weatherMsg && <div style={{ fontSize: '0.74rem', marginTop: 6, color: 'var(--text-secondary)' }}>{weatherMsg}</div>}
         </div>
 
         <div className="form-row">
@@ -34,19 +152,6 @@ export function ConfigModal({ config, onApply, onResetWorld, onClose }: ConfigMo
             max={16}
             value={draft.initialResidentCount}
             onChange={(e) => setDraft({ ...draft, initialResidentCount: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-tick">Duração de 1 hora simulada (ms a 1x): {draft.tickIntervalMs}ms</label>
-          <input
-            id="cfg-tick"
-            type="range"
-            min={350}
-            max={3000}
-            step={50}
-            value={draft.tickIntervalMs}
-            onChange={(e) => setDraft({ ...draft, tickIntervalMs: Number(e.target.value) })}
           />
         </div>
 
@@ -64,7 +169,20 @@ export function ConfigModal({ config, onApply, onResetWorld, onClose }: ConfigMo
         </div>
 
         <div className="form-row">
-          <label htmlFor="cfg-event">Probabilidade diária de evento emergente: {Math.round(draft.eventProbability * 100)}%</label>
+          <label htmlFor="cfg-mort">Multiplicador de mortalidade: {draft.mortalityRateMultiplier.toFixed(1)}x</label>
+          <input
+            id="cfg-mort"
+            type="range"
+            min={0.2}
+            max={3.0}
+            step={0.1}
+            value={draft.mortalityRateMultiplier}
+            onChange={(e) => setDraft({ ...draft, mortalityRateMultiplier: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="form-row">
+          <label htmlFor="cfg-event">Probabilidade diária de eventos: {Math.round(draft.eventProbability * 100)}%</label>
           <input
             id="cfg-event"
             type="range"
@@ -77,40 +195,51 @@ export function ConfigModal({ config, onApply, onResetWorld, onClose }: ConfigMo
         </div>
 
         <div className="form-row">
-          <label htmlFor="cfg-rumor">Probabilidade de distorção de rumor: {Math.round(draft.rumorDistortionChance * 100)}%</label>
-          <input
-            id="cfg-rumor"
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={draft.rumorDistortionChance}
-            onChange={(e) => setDraft({ ...draft, rumorDistortionChance: Number(e.target.value) })}
-          />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={Boolean(draft.destinyCooldownDisabled)}
+              onChange={(e) => setDraft({ ...draft, destinyCooldownDisabled: e.target.checked })}
+            />
+            Desativar cooldown da Mão do Destino (apenas para testes)
+          </label>
         </div>
 
-        <div className="form-row">
-          <label htmlFor="cfg-drift">Taxa de deriva de personalidade: {draft.traitDriftRate.toFixed(1)}x</label>
-          <input
-            id="cfg-drift"
-            type="range"
-            min={0.2}
-            max={2.5}
-            step={0.1}
-            value={draft.traitDriftRate}
-            onChange={(e) => setDraft({ ...draft, traitDriftRate: Number(e.target.value) })}
-          />
-        </div>
+        {confirmReset && (
+          <div className="info-box" style={{ background: 'var(--perigo-soft)', borderColor: '#f3c1bd', marginBottom: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--perigo)', marginBottom: 4 }}>
+              Tens a certeza que queres reiniciar a aldeia?
+            </div>
+            <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
+              Todos os residentes, memórias, relações e crónica serão substituídos por uma nova geração. Recomendamos guardar backup primeiro.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className="btn" onClick={onExportBackup}>
+                <Download size={13} /> Exportar backup JSON
+              </button>
+              <button type="button" className="btn danger" onClick={() => onResetWorld(draft, villageName)}>
+                Confirmar reinício total
+              </button>
+              <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
+                Voltar
+              </button>
+            </div>
+          </div>
+        )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-          <button type="button" className="btn danger" onClick={() => onResetWorld(draft)}>
-            <RotateCcw size={14} /> Reiniciar Aldeia
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+          {!confirmReset ? (
+            <button type="button" className="btn danger" onClick={() => setConfirmReset(true)}>
+              <RotateCcw size={14} /> Reiniciar aldeia
+            </button>
+          ) : (
+            <span />
+          )}
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn" onClick={onClose}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" onClick={() => onApply(draft)}>
+            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName)}>
               Aplicar
             </button>
           </div>

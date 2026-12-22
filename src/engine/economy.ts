@@ -1,18 +1,17 @@
-// Motor económico local: horários, abastecimento entre serviços, salários e circulação monetária
+// Motor económico local: horários, feriados reais, abastecimento, salários, ajuste dinâmico de preços e apoios
 
 import type { Resident, Service, WorldState } from '../types/simulation'
 import { addMemory } from '../agents/memory'
+import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
 
-/** Transfere dinheiro de uma entidade para outra e contabiliza na circulação do dia */
 function recordCashFlow(state: WorldState, amount: number): void {
   if (amount > 0) {
     state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100
   }
 }
 
-/** Verifica se há um evento ativo que afete este serviço */
 function getBlockingEvent(state: WorldState, service: Service): string | null {
   for (const ev of state.activeEvents) {
     if (ev.type === 'greve_autocarro' && service.type === 'autocarro') {
@@ -25,7 +24,6 @@ function getBlockingEvent(state: WorldState, service: Service): string | null {
   return null
 }
 
-/** Verifica se existe pelo menos um funcionário ou dono apto a trabalhar */
 function getAvailableStaff(state: WorldState, service: Service): Resident[] {
   const ids = [service.ownerId, ...service.employeeIds].filter((x): x is string => Boolean(x))
   return ids
@@ -33,23 +31,47 @@ function getAvailableStaff(state: WorldState, service: Service): Resident[] {
     .filter((r): r is Resident => Boolean(r && r.alive && !r.emigrated && !r.isSick))
 }
 
-/** Atualiza abertura/fecho, cadeia de abastecimento e pagamentos de um tick horário */
+/** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
 export function stepEconomy(state: WorldState, newDay: boolean): void {
   const { clock, weather, services } = state
   const byId = new Map(services.map((s) => [s.id, s]))
+  const holiday = getHolidayDetails(clock.day, clock.month, clock.year)
 
   if (newDay) {
     for (const s of services) {
       s.dailyRevenue = 0
       s.dailyExpenses = 0
       s.todayCustomerIds = []
+
+      // Ajuste dinâmico suave de preços/apoios para evitar que serviços fiquem presos a 0€
+      if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja'].includes(s.type)) {
+        if (s.cash < 150) {
+          s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, 28) * 10) / 10
+          // Apoio municipal/encomenda extraordinária moderada para manter aldeia funcional
+          if (s.cash < 40) {
+            s.cash += 85
+            recordCashFlow(state, 85)
+          }
+        } else if (s.cash > 4500 && s.serviceFee > 3) {
+          s.serviceFee = Math.round(clamp(s.serviceFee * 0.98, 1.5, 28) * 10) / 10
+        }
+      }
+    }
+
+    // Apoio social / familiar mínimo para que nenhum residente fique preso a 0€ para sempre
+    for (const r of state.residents) {
+      if (!r.alive || r.emigrated || r.lifeStage === 'bebe' || r.lifeStage === 'crianca') continue
+      if (r.money < 45) {
+        r.money = Math.round((r.money + 32) * 100) / 100
+        recordCashFlow(state, 32)
+      }
     }
   }
 
   const touristsBonus = state.activeEvents.some((e) => e.type === 'turistas_verao') ? 1.45 : 1.0
   const fishShortage = state.activeEvents.some((e) => e.type === 'peixe_escasso') ? 0.35 : 1.0
 
-  // 1. Determinar abertura / fecho de cada serviço
+  // 1. Determinar abertura / fecho de cada serviço (com efeitos reais de feriados portugueses)
   for (const service of services) {
     if (service.permanentlyClosed) {
       service.isOpen = false
@@ -69,6 +91,12 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     let reason: string | null = null
     if (!inSchedule) {
       reason = 'Fora de horário'
+    } else if (holiday && service.type === 'escola' && holiday.schoolClosed) {
+      reason = `Feriado: ${holiday.name}`
+    } else if (holiday && service.type === 'oficina_grafica') {
+      reason = `Feriado: ${holiday.name}`
+    } else if (holiday?.isMajorClosure && ['mercado', 'padaria'].includes(service.type)) {
+      reason = `Encerrado no feriado (${holiday.name})`
     } else if (blockingEvent) {
       reason = blockingEvent
     } else if (service.type === 'pesca' && weather.isSevereStorm) {
@@ -82,13 +110,14 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     service.isOpen = reason === null
     service.closedReason = reason
 
-    // Se fechou inesperadamente durante o horário normal, gera notícia para os residentes reagirem
     if (
       inSchedule &&
       wasOpen &&
       !service.isOpen &&
       reason &&
       reason !== 'Fora de horário' &&
+      !reason.startsWith('Feriado:') &&
+      !reason.startsWith('Encerrado no feriado') &&
       clock.hour >= 8 &&
       clock.hour <= 20
     ) {
@@ -99,7 +128,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         residentIds: service.ownerId ? [service.ownerId] : [],
         locationId: service.locationId,
       })
-      // Residentes próximos lembram-se do fecho
       for (const r of state.residents) {
         if (r.alive && !r.emigrated && r.locationId === service.locationId) {
           addMemory(state, r, {
@@ -124,7 +152,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const saude = byId.get('srv_saude')
   const escola = byId.get('srv_escola')
 
-  // Pesca do Zé Manel captura peixe e vende ao mercado/café
   if (pesca && pesca.isOpen && pesca.stock.peixe) {
     const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage)
     pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity)
@@ -147,7 +174,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // Mercado repõe farinha e mantimentos (se o autocarro não estiver de greve, é mais rápido/barato)
   if (mercado && mercado.isOpen && clock.hour === 9) {
     const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes('Greve') ? 0.5 : 1.0
     const farinha = mercado.stock.farinha
@@ -174,7 +200,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // Padaria compra farinha ao mercado e assa pão
   if (padaria && padaria.isOpen && padaria.stock.farinha && padaria.stock.pao) {
     if (padaria.stock.farinha.quantity < 10 && mercado && mercado.stock.farinha && mercado.stock.farinha.quantity >= 8) {
       const qty = 8
@@ -195,7 +220,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // Café repõe refeições comprando peixe/pão quando precisa
   if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
     if (mercado && mercado.stock.peixe && mercado.stock.peixe.quantity >= 3) {
       const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100
@@ -220,7 +244,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     cafe.dailyExpenses += 20
   }
 
-  // Oficina Gráfica recebe encomendas externas de Vila Nova de Gaia / Porto (injeta liquidez na aldeia)
   if (grafica && grafica.isOpen && grafica.stock.papel) {
     if (grafica.stock.papel.quantity < 18 && grafica.cash >= 80) {
       grafica.stock.papel.quantity = clamp(grafica.stock.papel.quantity + 35, 0, grafica.stock.papel.maxQuantity)
@@ -228,7 +251,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       grafica.dailyExpenses += 70
     }
     if (clock.hour === 11 || clock.hour === 16) {
-      const orderValue = Math.round(nextInt(state, 28, 62) * touristsBonus)
+      const orderValue = Math.round(nextInt(state, 32, 68) * touristsBonus)
       grafica.cash += orderValue
       grafica.dailyRevenue += orderValue
       if (grafica.stock.papel.quantity >= 2) grafica.stock.papel.quantity -= 2
@@ -236,7 +259,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // Subsídio municipal suave para Escola e Centro de Saúde (serviços públicos portugueses)
   if (newDay) {
     if (saude) {
       saude.cash += 55
@@ -246,21 +268,16 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       }
     }
     if (escola) escola.cash += 45
-    // Turistas no verão trazem consumo extra ao café e praia
     if (cafe && touristsBonus > 1) {
-      const touristSpend = nextInt(state, 18, 42)
+      const touristSpend = nextInt(state, 20, 48)
       cafe.cash += touristSpend
       cafe.dailyRevenue += touristSpend
       recordCashFlow(state, touristSpend)
     }
-    // Reformas para idosos sem emprego
     for (const r of state.residents) {
       if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) {
         r.money = Math.round((r.money + 24) * 100) / 100
       }
-    }
-    // Rendimento diário modesto para quem trabalha fora (Gaia)
-    for (const r of state.residents) {
       if (r.alive && !r.emigrated && r.workplaceServiceId === 'srv_autocarro' && r.id !== autocarro?.ownerId) {
         r.money = Math.round((r.money + 38) * 100) / 100
         recordCashFlow(state, 38)
@@ -268,16 +285,14 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // 3. Processar compras dos residentes presentes nos serviços e salários dos trabalhadores
+  // 3. Processar compras e salários horários
   for (const resident of state.residents) {
     if (!resident.alive || resident.emigrated) continue
 
-    // Salário por hora de trabalho
     if ((resident.statusIcon === 'working' || resident.statusIcon === 'fishing') && resident.workplaceServiceId) {
       const srv = byId.get(resident.workplaceServiceId)
       if (srv && srv.isOpen) {
         if (srv.ownerId === resident.id) {
-          // Dono retira pequeno pro-labore diário da caixa se houver folga
           const draw = srv.cash > 260 ? 5.5 : 1.5
           if (srv.cash >= draw) {
             srv.cash -= draw
@@ -298,7 +313,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       }
     }
 
-    // Consumo de clientes em serviços abertos
     const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen)
     if (!hereSrv) continue
     if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue
@@ -337,7 +351,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         recordCashFlow(state, item.unitPrice)
       }
     } else if (hereSrv.type === 'centro_saude' && resident.isSick) {
-      // Consulta médica e tratamento
       const fee = Math.min(hereSrv.serviceFee, resident.money)
       resident.money -= fee
       hereSrv.cash += fee
@@ -371,7 +384,6 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
-  // Arredondar saldos para evitar ruído flutuante
   for (const r of state.residents) {
     r.money = Math.max(0, Math.round(r.money * 100) / 100)
   }

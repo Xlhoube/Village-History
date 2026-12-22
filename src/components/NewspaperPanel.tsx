@@ -1,0 +1,54 @@
+import { Newspaper } from 'lucide-react'
+import type { WorldState } from '../types/simulation'
+
+interface NewspaperPanelProps {
+  world: WorldState
+}
+
+export function NewspaperPanel({ world }: NewspaperPanelProps) {
+  if (world.newspapers.length === 0) {
+    return (
+      <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
+        <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
+        <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
+        <p style={{ margin: 0, fontSize: '0.86rem' }}>
+          A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira (ou clique em <strong>+1 sem</strong> para ver já uma edição!).
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {world.newspapers.map((ed) => (
+        <article key={ed.id} className="newspaper-sheet">
+          <header className="newspaper-header">
+            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
+              Edição n.º {ed.editionNumber} · {ed.dateRange}
+            </div>
+            <h2 className="newspaper-masthead">Gazeta de {ed.villageName}</h2>
+          </header>
+
+          <h3 className="newspaper-headline">{ed.leadHeadline}</h3>
+          <p className="newspaper-body">{ed.leadBody}</p>
+
+          <div className="info-grid" style={{ marginTop: 12 }}>
+            <div className="info-box">
+              <div className="info-label">Destaques da semana</div>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                {ed.highlights.map((h, i) => (
+                  <li key={i} style={{ marginBottom: 3 }}>{h}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="info-box">
+              <div className="info-label">Meteorologia & Economia</div>
+              <p style={{ margin: '6px 0 4px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{ed.weatherNote}</p>
+              <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600 }}>{ed.economyNote}</p>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}

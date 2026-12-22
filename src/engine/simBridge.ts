@@ -1,29 +1,41 @@
-// Ponte de comunicação com o Web Worker (com fallback síncrono automático caso Workers falhem)
+// Ponte de comunicação com o Web Worker v2 (com fallback síncrono automático)
 
-import type { SimSpeed, SimulationConfig, WorldState } from '../types/simulation'
-import { createInitialWorld, stepTick, stepTicks } from './simulation'
+import type {
+  AwaySummary,
+  DestinyAction,
+  NewResidentInput,
+  PhotoSnapshot,
+  SimSpeed,
+  SimulationConfig,
+  WorldState,
+} from '../types/simulation'
+import { MAX_PHOTOS, getEffectiveTickMs } from './config'
+import { invokeDestiny } from './destiny'
+import { addCustomResident, removeResidentById } from './lifecycle'
+import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
+import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
 
 export class SimulationBridge {
   private worker: Worker | null = null
   private fallbackWorld: WorldState | null = null
   private fallbackTimer: ReturnType<typeof setInterval> | null = null
-  private speed: SimSpeed = 1
-  private onState: (state: WorldState) => void
+  private onState: (state: WorldState, awaySummary?: AwaySummary | null, toast?: string) => void
 
-  constructor(onState: (state: WorldState) => void) {
+  constructor(onState: (state: WorldState, awaySummary?: AwaySummary | null, toast?: string) => void) {
     this.onState = onState
   }
 
   init(initialState: WorldState | null, config?: Partial<SimulationConfig>, seed?: number): void {
     try {
       this.worker = new Worker(new URL('./simWorker.ts', import.meta.url), { type: 'module' })
-      this.worker.onmessage = (event: MessageEvent<{ type: 'STATE'; state: WorldState }>) => {
+      this.worker.onmessage = (
+        event: MessageEvent<{ type: 'STATE'; state: WorldState; awaySummary?: AwaySummary | null; toast?: string }>
+      ) => {
         if (event.data?.type === 'STATE') {
-          this.onState(event.data.state)
+          this.onState(event.data.state, event.data.awaySummary, event.data.toast)
         }
       }
       this.worker.onerror = () => {
-        // Fallback silencioso para execução na thread principal
         this.worker?.terminate()
         this.worker = null
         this.startFallback(initialState, config, seed)
@@ -35,8 +47,10 @@ export class SimulationBridge {
   }
 
   private startFallback(initialState: WorldState | null, config?: Partial<SimulationConfig>, seed?: number): void {
-    this.fallbackWorld = initialState ?? createInitialWorld(config, seed)
-    this.onState({ ...this.fallbackWorld })
+    this.fallbackWorld = initialState ?? createInitialWorld(config, seed, new Date())
+    const away = initialState ? applyOfflineCatchUp(this.fallbackWorld, Date.now()) : null
+    this.fallbackWorld.lastRealTimestampMs = Date.now()
+    this.onState({ ...this.fallbackWorld }, away)
     this.restartFallbackTimer()
   }
 
@@ -45,61 +59,124 @@ export class SimulationBridge {
       clearInterval(this.fallbackTimer)
       this.fallbackTimer = null
     }
-    if (!this.fallbackWorld || this.speed === 0) return
-    const baseMs = Math.max(250, this.fallbackWorld.config.tickIntervalMs)
-    const intervalMs = Math.max(70, Math.floor(baseMs / this.speed))
+    if (!this.fallbackWorld || this.fallbackWorld.isPaused || this.fallbackWorld.speed === 0) return
+    const tickMs = getEffectiveTickMs(this.fallbackWorld.config, this.fallbackWorld.speed)
+    if (!tickMs) return
     this.fallbackTimer = setInterval(() => {
-      if (!this.fallbackWorld) return
+      if (!this.fallbackWorld || this.fallbackWorld.isPaused) return
       stepTick(this.fallbackWorld)
+      this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.onState({ ...this.fallbackWorld })
-    }, intervalMs)
+    }, tickMs)
   }
 
   setSpeed(speed: SimSpeed): void {
-    this.speed = speed
-    if (this.worker) {
-      this.worker.postMessage({ type: 'SET_SPEED', speed })
-    } else {
+    if (this.worker) this.worker.postMessage({ type: 'SET_SPEED', speed })
+    else if (this.fallbackWorld) {
+      this.fallbackWorld.speed = speed
+      this.fallbackWorld.isPaused = speed === 0
+      this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.restartFallbackTimer()
+      this.onState({ ...this.fallbackWorld })
     }
   }
 
   stepHours(hours: number): void {
-    if (this.worker) {
-      this.worker.postMessage({ type: 'STEP_HOURS', hours })
-    } else if (this.fallbackWorld) {
+    if (this.worker) this.worker.postMessage({ type: 'STEP_HOURS', hours })
+    else if (this.fallbackWorld) {
       stepTicks(this.fallbackWorld, hours)
+      this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.onState({ ...this.fallbackWorld })
     }
   }
 
-  reset(config?: Partial<SimulationConfig>, seed?: number): void {
-    if (this.worker) {
-      this.worker.postMessage({ type: 'RESET', config, seed })
-    } else {
-      this.fallbackWorld = createInitialWorld(config, seed ?? Date.now())
+  reset(config?: Partial<SimulationConfig>, seed?: number, villageName?: string): void {
+    if (this.worker) this.worker.postMessage({ type: 'RESET', config, seed, villageName })
+    else {
+      this.fallbackWorld = createInitialWorld(config, seed ?? Date.now(), new Date(), villageName)
       this.onState({ ...this.fallbackWorld })
       this.restartFallbackTimer()
     }
   }
 
   importState(state: WorldState): void {
-    if (this.worker) {
-      this.worker.postMessage({ type: 'IMPORT', state })
-    } else {
+    if (this.worker) this.worker.postMessage({ type: 'IMPORT', state })
+    else {
       this.fallbackWorld = state
+      this.fallbackWorld.lastRealTimestampMs = Date.now()
       this.onState({ ...this.fallbackWorld })
       this.restartFallbackTimer()
     }
   }
 
   updateConfig(config: Partial<SimulationConfig>): void {
-    if (this.worker) {
-      this.worker.postMessage({ type: 'UPDATE_CONFIG', config })
-    } else if (this.fallbackWorld) {
+    if (this.worker) this.worker.postMessage({ type: 'UPDATE_CONFIG', config })
+    else if (this.fallbackWorld) {
       this.fallbackWorld.config = { ...this.fallbackWorld.config, ...config }
-      this.onState({ ...this.fallbackWorld })
       this.restartFallbackTimer()
+      this.onState({ ...this.fallbackWorld })
+    }
+  }
+
+  applyRealWeather(reading: RealWeatherReading): void {
+    if (this.worker) this.worker.postMessage({ type: 'APPLY_REAL_WEATHER', reading })
+    else if (this.fallbackWorld) {
+      applyRealWeatherToWorld(this.fallbackWorld, reading)
+      this.onState({ ...this.fallbackWorld })
+    }
+  }
+
+  setVillageName(name: string): void {
+    if (this.worker) this.worker.postMessage({ type: 'SET_VILLAGE_NAME', name })
+    else if (this.fallbackWorld) {
+      this.fallbackWorld.villageName = name.trim() || 'Valadares'
+      this.onState({ ...this.fallbackWorld })
+    }
+  }
+
+  renameResident(id: string, firstName: string, lastName: string): void {
+    if (this.worker) this.worker.postMessage({ type: 'RENAME_RESIDENT', id, firstName, lastName })
+    else if (this.fallbackWorld) {
+      const r = this.fallbackWorld.residents.find((x) => x.id === id)
+      if (r) {
+        r.firstName = firstName.trim() || r.firstName
+        r.lastName = lastName.trim() || r.lastName
+        r.name = `${r.firstName} ${r.lastName}`
+        this.onState({ ...this.fallbackWorld }, null, `Residente renomeado para ${r.name}.`)
+      }
+    }
+  }
+
+  addResident(input: NewResidentInput): void {
+    if (this.worker) this.worker.postMessage({ type: 'ADD_RESIDENT', input })
+    else if (this.fallbackWorld) {
+      const created = addCustomResident(this.fallbackWorld, input)
+      this.onState({ ...this.fallbackWorld }, null, `${created.name} chegou à aldeia!`)
+    }
+  }
+
+  removeResident(id: string): void {
+    if (this.worker) this.worker.postMessage({ type: 'REMOVE_RESIDENT', id })
+    else if (this.fallbackWorld) {
+      removeResidentById(this.fallbackWorld, id)
+      this.onState({ ...this.fallbackWorld }, null, 'Residente removido da aldeia.')
+    }
+  }
+
+  invokeDestiny(action: DestinyAction): void {
+    if (this.worker) this.worker.postMessage({ type: 'INVOKE_DESTINY', action })
+    else if (this.fallbackWorld) {
+      const res = invokeDestiny(this.fallbackWorld, action, Date.now())
+      this.onState({ ...this.fallbackWorld }, null, res.message)
+    }
+  }
+
+  addPhoto(photo: PhotoSnapshot): void {
+    if (this.worker) this.worker.postMessage({ type: 'ADD_PHOTO', photo })
+    else if (this.fallbackWorld && !this.fallbackWorld.photos.some((p) => p.dateKey === photo.dateKey)) {
+      this.fallbackWorld.photos.unshift(photo)
+      if (this.fallbackWorld.photos.length > MAX_PHOTOS) this.fallbackWorld.photos = this.fallbackWorld.photos.slice(0, MAX_PHOTOS)
+      this.onState({ ...this.fallbackWorld })
     }
   }
 

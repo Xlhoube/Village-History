@@ -1,3 +1,4 @@
+import { Calendar, Camera, ScrollText } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { DiaryCategory, WorldState } from '../types/simulation'
 
@@ -17,13 +18,16 @@ const CATEGORY_LABELS: Record<DiaryCategory, string> = {
   saude: 'Saúde',
   tempo: 'Tempo',
   evolucao: 'Evolução',
+  destino: 'Mão do destino',
 }
 
 export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
+  const [subTab, setSubTab] = useState<'cronica' | 'resumos' | 'album'>('cronica')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string>('todos')
   const [year, setYear] = useState<string>('todos')
   const [residentId, setResidentId] = useState<string>('todos')
+  const [summaryDate, setSummaryDate] = useState<string>('')
 
   const years = useMemo(() => {
     const set = new Set(world.diary.map((d) => d.year))
@@ -43,76 +47,164 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
     })
   }, [world.diary, category, year, residentId, query])
 
+  const filteredSummaries = useMemo(() => {
+    if (!summaryDate) return world.dailySummaries
+    return world.dailySummaries.filter((s) => s.dateKey === summaryDate)
+  }, [world.dailySummaries, summaryDate])
+
   return (
     <div>
-      <div className="filter-bar">
-        <input
-          type="text"
-          className="input"
-          placeholder="Pesquisar na crónica..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ minWidth: 220 }}
-        />
-        <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="todos">Todos os tipos</option>
-          {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select className="select" value={year} onChange={(e) => setYear(e.target.value)}>
-          <option value="todos">Todos os anos</option>
-          {years.map((y) => (
-            <option key={y} value={String(y)}>
-              {y}
-            </option>
-          ))}
-        </select>
-        <select className="select" value={residentId} onChange={(e) => setResidentId(e.target.value)}>
-          <option value="todos">Todos os residentes</option>
-          {world.residents.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+      <div className="subtab-bar">
+        <button type="button" className={`btn ${subTab === 'cronica' ? 'primary' : ''}`} onClick={() => setSubTab('cronica')}>
+          <ScrollText size={14} /> Crónica ({world.diary.length})
+        </button>
+        <button type="button" className={`btn ${subTab === 'resumos' ? 'primary' : ''}`} onClick={() => setSubTab('resumos')}>
+          <Calendar size={14} /> Resumo do Dia ({world.dailySummaries.length})
+        </button>
+        <button type="button" className={`btn ${subTab === 'album' ? 'primary' : ''}`} onClick={() => setSubTab('album')}>
+          <Camera size={14} /> Álbum ({world.photos.length})
+        </button>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="card">Nenhum acontecimento encontrado para os filtros selecionados.</div>
-      ) : (
-        filtered.slice(0, 120).map((entry) => (
-          <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''}`}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className={`badge ${entry.isMilestone ? 'blue' : ''}`}>
-                  {CATEGORY_LABELS[entry.category]}
-                </span>
-                <strong>{entry.title}</strong>
-              </div>
-              <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
-                {String(entry.hour).padStart(2, '0')}:00
-              </span>
+      {subTab === 'cronica' && (
+        <>
+          <div className="filter-bar">
+            <input
+              type="text"
+              className="input"
+              placeholder="Pesquisar na crónica..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ minWidth: 220 }}
+            />
+            <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="todos">Todos os tipos</option>
+              {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select className="select" value={year} onChange={(e) => setYear(e.target.value)}>
+              <option value="todos">Todos os anos</option>
+              {years.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <select className="select" value={residentId} onChange={(e) => setResidentId(e.target.value)}>
+              <option value="todos">Todos os residentes</option>
+              {world.residents.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
+              Nenhum acontecimento encontrado para os filtros selecionados.
             </div>
-            <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
-            {entry.residentIds.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem' }}>
-                {entry.residentIds.map((rid) => {
-                  const res = world.residents.find((r) => r.id === rid)
-                  if (!res) return null
-                  return (
-                    <button key={rid} type="button" className="link-btn" onClick={() => onSelectResident(rid)}>
-                      {res.firstName}
-                    </button>
-                  )
-                })}
-              </div>
+          ) : (
+            filtered.slice(0, 140).map((entry) => (
+              <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''} ${entry.category === 'destino' ? 'destiny-entry' : ''}`}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className={`badge ${entry.category === 'destino' ? 'warm' : entry.isMilestone ? 'blue' : ''}`}>
+                      {CATEGORY_LABELS[entry.category]}
+                    </span>
+                    <strong>{entry.title}</strong>
+                  </div>
+                  <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+                    {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}{' '}
+                    {String(entry.hour).padStart(2, '0')}:00
+                  </span>
+                </div>
+                <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
+                {entry.residentIds.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem' }}>
+                    {entry.residentIds.map((rid) => {
+                      const res = world.residents.find((r) => r.id === rid)
+                      if (!res) return null
+                      return (
+                        <button key={rid} type="button" className="link-btn" onClick={() => onSelectResident(rid)}>
+                          {res.firstName}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </article>
+            ))
+          )}
+        </>
+      )}
+
+      {subTab === 'resumos' && (
+        <>
+          <div className="filter-bar">
+            <input
+              type="date"
+              className="input"
+              value={summaryDate}
+              onChange={(e) => setSummaryDate(e.target.value)}
+            />
+            {summaryDate && (
+              <button type="button" className="btn" onClick={() => setSummaryDate('')}>
+                Ver todos os dias
+              </button>
             )}
-          </article>
-        ))
+          </div>
+
+          {filteredSummaries.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
+              Sem resumos diários para a data selecionada.
+            </div>
+          ) : (
+            <div className="cards-grid">
+              {filteredSummaries.map((s, idx) => (
+                <article key={s.id} className="card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <span className="badge blue">
+                      {idx === 0 && !summaryDate ? 'Mais recente' : idx === 1 && !summaryDate ? 'Ontem' : s.dateKey}
+                    </span>
+                    <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+                      {String(s.day).padStart(2, '0')}/{String(s.month).padStart(2, '0')}/{s.year}
+                    </span>
+                  </div>
+                  <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{s.headline}</h3>
+                  <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>{s.narrative}</p>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {subTab === 'album' && (
+        world.photos.length === 0 ? (
+          <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+            O álbum "Foto do Dia" ainda está vazio. A primeira fotografia é tirada automaticamente entre as 10h e as 16h no Mapa Vivo.
+          </div>
+        ) : (
+          <div className="cards-grid">
+            {world.photos.map((photo) => (
+              <figure key={photo.id} className="card" style={{ margin: 0, padding: 10 }}>
+                <img
+                  src={photo.dataUrl}
+                  alt={photo.caption}
+                  style={{ width: '100%', borderRadius: 6, display: 'block', border: '1px solid var(--border)' }}
+                />
+                <figcaption style={{ marginTop: 8 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{photo.label}</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{photo.caption}</div>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )
       )}
     </div>
   )

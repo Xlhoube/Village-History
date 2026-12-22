@@ -31,6 +31,7 @@ interface ResidentSeed {
   lifeGoal: string
   partnerId?: string
   isMarried?: boolean
+  isClergy?: boolean
   parentIds?: string[]
   appearance: ResidentAppearance
 }
@@ -278,6 +279,7 @@ const INITIAL_SEEDS: ResidentSeed[] = [
     age: 66,
     birthMonth: 12,
     birthDay: 2,
+    isClergy: true,
     profession: 'Pároco',
     homeId: 'casa_5',
     workplaceServiceId: 'srv_igreja',
@@ -418,6 +420,7 @@ export function createInitialResidents(
       birthYear: startYear - s.age,
       alive: true,
       emigrated: false,
+      isClergy: Boolean(s.isClergy),
       lifeStage: getLifeStage(s.age),
       profession: s.profession,
       homeId: home.id,

@@ -1,6 +1,6 @@
-// Evolução macro da aldeia: novas casas, saúde dos negócios e séries estatísticas diárias
+// Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
-import type { Location, StatsSnapshot, WorldState } from '../types/simulation'
+import type { Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
 import { findAvailableHouseSlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
@@ -18,7 +18,13 @@ const NEW_HOUSE_NAMES = [
 ]
 const ACCENT_COLORS = ['#2b6cb0', '#c05621', '#2f855a', '#b83227', '#8c5a32', '#3b6ea5']
 
-/** Regista evolução diária: estatísticas, expansão urbana e sustentabilidade dos serviços */
+const NEW_BUSINESSES: { id: string; name: string; locationId: string; type: Service['type']; fee: number }[] = [
+  { id: 'srv_gelataria', name: 'Gelataria da Praia', locationId: 'praia', type: 'cafe', fee: 3.5 },
+  { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0 },
+  { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0 },
+]
+
+/** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
 export function stepEvolution(state: WorldState, newDay: boolean): void {
   if (!newDay && state.statsHistory.length > 0) return
 
@@ -53,23 +59,63 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
 
   state.statsHistory.push(snap)
   if (state.statsHistory.length > MAX_STATS_HISTORY) {
-    // Subamostrar suavemente mantendo o histórico antigo legível
     const first = state.statsHistory.slice(0, 2)
     const rest = state.statsHistory.slice(2).filter((_, i) => i % 2 === 0 || i > state.statsHistory.length - 400)
     state.statsHistory = [...first, ...rest]
   }
   state.todayCashCirculation = 0
 
-  // Crescimento urbano: se houver muita população para a capacidade das casas, constrói nova moradia
+  // Crescimento urbano: nova moradia quando a aldeia cresce
   const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0)
-  if (pop > totalCapacity * 0.72 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)) {
+  if (pop > totalCapacity * 0.7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)) {
     const slot = findAvailableHouseSlot(state.locations)
-    if (slot) {
-      buildNewHouse(state, slot)
+    if (slot) buildNewHouse(state, slot)
+  }
+
+  // Abertura de novo negócio local quando a população e liquidez justificam
+  if (pop >= 16 && avgWealth >= 950) {
+    const nextBiz = NEW_BUSINESSES.find((b) => !state.services.some((s) => s.id === b.id))
+    const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600)
+    if (nextBiz && founder) {
+      state.services.push({
+        id: nextBiz.id,
+        name: nextBiz.name,
+        type: nextBiz.type,
+        locationId: nextBiz.locationId,
+        ownerId: founder.id,
+        employeeIds: [],
+        openHour: 9,
+        closeHour: 19,
+        openDays: [1, 2, 3, 4, 5, 6],
+        isOpen: true,
+        closedReason: null,
+        stock: {
+          produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
+        },
+        cash: 450,
+        hourlyWage: 7,
+        serviceFee: nextBiz.fee,
+        dailyRevenue: 0,
+        dailyExpenses: 0,
+        todayCustomerIds: [],
+        totalCustomers: 0,
+        insolvencyDays: 0,
+        permanentlyClosed: false,
+      })
+      founder.workplaceServiceId = nextBiz.id
+      founder.profession = `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
+      addDiaryEntry(state, {
+        category: 'evolucao',
+        title: `Novo negócio: abriu ${nextBiz.name}!`,
+        text: `${founder.name} inaugurou ${nextBiz.name} para acompanhar o crescimento de ${state.villageName}.`,
+        residentIds: [founder.id],
+        locationId: nextBiz.locationId,
+        isMilestone: true,
+      })
     }
   }
 
-  // Sustentabilidade dos negócios privados (se ficar insolvent por muito tempo, encerra)
+  // Sustentabilidade dos negócios privados
   for (const s of state.services) {
     if (s.permanentlyClosed || ['escola', 'centro_saude', 'igreja'].includes(s.type)) continue
     if (s.cash <= 0 && s.dailyRevenue === 0) {
@@ -92,7 +138,6 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   }
 }
 
-/** Constrói uma nova casa e liga-a ao grafo de estradas */
 function buildNewHouse(
   state: WorldState,
   slot: { x: number; y: number; doorX: number; doorY: number; connectTo: string }
@@ -116,7 +161,7 @@ function buildNewHouse(
     accentColor: pickOne(state, ACCENT_COLORS),
     builtYear: state.clock.year,
     isOutdoor: false,
-    description: `Moradia construída em ${state.clock.year} para acompanhar o crescimento de Valadares.`,
+    description: `Moradia construída em ${state.clock.year} para acompanhar o crescimento de ${state.villageName}.`,
   }
   state.locations.push(loc)
 
@@ -133,7 +178,6 @@ function buildNewHouse(
     })
   }
 
-  // Mudar uma família ou jovem adulto sem espaço para a nova casa
   const candidate = state.residents.find((r) => {
     if (!r.alive || r.emigrated || r.age < 22) return false
     const oldHome = state.locations.find((l) => l.id === r.homeId)
@@ -158,7 +202,7 @@ function buildNewHouse(
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Nova moradia construída: ${name}`,
-    text: `Com o crescimento de Valadares, foi erguida a ${name} em ${state.clock.year}.`,
+    text: `Com o crescimento de ${state.villageName}, foi erguida a ${name} em ${state.clock.year}.`,
     locationId: id,
     isMilestone: true,
   })

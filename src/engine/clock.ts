@@ -1,6 +1,7 @@
-// Sistema de relógio, ciclo dia/noite, estações e calendário português (Valadares)
+// Sistema de relógio, ciclo dia/noite, estações e calendário REAL português (Gaia / Valadares)
+// Inclui feriados nacionais, municipais (São João) e móveis (Carnaval, Sexta-feira Santa, Páscoa, Corpo de Deus).
 
-import type { DayPhase, Season, SimClock } from '../types/simulation'
+import type { DayPhase, HolidayDecoration, Season, SimClock } from '../types/simulation'
 import { clamp } from './prng'
 
 export const WEEKDAY_NAMES = [
@@ -45,23 +46,99 @@ export const DAY_PHASE_LABELS: Record<DayPhase, string> = {
   noite: 'Noite',
 }
 
-/** Calendário de feriados nacionais e festas típicas de Valadares/Gaia */
-const HOLIDAYS: Record<string, { name: string; outdoor: boolean }> = {
-  '1-1': { name: 'Dia de Ano Novo', outdoor: false },
-  '25-4': { name: 'Dia da Liberdade (25 de Abril)', outdoor: true },
-  '1-5': { name: 'Dia do Trabalhador', outdoor: true },
-  '10-6': { name: 'Dia de Portugal', outdoor: true },
-  '24-6': { name: 'Festa de São João', outdoor: true },
-  '15-8': { name: 'Festas de Valadares', outdoor: true },
-  '5-10': { name: 'Implantação da República', outdoor: false },
-  '1-11': { name: 'Dia de Todos os Santos', outdoor: true },
-  '25-12': { name: 'Natal', outdoor: false },
-  '31-12': { name: 'Passagem de Ano', outdoor: true },
+export interface HolidayDetails {
+  name: string
+  outdoor: boolean
+  schoolClosed: boolean
+  isMajorClosure: boolean
+  decoration: HolidayDecoration | null
 }
 
-/** Dias de cada mês (ano não bissexto simplificado para consistência) */
-export function daysInMonth(month: number): number {
-  const table = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+/** Feriados fixos nacionais, municipais (Gaia) e festas tradicionais de Valadares */
+const FIXED_HOLIDAYS: Record<string, HolidayDetails> = {
+  '1-1': { name: 'Ano Novo', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'ano_novo' },
+  '25-4': { name: 'Dia da Liberdade (25 de Abril)', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '1-5': { name: 'Dia do Trabalhador', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '10-6': { name: 'Dia de Portugal', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '24-6': { name: 'Festa de São João (Gaia)', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'sao_joao' },
+  '15-8': { name: 'Assunção / Festas de Valadares', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '5-10': { name: 'Implantação da República', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: null },
+  '1-11': { name: 'Dia de Todos os Santos', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: null },
+  '1-12': { name: 'Restauração da Independência', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: null },
+  '8-12': { name: 'Imaculada Conceição', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  '24-12': { name: 'Consoada', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  '25-12': { name: 'Natal', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'natal' },
+  '31-12': { name: 'Passagem de Ano', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'ano_novo' },
+}
+
+/** Algoritmo gregoriano de Meeus/Jones/Butcher para calcular o Domingo de Páscoa */
+export function computeEasterDate(year: number): { month: number; day: number } {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const d = Math.floor(b / 4)
+  const e = b % 4
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4)
+  const k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const month = Math.floor((h + l - 7 * m + 114) / 31)
+  const day = ((h + l - 7 * m + 114) % 31) + 1
+  return { month, day }
+}
+
+function shiftDate(year: number, month: number, day: number, offsetDays: number): { day: number; month: number } {
+  const dt = new Date(Date.UTC(year, month - 1, day + offsetDays))
+  return { day: dt.getUTCDate(), month: dt.getUTCMonth() + 1 }
+}
+
+/** Devolve os detalhes completos do feriado/festividade para uma data real */
+export function getHolidayDetails(day: number, month: number, year: number): HolidayDetails | null {
+  const fixed = FIXED_HOLIDAYS[`${day}-${month}`]
+  if (fixed) return fixed
+
+  const easter = computeEasterDate(year)
+  const carnival = shiftDate(year, easter.month, easter.day, -47)
+  if (day === carnival.day && month === carnival.month) {
+    return { name: 'Carnaval', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'carnaval' }
+  }
+  const goodFriday = shiftDate(year, easter.month, easter.day, -2)
+  if (day === goodFriday.day && month === goodFriday.month) {
+    return { name: 'Sexta-feira Santa', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'pascoa' }
+  }
+  if (day === easter.day && month === easter.month) {
+    return { name: 'Domingo de Páscoa', outdoor: true, schoolClosed: true, isMajorClosure: true, decoration: 'pascoa' }
+  }
+  const corpus = shiftDate(year, easter.month, easter.day, 60)
+  if (day === corpus.day && month === corpus.month) {
+    return { name: 'Corpo de Deus', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' }
+  }
+
+  return null
+}
+
+/** Compatibilidade com a API v1 */
+export function getHolidayInfo(
+  day: number,
+  month: number,
+  year = new Date().getFullYear()
+): { name: string; outdoor: boolean } | null {
+  const info = getHolidayDetails(day, month, year)
+  if (!info) return null
+  return { name: info.name, outdoor: info.outdoor }
+}
+
+/** Verifica se um ano é bissexto */
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+/** Dias reais de cada mês */
+export function daysInMonth(month: number, year = 2026): number {
+  const table = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
   return table[((month - 1) % 12 + 12) % 12]
 }
 
@@ -75,7 +152,18 @@ export function getSeason(month: number, day: number): Season {
 }
 
 /** Horários aproximados de nascer e pôr do sol em Portugal conforme a estação */
-function getSolarBounds(season: Season): { sunrise: number; sunset: number } {
+function getSolarBounds(
+  season: Season,
+  realSunriseHour?: number | null,
+  realSunsetHour?: number | null
+): { sunrise: number; sunset: number } {
+  if (
+    typeof realSunriseHour === 'number' &&
+    typeof realSunsetHour === 'number' &&
+    realSunsetHour > realSunriseHour
+  ) {
+    return { sunrise: Math.floor(realSunriseHour), sunset: Math.ceil(realSunsetHour) }
+  }
   switch (season) {
     case 'verao':
       return { sunrise: 6, sunset: 21 }
@@ -89,12 +177,17 @@ function getSolarBounds(season: Season): { sunrise: number; sunset: number } {
 }
 
 /** Calcula fase do dia, luz ambiente (0..1) e progresso solar (0..1) */
-export function computeLighting(hour: number, season: Season): {
+export function computeLighting(
+  hour: number,
+  season: Season,
+  realSunriseHour?: number | null,
+  realSunsetHour?: number | null
+): {
   dayPhase: DayPhase
   ambientLight: number
   sunProgress: number
 } {
-  const { sunrise, sunset } = getSolarBounds(season)
+  const { sunrise, sunset } = getSolarBounds(season, realSunriseHour, realSunsetHour)
 
   if (hour >= sunrise && hour < sunrise + 2) {
     const t = (hour - sunrise) / 2
@@ -127,32 +220,39 @@ export function computeLighting(hour: number, season: Season): {
   return { dayPhase: 'madrugada', ambientLight: 0.12, sunProgress: 0 }
 }
 
-/** Devolve informação sobre feriado/festa da aldeia no dia indicado */
-export function getHolidayInfo(day: number, month: number): { name: string; outdoor: boolean } | null {
-  return HOLIDAYS[`${day}-${month}`] ?? null
-}
-
-/** Cria o relógio inicial: 1 de Maio de 2025, 07:00 (Quinta-feira, Primavera) */
-export function createInitialClock(): SimClock {
-  const season = getSeason(5, 1)
-  const lighting = computeLighting(7, season)
-  const holiday = getHolidayInfo(1, 5)
+/** Cria o relógio inicial ancorado à data atual (ou a uma data fornecida em testes) */
+export function createInitialClock(referenceDate?: Date): SimClock {
+  const d = referenceDate ?? new Date(2025, 4, 1, 7, 0)
+  const year = d.getFullYear()
+  const month = d.getMonth() + 1
+  const day = d.getDate()
+  const hour = d.getHours()
+  const weekday = d.getDay()
+  const season = getSeason(month, day)
+  const lighting = computeLighting(hour, season)
+  const holiday = getHolidayDetails(day, month, year)
   return {
     totalTicks: 0,
-    hour: 7,
-    day: 1,
-    weekday: 4, // Quinta-feira (1 Maio 2025)
-    month: 5,
-    year: 2025,
+    hour,
+    day,
+    weekday,
+    month,
+    year,
     season,
     ...lighting,
     activeHoliday: holiday?.name ?? null,
+    holidayDecoration: holiday?.decoration ?? null,
     holidayPostponed: false,
   }
 }
 
 /** Avança o relógio em exatamente 1 hora simulada */
-export function advanceClock(clock: SimClock, isSevereStorm = false): {
+export function advanceClock(
+  clock: SimClock,
+  isSevereStorm = false,
+  realSunriseHour?: number | null,
+  realSunsetHour?: number | null
+): {
   newDay: boolean
   newMonth: boolean
   newYear: boolean
@@ -172,7 +272,7 @@ export function advanceClock(clock: SimClock, isSevereStorm = false): {
     weekday = (weekday + 1) % 7
     day += 1
     newDay = true
-    if (day > daysInMonth(month)) {
+    if (day > daysInMonth(month, year)) {
       day = 1
       month += 1
       newMonth = true
@@ -185,8 +285,8 @@ export function advanceClock(clock: SimClock, isSevereStorm = false): {
   }
 
   const season = getSeason(month, day)
-  const lighting = computeLighting(hour, season)
-  const holidayInfo = getHolidayInfo(day, month)
+  const lighting = computeLighting(hour, season, realSunriseHour, realSunsetHour)
+  const holidayInfo = getHolidayDetails(day, month, year)
   const activeHoliday = holidayInfo?.name ?? null
   const holidayPostponed = Boolean(holidayInfo?.outdoor && isSevereStorm)
 
@@ -206,6 +306,7 @@ export function advanceClock(clock: SimClock, isSevereStorm = false): {
   clock.ambientLight = lighting.ambientLight
   clock.sunProgress = lighting.sunProgress
   clock.activeHoliday = activeHoliday
+  clock.holidayDecoration = holidayInfo?.decoration ?? null
   clock.holidayPostponed = holidayPostponed
 
   return { newDay, newMonth, newYear, holidayStarted, holidayPostponedNow }

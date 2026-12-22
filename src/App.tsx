@@ -1,8 +1,10 @@
-import { BarChart3, BookOpen, GitFork, Map as MapIcon, Store, Users } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { BarChart3, BookOpen, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConfigModal } from './components/ConfigModal'
+import { DestinyModal } from './components/DestinyModal'
 import { DiaryPanel } from './components/DiaryPanel'
 import { FamilyTreePanel } from './components/FamilyTreePanel'
+import { NewspaperPanel } from './components/NewspaperPanel'
 import { ResidentInspector } from './components/ResidentInspector'
 import { ResidentsList } from './components/ResidentsList'
 import { ServiceInspector } from './components/ServiceInspector'
@@ -16,33 +18,90 @@ import {
   loadWorld,
   parseWorldJson,
   saveWorld,
+  saveWorldSync,
 } from './engine/persistence'
+import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
-import type { SimSpeed, SimulationConfig, WorldState } from './types/simulation'
+import type {
+  AwaySummary,
+  DestinyAction,
+  NewResidentInput,
+  PhotoSnapshot,
+  SimSpeed,
+  SimulationConfig,
+  WorldState,
+} from './types/simulation'
 
-type TabKey = 'mapa' | 'residentes' | 'servicos' | 'diario' | 'estatisticas' | 'familia'
+type TabKey = 'mapa' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
+
+const VALID_TABS: TabKey[] = ['mapa', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
+const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
+
+function readTabFromHash(): TabKey {
+  const hash = window.location.hash.replace('#', '') as TabKey
+  return VALID_TABS.includes(hash) ? hash : 'mapa'
+}
 
 export function App() {
   const [world, setWorld] = useState<WorldState | null>(null)
-  const [speed, setSpeed] = useState<SimSpeed>(1)
-  const [activeTab, setActiveTab] = useState<TabKey>('mapa')
+  const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash)
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
+  const [followResidentId, setFollowResidentId] = useState<string | null>(null)
+  const [resetCameraSignal, setResetCameraSignal] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
+  const [destinyOpen, setDestinyOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_KEY) !== '1'
+    } catch {
+      return true
+    }
+  })
   const [notice, setNotice] = useState<string | null>(null)
-  const bridgeRef = useRef<SimulationBridge | null>(null)
-  const saveTickRef = useRef(0)
 
+  const bridgeRef = useRef<SimulationBridge | null>(null)
+  const latestWorldRef = useRef<WorldState | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const showNotice = useCallback((text: string) => {
+    setNotice(text)
+    setTimeout(() => setNotice((curr) => (curr === text ? null : curr)), 3800)
+  }, [])
+
+  // Atualizar título do browser quando o utilizador renomeia a aldeia
+  useEffect(() => {
+    if (world?.villageName) {
+      document.title = `Aldeia Viva — ${world.villageName}`
+    }
+  }, [world?.villageName])
+
+  // Deep-links via hash na URL (#mapa, #familias, #jornal, etc.)
+  useEffect(() => {
+    const onHash = () => setActiveTab(readTabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const switchTab = (tab: TabKey) => {
+    setActiveTab(tab)
+    if (window.location.hash !== `#${tab}`) {
+      window.location.hash = tab
+    }
+  }
+
+  // Inicializar motor, catch-up offline e autosave contínuo anti-rollback
   useEffect(() => {
     let mounted = true
-    const bridge = new SimulationBridge((nextWorld) => {
+    const bridge = new SimulationBridge((nextWorld, away, toast) => {
       if (!mounted) return
+      latestWorldRef.current = nextWorld
       setWorld(nextWorld)
-      // Guardar automaticamente a cada 6 ticks simulados
-      if (Math.abs(nextWorld.clock.totalTicks - saveTickRef.current) >= 6) {
-        saveTickRef.current = nextWorld.clock.totalTicks
-        void saveWorld(nextWorld)
-      }
+      void saveWorld(nextWorld)
+      if (away) setAwaySummary(away)
+      if (toast) showNotice(toast)
     })
     bridgeRef.current = bridge
 
@@ -51,20 +110,46 @@ export function App() {
       bridge.init(saved)
     })
 
+    const flushSave = () => {
+      if (latestWorldRef.current) {
+        saveWorldSync(latestWorldRef.current)
+      }
+    }
+    window.addEventListener('beforeunload', flushSave)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSave()
+    })
+
     return () => {
       mounted = false
+      flushSave()
+      window.removeEventListener('beforeunload', flushSave)
       bridge.dispose()
       bridgeRef.current = null
     }
+  }, [showNotice])
+
+  // Meteorologia real via Open-Meteo (atualiza no arranque e a cada 30 min reais; fallback silencioso)
+  const refreshRealWeather = useCallback(async (lat: number, lon: number) => {
+    const reading = await fetchRealWeather(lat, lon)
+    bridgeRef.current?.applyRealWeather(reading)
   }, [])
 
-  const showNotice = (text: string) => {
-    setNotice(text)
-    setTimeout(() => setNotice((curr) => (curr === text ? null : curr)), 3200)
-  }
+  useEffect(() => {
+    if (!world?.config.weatherLocation) return
+    const { lat, lon } = world.config.weatherLocation
+    const run = () => {
+      void refreshRealWeather(lat, lon).catch(() => {
+        // Fallback silencioso para meteorologia simulada
+      })
+    }
+    run()
+    const id = setInterval(run, 30 * 60 * 1000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world?.config.weatherLocation.lat, world?.config.weatherLocation.lon, refreshRealWeather])
 
   const handleSpeedChange = (nextSpeed: SimSpeed) => {
-    setSpeed(nextSpeed)
     bridgeRef.current?.setSpeed(nextSpeed)
   }
 
@@ -72,43 +157,78 @@ export function App() {
     bridgeRef.current?.stepHours(hours)
   }
 
+  const scrollInspectorIntoView = () => {
+    if (window.innerWidth <= 980) {
+      setTimeout(() => {
+        document.getElementById('resident-inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        document.getElementById('service-inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 60)
+    }
+  }
+
   const handleSelectResident = (id: string) => {
     setSelectedResidentId(id)
     setSelectedLocationId(null)
-    setActiveTab('mapa')
+    switchTab('mapa')
+    scrollInspectorIntoView()
   }
 
   const handleSelectLocation = (id: string) => {
     setSelectedLocationId(id)
     setSelectedResidentId(null)
-    setActiveTab('mapa')
+    switchTab('mapa')
+    scrollInspectorIntoView()
   }
 
-  const handleImport = async (file: File) => {
+  const handleExport = () => {
+    if (!world) return
+    exportWorldJson(world)
+    showNotice('Backup JSON exportado com sucesso!')
+  }
+
+  const handleImportFile = async (file: File) => {
     try {
       const text = await file.text()
       const imported = parseWorldJson(text)
       bridgeRef.current?.importState(imported)
       await saveWorld(imported)
-      showNotice('Aldeia importada com sucesso.')
+      setImportOpen(false)
+      showNotice('Aldeia importada com sucesso!')
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Erro ao importar JSON.')
     }
   }
 
-  const handleApplyConfig = (cfg: SimulationConfig) => {
+  const handleApplyConfig = (cfg: SimulationConfig, villageName: string) => {
     bridgeRef.current?.updateConfig(cfg)
+    bridgeRef.current?.setVillageName(villageName)
     setConfigOpen(false)
-    showNotice('Parâmetros atualizados.')
+    showNotice('Definições atualizadas e guardadas.')
   }
 
-  const handleResetWorld = async (cfg: SimulationConfig) => {
+  const handleResetWorld = async (cfg: SimulationConfig, villageName: string) => {
     await clearSavedWorld()
     setSelectedResidentId(null)
     setSelectedLocationId(null)
-    bridgeRef.current?.reset(cfg, Date.now())
+    setFollowResidentId(null)
+    setResetCameraSignal((n) => n + 1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    bridgeRef.current?.reset(cfg, Date.now(), villageName)
     setConfigOpen(false)
-    showNotice('Nova aldeia de Valadares criada.')
+    showNotice(`Nova aldeia "${villageName}" iniciada.`)
+  }
+
+  const handleCapturePhoto = useCallback((photo: PhotoSnapshot) => {
+    bridgeRef.current?.addPhoto(photo)
+  }, [])
+
+  const dismissOnboarding = () => {
+    setShowOnboarding(false)
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1')
+    } catch {
+      // Ignorar
+    }
   }
 
   if (!world) {
@@ -117,13 +237,14 @@ export function App() {
         <div className="card" style={{ textAlign: 'center', maxWidth: 320 }}>
           <h1 className="brand-title" style={{ marginBottom: 6 }}>Aldeia Viva</h1>
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-            A acordar os residentes de Valadares…
+            A acordar os residentes…
           </div>
         </div>
       </div>
     )
   }
 
+  const currentSpeed: SimSpeed = world.isPaused ? 0 : world.speed
   const selectedResident = selectedResidentId
     ? world.residents.find((r) => r.id === selectedResidentId) ?? null
     : null
@@ -135,36 +256,54 @@ export function App() {
     <div className="app-shell">
       <TopBar
         world={world}
-        speed={speed}
+        speed={currentSpeed}
         onSpeedChange={handleSpeedChange}
         onStepHours={handleStepHours}
-        onExport={() => exportWorldJson(world)}
-        onImport={handleImport}
+        onExport={handleExport}
+        onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
+        onOpenDestiny={() => setDestinyOpen(true)}
       />
 
       <nav className="nav-tabs" aria-label="Secções da aldeia">
-        <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} onClick={() => setActiveTab('mapa')}>
+        <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} onClick={() => switchTab('mapa')}>
           <MapIcon size={15} /> Mapa Vivo
         </button>
-        <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} onClick={() => setActiveTab('residentes')}>
+        <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} onClick={() => switchTab('residentes')}>
           <Users size={15} /> Residentes
         </button>
-        <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} onClick={() => setActiveTab('servicos')}>
+        <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} onClick={() => switchTab('servicos')}>
           <Store size={15} /> Serviços
         </button>
-        <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} onClick={() => setActiveTab('diario')}>
+        <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} onClick={() => switchTab('diario')}>
           <BookOpen size={15} /> Diário
         </button>
-        <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} onClick={() => setActiveTab('estatisticas')}>
+        <button id="tab-jornal" type="button" className={`nav-tab ${activeTab === 'jornal' ? 'active' : ''}`} onClick={() => switchTab('jornal')}>
+          <Newspaper size={15} /> Jornal
+        </button>
+        <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} onClick={() => switchTab('estatisticas')}>
           <BarChart3 size={15} /> Estatísticas
         </button>
-        <button id="tab-familia" type="button" className={`nav-tab ${activeTab === 'familia' ? 'active' : ''}`} onClick={() => setActiveTab('familia')}>
-          <GitFork size={15} /> Família
+        <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} onClick={() => switchTab('familias')}>
+          <GitFork size={15} /> Famílias
         </button>
       </nav>
 
       <main className="main-content">
+        {showOnboarding && (
+          <div className="onboarding-banner" id="onboarding-banner">
+            <div>
+              <strong>Bem-vindo à {world.villageName}!</strong> Esta aldeia vive sozinha ao ritmo real de{' '}
+              <strong>1 hora real = 1 dia na aldeia</strong> (mesmo com a página fechada — tudo fica guardado).
+              Clique em qualquer morador ou edifício para observar relações, memórias e economia; use{' '}
+              <strong>+1 dia / +1 sem</strong> para experimentar mais depressa.
+            </div>
+            <button type="button" className="zoom-btn" onClick={dismissOnboarding} title="Fechar aviso">
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
         {notice && (
           <div className="card" style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--azulejo-soft)', borderColor: 'var(--azulejo)', color: 'var(--azulejo-dark)', fontWeight: 600 }}>
             {notice}
@@ -177,6 +316,8 @@ export function App() {
               world={world}
               selectedResidentId={selectedResidentId}
               selectedLocationId={selectedLocationId}
+              followResidentId={followResidentId}
+              resetCameraSignal={resetCameraSignal}
               onSelectResident={(id) => {
                 setSelectedResidentId(id)
                 setSelectedLocationId(null)
@@ -185,15 +326,26 @@ export function App() {
                 setSelectedLocationId(id)
                 setSelectedResidentId(null)
               }}
+              onStopFollow={() => setFollowResidentId(null)}
+              onCapturePhoto={handleCapturePhoto}
             />
 
             {selectedResident ? (
               <ResidentInspector
                 resident={selectedResident}
                 world={world}
+                isFollowing={followResidentId === selectedResident.id}
                 onClose={() => setSelectedResidentId(null)}
+                onToggleFollow={() =>
+                  setFollowResidentId((curr) => (curr === selectedResident.id ? null : selectedResident.id))
+                }
                 onSelectResident={handleSelectResident}
                 onSelectLocation={handleSelectLocation}
+                onRename={(id, first, last) => bridgeRef.current?.renameResident(id, first, last)}
+                onRemove={(id) => {
+                  if (followResidentId === id) setFollowResidentId(null)
+                  bridgeRef.current?.removeResident(id)
+                }}
               />
             ) : selectedLocation ? (
               <ServiceInspector
@@ -231,7 +383,7 @@ export function App() {
                 )}
 
                 <div className="section-heading">Crónica recente</div>
-                {world.diary.slice(0, 6).map((entry) => (
+                {world.diary.slice(0, 5).map((entry) => (
                   <div key={entry.id} className="list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                     <strong style={{ fontSize: '0.78rem' }}>{entry.title}</strong>
                     <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>{entry.text}</span>
@@ -256,20 +408,126 @@ export function App() {
           </div>
         )}
 
-        {activeTab === 'residentes' && <ResidentsList world={world} onSelectResident={handleSelectResident} />}
+        {activeTab === 'residentes' && (
+          <ResidentsList
+            world={world}
+            onSelectResident={handleSelectResident}
+            onAddResident={(input: NewResidentInput) => bridgeRef.current?.addResident(input)}
+          />
+        )}
         {activeTab === 'servicos' && <ServicesPanel world={world} onInspectLocation={handleSelectLocation} />}
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
+        {activeTab === 'jornal' && <NewspaperPanel world={world} />}
         {activeTab === 'estatisticas' && <StatsPanel world={world} />}
-        {activeTab === 'familia' && <FamilyTreePanel world={world} onSelectResident={handleSelectResident} />}
+        {activeTab === 'familias' && <FamilyTreePanel world={world} onSelectResident={handleSelectResident} />}
       </main>
 
       {configOpen && (
         <ConfigModal
-          config={world.config}
+          world={world}
           onApply={handleApplyConfig}
           onResetWorld={handleResetWorld}
+          onExportBackup={handleExport}
+          onRefreshWeather={refreshRealWeather}
           onClose={() => setConfigOpen(false)}
         />
+      )}
+
+      {destinyOpen && (
+        <DestinyModal
+          world={world}
+          onInvoke={(action: DestinyAction) => bridgeRef.current?.invokeDestiny(action)}
+          onClose={() => setDestinyOpen(false)}
+        />
+      )}
+
+      {importOpen && (
+        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Importar backup JSON</h2>
+                <div className="panel-subtitle">Restaurar uma aldeia previamente exportada</div>
+              </div>
+              <button type="button" className="zoom-btn" onClick={() => setImportOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 0 }}>
+              Selecione um ficheiro <code>.json</code> exportado pela <strong>Aldeia Viva</strong> (v1 ou v2 — saves antigos são migrados automaticamente).
+              Deve conter os campos <code>clock</code>, <code>weather</code>, <code>locations</code>, <code>services</code>, <code>residents</code>, <code>diary</code> e <code>config</code>.
+            </p>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) void handleImportFile(file)
+                e.target.value = ''
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn primary" onClick={() => fileRef.current?.click()}>
+                <Upload size={14} /> Escolher ficheiro JSON
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {awaySummary && (
+        <div className="modal-backdrop" onClick={() => setAwaySummary(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Enquanto estiveste fora…</h2>
+                <div className="panel-subtitle">
+                  Passaram {awaySummary.simulatedDays > 0 ? `${awaySummary.simulatedDays} dias` : `${awaySummary.simulatedHours} horas`} em {world.villageName}
+                </div>
+              </div>
+              <button type="button" className="zoom-btn" onClick={() => setAwaySummary(null)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            {awaySummary.births.length > 0 && (
+              <div style={{ marginBottom: 8 }}>
+                <strong>Nascimentos:</strong> {awaySummary.births.join(', ')}
+              </div>
+            )}
+            {awaySummary.marriages.length > 0 && (
+              <div style={{ marginBottom: 8 }}>
+                <strong>Casamentos:</strong> {awaySummary.marriages.join(', ')}
+              </div>
+            )}
+            {awaySummary.deaths.length > 0 && (
+              <div style={{ marginBottom: 8 }}>
+                <strong>Despedidas:</strong> {awaySummary.deaths.join(', ')}
+              </div>
+            )}
+            {awaySummary.highlights.length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                <strong>Destaques:</strong>
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
+                  {awaySummary.highlights.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" className="btn primary" onClick={() => setAwaySummary(null)}>
+                Continuar a observar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

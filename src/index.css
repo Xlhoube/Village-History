@@ -651,6 +651,89 @@ select {
   color: var(--azulejo-dark);
 }
 
+.brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.destiny-btn {
+  background: var(--ouro-soft);
+  border-color: #e6cb8a;
+  color: #7a520c;
+}
+
+.destiny-btn:hover {
+  background: #f5e5bd;
+}
+
+.subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.onboarding-banner {
+  background: var(--azulejo-soft);
+  border: 1px solid #b5cfe8;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.diary-entry.destiny-entry {
+  border-left: 4px solid var(--ouro);
+  background: #fffcf4;
+}
+
+/* Jornal semanal editorial */
+.newspaper-sheet {
+  background: #fdfbf7;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.newspaper-header {
+  text-align: center;
+  border-bottom: 2px solid var(--text-primary);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.newspaper-masthead {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  letter-spacing: -0.02em;
+}
+
+.newspaper-headline {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.newspaper-body {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.side-panel {
+  scroll-margin-top: 120px;
+}
+
 /* Responsividade (Telemóvel e Tablet) */
 @media (max-width: 980px) {
   .map-workspace {
@@ -668,23 +751,78 @@ select {
 
 @media (max-width: 640px) {
   .topbar {
-    padding: 10px 12px;
+    padding: 6px 10px;
+    gap: 6px;
+    position: relative;
+  }
+
+  .brand-row {
+    gap: 6px;
+    justify-content: space-between;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .brand-title {
+    font-size: 1rem;
+  }
+
+  .brand-subtitle {
+    font-size: 0.68rem;
+  }
+
+  .hide-xs {
+    display: none !important;
+  }
+
+  .btn-label {
+    display: none;
+  }
+
+  .metric-chip {
+    padding: 3px 7px;
+    font-size: 0.7rem;
+  }
+
+  .speed-btn {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+
+  .btn {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+
+  .controls-group {
+    gap: 4px;
+    width: 100%;
+    justify-content: space-between;
   }
 
   .main-content {
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
 
   .nav-tabs {
-    padding: 0 8px;
+    padding: 0 6px;
+    gap: 0;
   }
 
   .nav-tab {
-    padding: 9px 10px;
-    font-size: 0.8rem;
+    padding: 8px 9px;
+    font-size: 0.76rem;
   }
 
   .map-viewport {
-    height: 360px;
+    height: 320px;
+    min-height: 280px;
+  }
+
+  .newspaper-sheet {
+    padding: 14px;
   }
 }

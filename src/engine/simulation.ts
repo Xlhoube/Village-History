@@ -1,39 +1,61 @@
-// Orquestrador mestre da simulação "Aldeia Viva" (1 tick = 1 hora simulada)
+// Orquestrador mestre da simulação "Aldeia Viva" (v2)
+// Inclui catch-up offline, resumos diários, jornal semanal, decaimento natural de amizades e Mão do Destino.
 
-import type { SimulationConfig, WorldState } from '../types/simulation'
+import type { AwaySummary, SimulationConfig, WorldState } from '../types/simulation'
 import { createInitialResidents } from '../agents/initialResidents'
 import { stepDialogues } from '../agents/dialogue'
 import { addMemory } from '../agents/memory'
+import { decayRelationships } from '../agents/relationships'
 import { decideNextAction, updateNeeds } from '../agents/utility'
 import { createInitialLocations } from '../world/locations'
 import { createInitialServices } from '../world/services'
 import { advanceClock, createInitialClock } from './clock'
-import { DEFAULT_CONFIG, MAP_HEIGHT, MAP_WIDTH, WORLD_SCHEMA_VERSION } from './config'
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_VILLAGE_NAME,
+  getEffectiveTickMs,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  WORLD_SCHEMA_VERSION,
+} from './config'
+import { regenerateDestinyPoints } from './destiny'
 import { addDiaryEntry } from './diary'
 import { stepEconomy } from './economy'
 import { stepEvents } from './events'
 import { stepEvolution } from './evolution'
 import { stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
+import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { createInitialWeather, stepWeather } from './weather'
 
-/** Cria o estado inicial completo de Valadares (determinístico pela semente) */
+/** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
   customConfig: Partial<SimulationConfig> = {},
-  seed = 20250501
+  seed = 20250501,
+  referenceDate?: Date,
+  villageName = DEFAULT_VILLAGE_NAME
 ): WorldState {
-  const config: SimulationConfig = { ...DEFAULT_CONFIG, ...customConfig }
-  const clock = createInitialClock()
+  const config: SimulationConfig = {
+    ...DEFAULT_CONFIG,
+    ...customConfig,
+    weatherLocation: customConfig.weatherLocation ?? { ...DEFAULT_CONFIG.weatherLocation },
+  }
+  const clock = createInitialClock(referenceDate)
   const weather = createInitialWeather(clock)
   const { locations, edges } = createInitialLocations()
   const residents = createInitialResidents(locations, clock.year, config.initialResidentCount)
   const services = createInitialServices(residents)
+  const nowMs = Date.now()
 
   const state: WorldState = {
     version: WORLD_SCHEMA_VERSION,
+    villageName,
     seed,
     rngState: createSeed(seed),
     config,
+    isPaused: false,
+    speed: 1,
+    lastRealTimestampMs: nowMs,
     clock,
     weather,
     mapWidth: MAP_WIDTH,
@@ -46,6 +68,16 @@ export function createInitialWorld(
     rumors: [],
     activeEvents: [],
     diary: [],
+    dailySummaries: [],
+    newspapers: [],
+    photos: [],
+    destiny: {
+      points: 2,
+      maxPoints: 3,
+      lastRegenRealMs: nowMs,
+      cooldownUntilRealMs: 0,
+      totalInterventions: 0,
+    },
     statsHistory: [],
     juntaPresidentId: null,
     counters: {
@@ -57,13 +89,15 @@ export function createInitialWorld(
       house: locations.filter((l) => l.type === 'casa').length,
       resident: residents.length,
       service: services.length,
+      summary: 0,
+      newspaper: 0,
+      photo: 0,
     },
     todayCashCirculation: 0,
     lastStatsDayKey: '',
-    recentNews: ['Começa mais uma primavera luminosa em Valadares'],
+    recentNews: [`Começa mais uma nova página na história de ${villageName}`],
   }
 
-  // Memórias iniciais autênticas
   const ze = state.residents.find((r) => r.firstName === 'Zé Manel')
   if (ze) {
     addMemory(state, ze, {
@@ -87,29 +121,43 @@ export function createInitialWorld(
 
   addDiaryEntry(state, {
     category: 'evolucao',
-    title: 'Início da crónica de Valadares',
-    text: `Arranca a simulação autónoma da Aldeia Viva com ${residents.length} residentes e ${services.length} serviços ativos à beira do Atlântico.`,
+    title: `Início da crónica de ${villageName}`,
+    text: `Arranca a simulação autónoma da Aldeia Viva com ${residents.length} residentes e ${services.length} serviços ativos.`,
     locationId: 'praca',
     isMilestone: true,
   })
 
-  // Posicionar todos os residentes para a hora inicial e tirar o primeiro snapshot
   stepEconomy(state, false)
   for (const r of state.residents) {
     decideNextAction(r, state)
   }
   stepEvolution(state, true)
+  generateDailySummary(state, state.clock.year, state.clock.month, state.clock.day)
 
   return state
 }
 
 /** Avança a simulação em exatamente 1 hora simulada (1 tick) */
 export function stepTick(state: WorldState): void {
-  // 1. Relógio e calendário
+  const prevYear = state.clock.year
+  const prevMonth = state.clock.month
+  const prevDay = state.clock.day
+
   const { newDay, newMonth, holidayStarted, holidayPostponedNow } = advanceClock(
     state.clock,
-    state.weather.isSevereStorm
+    state.weather.isSevereStorm,
+    state.weather.realSunriseHour,
+    state.weather.realSunsetHour
   )
+
+  if (newDay) {
+    generateDailySummary(state, prevYear, prevMonth, prevDay)
+    decayRelationships(state)
+    // Domingo à meia-noite (transição de domingo para segunda) publica a Gazeta semanal
+    if (state.clock.weekday === 1) {
+      generateWeeklyNewspaper(state)
+    }
+  }
 
   if (holidayStarted) {
     addDiaryEntry(state, {
@@ -117,7 +165,7 @@ export function stepTick(state: WorldState): void {
       title: `Hoje celebra-se ${holidayStarted}`,
       text: state.clock.holidayPostponed
         ? `As celebrações ao ar livre de ${holidayStarted} foram adiadas devido ao temporal.`
-        : `A aldeia veste-se a rigor para celebrar ${holidayStarted}.`,
+        : `${state.villageName} veste-se a rigor para celebrar ${holidayStarted}.`,
       locationId: 'praca',
     })
   } else if (holidayPostponedNow && state.clock.activeHoliday) {
@@ -129,37 +177,27 @@ export function stepTick(state: WorldState): void {
     })
   }
 
-  // 2. Meteorologia dinâmica
   const weatherRes = stepWeather(state)
   if (weatherRes.changed && weatherRes.condition === 'temporal') {
     addDiaryEntry(state, {
       category: 'tempo',
-      title: 'Temporal aproximou-se de Valadares',
+      title: `Temporal aproximou-se de ${state.villageName}`,
       text: `O céu carregou-se sobre o Atlântico com vento de ${Math.round(state.weather.windKmh)} km/h e chuva intensa.`,
       locationId: 'praia',
     })
   }
 
-  // 3. Eventos emergentes
   stepEvents(state, newDay)
-
-  // 4. Ciclo de vida (doenças, aniversários, gravidez, nascimento, morte, herança)
   stepLifecycle(state, newDay, newMonth)
-
-  // 5. Estado dos serviços (abertura/fecho) antes das decisões dos agentes
   stepEconomy(state, newDay)
 
-  // 6. Atualização de necessidades e decisão autónoma de cada residente
   for (const r of state.residents) {
     if (!r.alive || r.emigrated) continue
     updateNeeds(r, state)
     decideNextAction(r, state)
   }
 
-  // 7. Interações, diálogos contextuais e rumores
   stepDialogues(state)
-
-  // 8. Evolução macro e estatísticas diárias
   stepEvolution(state, newDay)
 }
 
@@ -168,5 +206,47 @@ export function stepTicks(state: WorldState, count: number): void {
   const safeCount = Math.max(1, Math.min(24 * 365 * 5, Math.floor(count)))
   for (let i = 0; i < safeCount; i++) {
     stepTick(state)
+  }
+}
+
+/**
+ * Catch-up offline: quando o utilizador reabre a página após estar fechada,
+ * converte o tempo real decorrido em ticks simulados e gera relatório "Enquanto estiveste fora...".
+ */
+export function applyOfflineCatchUp(state: WorldState, nowMs = Date.now()): AwaySummary | null {
+  regenerateDestinyPoints(state, nowMs)
+  if (state.isPaused || state.speed === 0 || !state.lastRealTimestampMs) {
+    state.lastRealTimestampMs = nowMs
+    return null
+  }
+
+  const elapsedMs = Math.max(0, nowMs - state.lastRealTimestampMs)
+  const tickMs = getEffectiveTickMs(state.config, state.speed)
+  if (!tickMs) {
+    state.lastRealTimestampMs = nowMs
+    return null
+  }
+
+  const ticksToRun = Math.min(24 * 365, Math.floor(elapsedMs / tickMs))
+  state.lastRealTimestampMs = nowMs
+  if (ticksToRun < 1) return null
+
+  const startTick = state.clock.totalTicks
+  stepTicks(state, ticksToRun)
+
+  if (ticksToRun < 6) return null
+
+  const newEntries = state.diary.filter((d) => d.tick > startTick)
+  return {
+    realElapsedMs: elapsedMs,
+    simulatedHours: ticksToRun,
+    simulatedDays: Math.floor(ticksToRun / 24),
+    births: newEntries.filter((d) => d.category === 'nascimento' && d.title.startsWith('Nascimento')).map((d) => d.title),
+    deaths: newEntries.filter((d) => d.category === 'morte').map((d) => d.title),
+    marriages: newEntries.filter((d) => d.category === 'casamento').map((d) => d.title),
+    highlights: newEntries
+      .filter((d) => d.isMilestone || d.category === 'evento' || d.category === 'relacao')
+      .slice(0, 6)
+      .map((d) => d.title),
   }
 }

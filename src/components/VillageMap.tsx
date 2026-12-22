@@ -1,26 +1,36 @@
-import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
+import { AlertTriangle, Crosshair, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import type { WorldState } from '../types/simulation'
+import type { PhotoSnapshot, WorldState } from '../types/simulation'
+import { WEATHER_LABELS } from '../engine/weather'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
 
 interface VillageMapProps {
   world: WorldState
   selectedResidentId: string | null
   selectedLocationId: string | null
+  followResidentId: string | null
+  resetCameraSignal: number
   onSelectResident: (id: string) => void
   onSelectLocation: (id: string) => void
+  onStopFollow: () => void
+  onCapturePhoto: (photo: PhotoSnapshot) => void
 }
 
 export function VillageMap({
   world,
   selectedResidentId,
   selectedLocationId,
+  followResidentId,
+  resetCameraSignal,
   onSelectResident,
   onSelectLocation,
+  onStopFollow,
+  onCapturePhoto,
 }: VillageMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const controllerRef = useRef<VillageCanvasController | null>(null)
+  const lastPhotoKeyRef = useRef<string>('')
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; moved: boolean }>({
     active: false,
     startX: 0,
@@ -61,18 +71,54 @@ export function VillageMap({
 
   useEffect(() => {
     controllerRef.current?.setWorld(world)
-  }, [world])
+    // Capturar automaticamente uma "Foto do Dia" leve (máx 1 por dia simulado)
+    const dateKey = `${world.clock.year}-${String(world.clock.month).padStart(2, '0')}-${String(world.clock.day).padStart(2, '0')}`
+    if (
+      controllerRef.current &&
+      lastPhotoKeyRef.current !== dateKey &&
+      world.clock.hour >= 10 &&
+      world.clock.hour <= 16 &&
+      !world.photos.some((p) => p.dateKey === dateKey)
+    ) {
+      lastPhotoKeyRef.current = dateKey
+      const dataUrl = controllerRef.current.captureThumbnail()
+      if (dataUrl) {
+        onCapturePhoto({
+          id: `photo_${Date.now()}`,
+          dateKey,
+          label: `${String(world.clock.day).padStart(2, '0')}/${String(world.clock.month).padStart(2, '0')}/${world.clock.year}`,
+          year: world.clock.year,
+          month: world.clock.month,
+          day: world.clock.day,
+          dataUrl,
+          caption: `${world.villageName} · ${WEATHER_LABELS[world.weather.condition]}, ${Math.round(world.weather.temperature)}°C${world.clock.activeHoliday ? ` · ${world.clock.activeHoliday}` : ''}`,
+        })
+      }
+    }
+  }, [world, onCapturePhoto])
 
   useEffect(() => {
     controllerRef.current?.setSelection(selectedResidentId, selectedLocationId)
   }, [selectedResidentId, selectedLocationId])
+
+  useEffect(() => {
+    controllerRef.current?.setFollowResident(followResidentId)
+  }, [followResidentId])
+
+  useEffect(() => {
+    if (resetCameraSignal === 0) return
+    const container = containerRef.current
+    if (!container || !controllerRef.current) return
+    const rect = container.getBoundingClientRect()
+    controllerRef.current.fitToViewport(rect.width, rect.height)
+  }, [resetCameraSignal])
 
   const adjustZoom = (factor: number) => {
     const ctrl = controllerRef.current
     const container = containerRef.current
     if (!ctrl || !container) return
     const rect = container.getBoundingClientRect()
-    const next = Math.max(0.55, Math.min(2.4, ctrl.scale * factor))
+    const next = Math.max(0.5, Math.min(2.4, ctrl.scale * factor))
     const cx = rect.width / 2
     const cy = rect.height / 2
     ctrl.offsetX = cx - ((cx - ctrl.offsetX) / ctrl.scale) * next
@@ -81,6 +127,7 @@ export function VillageMap({
   }
 
   const resetView = () => {
+    onStopFollow()
     const container = containerRef.current
     if (!container || !controllerRef.current) return
     const rect = container.getBoundingClientRect()
@@ -89,6 +136,7 @@ export function VillageMap({
 
   const livingCount = world.residents.filter((r) => r.alive && !r.emigrated).length
   const openServices = world.services.filter((s) => s.isOpen && !s.permanentlyClosed).length
+  const followed = followResidentId ? world.residents.find((r) => r.id === followResidentId) : null
 
   return (
     <div className="map-card">
@@ -103,7 +151,10 @@ export function VillageMap({
           if (!dragRef.current.active || !controllerRef.current) return
           const dx = e.clientX - dragRef.current.startX
           const dy = e.clientY - dragRef.current.startY
-          if (Math.hypot(dx, dy) > 4) dragRef.current.moved = true
+          if (Math.hypot(dx, dy) > 4) {
+            dragRef.current.moved = true
+            if (followResidentId) onStopFollow()
+          }
           controllerRef.current.offsetX += dx
           controllerRef.current.offsetY += dy
           dragRef.current.startX = e.clientX
@@ -127,6 +178,11 @@ export function VillageMap({
 
         <div className="map-overlay-top">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {followed && (
+              <button type="button" className="event-banner" onClick={onStopFollow} style={{ color: 'var(--azulejo)', cursor: 'pointer' }}>
+                <Crosshair size={13} /> A seguir {followed.firstName} (clique para parar)
+              </button>
+            )}
             {world.activeEvents.map((ev) => (
               <div key={ev.id} className="event-banner">
                 <AlertTriangle size={13} />
@@ -154,7 +210,7 @@ export function VillageMap({
           <strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
           serviços abertos · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> casas
         </span>
-        <span>Clique num residente ou edifício para inspecionar · Arraste para mover</span>
+        <span>Clique num residente ou edifício (sem alterar o zoom) · Arraste para mover</span>
       </div>
     </div>
   )

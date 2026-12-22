@@ -1,3 +1,5 @@
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import type { Resident, WorldState } from '../types/simulation'
 
 interface FamilyTreePanelProps {
@@ -5,7 +7,6 @@ interface FamilyTreePanelProps {
   onSelectResident: (id: string) => void
 }
 
-/** Calcula a geração de cada residente para posicionar em camadas horizontais */
 function computeGenerations(residents: Resident[]): Map<string, number> {
   const byId = new Map(residents.map((r) => [r.id, r]))
   const memo = new Map<string, number>()
@@ -25,28 +26,52 @@ function computeGenerations(residents: Resident[]): Map<string, number> {
     return gen
   }
 
-  for (const r of residents) {
-    getGen(r.id)
-  }
+  for (const r of residents) getGen(r.id)
   return memo
 }
 
-/** Ordena geração 0 juntando casais e colocando primeiro quem tem filhos, e gerações seguintes abaixo dos pais */
 export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProps) {
-  const gens = computeGenerations(world.residents)
+  const [familyFilter, setFamilyFilter] = useState<string>('todas')
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const dragRef = useRef<{ active: boolean; sx: number; sy: number; ox: number; oy: number }>({
+    active: false,
+    sx: 0,
+    sy: 0,
+    ox: 0,
+    oy: 0,
+  })
+
+  const lastNames = useMemo(() => {
+    return Array.from(new Set(world.residents.map((r) => r.lastName))).sort()
+  }, [world.residents])
+
+  const shownResidents = useMemo(() => {
+    if (familyFilter === 'todas') return world.residents
+    const seed = new Set(world.residents.filter((r) => r.lastName === familyFilter).map((r) => r.id))
+    // Incluir cônjuges e pais/filhos diretos da família selecionada
+    for (const r of world.residents) {
+      if (seed.has(r.id)) {
+        if (r.partnerId) seed.add(r.partnerId)
+        r.parentIds.forEach((pid) => seed.add(pid))
+        r.childIds.forEach((cid) => seed.add(cid))
+      }
+    }
+    return world.residents.filter((r) => seed.has(r.id))
+  }, [world.residents, familyFilter])
+
+  const gens = computeGenerations(shownResidents)
   const layers = new Map<number, Resident[]>()
-  for (const r of world.residents) {
+  for (const r of shownResidents) {
     const g = gens.get(r.id) ?? 0
     if (!layers.has(g)) layers.set(g, [])
     layers.get(g)!.push(r)
   }
 
-  // Agrupar casais adjacentes na geração 0
   const rootLayer = layers.get(0) ?? []
   const orderedRoots: Resident[] = []
   const seen = new Set<string>()
-  const withChildrenFirst = [...rootLayer].sort((a, b) => b.childIds.length - a.childIds.length)
-  for (const r of withChildrenFirst) {
+  for (const r of [...rootLayer].sort((a, b) => b.childIds.length - a.childIds.length)) {
     if (seen.has(r.id)) continue
     seen.add(r.id)
     orderedRoots.push(r)
@@ -61,30 +86,29 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
   layers.set(0, orderedRoots)
 
   const maxGen = Math.max(0, ...Array.from(layers.keys()))
-  const nodeW = 128
-  const nodeH = 52
-  const colGap = 12
-  const rowGap = 68
-  const padX = 20
-  const padY = 20
+  const nodeW = 140
+  const nodeH = 56
+  const colGap = 16
+  const rowGap = 72
+  const padX = 28
+  const padY = 24
 
-  // Calcular layout compacto com quebra de linha automática para residentes sem filhos/pais
   const couplesAndFamilies = orderedRoots.filter((r) => r.partnerId || r.childIds.length > 0)
   const singles = orderedRoots.filter((r) => !r.partnerId && r.childIds.length === 0)
 
+  const maxChildCount = Math.max(
+    couplesAndFamilies.length,
+    ...Array.from(layers.entries()).filter(([g]) => g > 0).map(([, arr]) => arr.length),
+    5
+  )
+  const topWidth = Math.max(820, maxChildCount * (nodeW + colGap) + padX * 2)
   const pos = new Map<string, { x: number; y: number }>()
-  const topWidth = Math.max(760, couplesAndFamilies.length * (nodeW + colGap) + padX * 2)
 
-  // Posicionar famílias principais centradas na primeira linha
   const famStartX = (topWidth - couplesAndFamilies.length * (nodeW + colGap) + colGap) / 2
   couplesAndFamilies.forEach((r, idx) => {
-    pos.set(r.id, {
-      x: famStartX + idx * (nodeW + colGap),
-      y: padY,
-    })
+    pos.set(r.id, { x: famStartX + idx * (nodeW + colGap), y: padY })
   })
 
-  // Posicionar cada geração descendente centrada sob o ponto médio dos pais
   for (let g = 1; g <= maxGen; g++) {
     const list = layers.get(g) ?? []
     const desired = list.map((child) => {
@@ -104,107 +128,171 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
     }
   }
 
-  // Residentes independentes (sem pais/filhos registados) em grelha limpa por baixo
-  const singlesStartY = padY + (maxGen + 1) * (nodeH + rowGap) + 28
+  const singlesStartY = padY + (maxGen + 1) * (nodeH + rowGap) + 32
   const cols = Math.max(4, Math.floor((topWidth - padX * 2) / (nodeW + colGap)))
   const singleRows = Math.ceil(singles.length / cols)
   singles.forEach((r, idx) => {
-    const col = idx % cols
-    const row = Math.floor(idx / cols)
     pos.set(r.id, {
-      x: padX + col * (nodeW + colGap),
-      y: singlesStartY + row * (nodeH + 14),
+      x: padX + (idx % cols) * (nodeW + colGap),
+      y: singlesStartY + Math.floor(idx / cols) * (nodeH + 14),
     })
   })
-
   const svgH = singles.length > 0 ? singlesStartY + singleRows * (nodeH + 14) + padY : padY + (maxGen + 1) * (nodeH + rowGap) + padY
 
   return (
     <div>
-      <div style={{ marginBottom: 10, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-        Linhas tracejadas indicam casais; linhas contínuas ligam pais e filhos. Clique em qualquer pessoa para abrir a ficha.
+      <div className="filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <select className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
+            <option value="todas">Todas as famílias ({world.residents.length})</option>
+            {lastNames.map((ln) => (
+              <option key={ln} value={ln}>
+                Família {ln}
+              </option>
+            ))}
+          </select>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+            Arraste para navegar · Roda do rato ou botões para zoom · Clique abre a ficha
+          </span>
+        </div>
+
+        <div className="zoom-controls">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} title="Aproximar">
+            <ZoomIn size={15} />
+          </button>
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.2).toFixed(2)))} title="Afastar">
+            <ZoomOut size={15} />
+          </button>
+          <button
+            type="button"
+            className="zoom-btn"
+            onClick={() => {
+              setZoom(1)
+              setPan({ x: 0, y: 0 })
+            }}
+            title="Centrar árvore"
+          >
+            <Maximize2 size={14} />
+          </button>
+        </div>
       </div>
-      <div className="family-canvas">
-        <svg viewBox={`0 0 ${topWidth} ${svgH}`} style={{ width: '100%', maxWidth: topWidth, height: 'auto', display: 'block', margin: '0 auto' }} role="img" aria-label="Árvore genealógica de Valadares">
-          {/* Ligações de casamento */}
-          {world.residents.map((r) => {
-            if (!r.partnerId || r.id > r.partnerId) return null
-            const pa = pos.get(r.id)
-            const pb = pos.get(r.partnerId)
-            if (!pa || !pb) return null
-            return (
-              <line
-                key={`m_${r.id}_${r.partnerId}`}
-                x1={pa.x + nodeW / 2}
-                y1={pa.y + nodeH / 2}
-                x2={pb.x + nodeW / 2}
-                y2={pb.y + nodeH / 2}
-                stroke="#b8542f"
-                strokeWidth={2.2}
-                strokeDasharray="5 4"
-              />
-            )
-          })}
 
-          {/* Ligações pais -> filhos */}
-          {world.residents.map((child) => {
-            const pc = pos.get(child.id)
-            if (!pc) return null
-            return child.parentIds.map((pid) => {
-              const pp = pos.get(pid)
-              if (!pp) return null
-              const x1 = pp.x + nodeW / 2
-              const y1 = pp.y + nodeH
-              const x2 = pc.x + nodeW / 2
-              const y2 = pc.y
-              const midY = (y1 + y2) / 2
+      <div
+        className="family-canvas"
+        style={{ height: 480, overflow: 'hidden', position: 'relative', cursor: 'grab' }}
+        onPointerDown={(e) => {
+          dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y }
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.active) return
+          setPan({
+            x: dragRef.current.ox + (e.clientX - dragRef.current.sx),
+            y: dragRef.current.oy + (e.clientY - dragRef.current.sy),
+          })
+        }}
+        onPointerUp={() => {
+          dragRef.current.active = false
+        }}
+        onWheel={(e) => {
+          e.preventDefault()
+          setZoom((z) => Math.max(0.45, Math.min(2.2, z * (e.deltaY < 0 ? 1.12 : 0.89))))
+        }}
+      >
+        <div
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: 'center top',
+            transition: dragRef.current.active ? 'none' : 'transform 0.12s ease',
+          }}
+        >
+          <svg width={topWidth} height={svgH} style={{ display: 'block', margin: '0 auto' }} role="img" aria-label="Árvore genealógica navegável">
+            {shownResidents.map((r) => {
+              if (!r.partnerId || r.id > r.partnerId) return null
+              const pa = pos.get(r.id)
+              const pb = pos.get(r.partnerId)
+              if (!pa || !pb) return null
+              const midX = (pa.x + pb.x + nodeW) / 2
+              const midY = (pa.y + pb.y + nodeH) / 2
               return (
-                <path
-                  key={`p_${pid}_${child.id}`}
-                  d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
-                  fill="none"
-                  stroke="#7b8794"
-                  strokeWidth={1.6}
-                />
+                <g key={`m_${r.id}_${r.partnerId}`}>
+                  <line
+                    x1={pa.x + nodeW / 2}
+                    y1={pa.y + nodeH / 2}
+                    x2={pb.x + nodeW / 2}
+                    y2={pb.y + nodeH / 2}
+                    stroke="#b8542f"
+                    strokeWidth={2.2}
+                    strokeDasharray="5 4"
+                  />
+                  <text x={midX} y={midY + 4} textAnchor="middle" fontSize={12} fill="#b8542f">
+                    ♥
+                  </text>
+                </g>
               )
-            })
-          })}
+            })}
 
-          {singles.length > 0 && (
-            <text x={padX} y={singlesStartY - 12} fontSize={11} fontWeight={700} fill="#52606d">
-              OUTROS MORADORES DE VALADARES
-            </text>
-          )}
+            {shownResidents.map((child) => {
+              const pc = pos.get(child.id)
+              if (!pc) return null
+              return child.parentIds.map((pid) => {
+                const pp = pos.get(pid)
+                if (!pp) return null
+                const x1 = pp.x + nodeW / 2
+                const y1 = pp.y + nodeH
+                const x2 = pc.x + nodeW / 2
+                const y2 = pc.y
+                const midY = (y1 + y2) / 2
+                return (
+                  <path
+                    key={`p_${pid}_${child.id}`}
+                    d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth={1.6}
+                  />
+                )
+              })
+            })}
 
-          {/* Nós dos residentes */}
-          {world.residents.map((r) => {
-            const p = pos.get(r.id)
-            if (!p) return null
-            return (
-              <g
-                key={r.id}
-                transform={`translate(${p.x}, ${p.y})`}
-                style={{ cursor: 'pointer' }}
-                onClick={() => onSelectResident(r.id)}
-              >
-                <rect
-                  width={nodeW}
-                  height={nodeH}
-                  rx={8}
-                  fill={r.alive ? '#ffffff' : '#edeae2'}
-                  stroke={r.alive ? (r.gender === 'F' ? '#b8542f' : '#1f5c99') : '#9aa5b1'}
-                  strokeWidth={1.6}
-                />
-                <text x={9} y={20} fontSize={11.5} fontWeight={700} fill="#1f2933">
-                  {r.firstName} {!r.alive ? '†' : ''}
-                </text>
-                <text x={9} y={36} fontSize={10} fill="#52606d">
-                  {r.lastName} · {r.alive ? `${r.age} anos` : `${r.birthYear}–${r.deathYear}`}
-                </text>
-              </g>
-            )
-          })}
-        </svg>
+            {singles.length > 0 && (
+              <text x={padX} y={singlesStartY - 12} fontSize={11} fontWeight={700} fill="#52606d">
+                OUTROS MORADORES DE {world.villageName.toUpperCase()}
+              </text>
+            )}
+
+            {shownResidents.map((r) => {
+              const p = pos.get(r.id)
+              if (!p) return null
+              return (
+                <g
+                  key={r.id}
+                  transform={`translate(${p.x}, ${p.y})`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onSelectResident(r.id)
+                  }}
+                >
+                  <rect
+                    width={nodeW}
+                    height={nodeH}
+                    rx={8}
+                    fill={r.alive ? '#ffffff' : '#edeae2'}
+                    stroke={r.alive ? (r.gender === 'F' ? '#b8542f' : '#1f5c99') : '#9aa5b1'}
+                    strokeWidth={1.7}
+                  />
+                  <text x={10} y={22} fontSize={12} fontWeight={700} fill="#1f2933">
+                    {r.firstName} {!r.alive ? '†' : ''}
+                  </text>
+                  <text x={10} y={39} fontSize={10.5} fill="#52606d">
+                    {r.lastName} · {r.alive ? `${r.age} anos` : `${r.birthYear}–${r.deathYear}`}
+                  </text>
+                </g>
+              )
+            })}
+          </svg>
+        </div>
       </div>
     </div>
   )
