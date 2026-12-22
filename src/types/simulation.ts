@@ -608,11 +608,15 @@ export interface VillageProfile {
   /** Seed do layout procedural — cada aldeia tem desenho único. */
   layoutSeed?: number
   layoutFingerprint?: string
+  /** Gentílico dos habitantes, no plural (ex.: valadarenses). */
+  demonym?: string
 }
 
 export interface ResidentSetupOverride { firstName?: string; temperament?: Temperament }
 export interface VillageSetup {
   villageName: string
+  /** Gentílico dos habitantes (ex.: valadarenses); sugerido se omitido. */
+  demonym?: string
   biome: BiomeId
   difficulty: DifficultyId
   residentOverrides?: ResidentSetupOverride[]

@@ -113,6 +113,7 @@ export const SCHEMA_STATEMENTS = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
+  `ALTER TABLE aldeias ADD COLUMN IF NOT EXISTS demonym TEXT`,
   `CREATE INDEX IF NOT EXISTS aldeias_updated_idx ON aldeias (updated_at DESC)`,
   // Trocas entre aldeias reais: comércio, migrações e ideias.
   // O payload é validado no servidor (bens/quantidades/preço/limites);
@@ -240,6 +241,7 @@ export interface VillageSummary {
   name: string
   biome: CloudBiome
   population: number
+  demonym: string | null
   specialties: string[]
   lacks: string[]
   layoutFingerprint: string | null
@@ -291,6 +293,7 @@ export function publicSnapshot(state: Record<string, unknown>): Record<string, u
     name: cleanText(state.villageName, 60),
     biome: biomeOf(state),
     population: populationOf(state),
+    demonym: cleanText(profile.demonym, 40) || null,
     specialties: cleanStringList(profile.specialties),
     lacks: cleanStringList(profile.lacks),
     layoutSeed: isFiniteNumber(profile.layoutSeed) ? profile.layoutSeed : null,
@@ -318,6 +321,7 @@ export function summaryFromRow(row: Record<string, unknown>): VillageSummary {
     name: cleanText(row.name, 60),
     biome,
     population: isFiniteNumber(row.population) ? row.population : Number(row.population) || 0,
+    demonym: cleanText(row.demonym, 40) || null,
     specialties: cleanStringList(row.specialties),
     lacks: cleanStringList(row.lacks),
     layoutFingerprint: cleanText(row.layout_fingerprint, 80) || null,

@@ -6,7 +6,7 @@
 
 import type { BiomeId, Location } from '../types/simulation'
 import { createInitialLocations, layoutFingerprint } from '../world/locations'
-import { biomeById } from './biomes'
+import { biomeById, suggestDemonym } from './biomes'
 
 export interface NeighborVillage {
   id: string
@@ -15,6 +15,8 @@ export interface NeighborVillage {
   layoutSeed: number
   layoutFingerprint: string
   population: number
+  /** Gentílico dos habitantes (ex.: serranos). */
+  demonym: string
   specialties: string[]
   lacks: string[]
   locations: Location[]
@@ -82,7 +84,7 @@ export function generateNeighborVillages(excludeFingerprint?: string): NeighborV
     const def = biomeById(n.biome)
     return {
       id: `vizinha_${seed}`, name: n.name, biome: n.biome,
-      layoutSeed: seed, layoutFingerprint: fp, population: n.population,
+      layoutSeed: seed, layoutFingerprint: fp, population: n.population, demonym: suggestDemonym(n.name),
       specialties: def.specialties, lacks: def.lacks, locations,
       wallPosts: n.posts.map(([author, text, likes]) => ({ author, text, likes })),
       newspaper: { headline: n.headline, lines: n.lines },

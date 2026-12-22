@@ -21,7 +21,7 @@ export function VisitVillage({ village, onClose }: { village: NeighborVillage; o
         <header className="visit-head">
           <div>
             <strong>{def.icon} {village.name}</strong>
-            <span> {def.label} · {village.population} habitantes · produz {village.specialties.join(', ')}</span>
+            <span> {def.label} · {village.population} {village.demonym} · produz {village.specialties.join(', ')}</span>
           </div>
           <span className="visit-badge"><Eye size={13} /> Só leitura</span>
           <button type="button" className="btn" onClick={onClose} aria-label="Terminar visita">

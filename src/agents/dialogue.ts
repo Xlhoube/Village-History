@@ -6,6 +6,7 @@ import type { ActiveDialogue, Resident, Rumor, Visitor, WorldState } from '../ty
 import { addDiaryEntry } from '../engine/diary'
 import { chance, pickOne, weightedPick } from '../engine/prng'
 import { WEATHER_LABELS } from '../engine/weather'
+import { demonymOf } from '../engine/biomes'
 import { addMemory, recallMemories } from './memory'
 import { driftPersonality, shiftMood } from './personality'
 import {
@@ -510,7 +511,7 @@ export function generateContextualDialogue(
       },
       {
         speakerId: b.id,
-        text: `Como passa o tempo, ${a.firstName}! Essas histórias de ${state.villageName} nunca se esquecem.`,
+        text: `Como passa o tempo, ${a.firstName}! Nós, ${demonymOf(state)}, nunca esquecemos essas histórias.`,
       },
     ]
     adjustRelationship(a, b, clock.totalTicks, { friendship: 5 })
@@ -556,7 +557,7 @@ export function generateContextualDialogue(
         speakerId: b.id,
         text: clock.holidayPostponed
           ? `O mar não perdoa, ${a.firstName}. Quando abonar fazemos a festa!`
-          : `Está lindo! Estas tradições dão outra alma a ${state.villageName}.`,
+          : `Está lindo! Nós, ${demonymOf(state)}, sabemos festejar como ninguém.`,
       },
     ]
     adjustRelationship(a, b, clock.totalTicks, { friendship: 5 })

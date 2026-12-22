@@ -169,7 +169,7 @@ function fakeDb() {
   const trocas = new Map<string, any>()
   const run: SqlRunner = async (query, params = []) => {
     const q = query.replace(/\s+/g, ' ')
-    if (q.startsWith('CREATE')) return { rows: [] }
+    if (q.startsWith('CREATE') || q.startsWith('ALTER')) return { rows: [] }
     if (q.includes('JOIN utilizadores')) {
       const v = villages.get(String(params[0]))
       return { rows: v ? [v] : [] }

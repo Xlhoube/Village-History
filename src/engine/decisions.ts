@@ -12,6 +12,7 @@ import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOu
 import { buildNewHouse, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
+import { demonymOf } from './biomes'
 import { buildOrExpandLodging, lodgingCapacity, lodgingOccupied, lodgingPressure } from './lodging'
 import { detectVillageProblems } from './problems'
 import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, recordSubsidyOutcome, subsidyEligibility, transferServiceSale, PUBLIC_SERVICES, SUBSIDY_MAX_IN_WINDOW } from './subsidy'
@@ -106,7 +107,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       addDiaryEntry(state, {
         category: 'governo',
         title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
-        text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} habitantes e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} habitantes isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} habitantes isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
+        text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
         locationId: 'praca',
       })
     }
@@ -189,7 +190,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     card = {
       ...base, kind: 'nova_casa', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 900,
       title: 'Licença e apoio para uma nova casa',
-      body: `${requester.name} pede autorização e apoio da Junta para construir uma nova moradia — as casas atuais estão cheias (${living.length} habitantes para ${capacity} lugares).`,
+      body: `${requester.name} pede autorização e apoio da Junta para construir uma nova moradia — as casas atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares).`,
       approveLabel: 'Autorizar a construção', rejectLabel: 'Recusar por agora',
       facts: [`Habitantes: ${living.length} para ${capacity} lugares nas ${houses.length} casas (${Math.round(living.length/Math.max(1,capacity)*100)}% de ocupação).`, crowded ? 'Há pelo menos uma casa completamente cheia.' : 'A ocupação passou dos 70% — a pressão vai crescer.', `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
       consequence: 'Nasce uma casa nova no mapa e uma família ganha espaço. Custa 900€ do orçamento.',

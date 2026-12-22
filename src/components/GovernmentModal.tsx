@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident } from '../engine/government'
 import type { WorldState } from '../types/simulation'
 import { detectVillageProblems } from '../engine/problems'
+import { demonymOf } from '../engine/biomes'
 import { lodgingCapacity, lodgingOccupied } from '../engine/lodging'
 
 interface GovernmentModalProps {
@@ -29,7 +30,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             <Landmark size={18} color="#2f6f4e" /> Governo Local
           </h2>
           <div className="panel-subtitle">
-            Junta de Freguesia de {world.villageName}
+            Junta de Freguesia de {world.villageName} · terra dos {demonymOf(world)}
             {president ? ` · Presidente: ${president.name}` : ''}
           </div>
         </div>
@@ -49,7 +50,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
       </div>
 
       <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-        O teu papel: és a Junta de Freguesia. Os habitantes apresentam pedidos — uma casa nova, um serviço, obras, um subsídio —
+        O teu papel: és a Junta de Freguesia. Os {demonymOf(world)} apresentam pedidos — uma casa nova, um serviço, obras, um subsídio —
         e tu deliberas: aprovar custa orçamento, recusar é grátis mas desanima quem pediu,
         e cada pedido tem prazo. Nada de magia: as decisões dos habitantes continuam a ser deles.
       </p>

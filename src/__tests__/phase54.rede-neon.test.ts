@@ -36,7 +36,7 @@ function fakeDb() {
   const villages = new Map<string, Record<string, unknown>>()
   const run: SqlRunner = async (query, params = []) => {
     const q = query.replace(/\s+/g, ' ')
-    if (q.startsWith('CREATE')) return { rows: [] }
+    if (q.startsWith('CREATE') || q.startsWith('ALTER')) return { rows: [] }
     if (q.includes('DISTINCT ON (owner_id)')) {
       return { rows: [...villages.values()].map((v) => ({
         id: v.id, name: v.name, biome: v.biome, population: v.population,

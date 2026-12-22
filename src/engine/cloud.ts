@@ -12,6 +12,7 @@
 import type { BiomeId, VillageExchange, WorldState } from '../types/simulation'
 import type { NeighborVillage } from './neighbors'
 import { isValidWorldState, migrateWorldState } from './persistence'
+import { suggestDemonym } from './biomes'
 
 const IDENTITY_KEY = 'aldeia-viva-cloud-identity-v1'
 const REVISION_KEY = 'aldeia-viva-cloud-revision-v1'
@@ -27,6 +28,7 @@ export interface CloudVillageSummary {
   name: string
   biome: BiomeId
   population: number
+  demonym?: string
   specialties: string[]
   lacks: string[]
   layoutFingerprint: string | null
@@ -183,6 +185,7 @@ export async function fetchCloudVillageVisit(id: string): Promise<NeighborVillag
       layoutSeed: typeof v.layoutSeed === 'number' ? v.layoutSeed : 0,
       layoutFingerprint: typeof v.layoutFingerprint === 'string' ? v.layoutFingerprint : '',
       population: typeof v.population === 'number' ? v.population : 0,
+      demonym: typeof v.demonym === 'string' && v.demonym ? v.demonym : suggestDemonym(v.name),
       specialties: Array.isArray(v.specialties) ? v.specialties.map(String) : [],
       lacks: Array.isArray(v.lacks) ? v.lacks.map(String) : [],
       locations: Array.isArray(v.locations) ? (v.locations as NeighborVillage['locations']) : [],

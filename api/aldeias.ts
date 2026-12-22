@@ -71,12 +71,12 @@ async function handleList(run: SqlRunner, res: ApiResponse): Promise<void> {
   const { rows } = await run(
     // Uma aldeia por utilizador na lista: se um aparelho antigo criou
     // uma linha duplicada, mostra-se só a mais recente de cada dono.
-    `SELECT id, name, biome, population, specialties, lacks,
+    `SELECT id, name, biome, population, demonym, specialties, lacks,
             layout_fingerprint, updated_at FROM (
-       SELECT DISTINCT ON (owner_id) id, name, biome, population,
+       SELECT DISTINCT ON (owner_id) id, name, biome, population, demonym,
               specialties, lacks, layout_fingerprint, updated_at
          FROM aldeias ORDER BY owner_id, updated_at DESC
-     ) recentes WHERE population >= 2
+     ) recentes WHERE population >= 5
      ORDER BY updated_at DESC LIMIT 100`,
   )
   sendJson(res, 200, { ok: true, configured: true, villages: rows.map(summaryFromRow) })
@@ -195,8 +195,8 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   const { rows } = await run(
     `INSERT INTO aldeias
        (id, owner_id, name, biome, population, layout_seed, layout_fingerprint,
-        specialties, lacks, state, public_snapshot, revision, total_ticks, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,1,$12,now())
+        specialties, lacks, state, public_snapshot, revision, total_ticks, updated_at, demonym)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,1,$12,now(),$13)
      ON CONFLICT (id) DO UPDATE SET
        name = EXCLUDED.name, biome = EXCLUDED.biome,
        population = EXCLUDED.population,
@@ -205,7 +205,8 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
        specialties = EXCLUDED.specialties, lacks = EXCLUDED.lacks,
        state = EXCLUDED.state, public_snapshot = EXCLUDED.public_snapshot,
        revision = aldeias.revision + 1,
-       total_ticks = EXCLUDED.total_ticks, updated_at = now()
+       total_ticks = EXCLUDED.total_ticks, updated_at = now(),
+       demonym = EXCLUDED.demonym
      RETURNING revision`,
     [
       villageId,
@@ -220,6 +221,7 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
       JSON.stringify(state),
       JSON.stringify(snapshot),
       totalTicks,
+      typeof profile.demonym === 'string' ? profile.demonym.slice(0, 40) : null,
     ],
   )
   await run(

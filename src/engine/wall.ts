@@ -1,6 +1,7 @@
 // Mural da aldeia: posts públicos dos habitantes (pensamentos, queixas, celebrações)
 import type { Resident, WallPost, WorldState } from '../types/simulation'
 import { chance, pickOne } from './prng'
+import { demonymOf } from './biomes'
 
 function hashText(text:string):number{let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
 function makePost(state:WorldState,r:Resident,tick:number,variant=0):WallPost{
@@ -13,7 +14,7 @@ function makePost(state:WorldState,r:Resident,tick:number,variant=0):WallPost{
   else if(variant===1&&milestone) text=`Ainda penso nisto: ${milestone.title}. ${state.villageName} guarda bem as suas histórias.`
   else if(ev&&variant===2) text=`${ev.title} — quem mais está a acompanhar isto em ${state.villageName}?`
   else if(state.weather.condition==='chuva'||state.weather.condition==='temporal') text=`Chuva outra vez em ${state.villageName}. Café e conversa, é o remédio.`
-  else if(r.mood>35) text=pickOne(state,[`Bom dia, ${state.villageName}! Hoje sinto-me capaz de tudo.`,`${r.currentAction} — e de coração cheio.`,'Há dias em que viver aqui sabe mesmo bem.'])
+  else if(r.mood>35) text=pickOne(state,[`Bom dia, ${demonymOf(state)}! Hoje sinto-me capaz de tudo.`,`${r.currentAction} — e de coração cheio.`,'Há dias em que viver aqui sabe mesmo bem.'])
   else if(r.mood<-25) text=pickOne(state,['Dia difícil. Um abraço a quem também anda em baixo.','Preciso de mar, silêncio e tempo.'])
   else text=pickOne(state,[`${r.currentAction}. A vida segue em ${state.villageName}.`,'Alguém para um café mais logo?','O mar estava bonito hoje de manhã.',`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`])
   const friends=alive.filter(x=>x.id!==r.id&&(r.relationships[x.id]?.friendship??0)>25)

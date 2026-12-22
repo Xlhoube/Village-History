@@ -131,7 +131,7 @@ export function createInitialWorld(
     wallPosts: [], pendingDecision: null, lastDecisionTick: -9999, achievements: [], campaign: null, billboards: [],
     recentNews: [`Começa mais uma nova página na história de ${villageName}`],
     villageProfile: {
-      ...createVillageProfile(villageName, biome, config.difficulty ?? 'normal', nowMs),
+      ...createVillageProfile(villageName, biome, config.difficulty ?? 'normal', nowMs, setup?.demonym),
       layoutSeed, layoutFingerprint: fingerprint || layoutFingerprint(locations),
     },
   }
@@ -160,7 +160,7 @@ export function createInitialWorld(
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Início da crónica de ${villageName}`,
-    text: `Arranca a simulação autónoma da Aldeia Viva com ${residents.length} residentes e ${services.length} serviços ativos.`,
+    text: `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
     locationId: 'praca',
     isMilestone: true,
   })

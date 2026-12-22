@@ -58,6 +58,61 @@ export const BIOMES: BiomeDef[] = [
   },
 ]
 
+/** Gentílicos conhecidos (nome normalizado → plural). */
+const KNOWN_DEMONYMS: Record<string, string> = {
+  valadares: 'valadarenses',
+  'alto da serra': 'serranos',
+  'campo largo': 'campo-larguenses',
+  'pinhal fundo': 'pinhalenses',
+  'mare alta': 'maré-altenses',
+  'porto pequeno': 'porto-pequenenses',
+  'areia branca': 'areia-branquenses',
+  'pedra fria': 'pedra-frienses',
+  'vale das vacas': 'vale-vacenses',
+  'cume alto': 'cume-altenses',
+  'terra boa': 'terra-boenses',
+  'seara nova': 'seara-novenses',
+  'planicie serena': 'planície-serenenses',
+  clareira: 'clareirenses',
+  'bosque velho': 'bosque-velhenses',
+  'fonte fria': 'fonte-frienses',
+}
+
+const normalizeName = (name: string) =>
+  name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')
+
+/**
+ * Sugere o gentílico (plural, minúsculas) a partir do nome da aldeia.
+ * É só uma sugestão editável no menu de fundação: Valadares →
+ * valadarenses, Pinhal → pinhalenses, Clareira → clareirenses…
+ */
+export function suggestDemonym(villageName: string): string {
+  const clean = villageName.trim().replace(/\s+/g, ' ')
+  if (!clean) return 'aldeões'
+  const known = KNOWN_DEMONYMS[normalizeName(clean)]
+  if (known) return known
+  // Nomes compostos: o gentílico nasce da última palavra significativa.
+  const words = clean.split(' ').filter((w) => !/^(de|da|do|das|dos|e)$/i.test(w))
+  let base = (words[words.length - 1] ?? clean).toLowerCase()
+  if (base.endsWith('ão')) base = `${base.slice(0, -2)}on`
+  else if (base.endsWith('es')) base = base.slice(0, -1) // Valadares → valadare + nses
+  else if (/[aeo]$/.test(base)) base = base.slice(0, -1)
+  if (base.endsWith('g')) base = `${base}u` // Largo → larguenses
+  if (base.endsWith('c')) base = `${base.slice(0, -1)}qu`
+  return base.endsWith('e') ? `${base}nses` : `${base}enses`
+}
+
+/** Limpa um gentílico escrito pelo utilizador (plural, minúsculas). */
+export function normalizeDemonym(raw: string | undefined, villageName: string): string {
+  const clean = (raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 40)
+  return clean || suggestDemonym(villageName)
+}
+
+/** Gentílico da aldeia (plural); saves antigos ganham a sugestão. */
+export function demonymOf(world: Pick<WorldState, 'villageName' | 'villageProfile'>): string {
+  return normalizeDemonym(world.villageProfile?.demonym, world.villageName ?? 'Valadares')
+}
+
 export const biomeById = (id: BiomeId): BiomeDef => BIOMES.find((b) => b.id === id) ?? BIOMES[0]
 
 export interface DifficultyDef {
@@ -106,11 +161,13 @@ export function buildSetupConfig(biome: BiomeId, difficulty: DifficultyId): Part
 
 export function createVillageProfile(
   villageName: string, biome: BiomeId, difficulty: DifficultyId, nowMs = Date.now(),
+  demonym?: string,
 ): VillageProfile {
   const def = biomeById(biome)
   return {
     id: `aldeia_${villageName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}_${nowMs.toString(36)}`,
     biome, difficulty, foundedAtRealMs: nowMs,
+    demonym: normalizeDemonym(demonym, villageName),
     resources: { ...def.startingResources },
     specialties: [...def.specialties],
     lacks: [...def.lacks],
@@ -127,6 +184,9 @@ export function ensureVillageProfile(world: WorldState): VillageProfile {
     world.villageProfile.tradePartners ??= []
     world.villageProfile.resources ??= {}
     world.villageProfile.layoutFingerprint ??= 'lay_classico_valadares'
+    // Migração: aldeias existentes ganham gentílico sugerido do nome.
+    world.villageProfile.demonym = normalizeDemonym(
+      world.villageProfile.demonym, world.villageName ?? 'Valadares')
     return world.villageProfile
   }
   world.villageProfile = createVillageProfile(

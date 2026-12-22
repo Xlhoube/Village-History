@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Music, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
 import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
-import { BIOMES, DIFFICULTIES, biomeById } from '../engine/biomes'
+import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, suggestDemonym } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
 import {
   fetchCloudVillageVisit, listCloudVillages, type CloudVillageSummary,
@@ -44,6 +44,13 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
 export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId }: Props) {
   const [open, setOpen] = useState(!hasSave)
   const [name, setName] = useState('Valadares')
+  // Gentílico: sugerido do nome até o utilizador o editar à mão.
+  const [demonym, setDemonym] = useState(() => suggestDemonym('Valadares'))
+  const [demonymTouched, setDemonymTouched] = useState(false)
+  const changeName = (next: string) => {
+    setName(next)
+    if (!demonymTouched) setDemonym(suggestDemonym(next))
+  }
   const [biome, setBiome] = useState<BiomeId>('costa')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [notifications, setNotifications] = useState(() => readNotificationPrefs().enabled)
@@ -87,7 +94,8 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
     )) return
     onCreate({
       setup: {
-        villageName: name.trim() || 'Nova Aldeia', biome, difficulty,
+        villageName: name.trim() || 'Nova Aldeia',
+        demonym: normalizeDemonym(demonym, name.trim() || 'Nova Aldeia'), biome, difficulty,
         residentOverrides: residents,
       },
       theme, music, notifications,
@@ -116,7 +124,7 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
                   onClick={() => { void visitCloud(n) }}
                   aria-label={`Visitar ${n.name}, aldeia real de ${biomeById(n.biome).label}, só leitura`}>
                   <strong>{biomeById(n.biome).icon} {n.name}</strong>
-                  <span>{biomeById(n.biome).label} · {n.population} habitantes · aldeia real</span>
+                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym ?? suggestDemonym(n.name)} · aldeia real</span>
                   <small>Produz {n.specialties.join(', ') || '—'} · falta-lhe {n.lacks.join(', ') || '—'}</small>
                 </button>
               ))}
@@ -131,7 +139,7 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
                   onClick={() => setVisiting(n)}
                   aria-label={`Visitar ${n.name}, aldeia de ${biomeById(n.biome).label}, só leitura`}>
                   <strong>{biomeById(n.biome).icon} {n.name}</strong>
-                  <span>{biomeById(n.biome).label} · {n.population} habitantes</span>
+                  <span>{biomeById(n.biome).label} · {n.population} {n.demonym}</span>
                   <small>Produz {n.specialties.join(', ')} · falta-lhe {n.lacks.join(', ')}</small>
                 </button>
               ))}
@@ -188,12 +196,22 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
           <fieldset>
             <legend>🏘️ A aldeia</legend>
             <label className="setup-field">Nome
-              <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
+              <input value={name} maxLength={40} onChange={(e) => changeName(e.target.value)}
                 aria-label="Nome da aldeia" required />
             </label>
+            <label className="setup-field">Nome dos habitantes (gentílico)
+              <input value={demonym} maxLength={40}
+                onChange={(e) => { setDemonym(e.target.value); setDemonymTouched(true) }}
+                aria-label="Nome dos habitantes (gentílico)"
+                placeholder={suggestDemonym(name)} />
+            </label>
+            <p className="setup-note">
+              Como se chamam quem cá vive — ex.: os {normalizeDemonym(demonym, name)} de {name.trim() || 'Nova Aldeia'}.
+              Aparece no jornal, no mural, nas conversas e na Junta. Podes mudar quando quiseres antes de fundar.
+            </p>
             <div className="setup-suggestions" aria-label="Sugestões de nome">
               {def.nameSuggestions.map((n) => (
-                <button key={n} type="button" className="chip" onClick={() => setName(n)}>{n}</button>
+                <button key={n} type="button" className="chip" onClick={() => changeName(n)}>{n}</button>
               ))}
             </div>
             <div className="setup-grid" role="radiogroup" aria-label="Bioma">

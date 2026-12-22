@@ -4,6 +4,7 @@ import type { DailySummary, NewspaperEdition, WorldState } from '../types/simula
 import { MAX_DAILY_SUMMARIES, MAX_NEWSPAPERS } from './config'
 import { eur } from '../format'
 import { WEATHER_LABELS } from './weather'
+import { demonymOf } from './biomes'
 
 /** Gera o resumo automático para o dia que acabou de terminar */
 export function generateDailySummary(state: WorldState, year: number, month: number, day: number): DailySummary {
@@ -113,13 +114,13 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
     leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
     leadBody: milestone
       ? milestone.text
-      : `Com ${living.length} moradores ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
+      : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
     highlights:
       highlights.length > 0
         ? highlights
         : ['Semana sem sobressaltos: comércio abastecido e bom ambiente no café.'],
     weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === 'open-meteo' ? ' (tempo real de Valadares, ajustado à estação simulada)' : ''}.`,
-    economyNote: `Riqueza média por residente: ${eur(avgWealth)} · Serviços existentes: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? 0.08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${eur(state.government.lastTaxReport.total)}, ${state.government.lastTaxReport.exempt} isentos)` : ''} · Orçamento da Junta: ${eur(state.government.budget)} · Satisfação fiscal: ${state.government.taxSatisfaction ?? '—'}%.` : '.'),
+    economyNote: `Riqueza média por ${demonymOf(state).replace(/s$/, '')}: ${eur(avgWealth)} · Serviços existentes: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? 0.08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${eur(state.government.lastTaxReport.total)}, ${state.government.lastTaxReport.exempt} isentos)` : ''} · Orçamento da Junta: ${eur(state.government.budget)} · Satisfação fiscal: ${state.government.taxSatisfaction ?? '—'}%.` : '.'),
   }
 
   state.newspapers.unshift(edition)
