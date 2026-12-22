@@ -9,7 +9,13 @@ import { pickOne } from './prng'
 import { RANDOM_NAMES_F, RANDOM_NAMES_M, RANDOM_TEMPERAMENTS } from './randomResidents'
 
 const SURNAMES = ['Almeida','Barbosa','Cardoso','Costa','Dias','Freitas','Gomes','Lopes','Marques','Martins','Moreira','Nogueira','Pinto','Ribeiro','Rocha','Santos','Silva','Teixeira','Vieira']
-const ARRIVAL_GAP_TICKS = 24 * 7 // um casal/família por semana simulada
+const ARRIVAL_GAP_TICKS = 24 * 7 // depois do arranque: um casal/família por semana
+// Arranque vivo: os primeiros casais chegam em dias, não semanas —
+// 2.º casal ~dia 3, 3.º ~dia 6, família com criança ~dia 10.
+export const EARLY_ARRIVAL_GAPS = [24 * 2, 24 * 3, 24 * 4]
+export function arrivalGapTicks(arrivalsSoFar: number): number {
+  return EARLY_ARRIVAL_GAPS[arrivalsSoFar] ?? ARRIVAL_GAP_TICKS
+}
 const TARGET_POPULATION = 18
 
 export function isFoundingVillage(state: WorldState): boolean {
@@ -69,6 +75,47 @@ export function foundingInfrastructure(state: WorldState): FoundingInfrastructur
   ] }
 }
 
+/** Primeiros dias vivos: crónica diária do arranque (diário + mural),
+ *  para se ver a aldeia a mexer mesmo antes de haver serviços. */
+function earlyFoundingEvent(state: WorldState, infra: FoundingInfrastructure): void {
+  const founding = state.villageProfile?.founding
+  if (!founding) return
+  const pop = state.residents.filter((r) => r.alive && !r.emigrated).length
+  if (pop >= 12 || !infra.missing.length) return
+  const n = founding.earlyEvents ?? 0
+  if (n >= 6) return
+  founding.earlyEvents = n + 1
+  const first = state.residents.find((r) => r.alive && !r.emigrated && r.age >= 18)
+  const scenes: Array<[string, string]> = [
+    ['Primeiro conselho na praça', `Os colonos reuniram-se na praça e traçaram o plano de ${state.villageName}: primeiro água, depois luz, depois saúde — só então mercado e padaria. Os pedidos vão à Junta um a um, em dias seguidos.`],
+    [!infra.water ? 'Acarretar água à mão' : 'Água a correr nas casas', !infra.water
+      ? 'Sem rede de água, o dia começa a acarretar baldes. É o incómodo que mais pesa — e o primeiro pedido à Junta.'
+      : 'Com a rede de água aprovada, as casas já têm água canalizada e a fonte da praça voltou a correr.'],
+    [!infra.power ? 'Noites à luz de velas' : 'Primeiras luzes acesas', !infra.power
+      ? 'Ao cair da noite a aldeia apaga-se: velas nas janelas e ruas às escuras. A eletricidade é o próximo serviço mínimo.'
+      : 'As primeiras luzes acenderam nas casas e nos candeeiros da praça — a aldeia já se vê ao longe.'],
+    [!infra.health ? 'Sem posto de saúde' : 'Posto de saúde aberto', !infra.health
+      ? 'Qualquer febre obriga a sair da aldeia. Os colonos querem o posto de saúde antes de pensar em comércio.'
+      : 'Com o posto de saúde aberto, os três serviços mínimos estão completos: água, luz e saúde.'],
+    ['Terreno marcado para crescer', `Os colonos marcaram no terreno onde podem nascer as próximas casas e serviços de ${state.villageName}. Cada edifício novo nasce de um pedido à Junta.`],
+    ['A aldeia ganha ritmo', `Já são ${pop} habitantes e a praça é o centro do dia: conversa, trabalho da terra e planos para o próximo serviço.`],
+  ]
+  const [title, text] = scenes[n]
+  addDiaryEntry(state, {
+    category: 'evolucao', title, text,
+    residentIds: first ? [first.id] : [], locationId: 'praca',
+  })
+  if (first) {
+    state.wallPosts ??= []
+    state.wallPosts.unshift({
+      id: `wall_founding_${state.clock.totalTicks}_${first.id}`,
+      tick: state.clock.totalTicks, residentId: first.id, residentName: first.name,
+      text: `${title} — ${text}`, mood: Math.round(first.mood), likes: 2, comments: [],
+    })
+    state.wallPosts = state.wallPosts.slice(0, 60)
+  }
+}
+
 export function stepFounding(state: WorldState, newDay: boolean): void {
   const founding = state.villageProfile?.founding
   if (!founding || !newDay) return
@@ -94,13 +141,19 @@ export function stepFounding(state: WorldState, newDay: boolean): void {
       r.needs.proposito = Math.min(100, r.needs.proposito + 4)
     }
   }
+  earlyFoundingEvent(state, infra)
   const pop = state.residents.filter((r) => r.alive && !r.emigrated).length
   if (pop >= TARGET_POPULATION) return
+  // Aldeias fundadas antes desta cadência: puxar a próxima chegada
+  // inicial para daqui a no máximo 2 dias.
+  if (founding.arrivals < EARLY_ARRIVAL_GAPS.length) {
+    founding.nextArrivalTick = Math.min(founding.nextArrivalTick, state.clock.totalTicks + 24 * 2)
+  }
   if (state.clock.totalTicks < founding.nextArrivalTick) return
   // A terceira família traz uma criança — é ela que um dia pede escola.
   if (arriveCouple(state, founding.arrivals === 2)) {
     founding.arrivals += 1
-    founding.nextArrivalTick = state.clock.totalTicks + ARRIVAL_GAP_TICKS
+    founding.nextArrivalTick = state.clock.totalTicks + arrivalGapTicks(founding.arrivals)
   } else {
     founding.nextArrivalTick = state.clock.totalTicks + 24 // tenta amanhã, quando houver casa
   }

@@ -8174,6 +8174,14 @@ var SURNAMES = [
 	"Vieira"
 ];
 var ARRIVAL_GAP_TICKS = 168;
+var EARLY_ARRIVAL_GAPS = [
+	48,
+	72,
+	96
+];
+function arrivalGapTicks(arrivalsSoFar) {
+	return EARLY_ARRIVAL_GAPS[arrivalsSoFar] ?? ARRIVAL_GAP_TICKS;
+}
 var TARGET_POPULATION = 18;
 function isFoundingVillage(state) {
 	return Boolean(state.villageProfile?.founding);
@@ -8243,6 +8251,47 @@ function foundingInfrastructure(state) {
 		]
 	};
 }
+/** Primeiros dias vivos: crónica diária do arranque (diário + mural),
+*  para se ver a aldeia a mexer mesmo antes de haver serviços. */
+function earlyFoundingEvent(state, infra) {
+	const founding = state.villageProfile?.founding;
+	if (!founding) return;
+	const pop = state.residents.filter((r) => r.alive && !r.emigrated).length;
+	if (pop >= 12 || !infra.missing.length) return;
+	const n = founding.earlyEvents ?? 0;
+	if (n >= 6) return;
+	founding.earlyEvents = n + 1;
+	const first = state.residents.find((r) => r.alive && !r.emigrated && r.age >= 18);
+	const [title, text] = [
+		["Primeiro conselho na praça", `Os colonos reuniram-se na praça e traçaram o plano de ${state.villageName}: primeiro água, depois luz, depois saúde — só então mercado e padaria. Os pedidos vão à Junta um a um, em dias seguidos.`],
+		[!infra.water ? "Acarretar água à mão" : "Água a correr nas casas", !infra.water ? "Sem rede de água, o dia começa a acarretar baldes. É o incómodo que mais pesa — e o primeiro pedido à Junta." : "Com a rede de água aprovada, as casas já têm água canalizada e a fonte da praça voltou a correr."],
+		[!infra.power ? "Noites à luz de velas" : "Primeiras luzes acesas", !infra.power ? "Ao cair da noite a aldeia apaga-se: velas nas janelas e ruas às escuras. A eletricidade é o próximo serviço mínimo." : "As primeiras luzes acenderam nas casas e nos candeeiros da praça — a aldeia já se vê ao longe."],
+		[!infra.health ? "Sem posto de saúde" : "Posto de saúde aberto", !infra.health ? "Qualquer febre obriga a sair da aldeia. Os colonos querem o posto de saúde antes de pensar em comércio." : "Com o posto de saúde aberto, os três serviços mínimos estão completos: água, luz e saúde."],
+		["Terreno marcado para crescer", `Os colonos marcaram no terreno onde podem nascer as próximas casas e serviços de ${state.villageName}. Cada edifício novo nasce de um pedido à Junta.`],
+		["A aldeia ganha ritmo", `Já são ${pop} habitantes e a praça é o centro do dia: conversa, trabalho da terra e planos para o próximo serviço.`]
+	][n];
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title,
+		text,
+		residentIds: first ? [first.id] : [],
+		locationId: "praca"
+	});
+	if (first) {
+		state.wallPosts ??= [];
+		state.wallPosts.unshift({
+			id: `wall_founding_${state.clock.totalTicks}_${first.id}`,
+			tick: state.clock.totalTicks,
+			residentId: first.id,
+			residentName: first.name,
+			text: `${title} — ${text}`,
+			mood: Math.round(first.mood),
+			likes: 2,
+			comments: []
+		});
+		state.wallPosts = state.wallPosts.slice(0, 60);
+	}
+}
 function stepFounding(state, newDay) {
 	const founding = state.villageProfile?.founding;
 	if (!founding || !newDay) return;
@@ -8259,11 +8308,13 @@ function stepFounding(state, newDay) {
 		r.money = Math.round((r.money + subsistence) * 100) / 100;
 		r.needs.proposito = Math.min(100, r.needs.proposito + 4);
 	}
+	earlyFoundingEvent(state, infra);
 	if (state.residents.filter((r) => r.alive && !r.emigrated).length >= TARGET_POPULATION) return;
+	if (founding.arrivals < EARLY_ARRIVAL_GAPS.length) founding.nextArrivalTick = Math.min(founding.nextArrivalTick, state.clock.totalTicks + 48);
 	if (state.clock.totalTicks < founding.nextArrivalTick) return;
 	if (arriveCouple(state, founding.arrivals === 2)) {
 		founding.arrivals += 1;
-		founding.nextArrivalTick = state.clock.totalTicks + ARRIVAL_GAP_TICKS;
+		founding.nextArrivalTick = state.clock.totalTicks + arrivalGapTicks(founding.arrivals);
 	} else founding.nextArrivalTick = state.clock.totalTicks + 24;
 }
 /** Serviço essencial em falta segundo a necessidade atual, ou null. */
@@ -8437,8 +8488,16 @@ function stepDecisions(state, newDay) {
 			locationId: "praca"
 		});
 	}
-	if (!newDay || state.pendingDecision) return;
-	if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < PROPOSAL_COOLDOWN_TICKS) return;
+	if (state.pendingDecision) return;
+	const fNeed = foundingNeed(state);
+	const essential = fNeed && [
+		"srv_agua",
+		"srv_luz",
+		"srv_saude"
+	].includes(fNeed.businessId);
+	if (!newDay && !fNeed) return;
+	const cooldown = essential ? 24 : fNeed ? 48 : PROPOSAL_COOLDOWN_TICKS;
+	if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return;
 	const living = state.residents.filter((r) => r.alive && !r.emigrated);
 	const adults = living.filter((r) => r.age >= 18);
 	if (adults.length === 0) return;
@@ -9230,8 +9289,9 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 			layoutSeed,
 			layoutFingerprint: fingerprint || layoutFingerprint(locations),
 			...setup ? { founding: {
-				nextArrivalTick: clock.totalTicks + 168,
-				arrivals: 0
+				nextArrivalTick: clock.totalTicks + 48,
+				arrivals: 0,
+				earlyEvents: 0
 			} } : {}
 		}
 	};
@@ -9254,7 +9314,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Início da crónica de ${villageName}`,
-		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Novos colonos hão de chegar, e cada edifício nascerá quando fizer falta.` : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
+		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Primeira tarefa: água, luz e saúde, com pedidos à Junta em dias seguidos; novos colonos chegam já nos primeiros dias.` : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
 		locationId: "praca",
 		isMilestone: true
 	});

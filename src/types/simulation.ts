@@ -615,7 +615,7 @@ export interface VillageProfile {
   /** Gentílico dos habitantes, no plural (ex.: valadarenses). */
   demonym?: string
   /** Fundação por colonos: chegadas programadas (só aldeias novas). */
-  founding?: { nextArrivalTick: number; arrivals: number }
+  founding?: { nextArrivalTick: number; arrivals: number; earlyEvents?: number }
 }
 
 export interface ResidentSetupOverride {

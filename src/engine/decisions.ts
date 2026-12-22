@@ -141,8 +141,17 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       locationId: 'praca',
     })
   }
-  if (!newDay || state.pendingDecision) return
-  if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < PROPOSAL_COOLDOWN_TICKS) return
+  if (state.pendingDecision) return
+  // Fundação viva: os serviços mínimos (água/luz/saúde) não esperam uma
+  // semana entre deliberações nem pelo virar do dia — o primeiro pedido
+  // nasce nas primeiras horas e os seguintes em dias seguidos. Os outros
+  // pedidos de fundação têm cadência de 2 dias; aldeias clássicas mantêm
+  // a deliberação semanal. O relógio não acelera: muda só a cadência.
+  const fNeed = foundingNeed(state)
+  const essential = fNeed && ['srv_agua', 'srv_luz', 'srv_saude'].includes(fNeed.businessId)
+  if (!newDay && !fNeed) return
+  const cooldown = essential ? 24 : fNeed ? 24 * 2 : PROPOSAL_COOLDOWN_TICKS
+  if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return
 
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
   const adults = living.filter((r) => r.age >= 18)

@@ -172,7 +172,7 @@ export function createInitialWorld(
       ...createVillageProfile(villageName, biome, nowMs, setup?.demonym),
       foundedYear: clock.year,
       layoutSeed, layoutFingerprint: fingerprint || layoutFingerprint(locations),
-      ...(setup ? { founding: { nextArrivalTick: clock.totalTicks + 24 * 7, arrivals: 0 } } : {}),
+      ...(setup ? { founding: { nextArrivalTick: clock.totalTicks + 24 * 2, arrivals: 0, earlyEvents: 0 } } : {}),
     },
   }
 
@@ -201,7 +201,7 @@ export function createInitialWorld(
     category: 'evolucao',
     title: `Início da crónica de ${villageName}`,
     text: setup
-      ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ''} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Novos colonos hão de chegar, e cada edifício nascerá quando fizer falta.`
+      ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ''} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Primeira tarefa: água, luz e saúde, com pedidos à Junta em dias seguidos; novos colonos chegam já nos primeiros dias.`
       : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
     locationId: 'praca',
     isMilestone: true,
