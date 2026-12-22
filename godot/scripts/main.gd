@@ -44,6 +44,8 @@ var generation_label := "1.ª geração · ano 1"
 var colonists: Array[Dictionary] = []
 var scenery: Array[Dictionary] = []
 var birds: Array[Dictionary] = []
+var animals: Array[Dictionary] = []
+var leaves: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var font: Font
 
@@ -72,6 +74,15 @@ func _ready() -> void:
 			"speed": rng.randf_range(42.0, 58.0), "phase": rng.randf() * 4.0,
 			"wait": rng.randf_range(0.0, 1.6), "facing": 1.0,
 		})
+	animals = [
+		{"kind": "cao", "center": PRACA + Vector2(120, 70), "rx": 150.0, "ry": 46.0, "speed": 0.16, "phase": 0.0},
+		{"kind": "gato", "center": PRACA + Vector2(-170, 90), "rx": 110.0, "ry": 38.0, "speed": -0.11, "phase": 2.1},
+		{"kind": "galinha", "center": PRACA + Vector2(40, 120), "rx": 70.0, "ry": 26.0, "speed": 0.23, "phase": 1.0},
+		{"kind": "galinha", "center": PRACA + Vector2(-60, 130), "rx": 62.0, "ry": 22.0, "speed": -0.19, "phase": 3.4},
+	]
+	for i in 22:
+		leaves.append({"pos": Vector2(rng.randf_range(0, W), rng.randf_range(0, H)),
+			"phase": rng.randf() * TAU, "speed": rng.randf_range(18.0, 42.0)})
 	for i in 6:
 		birds.append({"pos": Vector2(rng.randf_range(0, W), rng.randf_range(36, 140)),
 			"speed": rng.randf_range(34.0, 58.0), "phase": rng.randf() * TAU})
@@ -82,6 +93,20 @@ func _ready() -> void:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png("/tmp/godot-arte.png")
 		get_tree().quit()
+
+func _poll_capture() -> void:
+	if not OS.has_feature("web"):
+		return
+	var want = JavaScriptBridge.eval("window.__aldeiaCapture ? (window.__aldeiaCapture=false,true) : false")
+	if want != true:
+		return
+	await get_tree().process_frame
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		return
+	img.resize(480, int(480.0 * img.get_height() / maxf(1.0, img.get_width())))
+	var b64 := Marshalls.raw_to_base64(img.save_png_to_buffer())
+	JavaScriptBridge.eval("window.parent.postMessage({type:'aldeia-godot-photo',dataUrl:%s}, window.location.origin)" % JSON.stringify("data:image/png;base64," + b64))
 
 func _announce_ready() -> void:
 	if OS.has_feature("web"):
@@ -171,6 +196,7 @@ func _sync_people(residents: Array) -> void:
 				"pos": target, "target": target, "phase": rng.randf() * 4.0,
 				"facing": 1.0, "status": str(r.get("status", "none")),
 				"age": int(r.get("age", 30)), "president": bool(r.get("president", false)),
+				"wander_phase": rng.randf() * TAU,
 			}
 	for id in people.keys():
 		if not seen.has(id):
@@ -182,17 +208,28 @@ func _process(delta: float) -> void:
 	if poll_acc >= 0.5:
 		poll_acc = 0.0
 		_poll_js_state()
+		_poll_capture()
 	if real:
 		for id in people:
 			var c: Dictionary = people[id]
-			var to_target: Vector2 = c["target"] - c["pos"]
-			if to_target.length() > 3.0:
-				var step: float = minf(to_target.length(), 55.0 * delta)
-				c["pos"] += to_target.normalized() * step
-				c["phase"] += delta * 6.4
-				if absf(to_target.x) > 4.0:
-					c["facing"] = signf(to_target.x)
-				c["moving"] = true
+			var anchor: Vector2 = c["target"]
+			var sleeping := str(c.get("status", "")) == "sleeping"
+			# Vida ambiente: acordado passeia em volta do sitio da simulacao
+			# (Lissajous continuo, bem visivel); longe, caminha ate la.
+			var wander := Vector2.ZERO
+			if not sleeping:
+				var ph := float(c.get("wander_phase", 0.0))
+				wander = Vector2(sin(t * 0.55 + ph) * 30.0, sin(t * 0.83 + ph * 1.7) * 15.0)
+			var goal: Vector2 = anchor + wander
+			var to_goal: Vector2 = goal - c["pos"]
+			var dist := to_goal.length()
+			if dist > 2.0:
+				var speed := 62.0 if dist > 60.0 else 26.0
+				c["pos"] += to_goal.normalized() * minf(dist, speed * delta)
+				c["phase"] += delta * 7.0
+				if absf(to_goal.x) > 3.0:
+					c["facing"] = signf(to_goal.x)
+				c["moving"] = not sleeping
 			else:
 				c["moving"] = false
 	else:
@@ -217,6 +254,11 @@ func _process(delta: float) -> void:
 		b["pos"].y += sin(t * 1.8 + b["phase"]) * 11.0 * delta
 		if b["pos"].x > W + 40.0:
 			b["pos"] = Vector2(-40, rng.randf_range(36, 140))
+	for lf in leaves:
+		lf["pos"].x += lf["speed"] * delta
+		lf["pos"].y += (14.0 + sin(t * 2.2 + lf["phase"]) * 16.0) * delta
+		if lf["pos"].x > W + 12.0 or lf["pos"].y > H + 12.0:
+			lf["pos"] = Vector2(-10, rng.randf_range(0, H * 0.7))
 	queue_redraw()
 
 func _view() -> Array:
@@ -269,6 +311,7 @@ func _draw() -> void:
 		_draw_sea()
 		_draw_items(colonists)
 	_draw_smoke()
+	_draw_leaves()
 	_draw_birds()
 	_draw_cloud_shadows()
 	if real and (phase == "noite" or phase == "madrugada"):
@@ -333,10 +376,15 @@ func _draw_real() -> void:
 			items.append({"loc": l, "pos": base})
 	for id in people:
 		items.append({"person": people[id], "pos": people[id]["pos"]})
+	if phase != "noite" and phase != "madrugada":
+		for a in animals:
+			items.append({"animal": a, "pos": _animal_pos(a)})
 	items.sort_custom(func(a, b): return a["pos"].y < b["pos"].y)
 	for it in items:
 		if it.has("person"):
 			_draw_person(it["person"])
+		elif it.has("animal"):
+			_draw_animal(it["animal"])
 		elif it.has("loc"):
 			_draw_location(it["loc"])
 		else:
@@ -356,6 +404,13 @@ func _draw_location(l: Dictionary) -> void:
 			draw_line(top_left + Vector2(i * 26, 0), top_left + Vector2(i * 26, size.y),
 				Color(0.6, 0.53, 0.42, 0.5), 1.5)
 		draw_circle(rect.get_center(), 16.0, Color(0.45, 0.70, 0.82))
+		for k in 3:
+			var rr := 5.0 + fmod(t * 9.0 + k * 5.0, 13.0)
+			draw_arc(rect.get_center(), rr, 0, TAU, 24, Color(0.9, 0.97, 1, 0.55), 1.8, true)
+		var flag_base := rect.get_center() + Vector2(-rect.size.x * 0.38, 6)
+		draw_line(flag_base, flag_base + Vector2(0, -58), Color(0.4, 0.32, 0.24), 3.0, true)
+		var wave := sin(t * 5.0) * 4.0
+		draw_colored_polygon(PackedVector2Array([flag_base + Vector2(0, -58), flag_base + Vector2(30, -52 + wave), flag_base + Vector2(0, -44)]), Color(0.18, 0.55, 0.34))
 		_label(str(l["name"]), rect.get_center() + Vector2(0, -size.y / 2.0 - 8))
 		return
 	if type == "casa":
@@ -455,10 +510,53 @@ func _draw_sea() -> void:
 		draw_line(Vector2(x, y), Vector2(x + 7.0 + tw * 8.0, y),
 			Color(0.85, 0.95, 0.97, 0.08 + tw * 0.18), 2.4, true)
 
-func _draw_smoke() -> void:
-	if real:
+func _animal_pos(a: Dictionary) -> Vector2:
+	var ang := t * float(a["speed"]) * TAU * 0.16 + float(a["phase"])
+	return a["center"] + Vector2(cos(ang) * float(a["rx"]), sin(ang) * float(a["ry"]))
+
+func _draw_animal(a: Dictionary) -> void:
+	var p := _animal_pos(a)
+	var ang := t * float(a["speed"]) * TAU * 0.16 + float(a["phase"])
+	var dir := -sin(ang) * signf(float(a["speed"]))
+	var f := 1.0 if dir >= 0.0 else -1.0
+	var bob := absf(sin(t * 7.0 + float(a["phase"]))) * 2.2
+	var kind := str(a["kind"])
+	if kind == "galinha":
+		draw_circle(p + Vector2(0, -7 - bob * 0.4), 8.0, Color(0.97, 0.95, 0.90))
+		draw_circle(p + Vector2(f * 8, -14 - bob * 0.4), 4.6, Color(0.97, 0.95, 0.90))
+		draw_circle(p + Vector2(f * 8, -19 - bob * 0.4), 2.6, Color(0.85, 0.25, 0.2))
+		var peck := maxf(0.0, sin(t * 2.6 + float(a["phase"]))) * 5.0
+		draw_line(p + Vector2(f * 11, -14), p + Vector2(f * 16, -10 + peck), Color(0.95, 0.65, 0.2), 2.2, true)
 		return
-	for base in [Vector2(468, 140), Vector2(792, 132)]:
+	var body_col := Color(0.62, 0.42, 0.26) if kind == "cao" else Color(0.32, 0.32, 0.36)
+	var bl := 17.0 if kind == "cao" else 13.0
+	for lx in [-bl * 0.6, bl * 0.55]:
+		var swing := sin(t * 9.0 + float(a["phase"]) + lx) * 4.0
+		draw_line(p + Vector2(lx, -8), p + Vector2(lx + swing, 0), body_col.darkened(0.25), 3.4, true)
+	draw_circle(p + Vector2(-bl * 0.5, -13 - bob), 8.5, body_col)
+	draw_circle(p + Vector2(bl * 0.45, -14 - bob), 8.5, body_col)
+	draw_circle(p + Vector2(f * (bl + 3), -20 - bob), 6.5, body_col)
+	draw_circle(p + Vector2(f * (bl + 1), -27 - bob), 3.2, body_col.darkened(0.2))
+	var wag := sin(t * 10.0 + float(a["phase"])) * (5.0 if kind == "cao" else 2.5)
+	draw_line(p + Vector2(-f * bl, -16 - bob), p + Vector2(-f * (bl + 10), -26 - bob + wag), body_col.darkened(0.15), 3.6, true)
+
+func _draw_leaves() -> void:
+	if real and (phase == "noite" or phase == "madrugada"):
+		return
+	for lf in leaves:
+		var p: Vector2 = lf["pos"]
+		var sway := sin(t * 3.0 + float(lf["phase"])) * 4.0
+		draw_circle(p + Vector2(sway, 0), 2.6, Color(0.55, 0.72, 0.38, 0.65))
+
+func _draw_smoke() -> void:
+	var bases: Array = [Vector2(468, 140), Vector2(792, 132)]
+	if real:
+		bases = []
+		for l in locations:
+			if l is Dictionary and str(l.get("type", "")) == "casa":
+				var r := Rect2(_grid(float(l["x"]), float(l["y"])), _grid(float(l["w"]), float(l["h"])))
+				bases.append(Vector2(r.get_center().x + r.size.x * 0.28, r.position.y - 6))
+	for base in bases:
 		for i in 9:
 			var life := fmod(t * 0.14 + i / 9.0, 1.0)
 			var p: Vector2 = base + Vector2(life * 44.0 + sin(life * 9.0 + i) * 5.0, -life * 74.0)

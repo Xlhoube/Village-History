@@ -1,6 +1,7 @@
 {
-  "version": "2026.12.22.36",
+  "version": "2026.12.22.37",
   "notes": [
-    "O mapa Godot abre agora direto, sem ecrã de apresentação: enquanto carrega em fundo, só se vê um pequeno indicador no canto."
+    "O mapa Godot está vivo: colonos passeiam, cão/gato/galinhas andam pela praça, fumo nas chaminés, folhas ao vento e fonte a borbulhar.",
+    "Mapa clássico removido: fica só o Godot. Se não arrancar num aparelho, aparece painel para tentar outra vez e a aldeia continua nos menus."
   ]
 }

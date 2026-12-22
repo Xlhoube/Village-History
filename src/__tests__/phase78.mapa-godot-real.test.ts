@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createInitialWorld } from '../engine/simulation'
-import { buildGodotState, parseGodotMessage, parseMapMode } from '../engine/godotMap'
+import { buildGodotState, parseGodotMessage } from '../engine/godotMap'
 
 describe('phase78 mapa Godot ligado ao estado real', () => {
   it('resumo leva colonos/casas/serviços reais, sem dados sensíveis', () => {
@@ -36,15 +36,10 @@ describe('phase78 mapa Godot ligado ao estado real', () => {
     expect(parseGodotMessage(null)).toBeNull()
     expect(parseGodotMessage('ready')).toBeNull()
   })
-  it('preferência de mapa: Godot por defeito, clássico guardado', () => {
-    expect(parseMapMode(null)).toBe('godot')
-    expect(parseMapMode('classico')).toBe('classico')
-    expect(parseMapMode('lixo')).toBe('godot')
-  })
-  it('UI tem alternador e fallback; Godot lê pai e devolve cliques', () => {
+  it('UI só Godot sem clássica; Godot lê pai e devolve cliques', () => {
     const map = readFileSync('src/components/VillageMap.tsx', 'utf8')
-    expect(map).toContain('🎮 Godot')
-    expect(map).toContain('🗺️ Clássico')
+    expect(map).not.toContain('Clássico')
+    expect(map).toContain('Tentar outra vez')
     expect(map).toContain('onFallback')
     const godot = readFileSync('src/components/GodotMap.tsx', 'utf8')
     expect(godot).toContain('aldeiaStateJson')

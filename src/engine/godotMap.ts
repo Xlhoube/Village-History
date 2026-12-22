@@ -6,13 +6,6 @@ import type { WorldState } from '../types/simulation'
 import { generationOf } from './generations'
 import { juntaPresidentIdOf } from './government'
 
-export type MapMode = 'godot' | 'classico'
-export const MAP_MODE_KEY = 'aldeia-map-mode'
-
-export function parseMapMode(raw: string | null): MapMode {
-  return raw === 'classico' ? 'classico' : 'godot'
-}
-
 export interface GodotLocation {
   id: string; name: string; type: string
   x: number; y: number; w: number; h: number
@@ -64,12 +57,17 @@ export function buildGodotState(world: WorldState): GodotState {
 export type GodotMessage =
   | { type: 'ready' }
   | { type: 'click'; kind: 'resident' | 'location'; id: string }
+  | { type: 'photo'; dataUrl: string }
 
 /** Valida mensagens vindas do iframe Godot (nunca confiar no payload). */
 export function parseGodotMessage(data: unknown): GodotMessage | null {
   if (!data || typeof data !== 'object') return null
   const d = data as Record<string, unknown>
   if (d.type === 'aldeia-godot-ready') return { type: 'ready' }
+  if (d.type === 'aldeia-godot-photo' && typeof d.dataUrl === 'string'
+    && d.dataUrl.startsWith('data:image/png;base64,') && d.dataUrl.length < 900_000) {
+    return { type: 'photo', dataUrl: d.dataUrl }
+  }
   if (d.type === 'aldeia-godot-click'
     && (d.kind === 'resident' || d.kind === 'location')
     && typeof d.id === 'string' && d.id.length > 0 && d.id.length < 80) {

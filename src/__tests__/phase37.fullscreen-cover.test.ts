@@ -29,10 +29,10 @@ describe('fullscreen cover em retrato (screenshot Silvio)', () => {
     expect(cover.offsetY + 672 * cover.scale).toBeGreaterThanOrEqual(390)
   })
 
-  it('resize em ecrã total volta a preencher (não só ao rodar)', () => {
-    expect(villageMap).toContain('fullscreenRef.current && sizeChanged')
-    expect(villageMap).not.toContain('fullscreenRef.current && flipped')
-    expect(villageMap).toContain('[0, 80, 300, 700]')
+  it('ecrã total é Godot (clássica removida), sem canvas', () => {
+    expect(villageMap).toContain('GodotMap')
+    expect(villageMap).not.toContain('<canvas')
+    expect(villageMap).toContain('map-fullscreen')
   })
 
   it('fundo fora do mapa sem manchas grandes: padrão fino + mundo estendido', () => {

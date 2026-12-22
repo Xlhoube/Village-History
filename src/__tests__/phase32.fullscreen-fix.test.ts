@@ -33,13 +33,13 @@ describe('fullscreen: correções ao vivo (móvel)', () => {
     expect(1024 * cover.scale).toBeGreaterThan(390) // corta laterais (arrastar)
     const fit = fitCamera(390, 780, 1024, 672, 8, 10)
     expect(1024 * fit.scale).toBeLessThanOrEqual(390)
-    expect(villageMap).toContain('coverViewport')
-    expect(villageMap).toContain('fsFitAll') // Centrar alterna preencher/ver tudo
+    expect(villageMap).toContain('GodotMap') // mapa único Godot
+    expect(villageMap).not.toContain('coverViewport')
   })
 
-  it('sair do ecrã total reenquadra e sincroniza o canvas (sem faixa azul)', () => {
-    expect(villageMap).toContain('[0, 80, 300, 700]')
-    expect(villageMap).toContain('const bw = Math.max(1, Math.floor(r.width * dpr))')
+  it('sair do ecrã total volta ao mapa Godot embutido', () => {
+    expect(villageMap).toContain('exitFullscreen')
+    expect(villageMap).toContain('GodotMap')
     expect(indexCss).not.toContain('background: #2d6a87')
   })
 
