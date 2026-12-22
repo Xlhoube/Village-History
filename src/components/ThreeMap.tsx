@@ -570,6 +570,29 @@ function buildScene(
     scene.add(water)
   }
   const waterBase = water ? (water.geometry as THREE.PlaneGeometry).attributes.position.array.slice() : null
+  // cristas de onda visíveis: espuma alongada a viajar para a costa
+  // (no ribeiro, ondinhas a descer a corrente) — geometria partilhada,
+  // duas dúzias de meshes leves, sem texturas novas
+  const waveCrests: THREE.Mesh[] = []
+  {
+    const crestGeo = new T.SphereGeometry(1, 10, 6)
+    const crestCount = biome === 'costa' ? 30 : 16
+    for (let i = 0; i < crestCount; i++) {
+      const m = new T.Mesh(crestGeo, new T.MeshBasicMaterial({
+        color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false,
+      }))
+      const len = biome === 'costa' ? 1.6 + hash01(i * 7) * 3.2 : 0.7 + hash01(i * 7) * 0.9
+      if (biome === 'costa') {
+        m.scale.set(0.16 + hash01(i * 3) * 0.12, 0.07, len)
+        m.position.set(gx(-4 + hash01(i * 11) * 14), 0.1, gz(hash01(i * 13) * MH))
+      } else {
+        m.scale.set(len, 0.05, 0.14)
+        m.position.set(gx(MW - 4) + (hash01(i * 11) - 0.5) * 1.3, 0.08, gz(hash01(i * 13) * MH))
+      }
+      m.userData = { phase: hash01(i * 17) * Math.PI * 2, speed: 0.75 + hash01(i * 19) * 0.6 }
+      scene.add(m); waveCrests.push(m)
+    }
+  }
 
   // ---- relevo do bioma: montanhas, pinhal, searas
   const scenery = new T.Group(); scene.add(scenery)
@@ -577,25 +600,34 @@ function buildScene(
     const g = new T.Group()
     const trunk = box(0.22 * s, 0.9 * s, 0.22 * s, '#8a6544', 'madeira')
     trunk.position.y = 0.45 * s; g.add(trunk)
+    // copas guardadas à parte: balanceiam mais do que o tronco ao vento
+    const crowns: { mesh: THREE.Mesh; bx: number; bz: number; lift: number }[] = []
     if (pine) {
       for (let i = 0; i < 3; i++) {
         const cone = new T.Mesh(new T.ConeGeometry((1.05 - i * 0.26) * s, 1.5 * s, 8), texMat('folha', '#3d7d47', 3, 2))
         cone.position.y = (1.25 + i * 0.72) * s
         cone.castShadow = true
         g.add(cone)
+        crowns.push({ mesh: cone, bx: 0, bz: 0, lift: 0.4 + i * 0.45 })
       }
     } else {
       const blob = new T.Mesh(new T.IcosahedronGeometry(1.05 * s, 1), texMat('folha', biome === 'planicie' ? '#8aa855' : '#5b9a4f', 3, 2))
       blob.position.y = 1.75 * s
       blob.castShadow = true
       g.add(blob)
+      crowns.push({ mesh: blob, bx: 0, bz: 0, lift: 1 })
       const blob2 = new T.Mesh(new T.IcosahedronGeometry(0.7 * s, 1), texMat('folha', '#6cab5c', 3, 2))
       blob2.position.set(0.55 * s, 1.35 * s, 0.3 * s)
       blob2.castShadow = true
       g.add(blob2)
+      crowns.push({ mesh: blob2, bx: 0.55 * s, bz: 0.3 * s, lift: 0.75 })
     }
     g.position.set(gx(x), 0, gz(y))
+    // fase própria + onda de vento que atravessa a aldeia (x/y no balanço)
     g.userData.sway = hash01(x * 31 + y * 17) * Math.PI * 2
+    g.userData.swayX = x
+    g.userData.swayY = y
+    g.userData.crowns = crowns
     scenery.add(g)
     return g
   }
@@ -643,20 +675,40 @@ function buildScene(
     }
   }
 
-  // nuvens à deriva + pássaros
+  // nuvens à deriva + pássaros: nuvens maiores e mais baixas, com a
+  // sombra a passear pelo chão — vê-se o movimento mesmo sem olhar ao céu
   const clouds: THREE.Group[] = []
-  for (let i = 0; i < 6; i++) {
+  const cloudShadowGeo = new T.CircleGeometry(1, 20)
+  for (let i = 0; i < 9; i++) {
     const g = new T.Group()
-    for (let j = 0; j < 4; j++) {
+    const cloudMat = new T.MeshStandardMaterial({
+      color: '#ffffff', roughness: 1, transparent: true, opacity: 0.85,
+    })
+    for (let j = 0; j < 5; j++) {
       const puff = new T.Mesh(
-        new T.IcosahedronGeometry(1.6 + hash01(i * 7 + j) * 1.6, 1),
-        new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.82 }),
+        new T.IcosahedronGeometry(1.9 + hash01(i * 7 + j) * 1.9, 1),
+        cloudMat,
       )
-      puff.scale.y = 0.45
-      puff.position.set(j * 2.1 - 3, hash01(j * 3 + i) * 0.5, hash01(j * 5 + i) * 1.4)
+      puff.scale.y = 0.42
+      puff.position.set(j * 2.4 - 4.8, hash01(j * 3 + i) * 0.7, hash01(j * 5 + i) * 1.8 - 0.9)
       g.add(puff)
     }
-    g.position.set(gx(hash01(i * 13) * MW), 17 + hash01(i * 17) * 5, gz(hash01(i * 19) * MH))
+    const shadow = new T.Mesh(cloudShadowGeo, new T.MeshBasicMaterial({
+      color: '#1d3325', transparent: true, opacity: 0.13, depthWrite: false,
+    }))
+    shadow.rotation.x = -Math.PI / 2
+    shadow.scale.set(6.5, 3.2, 1)
+    shadow.position.y = 0.04
+    scene.add(shadow)
+    g.position.set(gx(hash01(i * 13) * (MW + 24) - 12), 14.5 + hash01(i * 17) * 4.5, gz(hash01(i * 19) * MH))
+    shadow.position.set(g.position.x + 3.5, 0.04, g.position.z + 2)
+    g.userData = {
+      mat: cloudMat,
+      shadow,
+      baseY: g.position.y,
+      phase: hash01(i * 23) * Math.PI * 2,
+      speed: 0.75 + hash01(i * 29) * 0.6, // cada nuvem ao seu ritmo
+    }
     scene.add(g); clouds.push(g)
   }
   const birds: THREE.Group[] = []
@@ -2351,22 +2403,52 @@ function buildScene(
       m.emissiveIntensity = nightGlow * 2.2
     }
 
-    // água a mexer: textura a correr + ondulação dos vértices
+    // água a mexer: textura a correr, ondulação dos vértices e cristas
+    // de espuma a viajar — amplitude e ritmo crescem com o vento real
+    const windKmh = world.weather.windKmh
     if (water && waterTex && !reduced) {
-      waterTex.offset.y = (t * 0.045) % 1
-      waterTex.offset.x = Math.sin(t * 0.3) * 0.02
+      const seaState = biome === 'costa' ? 0.75 + Math.min(1.4, windKmh / 30) : 0.55
+      waterTex.offset.y = (t * 0.085 * seaState) % 1
+      waterTex.offset.x = Math.sin(t * 0.35) * 0.03
       if (waterBase) {
         const pos = (water.geometry as THREE.PlaneGeometry).attributes.position
+        const amp = 0.13 * seaState
         for (let i = 0; i < pos.count; i++) {
           const bx = waterBase[i * 3], by = waterBase[i * 3 + 1]
-          pos.setZ(i, Math.sin(bx * 0.55 + t * 1.7) * 0.09 + Math.cos(by * 0.4 + t * 1.25) * 0.09)
+          // onda principal a caminhar para a costa + marulho cruzado
+          pos.setZ(i,
+            Math.sin(bx * 0.85 - t * 2.7 * seaState + by * 0.22) * amp +
+            Math.cos(by * 0.55 + t * 1.8 * seaState) * amp * 0.6)
         }
         pos.needsUpdate = true
       }
+      for (const crest of waveCrests) {
+        const sp = crest.userData.speed * (0.8 + windKmh * 0.022)
+        if (biome === 'costa') {
+          crest.position.x += dt * sp * 1.5 // rumo à areia
+          if (crest.position.x > gx(10.4)) {
+            crest.position.x = gx(-5 - Math.random() * 5)
+            crest.position.z = gz(Math.random() * MH)
+          }
+          // nasce fraca ao largo, ganha espuma e morre na rebentação
+          const shore = clampN((crest.position.x - gx(-4)) / 14, 0, 1)
+          ;(crest.material as THREE.MeshBasicMaterial).opacity =
+            (0.18 + shore * 0.5) * (0.7 + 0.3 * Math.sin(t * 2.2 + crest.userData.phase))
+        } else {
+          crest.position.z += dt * sp * 2.1 // ribeiro a correr
+          if (crest.position.z > gz(MH + 4)) crest.position.z = gz(-4 - Math.random() * 4)
+          ;(crest.material as THREE.MeshBasicMaterial).opacity =
+            0.34 + 0.2 * Math.sin(t * 2.6 + crest.userData.phase)
+        }
+        crest.position.y = 0.09 + Math.sin(t * 2.4 + crest.userData.phase) * 0.05
+      }
     }
     if (foamStrip && !reduced) {
-      foamStrip.position.x = gx(10.3) + Math.sin(t * 0.85) * 0.55
-      ;(foamStrip.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.abs(Math.sin(t * 0.85)) * 0.3
+      // rebentação: avança pela areia, recua e volta, ao ritmo das ondas
+      const surge = Math.sin(t * 1.05) + Math.sin(t * 0.53 + 1.2) * 0.5
+      foamStrip.position.x = gx(10.3) + surge * 0.62
+      ;(foamStrip.material as THREE.MeshBasicMaterial).opacity =
+        0.3 + Math.abs(Math.sin(t * 1.05)) * 0.42
     }
     // fonte
     if (fountainJet && !reduced) {
@@ -2384,21 +2466,47 @@ function buildScene(
       pos.needsUpdate = true
     }
 
-    // árvores ao vento, nuvens, pássaros
+    // árvores a balancear, nuvens à deriva, pássaros — tudo ao vento
     const plan = ambientPlan(world, nowMs, reduced)
     if (!reduced) {
-      const swayAmp = 0.012 + plan.gust * 0.032
+      // balanço bem visível: tronco inclina, copa desloca-se ainda mais,
+      // e a rajada atravessa a aldeia como uma onda (fase por posição)
+      const swayAmp = 0.035 + plan.gust * 0.075
       for (const tree of trees) {
-        tree.rotation.z = Math.sin(t * 1.3 + tree.userData.sway) * swayAmp
-        tree.rotation.x = Math.cos(t * 1.05 + tree.userData.sway * 1.7) * swayAmp * 0.7
+        const wavePhase = t * 1.6 - tree.userData.swayX * 0.14 - tree.userData.swayY * 0.05
+        const bend = Math.sin(wavePhase + tree.userData.sway) * swayAmp
+        tree.rotation.z = bend
+        tree.rotation.x = Math.cos(wavePhase * 0.82 + tree.userData.sway * 1.7) * swayAmp * 0.65
+        const crowns = tree.userData.crowns as { mesh: THREE.Mesh; bx: number; bz: number; lift: number }[]
+        for (const crown of crowns) {
+          crown.mesh.position.x = crown.bx - bend * 2.4 * crown.lift
+          crown.mesh.position.z = crown.bz + Math.cos(wavePhase + tree.userData.sway) * swayAmp * 1.3 * crown.lift
+          crown.mesh.rotation.z = bend * 0.9 * crown.lift
+        }
       }
       for (const flag of flagMeshes) {
         flag.rotation.y = Math.sin(t * 2.3 + flag.position.x) * (0.14 + plan.gust * 0.3)
         flag.rotation.z = Math.sin(t * 3.1 + flag.position.z) * 0.05 * (0.4 + plan.gust)
       }
+      // nuvens empurradas pelo vento real, a respirar e com a sombra
+      // a passear pelo chão; cinzentas com chuva, quentes ao pôr-do-sol
+      const rainingNow = world.weather.condition === 'chuva' || world.weather.condition === 'temporal'
       for (const cloud of clouds) {
-        cloud.position.x += dt * 0.55
-        if (cloud.position.x > gx(MW) + 18) cloud.position.x = gx(0) - 18
+        cloud.position.x += dt * (1.15 + windKmh * 0.06) * cloud.userData.speed
+        cloud.position.y = cloud.userData.baseY + Math.sin(t * 0.32 + cloud.userData.phase) * 0.55
+        const breathe = 1 + Math.sin(t * 0.45 + cloud.userData.phase * 2) * 0.045
+        cloud.scale.set(breathe, 1, breathe)
+        if (cloud.position.x > gx(MW) + 20) {
+          cloud.position.x = gx(0) - 20
+          cloud.position.z = gz(Math.random() * MH)
+        }
+        const shadow = cloud.userData.shadow as THREE.Mesh
+        shadow.position.set(cloud.position.x + 3.5, 0.04, cloud.position.z + 2)
+        ;(shadow.material as THREE.MeshBasicMaterial).opacity = 0.05 + light * 0.1
+        const cm = cloud.userData.mat as THREE.MeshStandardMaterial
+        cm.color.set(rainingNow ? '#9aa7b4' : sunset ? '#ffd9b8' : '#ffffff')
+          .multiplyScalar(0.32 + light * 0.68)
+        cm.opacity = rainingNow ? 0.94 : 0.85
       }
       birds.forEach((bird, i) => {
         const a = t * 0.14 + i * 1.35
