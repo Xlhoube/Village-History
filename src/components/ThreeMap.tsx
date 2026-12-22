@@ -957,7 +957,7 @@ function buildScene(
             bollard.position.set(-loc.w / 2 + 0.6 + i * (loc.w - 1.2) / 3, 0.72, -0.55)
             g.add(bollard)
           }
-          const moored = boat('#2563a6')
+          const moored = biome === 'costa' ? boat('#2563a6') : new T.Group()
           moored.position.set(0.4, -0.12, -2.1); moored.rotation.y = 0.12
           g.add(moored)
           const c1 = crate(0.8); c1.position.set(-loc.w / 2 + 0.8, 0.92, 0.25); g.add(c1)
@@ -965,8 +965,36 @@ function buildScene(
           const b1 = barrel(); b1.position.set(loc.w / 2 - 0.8, 0.52, 0.3); g.add(b1)
           const sign = symbolSign('⚓', 'rgba(37,99,166,0.92)')
           sign.position.set(loc.w / 2 - 0.4, 2.6, 0); g.add(sign)
+        } else if (loc.type === 'pesca' && biome !== 'costa') {
+          // Fora da costa o local «pesca» é Serraria/Queijaria/Celeiro:
+          // oficina com troncos/queijos/fardos — nunca um barco na praça.
+          const hut = box(3.2, 2.1, 2.4, '#e8ddc8', 'parede'); hut.position.set(-1.4, 1.05, 0); g.add(hut)
+          const hutRoof = roofPrism(3.2, 0.95, 2.4, '#7a5a40'); hutRoof.position.set(-1.4, 2.1, 0); g.add(hutRoof)
+          const hutDoor = box(0.9, 1.5, 0.09, '#6b4a2f', 'madeira'); hutDoor.position.set(-1.4, 0.76, 1.23); g.add(hutDoor)
+          if (biome === 'floresta') {
+            for (let i = 0; i < 4; i++) {
+              const log = cyl(0.3, 0.3, 2.2, '#8a6544', 'madeira', 9)
+              log.rotation.z = Math.PI / 2
+              log.position.set(1.9, 0.3 + Math.floor(i / 2) * 0.55, 0.4 + (i % 2) * 0.62); g.add(log)
+            }
+          } else if (biome === 'montanha') {
+            for (let i = 0; i < 3; i++) {
+              const cheese = cyl(0.55, 0.55, 0.34, '#e8c33c', undefined, 14)
+              cheese.position.set(1.7 + (i % 2) * 0.9, 0.2 + Math.floor(i / 2) * 0.38, 0.6); g.add(cheese)
+            }
+          } else {
+            for (let i = 0; i < 3; i++) {
+              const hay = cyl(0.55, 0.55, 0.9, '#d9b45c', 'folha', 12)
+              hay.rotation.x = Math.PI / 2
+              hay.position.set(1.5 + i * 0.95, 0.55, 0.6); g.add(hay)
+            }
+          }
+          const c1 = crate(0.75); c1.position.set(0.6, 0.38, 1.6); g.add(c1)
+          const b1 = barrel('#8a6544'); b1.position.set(-3.4, 0, 1.3); g.add(b1)
+          const sign = symbolSign(biome === 'floresta' ? '🪵' : biome === 'montanha' ? '🧀' : '🌾', 'rgba(122,90,64,0.92)')
+          sign.position.set(-1.4, 3.9, 0); g.add(sign)
         } else if (loc.type === 'pesca') {
-          // cabana de pescadores + barco varado + caixas de peixe
+          // cabana de pescadores + barco varado + caixas de peixe (só costa)
           const hut = box(2.6, 1.9, 2.1, '#e8ddc8', 'parede'); hut.position.set(-1.6, 0.95, 0); g.add(hut)
           const hutRoof = roofPrism(2.6, 0.85, 2.1, '#7a5a40'); hutRoof.position.set(-1.6, 1.9, 0); g.add(hutRoof)
           const hutDoor = box(0.7, 1.3, 0.09, '#2563a6', 'madeira'); hutDoor.position.set(-1.6, 0.66, 1.08); g.add(hutDoor)
@@ -1700,7 +1728,7 @@ function buildScene(
     scene.add(group)
     return {
       group, legL, legR, armL, armR, body, locId: '', route: [],
-      anchor: { x: 0, z: 0 }, wander: null, wanderAt: 0,
+      anchor: { x: 0, z: 0 }, wander: null, wanderAt: 0, // passeia já no 1.º frame
       phase: Math.random() * Math.PI * 2, speed: 2.25 + Math.random() * 0.75, moving: false, sleeping: false, label, ring,
     }
   }
@@ -1758,14 +1786,14 @@ function buildScene(
         `${r.id === presidentId ? '🏛️ ' : ''}${r.firstName}`,
         r.appearance?.shirtColor ?? '#3a7ca5', r.appearance?.pantsColor ?? '#44515c',
         r.appearance?.skinTone ?? '#e8b48c', r.appearance?.hairColor ?? '#4a3220',
-        r.age < 13 ? 0.68 : r.age < 18 ? 0.85 : 1,
+        r.age < 13 ? 0.82 : r.age < 18 ? 1.02 : 1.22,
       ), sleeping)
       const agent = agents.get(r.id)!
       agent.group.traverse((o) => { o.userData.residentId = r.id })
     }
     for (const v of world.visitors ?? []) {
       place(v.id, v.locationId, () => makePerson(
-        `🧳 ${v.firstName}`, '#c96a2e', '#5d4a72', '#e8b48c', '#2e2018', 1,
+        `🧳 ${v.firstName}`, '#c96a2e', '#5d4a72', '#e8b48c', '#2e2018', 1.22,
       ), false)
       const agent = agents.get(v.id)!
       agent.group.traverse((o) => { o.userData.residentId = v.id })
@@ -1978,7 +2006,11 @@ function buildScene(
   const ferryRig = makeFerry()
   // veleiro sempre ao largo (só costa): vida contínua no mar
   const sailboat = biome === 'costa' ? boat('#b84a38') : null
-  if (sailboat) { sailboat.scale.setScalar(1.25); scene.add(sailboat) }
+  if (sailboat) {
+    sailboat.scale.setScalar(1.35)
+    sailboat.position.set(gx(4.6), 0.12, 0) // nasce no mar, nunca na praça
+    scene.add(sailboat)
+  }
 
   // estrada do autocarro, desenhada quando a paragem existe/muda
   let roadGroup: THREE.Group | null = null
@@ -2012,6 +2044,9 @@ function buildScene(
 
   // horários + chegadas/partidas: dispara as animações
   const vehicleStart = { bus: -1e12, train: -1e12, ferry: -1e12 }
+  // Passagens regulares visíveis: quem abre o mapa vê movimento em
+  // segundos, não espera pelo próximo tick/horário da simulação.
+  const nextVehicleAt = { bus: 0, train: 0, ferry: 0 }
   let prevTickSeen: number | null = null
   let prevVisitorTransport: Map<string, string> | null = null
   const noteWorldForVehicles = (world: WorldState, nowMs: number) => {
@@ -2019,6 +2054,7 @@ function buildScene(
     const firstWorld = prevTickSeen === null
     prevTickSeen = world.clock.totalTicks
     const hour = world.clock.hour
+    const daytime = hour >= 7 && hour <= 20
     if ((hour === 9 || hour === 15) && (firstWorld || tickDelta >= 1)) vehicleStart.train = nowMs
     if (tickDelta >= 1 && hour >= 8 && hour <= 19) {
       const bus = world.services.find((sv) => sv.id === 'srv_autocarro')
@@ -2026,6 +2062,22 @@ function buildScene(
     }
     if (biome === 'costa' && tickDelta >= 1 && (hour === 11 || hour === 17)
       && !world.weather.isSevereStorm) vehicleStart.ferry = nowMs
+    // Ao abrir o mapa (e depois, com cadência curta) os veículos
+    // passam de forma visível durante o dia, se a paragem/estação/
+    // cais já existirem. Horários da simulação continuam a disparar.
+    if (daytime && !reduced) {
+      const has = (type: string) => world.locations.some((l) => l.type === type)
+      if (has('paragem_autocarro') && nowMs >= nextVehicleAt.bus) {
+        vehicleStart.bus = nowMs; nextVehicleAt.bus = nowMs + 42000
+      }
+      if (has('estacao_comboio') && nowMs >= nextVehicleAt.train) {
+        vehicleStart.train = nowMs + 6000; nextVehicleAt.train = nowMs + 78000
+      }
+      if (biome === 'costa' && has('cais') && !world.weather.isSevereStorm
+        && nowMs >= nextVehicleAt.ferry) {
+        vehicleStart.ferry = nowMs + 12000; nextVehicleAt.ferry = nowMs + 66000
+      }
+    }
     const current = new Map((world.visitors ?? []).map((v) => [v.id, v.transport]))
     if (prevVisitorTransport && tickDelta >= 1) {
       for (const [id, transport] of current) {
@@ -2083,9 +2135,9 @@ function buildScene(
       station ? { x: gx(station.x + station.w / 2), z: gz(station.y + station.h / 2) + station.h * 0.55 } : null,
       dt, t, 'train')
     poseVehicle(ferryRig, reduced ? null : boatPhaseAt((nowMs - vehicleStart.ferry) / 1000),
-      pier ? { x: gx(pier.x + pier.w / 2) - 1.2, z: gz(pier.y + pier.h / 2) + pier.h / 2 + 2.3 } : null,
+      biome === 'costa' && pier ? { x: gx(pier.x + pier.w / 2) - 1.2, z: gz(pier.y + pier.h / 2) + pier.h / 2 + 2.3 } : null,
       dt, t, 'ferry')
-    if (sailboat && !reduced) {
+    if (sailboat && !reduced) { // reduced: fica parado no mar onde nasceu
       const a = t * 0.045
       const sx = gx(4.6 + Math.sin(a * 0.7) * 1.6)
       const sz = Math.sin(a) * MH * 0.34
@@ -2378,6 +2430,7 @@ function buildScene(
       pos.needsUpdate = true
     }
     updateAmbientParticles(world, plan, t, dt)
+    noteWorldForVehicles(world, nowMs) // cadência visível, não só por tick
     updateVehicles(world, nowMs, dt, t, nightGlow)
 
     // chuva
@@ -2401,7 +2454,7 @@ function buildScene(
       else if (!agent.sleeping && !reduced) {
         if (!agent.wander && nowMs > agent.wanderAt) {
           const a = Math.random() * Math.PI * 2
-          const r = 0.8 + Math.random() * 2.1
+          const r = 1.4 + Math.random() * 2.6
           agent.wander = {
             x: clampN(agent.anchor.x + Math.cos(a) * r, gx(1), gx(MW - 1)),
             z: clampN(agent.anchor.z + Math.sin(a) * r * 0.8, gz(1), gz(MH - 1)),
@@ -2416,9 +2469,9 @@ function buildScene(
         const dist = Math.hypot(dx, dz)
         if (dist < 0.22) {
           if (agent.route.length > 0) agent.route.shift()
-          else { agent.wander = null; agent.wanderAt = nowMs + 900 + Math.random() * 3800 }
+          else { agent.wander = null; agent.wanderAt = nowMs + 250 + Math.random() * 1300 }
         } else {
-          const step = Math.min(dist, agent.speed * dt * (agent.route.length > 0 ? 1.25 : 0.62))
+          const step = Math.min(dist, agent.speed * dt * (agent.route.length > 0 ? 1.45 : 1.0))
           pos.x += (dx / dist) * step
           pos.z += (dz / dist) * step
           const targetRot = Math.atan2(dx, dz)
