@@ -36,7 +36,7 @@ describe('Fase 21 — instalar PWA + atualização automática', () => {
     expect(sw).toContain("event.data === 'SKIP_WAITING'")
   })
   it('deploy novo não fica preso em cache antiga', () => {
-    expect(sw).toContain("aldeia-viva-v6")
+    expect(sw).toContain("aldeia-viva-v7")
     expect(sw).toContain("event.request.mode === 'navigate'")
     expect(sw).toContain("url.pathname.startsWith('/api/')")
   })

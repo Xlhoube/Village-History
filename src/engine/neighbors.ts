@@ -20,6 +20,12 @@ export interface NeighborVillage {
   specialties: string[]
   lacks: string[]
   locations: Location[]
+  /** Habitantes visíveis no mapa de visita (só leitura). */
+  residents?: { id: string; name: string; x: number; y: number; gender: string; age: number; action: string; status: string; president: boolean }[]
+  hour?: number
+  phase?: string
+  weather?: string
+  generation?: string
   wallPosts: { author: string; text: string; likes: number }[]
   newspaper: { headline: string; lines: string[] }
 }
@@ -86,6 +92,16 @@ export function generateNeighborVillages(excludeFingerprint?: string): NeighborV
       id: `vizinha_${seed}`, name: n.name, biome: n.biome,
       layoutSeed: seed, layoutFingerprint: fp, population: n.population, demonym: suggestDemonym(n.name),
       specialties: def.specialties, lacks: def.lacks, locations,
+      residents: n.posts.map(([author], i) => {
+        const spot = locations.find((l) => l.id === ['praca', 'cafe', 'mercado'][i % 3]) ?? locations[0]
+        return {
+          id: `viz_${seed}_${i}`, name: author.split(' ')[0],
+          x: spot.doorX + (i - 1), y: spot.doorY + 1,
+          gender: i % 2 ? 'F' : 'M', age: 30 + i * 7,
+          action: 'A passear pela aldeia', status: '🙂', president: i === 0,
+        }
+      }),
+      hour: 10, phase: 'manha', weather: 'sol', generation: '1.ª geração · ano 1',
       wallPosts: n.posts.map(([author, text, likes]) => ({ author, text, likes })),
       newspaper: { headline: n.headline, lines: n.lines },
     }

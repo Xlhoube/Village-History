@@ -322,15 +322,46 @@ export function populationOf(state: Record<string, unknown>): number {
  */
 export function publicSnapshot(state: Record<string, unknown>): Record<string, unknown> {
   const profile = isRecord(state.villageProfile) ? state.villageProfile : {}
+  const services = (Array.isArray(state.services) ? state.services : []).filter(isRecord)
   const locations = (Array.isArray(state.locations) ? state.locations : [])
     .filter(isRecord)
     .slice(0, 200)
-    .map((l) => ({
-      id: cleanText(l.id, 60), name: cleanText(l.name, 60), type: cleanText(l.type, 30),
-      x: isFiniteNumber(l.x) ? l.x : 0, y: isFiniteNumber(l.y) ? l.y : 0,
-      w: isFiniteNumber(l.w) ? l.w : 2, h: isFiniteNumber(l.h) ? l.h : 2,
-      ...(typeof l.facadeColor === 'string' ? { facadeColor: cleanText(l.facadeColor, 30) } : {}),
+    .map((l) => {
+      const svc = services.find((sv) => sv.id === l.serviceId || sv.locationId === l.id)
+      return {
+        id: cleanText(l.id, 60), name: cleanText(l.name, 60), type: cleanText(l.type, 30),
+        x: isFiniteNumber(l.x) ? l.x : 0, y: isFiniteNumber(l.y) ? l.y : 0,
+        w: isFiniteNumber(l.w) ? l.w : 2, h: isFiniteNumber(l.h) ? l.h : 2,
+        doorX: isFiniteNumber(l.doorX) ? l.doorX : 0, doorY: isFiniteNumber(l.doorY) ? l.doorY : 0,
+        isOutdoor: l.isOutdoor === true,
+        open: svc ? svc.isOpen === true && svc.permanentlyClosed !== true : null,
+        ...(typeof l.housingKind === 'string' ? { housingKind: cleanText(l.housingKind, 20) } : {}),
+        ...(isFiniteNumber(l.floors) ? { floors: l.floors } : {}),
+        ...(isFiniteNumber(l.units) ? { units: l.units } : {}),
+        ...(typeof l.facadeColor === 'string' ? { facadeColor: cleanText(l.facadeColor, 30) } : {}),
+      }
+    })
+  // Habitantes como no mapa da própria aldeia (nome, sítio, ação) —
+  // sem dinheiro, memórias ou relações.
+  const residents = (Array.isArray(state.residents) ? state.residents : [])
+    .filter(isRecord)
+    .filter((r) => r.alive !== false && !r.emigrated)
+    .slice(0, 120)
+    .map((r) => ({
+      id: cleanText(r.id, 60),
+      name: cleanText(r.firstName, 40) || cleanText(r.name, 40).split(' ')[0],
+      x: isFiniteNumber(r.x) ? r.x : 0, y: isFiniteNumber(r.y) ? r.y : 0,
+      gender: cleanText(r.gender, 4), age: isFiniteNumber(r.age) ? r.age : 30,
+      action: cleanText(r.currentAction, 80), status: cleanText(r.statusIcon, 8),
+      president: typeof state.juntaPresidentId === 'string' && r.id === state.juntaPresidentId,
     }))
+  const clock = isRecord(state.clock) ? state.clock : {}
+  const weatherRec = isRecord(state.weather) ? state.weather : {}
+  const foundedYear = isFiniteNumber(profile.foundedYear) ? profile.foundedYear : null
+  const clockYear = isFiniteNumber(clock.year) ? clock.year : null
+  const yearsSince = foundedYear !== null && clockYear !== null
+    ? Math.max(1, Math.floor(clockYear) - Math.floor(foundedYear) + 1) : 1
+  const generation = `${Math.floor((yearsSince - 1) / 25) + 1}.ª geração · ano ${((yearsSince - 1) % 25) + 1}`
   const wallPosts = (Array.isArray(state.wallPosts) ? state.wallPosts : [])
     .filter(isRecord)
     .slice(0, 30)
@@ -354,6 +385,11 @@ export function publicSnapshot(state: Record<string, unknown>): Record<string, u
     layoutSeed: isFiniteNumber(profile.layoutSeed) ? profile.layoutSeed : null,
     layoutFingerprint: cleanText(profile.layoutFingerprint, 80) || null,
     locations,
+    residents,
+    hour: isFiniteNumber(clock.hour) ? clock.hour : 10,
+    phase: cleanText(clock.dayPhase, 20) || 'manha',
+    weather: cleanText(weatherRec.condition, 20) || 'sol',
+    generation,
     wallPosts,
     newspaper: paper
       ? {

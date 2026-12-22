@@ -5,6 +5,7 @@
 import type { WorldState } from '../types/simulation'
 import { generationOf } from './generations'
 import { juntaPresidentIdOf } from './government'
+import type { NeighborVillage } from './neighbors'
 
 export interface GodotLocation {
   id: string; name: string; type: string
@@ -80,4 +81,35 @@ export function parseGodotMessage(data: unknown): GodotMessage | null {
     return { type: 'click', kind: d.kind, id: d.id }
   }
   return null
+}
+
+/** O mesmo mapa Godot da nossa aldeia, para visitar uma vizinha:
+ *  edifícios e habitantes reais dela, só leitura. */
+export function buildGodotStateFromNeighbor(village: NeighborVillage): GodotState {
+  return {
+    name: village.name,
+    generation: village.generation ?? '1.ª geração · ano 1',
+    hour: village.hour ?? 10,
+    phase: village.phase ?? 'manha',
+    weather: village.weather ?? 'sol',
+    biome: village.biome,
+    mapWidth: 64,
+    mapHeight: 42,
+    locations: village.locations.map((l) => {
+      const raw = l as unknown as Record<string, unknown>
+      return {
+        id: l.id, name: l.name, type: l.type,
+        x: l.x, y: l.y, w: l.w, h: l.h,
+        doorX: typeof raw.doorX === 'number' ? raw.doorX : l.x + l.w / 2,
+        doorY: typeof raw.doorY === 'number' ? raw.doorY : l.y + l.h,
+        open: typeof raw.open === 'boolean' ? raw.open : null,
+        facade: l.facadeColor ?? null,
+        outdoor: typeof raw.isOutdoor === 'boolean' ? raw.isOutdoor : false,
+        housingKind: typeof raw.housingKind === 'string' ? raw.housingKind : null,
+        floors: typeof raw.floors === 'number' ? raw.floors : 0,
+        units: typeof raw.units === 'number' ? raw.units : 0,
+      }
+    }),
+    residents: (village.residents ?? []).map((r) => ({ ...r })),
+  }
 }

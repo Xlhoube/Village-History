@@ -198,6 +198,11 @@ export async function fetchCloudVillageVisit(id: string): Promise<NeighborVillag
       specialties: Array.isArray(v.specialties) ? v.specialties.map(String) : [],
       lacks: Array.isArray(v.lacks) ? v.lacks.map(String) : [],
       locations: Array.isArray(v.locations) ? (v.locations as NeighborVillage['locations']) : [],
+      residents: Array.isArray(v.residents) ? (v.residents as NeighborVillage['residents']) : [],
+      hour: typeof v.hour === 'number' ? v.hour : undefined,
+      phase: typeof v.phase === 'string' ? v.phase : undefined,
+      weather: typeof v.weather === 'string' ? v.weather : undefined,
+      generation: typeof v.generation === 'string' ? v.generation : undefined,
       wallPosts: Array.isArray(v.wallPosts)
         ? (v.wallPosts as NeighborVillage['wallPosts'])
         : [],

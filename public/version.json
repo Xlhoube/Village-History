@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.43",
+  "version": "2026.12.22.44",
   "notes": [
-    "Novo botão «Visitar aldeias» na barra superior, ao lado do Governo: lista as aldeias reais da rede (incluindo as de comparação) e abre a visita só de leitura — mapa, mural e jornal — sem sair da tua aldeia."
+    "Cada aldeia nova nasce com desenho próprio: edifícios e casas em sítios sorteados da sua semente, sem sobreposições — já não nascem todos nos mesmos lugares. E visitar uma vizinha mostra-a como vês a tua: o mesmo mapa Godot navegável, com os edifícios e habitantes reais dela, só leitura."
   ]
 }

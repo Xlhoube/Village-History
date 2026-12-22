@@ -690,10 +690,7 @@ var FIXED = /* @__PURE__ */ new Set([
 	"praia",
 	"pesca",
 	"cais",
-	"estacao_comboio",
-	"paragem_autocarro",
-	"praca",
-	"cemiterio"
+	"praca"
 ]);
 /**
 * Layout procedural único por aldeia: mesma estrutura funcional (ids,
@@ -1096,17 +1093,46 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 	if (layoutSeed !== void 0) {
 		const rand = mulberry32(layoutSeed);
 		const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa;
-		for (const loc of locations) {
-			if (FIXED.has(loc.id)) continue;
-			const dx = Math.round((rand() * 2 - 1) * 2);
-			const dy = Math.round((rand() * 2 - 1) * 2);
-			const nx = Math.max(13, Math.min(64 - loc.w - 1, loc.x + dx));
-			const ny = Math.max(1, Math.min(42 - loc.h - 1, loc.y + dy));
-			loc.doorX += nx - loc.x;
-			loc.doorY += ny - loc.y;
-			loc.x = nx;
-			loc.y = ny;
+		const praca = locations.find((l) => l.id === "praca");
+		praca.x = 22 + Math.floor(rand() * 10);
+		praca.y = 14 + Math.floor(rand() * 8);
+		praca.doorX = praca.x + Math.floor(praca.w / 2);
+		praca.doorY = praca.y + Math.floor(praca.h / 2);
+		const placed = locations.filter((l) => FIXED.has(l.id));
+		const overlaps = (x, y, w, h, margin) => placed.some((l) => x - margin < l.x + l.w && x + w + margin > l.x && y - margin < l.y + l.h && y + h + margin > l.y);
+		const NEAR_PRACA = /* @__PURE__ */ new Set([
+			"cafe",
+			"padaria",
+			"mercado",
+			"casa_1",
+			"casa_2"
+		]);
+		const movable = locations.filter((l) => !FIXED.has(l.id));
+		for (let i = movable.length - 1; i > 0; i--) {
+			const j = Math.floor(rand() * (i + 1));
+			[movable[i], movable[j]] = [movable[j], movable[i]];
+		}
+		for (const loc of movable) {
+			const maxDist = NEAR_PRACA.has(loc.id) ? 17 : 40;
+			let done = false;
+			for (const margin of [1, 0]) {
+				for (let tries = 0; tries < 600 && !done; tries++) {
+					const minX = loc.id === "estacao_comboio" || loc.id === "paragem_autocarro" ? 44 : 13;
+					const x = minX + Math.floor(rand() * (64 - minX - loc.w));
+					const y = 1 + Math.floor(rand() * (41 - loc.h));
+					const cx = x + loc.w / 2, cy = y + loc.h / 2;
+					if (Math.hypot(cx - praca.doorX, cy - praca.doorY) > maxDist) continue;
+					if (overlaps(x, y, loc.w, loc.h, margin)) continue;
+					loc.x = x;
+					loc.y = y;
+					done = true;
+				}
+				if (done) break;
+			}
+			loc.doorX = praca.doorX < loc.x ? loc.x : praca.doorX > loc.x + loc.w ? loc.x + loc.w : loc.x + Math.floor(loc.w / 2);
+			loc.doorY = praca.doorY < loc.y ? loc.y : praca.doorY > loc.y + loc.h ? loc.y + loc.h : loc.y + Math.floor(loc.h / 2);
 			if (loc.facadeColor) loc.facadeColor = palette[Math.floor(rand() * palette.length)];
+			placed.push(loc);
 		}
 	}
 	const locMap = new Map(locations.map((l) => [l.id, l]));
@@ -1412,16 +1438,45 @@ var NEW_HOUSE_SLOTS = [
 		connectTo: "igreja"
 	}
 ];
-/** Encontra um terreno livre para construir uma nova moradia */
-function findAvailableHouseSlot(locations) {
+/** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
+*  candidatos varia por aldeia); null quando já não há espaço. */
+function findFreePlot(locations, w, h, layoutSeed) {
+	const candidates = [];
+	for (let x = 13; x + w < 64; x += 2) for (let y = 1; y + h < 42; y += 2) candidates.push({
+		x,
+		y
+	});
+	const rand = mulberry32((layoutSeed ?? 20250501) ^ locations.length * 0x9e3779b1);
+	for (let i = candidates.length - 1; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		[candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+	}
+	const praca = locations.find((l) => l.id === "praca");
+	for (const c of candidates) {
+		if (locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)) continue;
+		return {
+			x: c.x,
+			y: c.y,
+			doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
+			doorY: c.y + Math.floor(h / 2),
+			connectTo: praca?.id ?? locations[0]?.id ?? "praca"
+		};
+	}
+	return null;
+}
+/** Encontra um terreno livre para construir uma nova moradia.
+*  Com semente, a ordem dos terrenos é própria de cada aldeia;
+*  sem espaço livre devolve null (aí nascem apartamentos). */
+function findAvailableHouseSlot(locations, layoutSeed) {
+	if (layoutSeed !== void 0) return findFreePlot(locations, 4, 4, layoutSeed);
 	for (const slot of NEW_HOUSE_SLOTS) if (!locations.some((l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4)) return slot;
 	return null;
 }
 /** Infraestrutura de serviços mínimos (água/luz): só nasce numa aldeia de
 *  colonos quando a Junta aprova — nunca entra no mapa clássico nem é
 *  reposta pela migração em aldeias existentes. */
-function createInfrastructureLocations() {
-	return [{
+function createInfrastructureLocations(layoutSeed) {
+	const infra = [{
 		id: "deposito_agua",
 		name: "Depósito e Rede de Água",
 		type: "agua",
@@ -1454,6 +1509,16 @@ function createInfrastructureLocations() {
 		isOutdoor: false,
 		description: "Posto de transformação e rede elétrica que ilumina casas e ruas."
 	}];
+	if (layoutSeed !== void 0) {
+		const rand = mulberry32(layoutSeed ^ 0x9e3779b9);
+		for (const loc of infra) {
+			loc.x = 16 + Math.floor(rand() * (60 - loc.w - 16));
+			loc.y = 2 + Math.floor(rand() * (38 - loc.h - 2));
+			loc.doorX = loc.x;
+			loc.doorY = loc.y + Math.floor(loc.h / 2);
+		}
+	}
+	return infra;
 }
 // src/format.ts
 /** Formatação pt-PT: decimais com vírgula, milhares agrupados.
@@ -1909,7 +1974,7 @@ function stepEvolution(state, newDay) {
 	const isFounding = Boolean(state.villageProfile?.founding);
 	const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0);
 	if (!isFounding && (pop > totalCapacity * .7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
-		const slot = findAvailableHouseSlot(state.locations);
+		const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed);
 		if (slot) buildNewHouse(state, slot);
 	}
 	if (!isFounding && pop >= 16 && avgWealth >= 950) {
@@ -2017,8 +2082,17 @@ function openNextBusiness(state, founder, businessId) {
 	const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state);
 	if (!nextBiz) return null;
 	if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
-		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations().find((l) => l.id === nextBiz.locationId);
+		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId);
 		if (template) {
+			if (state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)) {
+				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed);
+				if (plot) {
+					template.x = plot.x;
+					template.y = plot.y;
+					template.doorX = plot.doorX;
+					template.doorY = plot.doorY;
+				}
+			}
 			template.name = nextBiz.name;
 			template.builtYear = state.clock.year;
 			state.locations.push(template);
@@ -5394,6 +5468,28 @@ function generateNeighborVillages(excludeFingerprint) {
 			specialties: def.specialties,
 			lacks: def.lacks,
 			locations,
+			residents: n.posts.map(([author], i) => {
+				const spot = locations.find((l) => l.id === [
+					"praca",
+					"cafe",
+					"mercado"
+				][i % 3]) ?? locations[0];
+				return {
+					id: `viz_${seed}_${i}`,
+					name: author.split(" ")[0],
+					x: spot.doorX + (i - 1),
+					y: spot.doorY + 1,
+					gender: i % 2 ? "F" : "M",
+					age: 30 + i * 7,
+					action: "A passear pela aldeia",
+					status: "🙂",
+					president: i === 0
+				};
+			}),
+			hour: 10,
+			phase: "manha",
+			weather: "sol",
+			generation: "1.ª geração · ano 1",
 			wallPosts: n.posts.map(([author, text, likes]) => ({
 				author,
 				text,
@@ -8810,7 +8906,7 @@ function stepDecisions(state, newDay) {
 	const houses = state.locations.filter((l) => l.type === "casa");
 	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
 	const crowded = houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity);
-	const slot = findAvailableHouseSlot(state.locations);
+	const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed);
 	if (!card && slot && canPropose("nova_casa", 900) && (living.length > capacity * .7 || crowded)) {
 		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60));
 		card = {

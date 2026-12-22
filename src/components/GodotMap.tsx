@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { WEATHER_LABELS } from '../engine/weather'
-import { buildGodotState, parseGodotMessage } from '../engine/godotMap'
+import { buildGodotState, parseGodotMessage, type GodotState } from '../engine/godotMap'
 import { APP_VERSION } from '../version'
 
 interface Props {
-  world: WorldState
+  /** Aldeia própria (com foto do dia)… */
+  world?: WorldState
+  /** …ou estado pronto de uma aldeia visitada (só leitura). */
+  visitState?: GodotState
   onSelectResident: (id: string) => void
   onSelectLocation: (id: string) => void
-  onCapturePhoto: (photo: PhotoSnapshot) => void
+  onCapturePhoto?: (photo: PhotoSnapshot) => void
   onFallback: (reason: string) => void
 }
-declare global { interface Window { aldeiaStateJson?: string } }
+declare global { interface Window { aldeiaStateJson?: string; aldeiaVisitStateJson?: string } }
 
 /** Mapa Godot embutido — o único mapa, sem ecrã de apresentação.
  * Estado real via window.aldeiaStateJson; cliques/ready/foto do dia
@@ -20,7 +23,7 @@ declare global { interface Window { aldeiaStateJson?: string } }
  * ready até ack, a 1.ª carga (wasm ~8 MB comprimidos) tem 90 s e uma
  * falha/timeout tenta outra vez automaticamente (cache-bust) antes
  * de mostrar o painel de erro. */
-export function GodotMap({ world, onSelectResident, onSelectLocation, onCapturePhoto, onFallback }: Props) {
+export function GodotMap({ world, visitState, onSelectResident, onSelectLocation, onCapturePhoto, onFallback }: Props) {
   const [ready, setReady] = useState(false)
   const [slow, setSlow] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -28,13 +31,20 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onCaptureP
   const frameRef = useRef<HTMLIFrameElement>(null)
   const lastPhotoKeyRef = useRef('')
   const worldRef = useRef(world); worldRef.current = world
+  const isVisit = Boolean(visitState)
   const cb = useRef({ onSelectResident, onSelectLocation, onCapturePhoto, onFallback })
   cb.current = { onSelectResident, onSelectLocation, onCapturePhoto, onFallback }
 
-  useEffect(() => { window.aldeiaStateJson = JSON.stringify(buildGodotState(world)) }, [world])
+  useEffect(() => {
+    // Chaves separadas: visitar uma vizinha nunca troca o mapa da
+    // nossa aldeia por baixo do modal.
+    if (visitState) window.aldeiaVisitStateJson = JSON.stringify(visitState)
+    else if (world) window.aldeiaStateJson = JSON.stringify(buildGodotState(world))
+  }, [world, visitState])
+  useEffect(() => () => { if (isVisit) window.aldeiaVisitStateJson = undefined }, [isVisit])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !world) return
     const dateKey = `${world.clock.year}-${String(world.clock.month).padStart(2, '0')}-${String(world.clock.day).padStart(2, '0')}`
     if (lastPhotoKeyRef.current === dateKey || world.clock.hour < 10 || world.clock.hour > 16) return
     if (world.photos.some((p) => p.dateKey === dateKey)) { lastPhotoKeyRef.current = dateKey; return }
@@ -70,6 +80,7 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onCaptureP
         if (win) win.__aldeiaReadyAck = true
       } else if (msg.type === 'photo') {
         const w = worldRef.current
+        if (!w || !cb.current.onCapturePhoto) return
         const dateKey = `${w.clock.year}-${String(w.clock.month).padStart(2, '0')}-${String(w.clock.day).padStart(2, '0')}`
         if (lastPhotoKeyRef.current === dateKey) return
         lastPhotoKeyRef.current = dateKey
@@ -97,7 +108,7 @@ export function GodotMap({ world, onSelectResident, onSelectLocation, onCaptureP
   return (
     <div className="godot-map-wrap">
       <iframe key={attempt} ref={frameRef} className={ready ? 'godot-map-frame is-ready' : 'godot-map-frame'}
-        src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}`} title="Mapa da aldeia em Godot" allow="fullscreen" />
+        src={`/godot/index.html?embed=1&v=${APP_VERSION}&a=${attempt}${isVisit ? '&state=visit' : ''}`} title={isVisit ? "Mapa da aldeia visitada em Godot" : "Mapa da aldeia em Godot"} allow="fullscreen" />
       {!ready && (
         <span className="godot-map-loading" role="status">
           <span className="godot-map-spinner" aria-hidden="true" />

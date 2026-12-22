@@ -184,8 +184,11 @@ func _build_scenery() -> void:
 func _poll_js_state() -> void:
 	if not OS.has_feature("web"):
 		return
+	# Visita a vizinha lê outra chave (?state=visit), para nunca
+	# trocar o mapa da aldeia própria por baixo do modal.
+	var key := "aldeiaVisitStateJson" if "state=visit" in str(JavaScriptBridge.eval("window.location.search")) else "aldeiaStateJson"
 	var raw = JavaScriptBridge.eval(
-		"(window.parent && window.parent.aldeiaStateJson) || window.aldeiaStateJson || ''")
+		"(window.parent && window.parent.%s) || window.%s || ''" % [key, key])
 	if raw == null or str(raw) == "" or str(raw) == state_raw:
 		return
 	var parsed = JSON.parse_string(str(raw))

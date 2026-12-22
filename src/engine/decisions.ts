@@ -273,7 +273,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   const houses = state.locations.filter((l) => l.type === 'casa')
   const capacity = houses.reduce((a, h) => a + h.capacity, 0)
   const crowded = houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)
-  const slot = findAvailableHouseSlot(state.locations)
+  const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed)
   if (!card && slot && canPropose('nova_casa', 900) && (living.length > capacity * 0.7 || crowded)) {
     const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60))
     card = {
@@ -485,7 +485,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
   recordGovernmentOutcome(state, card.title, 'aprovada', cost)
   let msg = ''
   if (card.kind === 'nova_casa') {
-    const slot = findAvailableHouseSlot(state.locations)
+    const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed)
     if (slot) {
       buildNewHouse(state, slot)
       msg = 'Licença aprovada: uma nova casa foi construída.'

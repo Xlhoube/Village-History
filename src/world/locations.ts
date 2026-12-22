@@ -22,7 +22,7 @@ const FACADE_PALETTES: Record<string, string[]> = {
   planicie: ['#fdf6e0', '#f7ead0', '#fffaf0', '#f3e5c8', '#fbf3df'],
   floresta: ['#eef0e2', '#e4ead8', '#f2efe4', '#e9e4d2', '#f5f0e6'],
 }
-const FIXED = new Set(['praia', 'pesca', 'cais', 'estacao_comboio', 'paragem_autocarro', 'praca', 'cemiterio'])
+const FIXED = new Set(['praia', 'pesca', 'cais', 'praca'])
 
 /**
  * Layout procedural único por aldeia: mesma estrutura funcional (ids,
@@ -382,17 +382,50 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
   }
 
   if (layoutSeed !== undefined) {
+    // Layout a sério diferente por aldeia: cada edifício nasce num
+    // terreno sorteado da semente (não um desvio de ±2 casas), sem
+    // sobreposições. Costa/mar e cais ficam a ocidente; a praça fica
+    // na zona central (mas não sempre no mesmo sítio); café/padaria/
+    // mercado e as 2 primeiras casas ficam perto da praça, o resto
+    // espalha-se pela aldeia. Mesma semente = mesmo desenho (os
+    // edifícios que nascem depois, via template, caem no seu terreno).
     const rand = mulberry32(layoutSeed)
     const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa
-    for (const loc of locations) {
-      if (FIXED.has(loc.id)) continue
-      const dx = Math.round((rand() * 2 - 1) * 2)
-      const dy = Math.round((rand() * 2 - 1) * 2)
-      const nx = Math.max(13, Math.min(64 - loc.w - 1, loc.x + dx))
-      const ny = Math.max(1, Math.min(42 - loc.h - 1, loc.y + dy))
-      loc.doorX += nx - loc.x; loc.doorY += ny - loc.y
-      loc.x = nx; loc.y = ny
+    const praca = locations.find((l) => l.id === 'praca')!
+    praca.x = 22 + Math.floor(rand() * 10) // 22..31
+    praca.y = 14 + Math.floor(rand() * 8) // 14..21
+    praca.doorX = praca.x + Math.floor(praca.w / 2)
+    praca.doorY = praca.y + Math.floor(praca.h / 2)
+    const placed: Location[] = locations.filter((l) => FIXED.has(l.id))
+    const overlaps = (x: number, y: number, w: number, h: number, margin: number) =>
+      placed.some((l) => x - margin < l.x + l.w && x + w + margin > l.x
+        && y - margin < l.y + l.h && y + h + margin > l.y)
+    const NEAR_PRACA = new Set(['cafe', 'padaria', 'mercado', 'casa_1', 'casa_2'])
+    const movable = locations.filter((l) => !FIXED.has(l.id))
+    // Ordem sorteada: quem escolhe primeiro varia com a semente.
+    for (let i = movable.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1)); [movable[i], movable[j]] = [movable[j], movable[i]]
+    }
+    for (const loc of movable) {
+      const maxDist = NEAR_PRACA.has(loc.id) ? 17 : 40
+      let done = false
+      for (const margin of [1, 0]) {
+        for (let tries = 0; tries < 600 && !done; tries++) {
+          const minX = loc.id === 'estacao_comboio' || loc.id === 'paragem_autocarro' ? 44 : 13
+          const x = minX + Math.floor(rand() * (64 - minX - loc.w))
+          const y = 1 + Math.floor(rand() * (42 - 1 - loc.h))
+          const cx = x + loc.w / 2, cy = y + loc.h / 2
+          if (Math.hypot(cx - praca.doorX, cy - praca.doorY) > maxDist) continue
+          if (overlaps(x, y, loc.w, loc.h, margin)) continue
+          loc.x = x; loc.y = y; done = true
+        }
+        if (done) break
+      }
+      // Porta virada para a praça (lado mais próximo do centro).
+      loc.doorX = praca.doorX < loc.x ? loc.x : praca.doorX > loc.x + loc.w ? loc.x + loc.w : loc.x + Math.floor(loc.w / 2)
+      loc.doorY = praca.doorY < loc.y ? loc.y : praca.doorY > loc.y + loc.h ? loc.y + loc.h : loc.y + Math.floor(loc.h / 2)
       if (loc.facadeColor) loc.facadeColor = palette[Math.floor(rand() * palette.length)]
+      placed.push(loc)
     }
   }
   const locMap = new Map(locations.map((l) => [l.id, l]))
@@ -536,10 +569,39 @@ const NEW_HOUSE_SLOTS: { x: number; y: number; doorX: number; doorY: number; con
   { x: 28, y: 36, doorX: 30, doorY: 36, connectTo: 'igreja' },
 ]
 
-/** Encontra um terreno livre para construir uma nova moradia */
-export function findAvailableHouseSlot(
-  locations: Location[]
+/** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
+ *  candidatos varia por aldeia); null quando já não há espaço. */
+export function findFreePlot(
+  locations: Location[], w: number, h: number, layoutSeed?: number,
 ): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
+  const candidates: { x: number; y: number }[] = []
+  for (let x = 13; x + w < 64; x += 2) for (let y = 1; y + h < 42; y += 2) candidates.push({ x, y })
+  const rand = mulberry32((layoutSeed ?? 20250501) ^ (locations.length * 2654435761))
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+  }
+  const praca = locations.find((l) => l.id === 'praca')
+  for (const c of candidates) {
+    const clash = locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x
+      && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)
+    if (clash) continue
+    return {
+      x: c.x, y: c.y,
+      doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
+      doorY: c.y + Math.floor(h / 2),
+      connectTo: praca?.id ?? locations[0]?.id ?? 'praca',
+    }
+  }
+  return null
+}
+
+/** Encontra um terreno livre para construir uma nova moradia.
+ *  Com semente, a ordem dos terrenos é própria de cada aldeia;
+ *  sem espaço livre devolve null (aí nascem apartamentos). */
+export function findAvailableHouseSlot(
+  locations: Location[], layoutSeed?: number,
+): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
+  if (layoutSeed !== undefined) return findFreePlot(locations, 4, 4, layoutSeed)
   for (const slot of NEW_HOUSE_SLOTS) {
     const occupied = locations.some(
       (l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4
@@ -557,9 +619,19 @@ export function getLocation(locations: Location[], id: string): Location | undef
 /** Infraestrutura de serviços mínimos (água/luz): só nasce numa aldeia de
  *  colonos quando a Junta aprova — nunca entra no mapa clássico nem é
  *  reposta pela migração em aldeias existentes. */
-export function createInfrastructureLocations(): Location[] {
-  return [
+export function createInfrastructureLocations(layoutSeed?: number): Location[] {
+  const infra: Location[] = [
     { id: 'deposito_agua', name: 'Depósito e Rede de Água', type: 'agua', x: 50, y: 8, w: 5, h: 4, doorX: 50, doorY: 10, capacity: 6, serviceId: 'srv_agua', facadeColor: '#eaf2f8', accentColor: '#2471a3', isOutdoor: false, description: 'Depósito, captação e rede de água potável da aldeia.' },
     { id: 'posto_luz', name: 'Posto de Eletricidade', type: 'luz', x: 44, y: 27, w: 5, h: 4, doorX: 44, doorY: 29, capacity: 6, serviceId: 'srv_luz', facadeColor: '#fdf6e3', accentColor: '#b7950b', isOutdoor: false, description: 'Posto de transformação e rede elétrica que ilumina casas e ruas.' },
   ]
+  if (layoutSeed !== undefined) {
+    // Água/luz também nascem em sítios próprios de cada aldeia.
+    const rand = mulberry32(layoutSeed ^ 0x9e3779b9)
+    for (const loc of infra) {
+      loc.x = 16 + Math.floor(rand() * (60 - loc.w - 16))
+      loc.y = 2 + Math.floor(rand() * (38 - loc.h - 2))
+      loc.doorX = loc.x; loc.doorY = loc.y + Math.floor(loc.h / 2)
+    }
+  }
+  return infra
 }

@@ -36,7 +36,7 @@ describe('Barra superior redesenhada: papéis claros, sem controlos de tempo', (
   it('mobile estreito: Governo acessível, menu dentro do ecrã, sem CSS de tempo', () => {
     expect(css).toContain('.topbar-menu{position:absolute')
     expect(css).toContain('width:min(320px,calc(100vw - 20px))')
-    expect(css).toContain('.government-bar{display:flex;align-items:center;justify-content:flex-end}')
+    expect(css).toContain('.government-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}')
     expect(css).not.toContain('.speed-bar')
     expect(css).not.toContain('.step-bar')
     expect(css).toContain('.weather-label{display:none}')

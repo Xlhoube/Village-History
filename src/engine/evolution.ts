@@ -1,7 +1,7 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
 import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
-import { createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot } from '../world/locations'
+import { createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
@@ -101,7 +101,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   // Crescimento urbano: nova moradia quando a aldeia cresce
   const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0)
   if (!isFounding && (pop > totalCapacity * 0.7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
-    const slot = findAvailableHouseSlot(state.locations)
+    const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed)
     if (slot) buildNewHouse(state, slot)
   }
 
@@ -282,8 +282,16 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
   if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
     const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? 'costa')
       .locations.find((l) => l.id === nextBiz.locationId)
-      ?? createInfrastructureLocations().find((l) => l.id === nextBiz.locationId)
+      ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId)
     if (template) {
+      // O terreno sorteado pode já ter uma casa nova por cima: nesse
+      // caso o edifício nasce no terreno livre mais próximo da semente.
+      const clash = state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x
+        && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)
+      if (clash) {
+        const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed)
+        if (plot) { template.x = plot.x; template.y = plot.y; template.doorX = plot.doorX; template.doorY = plot.doorY }
+      }
       template.name = nextBiz.name
       template.builtYear = state.clock.year
       state.locations.push(template)
