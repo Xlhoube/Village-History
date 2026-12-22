@@ -23,7 +23,7 @@ import { notificationPermission, readNotificationPrefs, specialEventsFrom, Speci
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
 import {
-  decodePairingCode, encodePairingCode, ensureIdentity, fetchExchangeInbox,
+  clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
   logoutAccount, readRevision, resolveExchange, saveCloudVillage, storeIdentity,
   storeRevision, type CloudIdentity,
@@ -136,6 +136,9 @@ export function App() {
   const cloudRevisionRef = useRef<number | null>(readRevision())
   const lastCloudSaveRef = useRef(0)
   const cloudBusyRef = useRef(false)
+  // Aldeia apagada: o motor em memória não pode ressuscitá-la
+  // (autosave/sync/flush ficam bloqueados até fundar outra).
+  const villageDeletedRef = useRef(false)
   const lastExchangeRef = useRef(0)
   const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
   const [accountEmail, setAccountEmail] = useState<string | null>(
@@ -143,7 +146,7 @@ export function App() {
 
   // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
   const syncToCloud = useCallback(async (state: WorldState, force = false) => {
-    if (cloudBusyRef.current) return
+    if (villageDeletedRef.current || cloudBusyRef.current) return
     if (!force && Date.now() - lastCloudSaveRef.current < 60_000) return
     // A aldeia ligada manda: um perfil regenerado localmente não deve
     // criar uma segunda linha na nuvem para a mesma aldeia.
@@ -341,11 +344,11 @@ export function App() {
       }
       // Autosave com debounce (não escrever MBs a cada tick horário);
       // flush síncrono em beforeunload/visibilitychange continua a garantir.
-      if (Date.now() - lastSaveRef.current > 8000) {
+      if (!villageDeletedRef.current && Date.now() - lastSaveRef.current > 8000) {
         lastSaveRef.current = Date.now()
         void saveWorld(nextWorld)
       }
-      void syncToCloud(nextWorld)
+      if (!villageDeletedRef.current) void syncToCloud(nextWorld)
       if (away) {
         // Primeira visita: sem modal "Enquanto estiveste fora"
         try {
@@ -389,7 +392,7 @@ export function App() {
     })()
 
     const flushSave = () => {
-      if (latestWorldRef.current) {
+      if (!villageDeletedRef.current && latestWorldRef.current) {
         saveWorldSync(latestWorldRef.current)
       }
     }
@@ -682,6 +685,38 @@ export function App() {
     showNotice('Sessão fechada neste aparelho. A aldeia continua aqui guardada.')
   }
 
+  // Apagar a aldeia (página principal, confirmação pelo nome lá):
+  // primeiro a nuvem/conta — se falhar, NÃO apaga local e devolve o
+  // erro. Só depois limpa o aparelho e vai para a configuração.
+  const handleDeleteVillage = async (): Promise<string | null> => {
+    const current = latestWorldRef.current ?? world
+    const villageId = cloudIdentityRef.current?.villageId ??
+      readIdentity()?.villageId ?? current?.villageProfile?.id ?? null
+    const identity = ensureIdentity(villageId)
+    cloudIdentityRef.current = identity
+    villageDeletedRef.current = true
+    const outcome = await deleteCloudVillage(identity)
+    if (outcome === 'error') {
+      villageDeletedRef.current = false
+      return 'Não consegui apagar a aldeia na nuvem. Nada foi apagado — tenta outra vez com ligação.'
+    }
+    await clearSavedWorld()
+    const unlinked = { ...identity, villageId: null }
+    cloudIdentityRef.current = unlinked
+    storeIdentity(unlinked)
+    cloudRevisionRef.current = null
+    clearRevision()
+    setCloudPairingCode(null)
+    setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
+    setAwaySummary(null); setHasSave(false)
+    try { localStorage.setItem(RESTART_SETUP_KEY, '1') } catch { /* ignore */ }
+    setRestartSetup(true)
+    setShowLanding(true)
+    window.scrollTo({ top: 0 })
+    showNotice('Aldeia apagada neste aparelho e na nuvem.')
+    return null
+  }
+
   const handleCreateVillage = async (choices: SetupChoices) => {
     const { setup } = choices
     setTheme(choices.theme)
@@ -692,6 +727,7 @@ export function App() {
     // só a preferência guardada. Se já estiver concedida, o refresh
     // silencioso do push trata do registo no servidor.
     await clearSavedWorld()
+    villageDeletedRef.current = false
     // Nova aldeia = nova linha na nuvem (mesmo utilizador, outro id).
     if (cloudIdentityRef.current) {
       cloudIdentityRef.current = { ...cloudIdentityRef.current, villageId: null }
@@ -723,6 +759,8 @@ export function App() {
         accountEmail={accountEmail}
         onAccount={handleAccount}
         onLogout={handleLogout}
+        onDeleteVillage={handleDeleteVillage}
+        notice={notice}
       />
     )
   }

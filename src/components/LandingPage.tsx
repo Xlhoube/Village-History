@@ -1,4 +1,5 @@
-import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Users, Waves } from 'lucide-react'
+import { useState } from 'react'
+import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, Users, Waves } from 'lucide-react'
 import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { MusicPrefs } from '../engine/ambientMusic'
@@ -24,6 +25,9 @@ interface LandingPageProps {
   accountEmail?: string | null
   onAccount?: (identity: CloudIdentity) => Promise<void>
   onLogout?: () => Promise<void>
+  /** Apaga local + nuvem; devolve mensagem de erro ou null. */
+  onDeleteVillage?: () => Promise<string | null>
+  notice?: string | null
 }
 
 const FEATURES = [
@@ -153,7 +157,21 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, restarting = false, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout }: LandingPageProps) {
+export function LandingPage({ world, hasSave, restarting = false, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout, onDeleteVillage, notice }: LandingPageProps) {
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteTyped, setDeleteTyped] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deleteNameOk = Boolean(world) &&
+    deleteTyped.trim().toLowerCase() === world!.villageName.trim().toLowerCase()
+  const confirmDelete = async () => {
+    if (!onDeleteVillage || !deleteNameOk || deleteBusy) return
+    setDeleteBusy(true); setDeleteError(null)
+    const error = await onDeleteVillage()
+    setDeleteBusy(false)
+    if (error) setDeleteError(error)
+    else { setDeleteOpen(false); setDeleteTyped('') }
+  }
   const population = world ? world.residents.filter((r) => r.alive && !r.emigrated).length : 0
   const lastEntry = world?.diary[0]
   const headline = world?.newspapers[0]?.leadHeadline
@@ -227,6 +245,44 @@ export function LandingPage({ world, hasSave, restarting = false, music, onMusic
                 onLogout={onLogout}
                 currentVillageId={world?.villageProfile?.id}
               />
+              {notice && <p className="landing-status" role="status">{notice}</p>}
+              {world && hasSave && !restarting && onDeleteVillage && (
+                <div className="delete-village">
+                  {!deleteOpen ? (
+                    <button type="button" className="btn danger"
+                      onClick={() => { setDeleteOpen(true); setDeleteError(null) }}>
+                      <Trash2 size={14} aria-hidden="true" /> Apagar aldeia
+                    </button>
+                  ) : (
+                    <div className="delete-village-confirm" role="alertdialog"
+                      aria-label={`Apagar a aldeia ${world.villageName}`}>
+                      <p>
+                        Apagar <strong>«{world.villageName}»</strong> para sempre,
+                        neste aparelho e na nuvem da tua conta? Não há volta atrás.
+                        Exporta um backup antes, se quiseres guardar a crónica.
+                      </p>
+                      <label>
+                        Escreve o nome da aldeia para confirmar:
+                        <input className="input" value={deleteTyped} autoComplete="off"
+                          placeholder={world.villageName}
+                          onChange={(e) => setDeleteTyped(e.target.value)} />
+                      </label>
+                      {deleteError && <p role="alert">{deleteError}</p>}
+                      <div className="delete-village-actions">
+                        <button type="button" className="btn" disabled={deleteBusy}
+                          onClick={() => { setDeleteOpen(false); setDeleteTyped(''); setDeleteError(null) }}>
+                          Cancelar
+                        </button>
+                        <button type="button" className="btn danger"
+                          disabled={!deleteNameOk || deleteBusy}
+                          onClick={() => { void confirmDelete() }}>
+                          {deleteBusy ? 'A apagar…' : 'Apagar para sempre'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <InstallButton />
               <p className="landing-music-note">
                 {music.enabled

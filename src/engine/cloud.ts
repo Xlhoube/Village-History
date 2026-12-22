@@ -107,6 +107,12 @@ export function storeRevision(revision: number): void {
   } catch { /* ignore */ }
 }
 
+export function clearRevision(): void {
+  try {
+    localStorage.removeItem(REVISION_KEY)
+  } catch { /* ignore */ }
+}
+
 // --- Código de ligação (outro aparelho, mesma aldeia) ---------------------
 
 export function encodePairingCode(identity: CloudIdentity): string | null {
@@ -271,6 +277,27 @@ export async function saveCloudVillage(
     return { kind: 'saved', revision }
   } catch {
     return { kind: 'error' }
+  }
+}
+
+/** Apagar a aldeia da nuvem (conta/dono). 'local' = sem nuvem/sem id. */
+export type CloudDeleteOutcome = 'deleted' | 'not_found' | 'local' | 'error'
+
+export async function deleteCloudVillage(
+  identity: CloudIdentity,
+): Promise<CloudDeleteOutcome> {
+  if (!identity.villageId) return 'local'
+  try {
+    const res = await apiFetch(
+      `/api/aldeias?id=${encodeURIComponent(identity.villageId)}`,
+      { method: 'DELETE', headers: { 'x-village-token': identity.token } },
+    )
+    const data = (await res.json().catch(() => ({}))) as { configured?: boolean }
+    if (data.configured === false) return 'local'
+    if (res.status === 404) return 'not_found'
+    return res.ok ? 'deleted' : 'error'
+  } catch {
+    return 'error'
   }
 }
 
