@@ -3,6 +3,7 @@
 // Edifícios em cache offscreen; personagens desenhados por frame com ciclo de andar.
 
 import type { Location, Resident, StatusIcon } from '../../types/simulation'
+import { houseVariant } from './layout'
 
 function makeCanvas(w: number, h: number) {
   const canvas = document.createElement('canvas')
@@ -71,11 +72,36 @@ function drawWindow(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
   }
 }
 
-/** Telhado de duas águas com cumeeira, fiadas de telha e beiral. */
-function drawRoof(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, roofH: number, base: string) {
+/** Telhado com cumeeira, fiadas de telha e beiral; forma varia por casa. */
+function drawRoof(
+  ctx: CanvasRenderingContext2D, x: number, y: number, w: number, roofH: number, base: string,
+  shape: 'duas-aguas' | 'quatro-aguas' | 'inclinado' = 'duas-aguas',
+) {
   const ridgeY = y + 2
   const eaveY = y + roofH
-  const inset = Math.min(14, w * 0.16)
+  if (shape === 'inclinado') {
+    // água única inclinada, com remate alto de um lado
+    const g = ctx.createLinearGradient(x, ridgeY, x, eaveY)
+    g.addColorStop(0, shade(base, 0.14)); g.addColorStop(1, shade(base, -0.14))
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(x - 3, eaveY); ctx.lineTo(x - 3, ridgeY + roofH * 0.42)
+    ctx.lineTo(x + w + 3, ridgeY); ctx.lineTo(x + w + 3, eaveY)
+    ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = 'rgba(90,35,15,0.28)'; ctx.lineWidth = 1.4
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 4
+      ctx.beginPath()
+      ctx.moveTo(x - 3, eaveY - (eaveY - ridgeY - roofH * 0.42) * t)
+      ctx.lineTo(x + w + 3, eaveY - (eaveY - ridgeY) * t)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = shade(base, 0.3); ctx.lineWidth = 3.2; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(x - 3, ridgeY + roofH * 0.42); ctx.lineTo(x + w + 3, ridgeY); ctx.stroke()
+    ctx.fillStyle = 'rgba(60,30,15,0.30)'; ctx.fillRect(x - 3, eaveY, w + 6, 4)
+    return
+  }
+  const inset = shape === 'quatro-aguas' ? Math.min(22, w * 0.3) : Math.min(14, w * 0.16)
   // água esquerda (mais clara) e direita (sombra)
   ctx.fillStyle = shade(base, 0.08)
   ctx.beginPath()
@@ -114,11 +140,17 @@ function drawAwning(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
   ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x - 2, y + 11, w + 2, 3)
 }
 
+/** Deslocamento vertical do sprite face ao retângulo do local (estação é mais alta). */
+export function buildingSpriteOffsetY(loc: Location): number {
+  return loc.type === 'estacao_comboio' ? -26 : 0
+}
+
 export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boolean): HTMLCanvasElement {
-  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v2`
+  const key = `${loc.id}_${loc.w}x${loc.h}_${loc.facadeColor}_${loc.accentColor}_${tileSize}_${lightsOn ? 'L' : 'D'}_v3`
   const cached = buildingCache.get(key)
   if (cached) return cached
-  const w = loc.w * tileSize, h = loc.h * tileSize
+  const w = loc.w * tileSize
+  const h = loc.h * tileSize - buildingSpriteOffsetY(loc)
   const { canvas, ctx } = makeCanvas(w, h)
   const facade = loc.facadeColor ?? '#f6f1e7'
   const accent = loc.accentColor ?? '#2563a6'
@@ -130,23 +162,42 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   ctx.beginPath(); ctx.ellipse(w / 2 + 4, h - 4, w * 0.56, 9, 0, 0, Math.PI * 2); ctx.fill()
 
   if (loc.type === 'estacao_comboio') {
-    // plataforma, carris, edifício da estação e placa
-    ctx.fillStyle = '#b8ab98'; rr(ctx, 0, h - 22, w, 20, 3); ctx.fill()
-    ctx.fillStyle = '#8d7f6a'; ctx.fillRect(0, h - 8, w, 3)
-    ctx.strokeStyle = '#5b6470'; ctx.lineWidth = 2.4
-    ctx.beginPath(); ctx.moveTo(0, h - 14); ctx.lineTo(w, h - 14); ctx.moveTo(0, h - 6); ctx.lineTo(w, h - 6); ctx.stroke()
+    // Edifício alto (sprite estende-se para norte), plataforma e carris à
+    // frente; letreiro VALADARES grande, acima da altura do comboio.
+    const platformY = h - 22
+    // balastro + travessas + carris (continuam no terreno para lá da estação)
+    ctx.fillStyle = '#8d8578'; ctx.fillRect(0, h - 15, w, 15)
     ctx.fillStyle = '#6b4a2f'
-    for (let tx = 4; tx < w; tx += 11) ctx.fillRect(tx, h - 16, 5, 12)
-    const bw = w * 0.72, bx = (w - bw) / 2, by = 16
-    ctx.fillStyle = facade; rr(ctx, bx, by + 14, bw, h - by - 34, 3); ctx.fill()
-    ctx.fillStyle = shade(facade, -0.14); ctx.fillRect(bx + bw - 9, by + 14, 9, h - by - 34)
-    drawRoof(ctx, bx - 3, by - 4, bw + 6, 20, '#8a4a2b')
-    ctx.fillStyle = '#1e3a5f'; rr(ctx, bx + bw / 2 - 30, by + 17, 60, 13, 3); ctx.fill()
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 8.5px system-ui, sans-serif'; ctx.textAlign = 'center'
-    ctx.fillText('VALADARES', bx + bw / 2, by + 26.5)
-    drawWindow(ctx, bx + 10, by + 36, 13, 14, lightsOn, accent, 1)
-    drawWindow(ctx, bx + bw - 23, by + 36, 13, 14, lightsOn, accent, 2)
-    ctx.fillStyle = '#5c3b28'; rr(ctx, bx + bw / 2 - 7, h - 42, 14, 20, 6); ctx.fill()
+    for (let tx = 3; tx < w; tx += 11) ctx.fillRect(tx, h - 14, 5, 12)
+    ctx.strokeStyle = '#c7ccd4'; ctx.lineWidth = 2.4
+    ctx.beginPath(); ctx.moveTo(0, h - 12); ctx.lineTo(w, h - 12); ctx.moveTo(0, h - 4); ctx.lineTo(w, h - 4); ctx.stroke()
+    // plataforma com faixa de segurança amarela
+    ctx.fillStyle = '#c4b8a4'; rr(ctx, 0, platformY, w, 9, 2); ctx.fill()
+    ctx.fillStyle = '#e8c33c'; ctx.fillRect(0, platformY + 6, w, 2.4)
+    ctx.fillStyle = 'rgba(90,75,55,0.35)'; ctx.fillRect(0, platformY + 8.4, w, 2)
+    const bw = w * 0.78, bx = (w - bw) / 2
+    const wallY = 22
+    ctx.fillStyle = facade; rr(ctx, bx, wallY, bw, platformY - wallY, 3); ctx.fill()
+    ctx.fillStyle = shade(facade, -0.14); ctx.fillRect(bx + bw - 9, wallY, 9, platformY - wallY)
+    ctx.fillStyle = accent; ctx.fillRect(bx, platformY - 7, bw, 7) // rodapé
+    drawRoof(ctx, bx - 4, 4, bw + 8, 20, '#8a4a2b')
+    // letreiro principal
+    ctx.fillStyle = '#14335c'; rr(ctx, bx + bw / 2 - 41, wallY + 3, 82, 16, 3); ctx.fill()
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke()
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 11.5px system-ui, sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText('VALADARES', bx + bw / 2, wallY + 15)
+    // relógio da estação
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx + 11, wallY + 11, 6.5, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(bx + 11, wallY + 11); ctx.lineTo(bx + 11, wallY + 6.5)
+    ctx.moveTo(bx + 11, wallY + 11); ctx.lineTo(bx + 14.5, wallY + 12.5); ctx.stroke()
+    drawWindow(ctx, bx + 9, platformY - 17, 12, 13, lightsOn, accent, 1)
+    drawWindow(ctx, bx + bw - 21, platformY - 17, 12, 13, lightsOn, accent, 2)
+    // porta central para a plataforma
+    ctx.fillStyle = '#5c3b28'; rr(ctx, bx + bw / 2 - 8, platformY - 19, 16, 19, 6); ctx.fill()
+    ctx.fillStyle = lightsOn ? '#ffe9a8' : '#9fc6da'; rr(ctx, bx + bw / 2 - 5, platformY - 16, 10, 8, 3); ctx.fill()
+    // banco da plataforma e placa pendurada
+    ctx.fillStyle = '#7a5a41'; ctx.fillRect(bx + bw - 34, platformY - 6, 20, 3.4); ctx.fillRect(bx + bw - 32, platformY - 2.6, 3, 3); ctx.fillRect(bx + bw - 19, platformY - 2.6, 3, 3)
     buildingCache.set(key, canvas); return canvas
   }
 
@@ -252,8 +303,10 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
     buildingCache.set(key, canvas); return canvas
   }
 
-  // Edifício padrão: parede frontal + lateral em sombra (2.5D), telhado, porta, janelas
-  const roofH = Math.max(20, h * 0.34)
+  // Edifício padrão: parede frontal + lateral em sombra (2.5D), telhado, porta, janelas.
+  // Casas variam deterministicamente: cor/forma/altura do telhado, chaminé e porta.
+  const variant = houseVariant(loc.id)
+  const roofH = Math.max(18, h * 0.34 * (loc.type === 'casa' ? variant.roofHeightScale : 1))
   const wallY = roofH + 2
   const wallH = h - wallY - 4
   const sideW = Math.min(13, w * 0.14)
@@ -273,12 +326,16 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   // faixa de cor sob o beiral
   ctx.fillStyle = accent; ctx.fillRect(5, wallY, w - 10 - sideW, 4)
 
-  const roofBase = loc.type === 'oficina_grafica' ? '#54606e' : loc.type === 'centro_saude' ? '#2b7a78' : loc.type === 'escola' ? '#a04a28' : '#b8542f'
-  drawRoof(ctx, 2, 2, w - 4, roofH, roofBase)
-  // chaminé (casas e padaria) — o fumo é animado no mapa
+  const roofBase = loc.type === 'oficina_grafica' ? '#54606e'
+    : loc.type === 'centro_saude' ? '#2b7a78'
+    : loc.type === 'escola' ? '#a04a28'
+    : loc.type === 'casa' ? variant.roofColor : '#b8542f'
+  drawRoof(ctx, 2, 2, w - 4, roofH, roofBase, loc.type === 'casa' ? variant.roofShape : 'duas-aguas')
+  // chaminé (casas e padaria) — o fumo é animado no mapa; lado varia por casa
   if (loc.type === 'casa' || loc.type === 'padaria') {
-    ctx.fillStyle = '#9a6a4a'; rr(ctx, w - 26, 2, 10, 16, 2); ctx.fill()
-    ctx.fillStyle = '#7c5238'; ctx.fillRect(w - 28, 0, 14, 5)
+    const chimX = variant.chimneySide > 0 ? w - 26 : 14
+    ctx.fillStyle = '#9a6a4a'; rr(ctx, chimX, 2, 10, 16, 2); ctx.fill()
+    ctx.fillStyle = '#7c5238'; ctx.fillRect(chimX - 2, 0, 14, 5)
   }
 
   const frontW = w - 10 - sideW
@@ -299,7 +356,8 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   // porta com arco, degrau e maçaneta
   const doorX = 5 + frontW / 2 - 8
   ctx.fillStyle = '#cbb99e'; rr(ctx, doorX - 3, h - 8, 22, 5, 2); ctx.fill()
-  ctx.fillStyle = shade(accent, -0.25); rr(ctx, doorX, h - 32, 16, 28, 7); ctx.fill()
+  ctx.fillStyle = loc.type === 'casa' ? variant.doorColor : shade(accent, -0.25)
+  rr(ctx, doorX, h - 32, 16, 28, 7); ctx.fill()
   ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(doorX + 2, h - 30, 3, 24)
   ctx.fillStyle = '#e2c07d'; ctx.beginPath(); ctx.arc(doorX + 12.5, h - 18, 1.8, 0, Math.PI * 2); ctx.fill()
 
@@ -616,6 +674,70 @@ export function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, se
 
 export function drawPineTree(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   drawTree(ctx, x, y, 0)
+}
+
+/**
+ * Comboio regional a passar/parar na estação. `x` é o centro, `baseY` a linha
+ * dos carris; viaja para oeste (frente à esquerda).
+ */
+export function drawTrain(ctx: CanvasRenderingContext2D, x: number, baseY: number, timeMs: number, moving: boolean, lightsOn: boolean): void {
+  const carW = 74, carH = 27, gap = 5
+  const totalW = carW * 3 + gap * 2
+  const startX = x - totalW / 2
+  const topY = baseY - carH - 6
+  ctx.save()
+  // sombra sobre o balastro
+  ctx.fillStyle = 'rgba(25,35,40,0.32)'
+  ctx.beginPath(); ctx.ellipse(x, baseY + 2, totalW / 2, 5, 0, 0, Math.PI * 2); ctx.fill()
+  for (let car = 0; car < 3; car++) {
+    const cx0 = startX + car * (carW + gap)
+    const isFront = car === 0
+    // caixa com gradiente e faixa CP
+    const g = ctx.createLinearGradient(0, topY, 0, topY + carH)
+    g.addColorStop(0, '#e8edf2'); g.addColorStop(0.55, '#c9d4de'); g.addColorStop(1, '#9fb2c2')
+    ctx.fillStyle = g
+    rr(ctx, cx0, topY, carW, carH, isFront ? 9 : 5); ctx.fill()
+    ctx.fillStyle = '#1d6f4e'; ctx.fillRect(cx0 + 2, topY + carH - 9, carW - 4, 5)
+    ctx.fillStyle = '#e8c33c'; ctx.fillRect(cx0 + 2, topY + carH - 12, carW - 4, 2.4)
+    // tejadilho e pantógrafo
+    ctx.fillStyle = '#5b6b7a'; rr(ctx, cx0 + 6, topY - 3.4, carW - 12, 4.6, 2); ctx.fill()
+    if (car === 1) {
+      ctx.strokeStyle = '#3c4a57'; ctx.lineWidth = 1.8
+      const px0 = cx0 + carW / 2
+      ctx.beginPath()
+      ctx.moveTo(px0 - 9, topY - 3); ctx.lineTo(px0, topY - 11); ctx.lineTo(px0 + 9, topY - 3)
+      ctx.moveTo(px0 - 7, topY - 11.6); ctx.lineTo(px0 + 7, topY - 11.6)
+      ctx.stroke()
+    }
+    // janelas (acesas à noite) e porta
+    for (let i = 0; i < 4; i++) {
+      const wx = cx0 + 8 + i * 15
+      ctx.fillStyle = lightsOn ? '#ffd97a' : '#7fb2cc'
+      rr(ctx, wx, topY + 6, 11, 9, 2); ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(wx + 1.5, topY + 7, 3.4, 7)
+    }
+    ctx.fillStyle = '#8fa5b8'; rr(ctx, cx0 + carW - 11, topY + 5, 8, carH - 8, 2); ctx.fill()
+    // bogies/rodas
+    ctx.fillStyle = '#2c3540'
+    for (const bx of [cx0 + 10, cx0 + carW - 18]) {
+      rr(ctx, bx, baseY - 7, 15, 6, 2); ctx.fill()
+      ctx.beginPath(); ctx.arc(bx + 4, baseY - 1.6, 3, 0, Math.PI * 2); ctx.arc(bx + 11, baseY - 1.6, 3, 0, Math.PI * 2); ctx.fill()
+    }
+    if (isFront) {
+      // cabine, para-brisas e farol
+      ctx.fillStyle = '#33475c'; rr(ctx, cx0 + 1.5, topY + 4, 13, 12, 4); ctx.fill()
+      ctx.fillStyle = lightsOn ? '#fff3b0' : '#e2e8f0'
+      ctx.beginPath(); ctx.arc(cx0 + 4.5, topY + carH - 7, 3.1, 0, Math.PI * 2); ctx.fill()
+      if (lightsOn || moving) {
+        const flicker = 0.85 + Math.sin(timeMs / 160) * 0.15
+        const beam = ctx.createRadialGradient(cx0 + 2, topY + carH - 7, 2, cx0 + 2, topY + carH - 7, 30)
+        beam.addColorStop(0, `rgba(255,240,170,${0.5 * flicker})`); beam.addColorStop(1, 'rgba(255,240,170,0)')
+        ctx.fillStyle = beam
+        ctx.beginPath(); ctx.arc(cx0 + 2, topY + carH - 7, 30, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+  }
+  ctx.restore()
 }
 
 /** Candeeiro com poste curvo e halo quente à noite. */

@@ -16,10 +16,19 @@ export interface VisualMotion {
   vertical: -1 | 0 | 1
   moving: boolean
   speed: number
+  /** Multiplicador de velocidade (transições rápidas de salto de tempo) */
+  boost: number
+  /** Waypoints restantes até à âncora final (caminhos da aldeia) */
+  route: { x: number; y: number }[]
+  /** true quando o alvo atual é um waypoint de passagem (sem abrandar) */
+  throughWaypoint: boolean
 }
 
 export function createMotion(x: number, y: number): VisualMotion {
-  return { x, y, vx: 0, vy: 0, targetX: x, targetY: y, phase: 0, facing: 1, vertical: 1, moving: false, speed: 0 }
+  return {
+    x, y, vx: 0, vy: 0, targetX: x, targetY: y, phase: 0, facing: 1, vertical: 1,
+    moving: false, speed: 0, boost: 1, route: [], throughWaypoint: false,
+  }
 }
 
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
@@ -55,8 +64,9 @@ export function stepMotion(
   }
 
   // Velocidade desejada: rápida em viagens longas, lenta e precisa ao chegar.
-  const cruise = clamp(46 + dist * 0.55, 52, 138)
-  const arrive = clamp(dist / 42, 0.12, 1) // easing de chegada
+  // Em waypoints de passagem não abranda (corta a esquina a andar).
+  const cruise = clamp(54 + dist * 0.62, 58, 168) * clamp(m.boost, 0.3, 7)
+  const arrive = m.throughWaypoint ? 1 : clamp(dist / 42, 0.12, 1)
   const desiredSpeed = cruise * arrive
   let dvx = dist > 0.001 ? (dx / dist) * desiredSpeed : 0
   let dvy = dist > 0.001 ? (dy / dist) * desiredSpeed : 0
@@ -74,7 +84,7 @@ export function stepMotion(
   }
 
   // Aceleração limitada (sem arranques nem travagens bruscas).
-  const accel = 260
+  const accel = 300 * clamp(m.boost, 0.45, 7)
   const dvxDelta = dvx - m.vx
   const dvyDelta = dvy - m.vy
   const dvLen = Math.hypot(dvxDelta, dvyDelta)
@@ -104,6 +114,47 @@ export function stepMotion(
     m.vertical = Math.abs(m.vy) > Math.abs(m.vx) * 1.15 ? (m.vy > 0 ? 1 : -1) : 0
   }
   return travelled
+}
+
+/**
+ * Segue a rota de waypoints (caminhos entre locais) até à âncora final.
+ * Corta esquinas nos pontos de passagem para a caminhada ser contínua.
+ * Devolve true enquanto ainda há rota por percorrer.
+ */
+export function advanceRoute(
+  m: VisualMotion,
+  dt: number,
+  neighbours: { x: number; y: number }[] = [],
+  reducedMotion = false,
+): boolean {
+  if (reducedMotion) {
+    const last = m.route[m.route.length - 1]
+    if (last) { m.x = last.x; m.y = last.y; m.targetX = last.x; m.targetY = last.y }
+    m.route = []
+    m.throughWaypoint = false
+    m.moving = false; m.speed = 0; m.vx = 0; m.vy = 0
+    return false
+  }
+  // descarta waypoints já alcançados (esquina cortada a ~13px)
+  while (m.route.length > 1) {
+    const wp = m.route[0]
+    if (Math.hypot(wp.x - m.x, wp.y - m.y) < 13) m.route.shift()
+    else break
+  }
+  const target = m.route[0]
+  if (!target) { m.throughWaypoint = false; return false }
+  m.targetX = target.x
+  m.targetY = target.y
+  m.throughWaypoint = m.route.length > 1
+  stepMotion(m, dt, neighbours, false)
+  if (m.route.length === 1 && Math.hypot(target.x - m.x, target.y - m.y) < 1.6 && !m.moving) {
+    m.x = target.x; m.y = target.y; m.vx = 0; m.vy = 0; m.speed = 0
+    m.route = []
+    m.throughWaypoint = false
+    m.boost = 1
+    return false
+  }
+  return m.route.length > 0
 }
 
 /** Pontos de uma curva suave (Catmull-Rom → segmentos) através dos waypoints. */

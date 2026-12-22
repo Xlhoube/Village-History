@@ -3,21 +3,35 @@
 // luz dia/noite contínua. Respeita prefers-reduced-motion.
 
 import type { Location, WorldState } from '../../types/simulation'
-import { clamp, createMotion, damp, smoothPathPoints, stepMotion, type VisualMotion } from './motion'
-import { drawResidentSprite, drawStreetLamp, drawTree, drawVisitorSprite, getBuildingSprite } from './sprites'
+import { findPath } from '../locations'
+import {
+  anchorForLocation, clampCamera, fitScale, hashString, houseVariant, idleWanderTarget,
+  locationDepthY, sanitizeWaypoint, trainOffsetAt, transitionBoost, wrapBubbleText, type Pt,
+} from './layout'
+import { advanceRoute, clamp, createMotion, damp, smoothPathPoints, stepMotion, type VisualMotion } from './motion'
+import {
+  buildingSpriteOffsetY, drawResidentSprite, drawStreetLamp, drawTrain, drawTree,
+  drawVisitorSprite, getBuildingSprite,
+} from './sprites'
 
 export const TILE_SIZE = 16
 
 interface Particle { x: number; y: number; speed: number; len: number; drift: number }
 
+// Candidatas a árvores; as que caírem dentro de um local (ou taparem um
+// letreiro) são filtradas em runtime contra os locais atuais.
 const TREES: [number, number][] = [
   [14, 7], [22, 5], [31, 4], [39, 5], [49, 6], [59, 6],
-  [58, 17], [60, 24], [59, 34], [50, 36], [42, 39], [34, 38],
+  [58, 17], [59, 34], [50, 36], [42, 39], [34, 38],
   [16, 38], [26, 39], [15, 16], [41, 25], [22, 15], [38, 16],
-  [18, 10], [45, 11], [54, 31], [24, 34], [47, 34], [13, 31],
+  [18, 10], [45, 11], [24, 34], [47, 34], [13, 31],
+  [20, 17], [37, 22], [51, 15], [30, 36], [57, 38], [15, 25], [44, 27],
 ]
 const LAMPS: [number, number][] = [
   [15, 22], [24, 21], [30, 17], [36, 17], [31, 27], [43, 21], [51, 21], [52, 29], [20, 29],
+]
+const BEACH_UMBRELLAS: [number, number, string][] = [
+  [11.2, 16, '#e05a47'], [12.1, 20, '#2563a6'], [11.3, 25, '#e0a938'], [12.2, 28.5, '#2f855a'], [11.6, 33, '#7c3aed'],
 ]
 /** Gerador determinístico para decoração estável entre frames. */
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -28,6 +42,16 @@ export class VillageCanvasController {
   private world: WorldState | null = null
   private agents = new Map<string, VisualMotion>()
   private visitorAgents = new Map<string, VisualMotion>()
+  /** Local/âncora visual atual de cada agente (para rotas e passeio ocioso) */
+  private agentLoc = new Map<string, string>()
+  private agentAnchor = new Map<string, Pt>()
+  private agentIdleRadius = new Map<string, number>()
+  private viewW = 0
+  private viewH = 0
+  private userAdjustedCamera = false
+  private lastTick: number | null = null
+  private trainStartMs: number | null = null
+  private prevVisitorTransport = new Map<string, string>()
   private particles: Particle[] = []
   private rafId: number | null = null
   private lastTime = 0
@@ -60,26 +84,125 @@ export class VillageCanvasController {
   }
 
   setWorld(world: WorldState): void {
+    const tickDelta = this.lastTick === null ? 0 : world.clock.totalTicks - this.lastTick
+    const firstWorld = this.lastTick === null
+    this.lastTick = world.clock.totalTicks
     this.world = world
+
+    // Comboio das 09:00/15:00: chega, pára na plataforma e parte (animação
+    // visual; a simulação não espera por ela).
+    if ((world.clock.hour === 9 || world.clock.hour === 15) && (firstWorld || tickDelta >= 1)) {
+      this.trainStartMs = performance.now()
+    }
+
+    // Agrupar por local para atribuir slots espaçados à porta/frente —
+    // ninguém fica sobre o telhado nem sobreposto no mesmo pixel.
+    const groups = new Map<string, string[]>()
+    const addToGroup = (locId: string, id: string) => {
+      const g = groups.get(locId) ?? []
+      g.push(id)
+      groups.set(locId, g)
+    }
+    for (const r of world.residents) if (r.alive && !r.emigrated) addToGroup(r.locationId, r.id)
+    for (const v of world.visitors ?? []) addToGroup(v.locationId, v.id)
+    for (const g of groups.values()) g.sort()
+    const anchorOf = (locId: string, id: string): Pt => {
+      const loc = world.locations.find((l) => l.id === locId)
+      const group = groups.get(locId) ?? [id]
+      if (!loc) return { x: 30 * TILE_SIZE, y: 21 * TILE_SIZE }
+      return anchorForLocation(loc, Math.max(0, group.indexOf(id)), group.length, TILE_SIZE)
+    }
+    const idleRadiusOf = (locId: string): number => {
+      const loc = world.locations.find((l) => l.id === locId)
+      if (!loc) return 9
+      if (loc.type === 'praca' || loc.type === 'praia') return 10
+      if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') return 6
+      return 9
+    }
+
+    const place = (
+      map: Map<string, VisualMotion>, id: string, locId: string,
+      spawnLocId?: string,
+    ): void => {
+      const anchor = anchorOf(locId, id)
+      this.agentAnchor.set(id, anchor)
+      this.agentIdleRadius.set(id, idleRadiusOf(locId))
+      const existing = map.get(id)
+      if (!existing) {
+        // Recém-chegado de comboio/barco nasce na estação/cais e anda até ao destino.
+        const spawnLoc = spawnLocId && spawnLocId !== locId
+          ? world.locations.find((l) => l.id === spawnLocId) : undefined
+        const start = spawnLoc ? anchorForLocation(spawnLoc, 0, 1, TILE_SIZE) : anchor
+        const m = createMotion(start.x, start.y)
+        map.set(id, m)
+        this.agentLoc.set(id, spawnLoc ? spawnLocId! : locId)
+        if (spawnLoc) this.routeTo(world, m, id, locId, anchor, Math.max(1, tickDelta))
+        return
+      }
+      const prevLoc = this.agentLoc.get(id)
+      if (prevLoc !== locId) {
+        this.routeTo(world, existing, id, locId, anchor, tickDelta)
+      } else if (existing.route.length > 0) {
+        existing.route[existing.route.length - 1] = anchor // slot mudou a meio do caminho
+      } else {
+        existing.targetX = anchor.x
+        existing.targetY = anchor.y
+      }
+    }
+
     const seen = new Set<string>()
     for (const r of world.residents) {
       if (!r.alive || r.emigrated) continue
       seen.add(r.id)
-      const tx = r.x * TILE_SIZE, ty = r.y * TILE_SIZE
-      const existing = this.agents.get(r.id)
-      if (!existing) this.agents.set(r.id, createMotion(tx, ty))
-      else { existing.targetX = tx; existing.targetY = ty }
+      place(this.agents, r.id, r.locationId)
     }
-    for (const id of this.agents.keys()) if (!seen.has(id)) this.agents.delete(id)
+    for (const id of this.agents.keys()) {
+      if (!seen.has(id)) { this.agents.delete(id); this.agentLoc.delete(id); this.agentAnchor.delete(id) }
+    }
     const seenV = new Set<string>()
     for (const v of world.visitors ?? []) {
       seenV.add(v.id)
-      const tx = v.x * TILE_SIZE, ty = v.y * TILE_SIZE
-      const existing = this.visitorAgents.get(v.id)
-      if (!existing) this.visitorAgents.set(v.id, createMotion(tx, ty))
-      else { existing.targetX = tx; existing.targetY = ty }
+      const justArrived = world.clock.totalTicks - v.arrivalTick <= 1
+      place(this.visitorAgents, v.id, v.locationId,
+        justArrived ? (v.transport === 'comboio' ? 'estacao_comboio' : 'cais') : undefined)
     }
-    for (const id of this.visitorAgents.keys()) if (!seenV.has(id)) this.visitorAgents.delete(id)
+    for (const id of this.visitorAgents.keys()) {
+      if (!seenV.has(id)) {
+        this.visitorAgents.delete(id); this.agentLoc.delete(id); this.agentAnchor.delete(id)
+        // partida de comboio: o comboio vem buscá-lo à estação
+        if (this.prevVisitorTransport.get(id) === 'comboio' && tickDelta >= 1) {
+          this.trainStartMs = performance.now()
+        }
+      }
+    }
+    this.prevVisitorTransport = new Map((world.visitors ?? []).map((v) => [v.id, v.transport]))
+  }
+
+  /** Constrói a rota visual pelos caminhos da aldeia até à nova âncora. */
+  private routeTo(world: WorldState, m: VisualMotion, id: string, locId: string, anchor: Pt, tickDelta: number): void {
+    const prevLoc = this.agentLoc.get(id)
+    this.agentLoc.set(id, locId)
+    let pts: Pt[] = []
+    if (prevLoc && prevLoc !== locId) {
+      pts = findPath(world.locations, world.edges, prevLoc, locId)
+        .map((p) => sanitizeWaypoint({ x: p.x * TILE_SIZE, y: p.y * TILE_SIZE }, world.locations, TILE_SIZE))
+    }
+    // descarta pontos já atrás/ao pé e fecha na âncora à porta
+    pts = pts.filter((p) => Math.hypot(p.x - m.x, p.y - m.y) > 12)
+    pts.push(anchor)
+    // simplifica colineares/quase duplicados
+    const route: Pt[] = []
+    for (const p of pts) {
+      const last = route[route.length - 1]
+      if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 10) route.push(p)
+    }
+    if (route.length === 0) route.push(anchor)
+    m.route = route
+    let distance = 0
+    let prev: Pt = { x: m.x, y: m.y }
+    for (const p of route) { distance += Math.hypot(p.x - prev.x, p.y - prev.y); prev = p }
+    m.boost = transitionBoost(distance, tickDelta)
+    if (this.reducedMotion) advanceRoute(m, 0, [], true)
   }
 
   setSelection(residentId: string | null, locationId: string | null): void {
@@ -100,12 +223,26 @@ export class VillageCanvasController {
     } catch { return null }
   }
 
-  fitToViewport(width: number, height: number): void {
+  /**
+   * Enquadramento inicial: aldeia inteira de uma vez (mar, praça e estação),
+   * sem cortar em ecrãs pequenos. Em resize mantém o enquadramento do
+   * utilizador (só volta a limitar aos limites do mundo), salvo `force`.
+   */
+  fitToViewport(width: number, height: number, force = false): void {
+    this.viewW = width; this.viewH = height
     if (!this.world) return
     const mapPxW = this.world.mapWidth * TILE_SIZE
     const mapPxH = this.world.mapHeight * TILE_SIZE
-    const fit = Math.min(width / mapPxW, height / mapPxH)
-    this.targetScale = clamp(fit, 0.52, 1.85)
+    if (this.cameraInit && this.userAdjustedCamera && !force) {
+      const clamped = clampCamera(
+        { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
+        width, height, mapPxW, mapPxH,
+      )
+      this.targetScale = clamped.scale; this.targetOffsetX = clamped.offsetX; this.targetOffsetY = clamped.offsetY
+      return
+    }
+    this.userAdjustedCamera = false
+    this.targetScale = fitScale(width, height, mapPxW, mapPxH)
     this.targetOffsetX = (width - mapPxW * this.targetScale) / 2
     this.targetOffsetY = (height - mapPxH * this.targetScale) / 2
     if (!this.cameraInit || this.reducedMotion) {
@@ -114,20 +251,35 @@ export class VillageCanvasController {
     }
   }
 
+  private clampTarget(): void {
+    if (!this.world || this.viewW <= 0) return
+    const clamped = clampCamera(
+      { scale: this.targetScale, offsetX: this.targetOffsetX, offsetY: this.targetOffsetY },
+      this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE,
+    )
+    this.targetScale = clamped.scale; this.targetOffsetX = clamped.offsetX; this.targetOffsetY = clamped.offsetY
+  }
+
   /** Zoom suave centrado num ponto do ecrã (botões, roda e pinça). */
   zoomAt(cx: number, cy: number, factor: number): void {
-    const next = clamp(this.targetScale * factor, 0.5, 2.6)
+    if (!this.world) return
+    const minScale = fitScale(this.viewW, this.viewH, this.world.mapWidth * TILE_SIZE, this.world.mapHeight * TILE_SIZE)
+    const next = clamp(this.targetScale * factor, minScale, 2.8)
     const wx = (cx - this.targetOffsetX) / this.targetScale
     const wy = (cy - this.targetOffsetY) / this.targetScale
     this.targetScale = next
     this.targetOffsetX = cx - wx * next
     this.targetOffsetY = cy - wy * next
-    if (this.reducedMotion) { this.scale = next; this.offsetX = this.targetOffsetX; this.offsetY = this.targetOffsetY }
+    this.userAdjustedCamera = next > minScale + 0.001
+    this.clampTarget()
+    if (this.reducedMotion) { this.scale = this.targetScale; this.offsetX = this.targetOffsetX; this.offsetY = this.targetOffsetY }
   }
 
   panBy(dx: number, dy: number): void {
+    this.userAdjustedCamera = true
     this.targetOffsetX += dx; this.targetOffsetY += dy
-    this.offsetX += dx; this.offsetY += dy // arrastar responde já, sem atraso
+    this.clampTarget() // sem vazio para além dos limites do mundo
+    this.offsetX = this.targetOffsetX; this.offsetY = this.targetOffsetY // arrastar responde já
   }
 
   start(): void {
@@ -179,11 +331,28 @@ export class VillageCanvasController {
     const mapPxH = world.mapHeight * TILE_SIZE
     const lightsOn = world.clock.ambientLight < 0.55
 
-    // movimento dos agentes (com separação)
-    const all = [...this.agents.values(), ...this.visitorAgents.values()]
-    for (const m of all) {
-      const neighbours = all.filter((o) => o !== m && Math.abs(o.x - m.x) < 18 && Math.abs(o.y - m.y) < 18)
-      stepMotion(m, dt, neighbours, this.reducedMotion)
+    // Movimento contínuo entre ticks horários: rota pelos caminhos quando
+    // mudam de local; depois passeio ocioso à volta da âncora (a aldeia
+    // mexe a 1x/4x em vez de ficar congelada até ao próximo tick).
+    const sleeping = new Set(world.residents.filter((r) => r.statusIcon === 'sleeping').map((r) => r.id))
+    const entries: [string, VisualMotion][] = [...this.agents.entries(), ...this.visitorAgents.entries()]
+    const all = entries.map(([, m]) => m)
+    for (const [id, m] of entries) {
+      const neighbours = all.filter((o) => o !== m && Math.abs(o.x - m.x) < 20 && Math.abs(o.y - m.y) < 20)
+      if (m.route.length > 0) {
+        advanceRoute(m, dt, neighbours, this.reducedMotion)
+      } else if (this.reducedMotion || sleeping.has(id)) {
+        const anchor = this.agentAnchor.get(id)
+        if (anchor) { m.targetX = anchor.x; m.targetY = anchor.y }
+        stepMotion(m, dt, neighbours, this.reducedMotion)
+      } else {
+        const anchor = this.agentAnchor.get(id) ?? { x: m.x, y: m.y }
+        const wander = idleWanderTarget(anchor, hashString(id) % 997, now, this.agentIdleRadius.get(id) ?? 9)
+        m.targetX = wander.x; m.targetY = wander.y
+        m.boost = 0.55 // passeio calmo, mais lento que ir a um destino
+        stepMotion(m, dt, neighbours, false)
+        m.boost = 1
+      }
     }
 
     // câmara: seguir residente ou suavizar para o alvo
@@ -194,6 +363,7 @@ export class VillageCanvasController {
         this.targetOffsetY = cssH / 2 - t.y * this.targetScale
       }
     }
+    this.clampTarget()
     const lambda = this.reducedMotion ? 100 : 7
     this.scale = damp(this.scale, this.targetScale, lambda, dt)
     this.offsetX = damp(this.offsetX, this.targetOffsetX, lambda, dt)
@@ -215,48 +385,80 @@ export class VillageCanvasController {
     this.drawSeaAnimation(ctx, mapPxH, now, world)
     this.drawOutdoorDynamic(ctx, world, now, lightsOn)
 
-    // 2. árvores e edifícios por profundidade
+    // 2. Painter's algorithm único: árvores, edifícios, fonte, guarda-sóis,
+    // candeeiros, barco, comboio e pessoas ordenados pela base (y do chão).
+    // Quem está atrás de um edifício fica tapado por ele; quem está à porta
+    // (âncora à frente) desenha-se por cima da fachada, nunca sobre o telhado.
     type Item = { y: number; draw: () => void }
     const items: Item[] = []
-    TREES.forEach(([tx, ty], i) => items.push({
-      y: ty * TILE_SIZE,
-      draw: () => drawTree(ctx, tx * TILE_SIZE, ty * TILE_SIZE, i, world.clock.season, now, this.reducedMotion),
-    }))
+    TREES.forEach(([tx, ty], i) => {
+      const x = tx * TILE_SIZE, y = ty * TILE_SIZE
+      // sem árvores dentro de locais nem a tapar letreiros/fachadas
+      const blocked = world.locations.some((loc) =>
+        loc.type !== 'praia' && loc.type !== 'praca' &&
+        x > (loc.x - 0.9) * TILE_SIZE && x < (loc.x + loc.w + 0.9) * TILE_SIZE &&
+        y > (loc.y - 0.4) * TILE_SIZE && y < (loc.y + loc.h + 0.9) * TILE_SIZE)
+      if (blocked) return
+      items.push({ y, draw: () => drawTree(ctx, x, y, i, world.clock.season, now, this.reducedMotion) })
+    })
     for (const loc of world.locations) {
       if (loc.type === 'praia' || loc.type === 'praca') continue
-      items.push({ y: (loc.y + loc.h) * TILE_SIZE, draw: () => this.drawLocation(ctx, loc, lightsOn, world) })
+      items.push({ y: locationDepthY(loc, TILE_SIZE), draw: () => this.drawLocation(ctx, loc, lightsOn, world) })
     }
-    items.sort((a, b) => a.y - b.y).forEach((i) => i.draw())
-
-    // fumo das chaminés e barco a balançar
-    this.drawSmoke(ctx, world, now)
-    this.drawBoat(ctx, world, now)
-
-    for (const [lx, ly] of LAMPS) drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, false, now, this.reducedMotion)
-
-    // 3. pessoas (residentes + visitantes) por profundidade
-    type Person = { y: number; draw: () => void }
-    const people: Person[] = []
+    for (const loc of world.locations) {
+      items.push({ y: locationDepthY(loc, TILE_SIZE) + 2, draw: () => this.drawLabel(ctx, loc, world) })
+    }
+    for (const [lx, ly] of LAMPS) {
+      items.push({ y: ly * TILE_SIZE, draw: () => drawStreetLamp(ctx, lx * TILE_SIZE, ly * TILE_SIZE, false, now, this.reducedMotion) })
+    }
+    const praca = world.locations.find((l) => l.id === 'praca')
+    if (praca) {
+      const cy = (praca.y + praca.h / 2) * TILE_SIZE
+      items.push({ y: cy + 13, draw: () => this.drawFountain(ctx, praca, now) })
+    }
+    const beach = world.locations.find((l) => l.id === 'praia')
+    if (beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
+      for (const spot of BEACH_UMBRELLAS) {
+        items.push({ y: spot[1] * TILE_SIZE + 6, draw: () => this.drawUmbrella(ctx, spot) })
+      }
+    }
+    const cais = world.locations.find((l) => l.id === 'cais')
+    if (cais) items.push({ y: (cais.y + cais.h) * TILE_SIZE, draw: () => this.drawBoat(ctx, world, now) })
+    // comboio na estação (atrás de quem está na plataforma, à frente da fachada)
+    const station = world.locations.find((l) => l.id === 'estacao_comboio')
+    if (station && this.trainStartMs !== null) {
+      const elapsed = (now - this.trainStartMs) / 1000
+      const offset = this.reducedMotion ? (elapsed < 3 ? 0 : null) : trainOffsetAt(elapsed)
+      if (offset === null) this.trainStartMs = null
+      else {
+        const cx = (station.x + station.w / 2) * TILE_SIZE + offset
+        const baseY = (station.y + station.h) * TILE_SIZE - 3
+        const moving = Math.abs(offset) > 1
+        items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, moving, lightsOn) })
+      }
+    }
     for (const r of world.residents) {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
       if (!vis) continue
-      people.push({
-        y: vis.y,
+      items.push({
+        y: vis.y + 6,
         draw: () => drawResidentSprite(ctx, r, vis.x, vis.y, r.id === this.selectedResidentId, now, vis.moving, vis, this.reducedMotion),
       })
     }
     for (const v of world.visitors ?? []) {
       const vis = this.visitorAgents.get(v.id)
       if (!vis) continue
-      people.push({
-        y: vis.y,
+      items.push({
+        y: vis.y + 6,
         draw: () => drawVisitorSprite(ctx, v.kind, v.firstName, vis.x, vis.y, now, vis, vis.moving, this.reducedMotion),
       })
     }
-    people.sort((a, b) => a.y - b.y).forEach((p) => p.draw())
+    items.sort((a, b) => a.y - b.y).forEach((i) => i.draw())
 
-    this.drawLabels(ctx, world)
+    // fumo das chaminés por cima dos telhados
+    this.drawSmoke(ctx, world, now)
+
     this.drawDialogueBubbles(ctx, world, now)
 
     // 4. luz, nuvens, meteorologia, halos dos candeeiros por cima da noite
@@ -339,6 +541,7 @@ export class VillageCanvasController {
 
     this.drawPaths(ctx, world)
     this.drawPracaBase(ctx, world)
+    this.drawRailway(ctx, world, w)
 
     this.terrainCache = canvas
     this.terrainKey = key
@@ -368,6 +571,39 @@ export class VillageCanvasController {
         ctx.beginPath(); ctx.arc(p.x + (hash(i * 31 + p.x) - 0.5) * 7, p.y + (hash(i * 37 + p.y) - 0.5) * 7, 1.5, 0, Math.PI * 2); ctx.fill()
       })
     }
+  }
+
+  /** Linha do comboio: balastro, travessas e carris a atravessar até à estação. */
+  private drawRailway(ctx: CanvasRenderingContext2D, world: WorldState, mapW: number): void {
+    const station = world.locations.find((l) => l.id === 'estacao_comboio')
+    if (!station) return
+    const bottom = (station.y + station.h) * TILE_SIZE
+    const x0 = 46 * TILE_SIZE
+    ctx.fillStyle = '#8d8578'
+    ctx.fillRect(x0, bottom - 15, mapW - x0, 15)
+    ctx.fillStyle = 'rgba(70,62,50,0.35)'
+    for (let i = 0; i < 90; i++) {
+      ctx.beginPath()
+      ctx.arc(x0 + hash(i * 29) * (mapW - x0), bottom - 13 + hash(i * 31) * 11, 1.4, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#6b4a2f'
+    for (let tx = x0 + 3; tx < mapW; tx += 11) ctx.fillRect(tx, bottom - 14, 5, 12)
+    ctx.strokeStyle = '#c7ccd4'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(x0, bottom - 12); ctx.lineTo(mapW, bottom - 12)
+    ctx.moveTo(x0, bottom - 4); ctx.lineTo(mapW, bottom - 4)
+    ctx.stroke()
+    // passagem de nível onde o caminho cruza a linha
+    const crossX = 54 * TILE_SIZE
+    ctx.fillStyle = '#d8c9ae'; ctx.fillRect(crossX - 9, bottom - 16, 18, 17)
+    ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.moveTo(crossX - 12, bottom - 18); ctx.lineTo(crossX - 12, bottom - 34); ctx.stroke()
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(crossX - 12, bottom - 37, 5.5, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = '#b91c1c'; ctx.beginPath()
+    ctx.moveTo(crossX - 16, bottom - 41); ctx.lineTo(crossX - 8, bottom - 33)
+    ctx.moveTo(crossX - 8, bottom - 41); ctx.lineTo(crossX - 16, bottom - 33)
+    ctx.stroke()
   }
 
   private drawPracaBase(ctx: CanvasRenderingContext2D, world: WorldState): void {
@@ -439,33 +675,37 @@ export class VillageCanvasController {
     }
   }
 
+  /** Fonte da praça (item do painter: quem passa atrás fica tapado). */
+  private drawFountain(ctx: CanvasRenderingContext2D, praca: Location, now: number): void {
+    const t = this.reducedMotion ? 0 : now
+    const cx = (praca.x + praca.w / 2) * TILE_SIZE
+    const cy = (praca.y + praca.h / 2) * TILE_SIZE
+    ctx.fillStyle = '#9db4bd'
+    ctx.beginPath(); ctx.ellipse(cx, cy + 3, 25, 13, 0, 0, Math.PI * 2); ctx.fill()
+    const wg = ctx.createRadialGradient(cx - 5, cy - 3, 3, cx, cy, 24)
+    wg.addColorStop(0, '#8fd0e8'); wg.addColorStop(1, '#3f8fb5')
+    ctx.fillStyle = wg
+    ctx.beginPath(); ctx.ellipse(cx, cy, 22, 11, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.6
+    for (let i = 0; i < 3; i++) {
+      const rr2 = 5 + ((t / 420 + i * 6) % 17)
+      ctx.globalAlpha = Math.max(0, 0.75 - rr2 / 26)
+      ctx.beginPath(); ctx.ellipse(cx, cy, rr2, rr2 * 0.5, 0, 0, Math.PI * 2); ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#7d97a3'; ctx.fillRect(cx - 2.4, cy - 15, 4.8, 15)
+    ctx.strokeStyle = 'rgba(200,235,250,0.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round'
+    const spray = 3 + Math.sin(t / 260) * 1.2
+    ctx.beginPath()
+    ctx.moveTo(cx, cy - 15); ctx.quadraticCurveTo(cx - spray - 6, cy - 24, cx - 13, cy - 4)
+    ctx.moveTo(cx, cy - 15); ctx.quadraticCurveTo(cx + spray + 6, cy - 24, cx + 13, cy - 4)
+    ctx.stroke()
+  }
+
   private drawOutdoorDynamic(ctx: CanvasRenderingContext2D, world: WorldState, now: number, lightsOn: boolean): void {
     const t = this.reducedMotion ? 0 : now
     const praca = world.locations.find((l) => l.id === 'praca')
     if (praca) {
-      const cx = (praca.x + praca.w / 2) * TILE_SIZE
-      const cy = (praca.y + praca.h / 2) * TILE_SIZE
-      // fonte com água a ondular e repuxo
-      ctx.fillStyle = '#9db4bd'
-      ctx.beginPath(); ctx.ellipse(cx, cy + 3, 25, 13, 0, 0, Math.PI * 2); ctx.fill()
-      const wg = ctx.createRadialGradient(cx - 5, cy - 3, 3, cx, cy, 24)
-      wg.addColorStop(0, '#8fd0e8'); wg.addColorStop(1, '#3f8fb5')
-      ctx.fillStyle = wg
-      ctx.beginPath(); ctx.ellipse(cx, cy, 22, 11, 0, 0, Math.PI * 2); ctx.fill()
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.6
-      for (let i = 0; i < 3; i++) {
-        const rr2 = 5 + ((t / 420 + i * 6) % 17)
-        ctx.globalAlpha = Math.max(0, 0.75 - rr2 / 26)
-        ctx.beginPath(); ctx.ellipse(cx, cy, rr2, rr2 * 0.5, 0, 0, Math.PI * 2); ctx.stroke()
-      }
-      ctx.globalAlpha = 1
-      ctx.fillStyle = '#7d97a3'; ctx.fillRect(cx - 2.4, cy - 15, 4.8, 15)
-      ctx.strokeStyle = 'rgba(200,235,250,0.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round'
-      const spray = 3 + Math.sin(t / 260) * 1.2
-      ctx.beginPath()
-      ctx.moveTo(cx, cy - 15); ctx.quadraticCurveTo(cx - spray - 6, cy - 24, cx - 13, cy - 4)
-      ctx.moveTo(cx, cy - 15); ctx.quadraticCurveTo(cx + spray + 6, cy - 24, cx + 13, cy - 4)
-      ctx.stroke()
       // decorações de festa
       if (world.clock.activeHoliday && !world.clock.holidayPostponed) {
         const x = praca.x * TILE_SIZE, y = praca.y * TILE_SIZE, w = praca.w * TILE_SIZE, h = praca.h * TILE_SIZE
@@ -505,34 +745,31 @@ export class VillageCanvasController {
         ctx.beginPath(); ctx.roundRect(praca.x * TILE_SIZE, praca.y * TILE_SIZE, praca.w * TILE_SIZE, praca.h * TILE_SIZE, 10); ctx.fill()
       }
     }
-    // guarda-sóis e toalhas na praia
-    const beach = world.locations.find((l) => l.id === 'praia')
-    if (beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
-      const spots: [number, number, string][] = [
-        [11.2, 16, '#e05a47'], [12.1, 20, '#2563a6'], [11.3, 25, '#e0a938'], [12.2, 28.5, '#2f855a'], [11.6, 33, '#7c3aed'],
-      ]
-      for (const [ux, uy, color] of spots) {
-        const x = ux * TILE_SIZE, y = uy * TILE_SIZE
-        ctx.fillStyle = 'rgba(120,90,50,0.30)'
-        ctx.beginPath(); ctx.ellipse(x + 5, y + 6, 11, 4, 0.3, 0, Math.PI * 2); ctx.fill()
-        ctx.fillStyle = color
-        ctx.beginPath(); ctx.ellipse(x + 8, y + 9, 7, 3.4, 0.5, 0, Math.PI * 2); ctx.fill() // toalha
-        ctx.strokeStyle = '#8a7f6d'; ctx.lineWidth = 1.8
-        ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x, y - 6); ctx.stroke()
-        for (let i = 0; i < 6; i++) {
-          ctx.fillStyle = i % 2 ? '#ffffff' : color
-          ctx.beginPath()
-          ctx.moveTo(x, y - 9)
-          ctx.arc(x, y - 5, 11.5, Math.PI + (i * Math.PI) / 6, Math.PI + ((i + 1) * Math.PI) / 6)
-          ctx.closePath(); ctx.fill()
-        }
-      }
+
+  }
+
+  /** Guarda-sol e toalha na praia (item do painter). */
+  private drawUmbrella(ctx: CanvasRenderingContext2D, spot: [number, number, string]): void {
+    const [ux, uy, color] = spot
+    const x = ux * TILE_SIZE, y = uy * TILE_SIZE
+    ctx.fillStyle = 'rgba(120,90,50,0.30)'
+    ctx.beginPath(); ctx.ellipse(x + 5, y + 6, 11, 4, 0.3, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = color
+    ctx.beginPath(); ctx.ellipse(x + 8, y + 9, 7, 3.4, 0.5, 0, Math.PI * 2); ctx.fill() // toalha
+    ctx.strokeStyle = '#8a7f6d'; ctx.lineWidth = 1.8
+    ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x, y - 6); ctx.stroke()
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? '#ffffff' : color
+      ctx.beginPath()
+      ctx.moveTo(x, y - 9)
+      ctx.arc(x, y - 5, 11.5, Math.PI + (i * Math.PI) / 6, Math.PI + ((i + 1) * Math.PI) / 6)
+      ctx.closePath(); ctx.fill()
     }
   }
 
   private drawLocation(ctx: CanvasRenderingContext2D, loc: Location, lightsOn: boolean, world: WorldState): void {
     const px = loc.x * TILE_SIZE, py = loc.y * TILE_SIZE
-    ctx.drawImage(getBuildingSprite(loc, TILE_SIZE, lightsOn), px, py)
+    ctx.drawImage(getBuildingSprite(loc, TILE_SIZE, lightsOn), px, py + buildingSpriteOffsetY(loc))
     if (loc.id === this.selectedLocationId) {
       ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.6
       ctx.beginPath(); ctx.roundRect(px - 3, py - 3, loc.w * TILE_SIZE + 6, loc.h * TILE_SIZE + 6, 8); ctx.stroke()
@@ -555,7 +792,7 @@ export class VillageCanvasController {
       if (loc.type !== 'padaria' && loc.type !== 'casa') continue
       const srv = loc.serviceId ? world.services.find((s) => s.id === loc.serviceId) : null
       if (loc.type === 'padaria' && srv && !srv.isOpen) continue
-      const cx = (loc.x + loc.w) * TILE_SIZE - 21
+      const cx = houseVariant(loc.id).chimneySide > 0 ? (loc.x + loc.w) * TILE_SIZE - 21 : loc.x * TILE_SIZE + 19
       const cy = loc.y * TILE_SIZE + 2
       for (let i = 0; i < 5; i++) {
         const life = ((now / 2600 + i / 5 + hash(loc.x * 10 + loc.y)) % 1)
@@ -574,8 +811,11 @@ export class VillageCanvasController {
     const x = (cais.x + 1.6) * TILE_SIZE
     const y = (cais.y + cais.h - 0.4) * TILE_SIZE + Math.sin(t / 900) * 2.2
     ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t / 1100) * 0.045)
+    const wake = this.reducedMotion ? 0 : Math.sin(t / 620) * 4
     ctx.fillStyle = 'rgba(255,255,255,0.4)'
-    ctx.beginPath(); ctx.ellipse(0, 9, 30, 4.5, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.ellipse(0, 9, 30 + wake, 4.5, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'
+    ctx.beginPath(); ctx.ellipse(0, 11, 40 + wake * 1.6, 5.5, 0, 0, Math.PI * 2); ctx.fill()
     ctx.fillStyle = '#2563a6'
     ctx.beginPath(); ctx.moveTo(-27, 0); ctx.lineTo(27, 0); ctx.lineTo(19, 9); ctx.lineTo(-19, 9); ctx.closePath(); ctx.fill()
     ctx.fillStyle = '#f8fafc'; ctx.fillRect(-27, -3.4, 54, 3.6)
@@ -589,54 +829,73 @@ export class VillageCanvasController {
     ctx.restore()
   }
 
-  private drawLabels(ctx: CanvasRenderingContext2D, world: WorldState): void {
+  private drawLabel(ctx: CanvasRenderingContext2D, loc: Location, world: WorldState): void {
+    const mapW = world.mapWidth * TILE_SIZE
+    const mapH = world.mapHeight * TILE_SIZE
+    if (loc.type === 'casa' && loc.id !== this.selectedLocationId) return
+    // a estação já tem o letreiro VALADARES na fachada; etiqueta duplicada
+    // taparia a plataforma/carris
+    if (loc.type === 'estacao_comboio') return
     ctx.save()
-    ctx.font = '600 9px "Plus Jakarta Sans", system-ui, sans-serif'
+    ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
-    for (const loc of world.locations) {
-      if (loc.type === 'casa' && loc.id !== this.selectedLocationId) continue
-      const cx = (loc.x + loc.w / 2) * TILE_SIZE
-      const cy = loc.type === 'praia' ? (loc.y + 4) * TILE_SIZE : (loc.y + loc.h) * TILE_SIZE + 10
-      const tw = ctx.measureText(loc.name).width + 13
+    {
+      const tw = ctx.measureText(loc.name).width + 14
+      const cx = clamp((loc.x + loc.w / 2) * TILE_SIZE, tw / 2 + 3, mapW - tw / 2 - 3)
+      // sempre abaixo da fachada (nunca sobre ela), dentro do mapa
+      const cy = loc.type === 'praia'
+        ? (loc.y + 3.2) * TILE_SIZE
+        : Math.min((loc.y + loc.h) * TILE_SIZE + 11, mapH - 9)
       ctx.fillStyle = 'rgba(60,45,25,0.20)'
-      ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 7.5, tw, 13.5, 6.5); ctx.fill()
+      ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 7.5, tw, 14.5, 7); ctx.fill()
       ctx.fillStyle = 'rgba(255,252,245,0.92)'
-      ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 9, tw, 13.5, 6.5); ctx.fill()
+      ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 9, tw, 14.5, 7); ctx.fill()
       ctx.fillStyle = '#1e293b'
-      ctx.fillText(loc.name, cx, cy + 1.2)
+      ctx.fillText(loc.name, cx, cy + 1.6)
     }
     ctx.restore()
   }
 
   private drawDialogueBubbles(ctx: CanvasRenderingContext2D, world: WorldState, now: number): void {
+    const mapW = world.mapWidth * TILE_SIZE
     ctx.save()
-    ctx.font = '500 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
+    ctx.font = '500 10.5px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
-    const placed: { x: number; y: number; w: number; h: number }[] = []
+    const MAX_TEXT_W = 138
+    const LINE_H = 13.5
+    const placed: { x: number; top: number; w: number; h: number }[] = []
     for (const d of world.activeDialogues.slice(0, 3)) {
       const speaker = this.agents.get(d.speakerId)
-      const bx = speaker ? speaker.x : d.x * TILE_SIZE
-      const anchorY = speaker ? speaker.y - 34 : d.y * TILE_SIZE - 38
-      let by = anchorY - 12 + (this.reducedMotion ? 0 : Math.sin(now / 700 + bx) * 1.4)
+      const sx = speaker ? speaker.x : d.x * TILE_SIZE
+      const headY = speaker ? speaker.y - 31 : d.y * TILE_SIZE - 34
       const raw = `${d.speakerName}: ${d.lines[0]?.text ?? ''}`
-      const text = raw.length > 46 ? `${raw.slice(0, 44)}…` : raw
-      const bw = Math.min(238, ctx.measureText(text).width + 17)
-      const bh = 20
+      const lines = wrapBubbleText(raw, (s) => ctx.measureText(s).width, MAX_TEXT_W, 4)
+      if (lines.length === 0) continue
+      const textW = Math.max(...lines.map((l) => ctx.measureText(l).width))
+      const bw = textW + 18
+      const bh = lines.length * LINE_H + 13
+      // balão pequeno, dentro do mapa, acima da cabeça; empilha sem sobrepor
+      const bx = clamp(sx, bw / 2 + 4, mapW - bw / 2 - 4)
+      let top = headY - bh - 7 + (this.reducedMotion ? 0 : Math.sin(now / 700 + sx) * 1.2)
       for (const prev of placed) {
-        if (Math.abs(bx - prev.x) < (bw + prev.w) / 2 + 4 && Math.abs(by - prev.y) < bh + 5) by = prev.y - bh - 7
+        const overlapX = Math.abs(bx - prev.x) < (bw + prev.w) / 2 + 5
+        const overlapY = top < prev.top + prev.h + 5 && top + bh > prev.top - 5
+        if (overlapX && overlapY) top = prev.top - bh - 6
       }
-      placed.push({ x: bx, y: by, w: bw, h: bh })
+      top = Math.max(4, top)
+      placed.push({ x: bx, top, w: bw, h: bh })
       ctx.fillStyle = 'rgba(60,45,25,0.18)'
-      ctx.beginPath(); ctx.roundRect(bx - bw / 2, by - 11, bw, bh, 8); ctx.fill()
+      ctx.beginPath(); ctx.roundRect(bx - bw / 2, top + 2, bw, bh, 9); ctx.fill()
       ctx.fillStyle = 'rgba(255,253,248,0.97)'
       ctx.strokeStyle = '#2563a6'; ctx.lineWidth = 1.4
-      ctx.beginPath(); ctx.roundRect(bx - bw / 2, by - 13, bw, bh, 8); ctx.fill(); ctx.stroke()
-      // cauda do balão
+      ctx.beginPath(); ctx.roundRect(bx - bw / 2, top, bw, bh, 9); ctx.fill(); ctx.stroke()
+      // cauda para o orador
+      const tailX = clamp(sx, bx - bw / 2 + 12, bx + bw / 2 - 12)
       ctx.beginPath()
-      ctx.moveTo(bx - 5, by + bh - 13.5); ctx.lineTo(bx + 5, by + bh - 13.5); ctx.lineTo(bx, anchorY + 2)
+      ctx.moveTo(tailX - 5, top + bh - 1); ctx.lineTo(tailX + 5, top + bh - 1); ctx.lineTo(sx, headY + 3)
       ctx.closePath(); ctx.fillStyle = 'rgba(255,253,248,0.97)'; ctx.fill()
       ctx.fillStyle = '#1e293b'
-      ctx.fillText(text, bx, by + 0.5)
+      lines.forEach((line, i) => ctx.fillText(line, bx, top + 15.5 + i * LINE_H))
     }
     ctx.restore()
   }

@@ -1,0 +1,280 @@
+// Layout visual puro do mapa: âncoras à porta/frente dos edifícios (nunca sobre
+// telhados), espaçamento determinístico de aglomerados, quebra de texto dos
+// balões, limites da câmara e linha do tempo do comboio. Sem canvas nem estado
+// da simulação — tudo testável isoladamente.
+
+import type { Location } from '../../types/simulation'
+import { clamp } from './motion'
+
+export interface Pt { x: number; y: number }
+
+/** Hash determinístico de string (estável entre frames e sessões). */
+export function hashString(str: string): number {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return Math.abs(h)
+}
+
+const hash01 = (n: number) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453
+  return s - Math.floor(s)
+}
+
+/**
+ * Deslocamentos de slots para `count` personagens no mesmo local: filas
+ * centradas, espaçadas para não se sobreporem (personagem ≈14px de largura).
+ */
+export function slotOffsets(count: number, maxPerRow = 5, spacing = 17, rowGap = 13): Pt[] {
+  const out: Pt[] = []
+  const perRow = Math.max(1, Math.min(maxPerRow, count))
+  for (let i = 0; i < count; i++) {
+    const row = Math.floor(i / perRow)
+    const inRow = Math.min(perRow, count - row * perRow)
+    const col = i % perRow
+    // filas alternadas desfasadas meia casa, como gente à porta
+    const stagger = row % 2 === 1 ? spacing / 2 : 0
+    out.push({ x: (col - (inRow - 1) / 2) * spacing + stagger, y: row * rowGap })
+  }
+  return out
+}
+
+/** Profundidade (painter) de um edifício: onde a parede toca o chão. */
+export function locationDepthY(loc: Location, tile = 16): number {
+  const bottom = (loc.y + loc.h) * tile
+  // A estação tem plataforma/carris à frente da fachada: a parede acaba antes.
+  if (loc.type === 'estacao_comboio') return bottom - 24
+  if (loc.type === 'cais') return bottom - 4
+  return bottom
+}
+
+/**
+ * Âncora visual de quem está num local: à porta/frente do edifício ou em
+ * pontos próprios do espaço exterior — nunca dentro do retângulo do telhado,
+ * mesmo quando doorY está no topo do edifício (igreja, algumas casas).
+ */
+export function anchorForLocation(loc: Location, slot: number, count: number, tile = 16): Pt {
+  const px = loc.x * tile, py = loc.y * tile
+  const w = loc.w * tile, h = loc.h * tile
+  const bottom = py + h
+  const cx = px + w / 2
+
+  if (loc.type === 'praca') {
+    // Grelha dentro da praça evitando a fonte (centro) e os bancos.
+    const spots: Pt[] = []
+    for (let gy = py + tile * 1.1; gy <= bottom - tile * 0.7; gy += 15) {
+      for (let gx = px + tile * 0.9; gx <= px + w - tile * 0.9; gx += 17) {
+        const cy = py + h / 2
+        if (Math.hypot(gx - cx, (gy - cy) * 1.6) < 34) continue // fonte
+        const onBench = Math.abs(gy - (cy + 2)) < 13 && Math.abs(Math.abs(gx - cx) - 34) < 17
+        if (onBench) continue
+        spots.push({ x: gx, y: gy })
+      }
+    }
+    if (spots.length === 0) return { x: cx, y: bottom - tile }
+    // ordem estável mas espalhada (não enche sempre o canto)
+    spots.sort((a, b) => hash01(a.x * 3 + a.y * 7) - hash01(b.x * 3 + b.y * 7))
+    const base = spots[slot % spots.length]
+    const ring = Math.floor(slot / spots.length)
+    return { x: base.x + (ring % 3 - 1) * 6, y: base.y + ring * 5 }
+  }
+
+  if (loc.type === 'praia') {
+    // No areal/passeio, espalhados ao longo da praia (não no mar).
+    const col = slot % 3
+    const row = Math.floor(slot / 3)
+    const rows = Math.max(1, Math.ceil(count / 3))
+    const y = py + h / 2 + (row - (rows - 1) / 2) * 26
+    return { x: (loc.doorX - 0.6 + col * 0.55) * tile, y: clamp(y, py + 18, bottom - 14) }
+  }
+
+  if (loc.type === 'cais') {
+    const offs = slotOffsets(count, 6, 16, 10)
+    const o = offs[slot] ?? { x: 0, y: 0 }
+    const x = clamp(cx + o.x, px + 12, px + w - 10)
+    // sobre o pontão, que sobe ligeiramente para este
+    return { x, y: bottom - 15 - ((x - px) / w) * 7 + o.y * 0.5 }
+  }
+
+  if (loc.type === 'estacao_comboio') {
+    // Na plataforma, à frente da fachada e atrás da linha dos carris,
+    // evitando o centro para não tapar o letreiro VALADARES.
+    const offs = slotOffsets(count, 5, 18, 9)
+    const o = offs[slot] ?? { x: 0, y: 0 }
+    let x = cx + o.x
+    if (Math.abs(x - cx) < 15) x = cx + (x >= cx ? 17 : -17)
+    return { x: clamp(x, px + 11, px + w - 11), y: bottom - 15 + Math.min(o.y, 9) * 0.4 }
+  }
+
+  if (loc.type === 'cemiterio') {
+    const offs = slotOffsets(count, 6, 17, 14)
+    const o = offs[slot] ?? { x: 0, y: 0 }
+    return { x: clamp(cx + o.x, px + 14, px + w - 14), y: bottom - 16 - o.y }
+  }
+
+  if (loc.type === 'paragem_autocarro') {
+    const offs = slotOffsets(count, 5, 16, 11)
+    const o = offs[slot] ?? { x: 0, y: 0 }
+    return { x: clamp(cx + o.x, px + 12, px + w - 12), y: bottom - 7 + o.y }
+  }
+
+  // Edifício fechado (casa, café, escola…): em frente à fachada, filas para sul.
+  const maxPerRow = clamp(Math.floor(w / 17), 3, 7)
+  const offs = slotOffsets(count, maxPerRow, 17, 13)
+  const o = offs[slot] ?? { x: 0, y: 0 }
+  return { x: clamp(cx + o.x, px + 9, px + w - 9), y: bottom + 9 + o.y }
+}
+
+/**
+ * Um waypoint de caminho que caia dentro de um edifício (portas no topo,
+ * atalhos) é empurrado para a frente desse edifício — ninguém atravessa
+ * telhados a andar.
+ */
+export function sanitizeWaypoint(pt: Pt, locations: Location[], tile = 16): Pt {
+  for (const loc of locations) {
+    if (loc.isOutdoor || loc.type === 'praca' || loc.type === 'praia') continue
+    const px = loc.x * tile, py = loc.y * tile
+    const w = loc.w * tile, h = loc.h * tile
+    if (pt.x > px + 4 && pt.x < px + w - 4 && pt.y > py + 4 && pt.y < py + h - 2) {
+      return { x: clamp(pt.x, px + 10, px + w - 10), y: py + h + 9 }
+    }
+  }
+  return pt
+}
+
+/** Quebra texto em linhas que cabem em maxWidth (medido por `measure`). */
+export function wrapBubbleText(
+  text: string,
+  measure: (s: string) => number,
+  maxWidth: number,
+  maxLines = 4,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const lines: string[] = []
+  let current = ''
+  const pushWord = (word: string) => {
+    // palavra maior que a linha: parte à força
+    while (measure(word) > maxWidth && word.length > 1) {
+      let cut = word.length - 1
+      while (cut > 1 && measure(word.slice(0, cut)) > maxWidth) cut--
+      lines.push(word.slice(0, cut))
+      word = word.slice(cut)
+    }
+    return word
+  }
+  for (const raw of words) {
+    const word = current === '' ? pushWord(raw) : raw
+    const candidate = current === '' ? word : `${current} ${word}`
+    if (measure(candidate) <= maxWidth) {
+      current = candidate
+    } else {
+      if (current) lines.push(current)
+      current = pushWord(word)
+    }
+    if (lines.length >= maxLines) break
+  }
+  if (current && lines.length < maxLines) lines.push(current)
+  // truncou? marca com reticências na última linha, sem exceder a largura
+  const joined = lines.join(' ')
+  if (joined.length < text.trim().length && lines.length > 0) {
+    let last = lines[lines.length - 1]
+    while (last.length > 1 && measure(`${last}…`) > maxWidth) last = last.slice(0, -1)
+    lines[lines.length - 1] = `${last}…`
+  }
+  return lines.slice(0, maxLines)
+}
+
+export interface Camera { scale: number; offsetX: number; offsetY: number }
+
+/** Escala que mostra a aldeia inteira (mar + estação) no viewport. */
+export function fitScale(viewW: number, viewH: number, mapW: number, mapH: number): number {
+  if (viewW <= 0 || viewH <= 0) return 1
+  return Math.min(viewW / mapW, viewH / mapH)
+}
+
+/**
+ * Limita arrasto/zoom aos limites do mundo: sem vazio para além do mapa.
+ * Se o mapa escalado for menor que o viewport, fica centrado.
+ */
+export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: number, mapH: number): Camera {
+  const scale = clamp(cam.scale, 0.15, 2.8)
+  const scaledW = mapW * scale, scaledH = mapH * scale
+  const offsetX = scaledW <= viewW
+    ? (viewW - scaledW) / 2
+    : clamp(cam.offsetX, viewW - scaledW, 0)
+  const offsetY = scaledH <= viewH
+    ? (viewH - scaledH) / 2
+    : clamp(cam.offsetY, viewH - scaledH, 0)
+  return { scale, offsetX, offsetY }
+}
+
+/**
+ * Multiplicador de velocidade visual numa transição de tempo: tick normal
+ * anda a ritmo de passeio; saltos (+1dia/+1sem) completam em ~1,5–2,5 s
+ * animados em vez de teleportar ou arrastar-se.
+ */
+export function transitionBoost(distancePx: number, tickDelta: number): number {
+  if (tickDelta <= 1 || distancePx <= 0) return 1
+  const targetSeconds = tickDelta >= 24 * 7 ? 1.5 : tickDelta >= 24 ? 1.9 : 2.4
+  const needed = distancePx / (targetSeconds * 78) // 78px/s ≈ cruzeiro base
+  return clamp(needed, 1.4, 7)
+}
+
+/**
+ * Linha do tempo do comboio (segundos desde a chegada): entra de este,
+ * pára na plataforma e parte para oeste. Devolve o deslocamento em px face
+ * ao centro da estação, ou null quando não há comboio.
+ */
+export function trainOffsetAt(elapsedSec: number): number | null {
+  const ENTER = 2.3, DWELL = 2.8, LEAVE = 2.3
+  if (elapsedSec < 0 || elapsedSec > ENTER + DWELL + LEAVE) return null
+  if (elapsedSec < ENTER) {
+    const t = elapsedSec / ENTER
+    const ease = 1 - Math.pow(1 - t, 3)
+    return 300 * (1 - ease)
+  }
+  if (elapsedSec < ENTER + DWELL) return 0
+  const t = (elapsedSec - ENTER - DWELL) / LEAVE
+  return -340 * t * t
+}
+
+/** Variante determinística de casa: cor/forma do telhado por edifício. */
+export interface HouseVariant {
+  roofColor: string
+  roofShape: 'duas-aguas' | 'quatro-aguas' | 'inclinado'
+  roofHeightScale: number
+  chimneySide: -1 | 1
+  doorColor: string
+}
+
+const ROOF_COLORS = ['#b8542f', '#a04a28', '#c96f3a', '#8a4a2b', '#b4532a', '#96502e', '#7d4a35']
+const DOOR_COLORS = ['#5c3b28', '#1e4e8c', '#2f6f55', '#7a2e2e', '#3f536e', '#6b4a2f']
+
+export function houseVariant(id: string): HouseVariant {
+  const h = hashString(id)
+  const shapes: HouseVariant['roofShape'][] = ['duas-aguas', 'quatro-aguas', 'inclinado']
+  return {
+    roofColor: ROOF_COLORS[h % ROOF_COLORS.length],
+    roofShape: shapes[Math.floor(h / 7) % shapes.length],
+    roofHeightScale: 0.88 + (Math.floor(h / 21) % 5) * 0.09,
+    chimneySide: Math.floor(h / 105) % 2 === 0 ? 1 : -1,
+    doorColor: DOOR_COLORS[Math.floor(h / 210) % DOOR_COLORS.length],
+  }
+}
+
+/**
+ * Ponto de passeio ocioso à volta da âncora: muda a cada poucos segundos,
+ * determinístico por semente — a aldeia mexe mesmo entre ticks horários.
+ */
+export function idleWanderTarget(anchor: Pt, seed: number, timeMs: number, radius = 11): Pt {
+  const period = 5200 + (seed % 5) * 900
+  const slot = Math.floor(timeMs / period)
+  const a = hash01(seed * 31 + slot * 17) * Math.PI * 2
+  const r = radius * (0.35 + hash01(seed * 47 + slot * 13) * 0.65)
+  // nem sempre anda: em ~1/3 dos períodos fica a conversar no sítio
+  if (hash01(seed * 59 + slot * 7) < 0.34) return { x: anchor.x, y: anchor.y }
+  return { x: anchor.x + Math.cos(a) * r, y: anchor.y + Math.sin(a) * r * 0.55 }
+}

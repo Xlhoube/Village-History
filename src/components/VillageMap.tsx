@@ -112,7 +112,7 @@ export function VillageMap({
     const container = containerRef.current
     if (!container || !controllerRef.current) return
     const rect = container.getBoundingClientRect()
-    controllerRef.current.fitToViewport(rect.width, rect.height)
+    controllerRef.current.fitToViewport(rect.width, rect.height, true)
   }, [resetCameraSignal])
 
   const adjustZoom = (factor: number) => {
@@ -128,7 +128,7 @@ export function VillageMap({
     const container = containerRef.current
     if (!container || !controllerRef.current) return
     const rect = container.getBoundingClientRect()
-    controllerRef.current.fitToViewport(rect.width, rect.height)
+    controllerRef.current.fitToViewport(rect.width, rect.height, true)
   }
 
   const livingCount = world.residents.filter((r) => r.alive && !r.emigrated).length
