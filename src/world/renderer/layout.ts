@@ -260,6 +260,22 @@ export function routeAroundObstacles(points: Pt[], locations: Location[], tile =
 
 export interface BubbleRect { x: number; top: number; w: number; h: number }
 
+/** Etiquetas sem sobreposição: sobe as que colidem; se não couber, omite. */
+export function declutterLabels<T extends BubbleRect>(rects: T[], keepFirst = 1): T[] {
+  const placed: BubbleRect[] = []
+  const out: T[] = []
+  const overlaps = (r: BubbleRect) => placed.some((q) =>
+    Math.abs(r.x - q.x) < (r.w + q.w) / 2 + 2 && Math.abs(r.top - q.top) < r.h + 2)
+  rects.forEach((r, i) => {
+    let top = r.top
+    for (let step = 0; step < 4 && overlaps({ ...r, top }); step++) top -= r.h + 3
+    if (overlaps({ ...r, top }) && i >= keepFirst) return
+    const placedRect = { ...r, top }
+    placed.push(placedRect); out.push(placedRect)
+  })
+  return out
+}
+
 /**
  * Posiciona um balão pequeno sem tapar rótulos nem outros balões: tenta
  * acima da cabeça, desfasado para os lados e mais acima; escolhe o primeiro
@@ -467,15 +483,18 @@ export function houseVariant(id: string): HouseVariant {
 }
 
 /**
- * Ponto de passeio ocioso à volta da âncora: muda a cada poucos segundos,
- * determinístico por semente — a aldeia mexe mesmo entre ticks horários.
+ * Ponto de passeio ocioso à volta da âncora: curva contínua (Lissajous),
+ * determinística por semente. O alvo nunca pára de se deslocar — com
+ * alvos aos saltos de 3-6s e raio pequeno, à escala do telemóvel
+ * (mapa inteiro ~0,38x) os habitantes pareciam congelados.
  */
 export function idleWanderTarget(anchor: Pt, seed: number, timeMs: number, radius = 11): Pt {
-  const period = 3400 + (seed % 5) * 650
-  const slot = Math.floor(timeMs / period)
-  const a = hash01(seed * 31 + slot * 17) * Math.PI * 2
-  const r = radius * (0.35 + hash01(seed * 47 + slot * 13) * 0.65)
-  // nem sempre anda: em ~1/3 dos períodos fica a conversar no sítio
-  if (hash01(seed * 59 + slot * 7) < 0.14) return { x: anchor.x, y: anchor.y }
-  return { x: anchor.x + Math.cos(a) * r, y: anchor.y + Math.sin(a) * r * 0.55 }
+  const phase = hash01(seed * 31 + 7) * Math.PI * 2
+  const period = 5600 + (seed % 5) * 800 // volta completa em ~5,6-8,8s
+  const a = (timeMs / period) * Math.PI * 2 + phase
+  const r = radius * (0.66 + 0.22 * Math.sin(a * 0.5 + phase))
+  return {
+    x: anchor.x + Math.cos(a) * r,
+    y: anchor.y + Math.sin(a * 1.35 + phase) * r * 0.55,
+  }
 }

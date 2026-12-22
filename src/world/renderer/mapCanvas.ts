@@ -6,7 +6,7 @@ import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { findPath } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
-  locationDepthY, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
+  declutterLabels, locationDepthY, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
   transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
 } from './layout'
 import { advanceRoute, clamp, createMotion, damp, smoothPathPoints, startTimedTransition, stepMotion, type VisualMotion } from './motion'
@@ -149,9 +149,9 @@ export class VillageCanvasController {
     const idleRadiusOf = (locId: string): number => {
       const loc = world.locations.find((l) => l.id === locId)
       if (!loc) return 9
-      if (loc.type === 'praca' || loc.type === 'praia') return 15
-      if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') return 7
-      return 13
+      if (loc.type === 'praca' || loc.type === 'praia') return 27
+      if (loc.type === 'estacao_comboio' || loc.type === 'paragem_autocarro') return 11
+      return 20
     }
 
     const place = (
@@ -504,7 +504,7 @@ export class VillageCanvasController {
         let wander = idleWanderTarget(anchor, hashString(id) % 997, now, this.agentIdleRadius.get(id) ?? 9)
         if (this.agentLoc.get(id) === 'praca') wander = pushOutOfFountain(wander, world.locations, TILE_SIZE)
         m.targetX = wander.x; m.targetY = wander.y
-        m.boost = 0.85 // passeio visível entre ticks, sem correr
+        m.boost = 1.05 // passeio visível entre ticks, sem correr
         stepMotion(m, dt, neighbours, false)
         m.boost = 1
         if (this.agentLoc.get(id) === 'praca') {
@@ -660,9 +660,10 @@ export class VillageCanvasController {
 
     // Balões pequenos evitam os rótulos; depois os rótulos desenham-se por
     // cima de pessoas e balões (legíveis), e o letreiro da estação acima de tudo.
-    const labelRects = world.locations
+    const labelRects = declutterLabels(world.locations
       .map((loc) => this.labelRect(ctx, loc, world))
       .filter((r): r is BubbleRect & { loc: Location } => r !== null)
+      .sort((a, b) => (b.loc.type === 'praca' ? 1 : 0) - (a.loc.type === 'praca' ? 1 : 0)))
     this.drawDialogueBubbles(ctx, world, now, labelRects)
     for (const r of labelRects) this.drawLabel(ctx, r)
     this.drawStationSign(ctx, world)

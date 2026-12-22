@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.21'
+export const APP_VERSION = '2026.12.22.22'
 
 export interface VersionInfo {
   version: string
@@ -12,8 +12,8 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'O mapa ganhou vida ambiente: erva e flores a ondular com o vento, copas das árvores a balançar com as rajadas e folhas/pétalas levadas pelo ar.',
-    'Pássaros em bando atravessam a aldeia, gaivotas giram sobre a costa, borboletas esvoaçam nos dias quentes e pirilampos acendem ao entardecer.',
-    'Gato, cão e galinhas passeiam pela praça; bandeiras ondulam na praça, igreja e escola; habitantes gesticulam ao conversar, trabalhar, comer e pescar — com respeito por movimento reduzido.',
+    'O mapa deixou de parecer parado: habitantes passeiam continuamente à volta do local onde estão, com voltas maiores e visíveis mesmo no telemóvel.',
+    'Gato, cão e galinhas mexem-se a sério desde o primeiro dia, pássaros atravessam mais vezes e a erva ondula com mais força ao vento.',
+    'Etiquetas dos edifícios já não se sobrepõem: sobem para caber ou omitem-se quando não há espaço.',
   ],
 }

@@ -37,12 +37,12 @@ export function ambientPlan(world: WorldState, now: number, reducedMotion = fals
   return {
     gust,
     // bandos atravessam de vez em quando, não estão sempre no céu
-    birds: day && calm && season !== 'inverno' ? 7 : 0,
+    birds: day && calm ? 7 : 0,
     gulls: day && calm ? 3 : 0,
     butterflies: day && calm && w.temperature >= 15 && season !== 'inverno' ? 5 : 0,
-    leaves: calm || w.windKmh > 18 ? (season === 'outono' ? 16 : season === 'primavera' ? 10 : 6) : 0,
+    leaves: calm || w.windKmh > 18 ? (season === 'outono' ? 18 : season === 'primavera' ? 12 : 9) : 0,
     fireflies: dusk && calm && w.temperature >= 14 && season !== 'inverno' ? 12 : 0,
-    chickens: day && mapGrowth(world).gardens ? 4 : 0,
+    chickens: day ? 4 : 0,
     grassTufts: 110,
   }
 }
@@ -65,14 +65,14 @@ export function drawGrassWind(
     // fora da costa não há erva no mar/areia (x<248 é mar+areia na costa)
     const biome = world.villageProfile?.biome ?? world.config?.biome ?? 'costa'
     if (biome === 'costa' && gx < 15.5 * TILE) continue
-    const wave = Math.sin(t / 620 + gx / 46 + gy / 90) * (1.6 + plan.gust * 3.4)
+    const wave = Math.sin(t / 480 + gx / 40 + gy / 80) * (2.6 + plan.gust * 5.2)
     const bend = wave + plan.gust * 2.6
     ctx.strokeStyle = i % 3 === 0 ? 'rgba(62,116,58,0.75)' : 'rgba(84,140,72,0.65)'
-    ctx.lineWidth = 1.3
+    ctx.lineWidth = 2.1
     ctx.beginPath()
     for (let b = -1; b <= 1; b++) {
       ctx.moveTo(gx + b * 2.2, gy)
-      ctx.quadraticCurveTo(gx + b * 2.2 + bend * 0.4, gy - 4, gx + b * 3 + bend, gy - 7 - Math.abs(b))
+      ctx.quadraticCurveTo(gx + b * 2.6 + bend * 0.5, gy - 6, gx + b * 3.6 + bend, gy - 11 - Math.abs(b) * 1.6)
     }
     ctx.stroke()
     if (season !== 'inverno' && i % 9 === 0) {
@@ -148,10 +148,10 @@ export function drawBirds(
   ctx.save()
   ctx.strokeStyle = 'rgba(40,55,70,0.8)'
   ctx.lineCap = 'round'
-  // bando em V: atravessa o mapa em ~26s, descansa outros ~34s
-  const cycle = (now / 1000) % 60
-  if (plan.birds > 0 && cycle < 26) {
-    const p = cycle / 26
+  // bando em V: atravessa em ~18s, descansa ~12s (quase sempre há céu vivo)
+  const cycle = (now / 1000) % 30
+  if (plan.birds > 0 && cycle < 18) {
+    const p = cycle / 18
     const leadX = view.x - 60 + p * (view.w + 160)
     const leadY = view.y + view.h * 0.16 + Math.sin(p * Math.PI * 2) * 22
     ctx.lineWidth = 2
@@ -273,8 +273,8 @@ export function animalSpots(world: WorldState, now: number, reducedMotion = fals
   const t = reducedMotion ? 0 : now / 1000
   const spots: AnimalSpot[] = []
   // gato: ronda preguiçosa, pára a lamber-se
-  const catA = t / 26
-  const catMoving = !reducedMotion && (t % 18) < 11
+  const catA = t / 8.5
+  const catMoving = !reducedMotion && (t % 14) < 10
   spots.push({
     kind: 'gato',
     x: cx + Math.cos(catA) * praca.w * TILE * 0.62,
@@ -282,8 +282,8 @@ export function animalSpots(world: WorldState, now: number, reducedMotion = fals
     facing: Math.sin(catA) >= 0 ? -1 : 1, moving: catMoving, seed: 3,
   })
   // cão: volta maior, mais enérgico (só com aldeia crescida)
-  if (mapGrowth(world).phase >= 1) {
-    const dogA = t / 17 + 2.4
+  if (true) { // cão também na fundação: dia 1 já tem vida
+    const dogA = t / 6.5 + 2.4
     spots.push({
       kind: 'cao',
       x: cx + Math.cos(dogA) * praca.w * TILE * 0.95,
@@ -294,7 +294,7 @@ export function animalSpots(world: WorldState, now: number, reducedMotion = fals
   // galinhas a bicar junto às hortas/praça
   const plan = ambientPlan(world, now, reducedMotion)
   for (let i = 0; i < plan.chickens; i++) {
-    const a = t / (9 + i * 3) + i * 1.7
+    const a = t / (4.5 + i * 1.4) + i * 1.7
     spots.push({
       kind: 'galinha',
       x: cx + Math.cos(a) * (praca.w * TILE * 0.55 + i * 13),

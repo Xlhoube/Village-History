@@ -60,9 +60,9 @@ export function stepMotion(
     return dist
   }
 
-  if (dist < 0.6 && Math.hypot(m.vx, m.vy) < 4) {
+  if (dist < 0.2 && Math.hypot(m.vx, m.vy) < 4) {
     m.x = m.targetX; m.y = m.targetY; m.vx = 0; m.vy = 0; m.moving = false; m.speed = 0
-    return 0
+    return dist
   }
 
   // Velocidade desejada: rápida em viagens longas, lenta e precisa ao chegar.
@@ -71,7 +71,9 @@ export function stepMotion(
   const arrive = m.throughWaypoint ? 1 : clamp(dist / 42, 0.12, 1)
   // Piso de velocidade: sem ele, alvos curtos (passeio ocioso) andavam a
   // ~5px/s do mundo (~2px/s no ecrã móvel) e pareciam imóveis.
-  const desiredSpeed = Math.max(cruise * arrive, Math.min(30, dist * 3.2) * clamp(m.boost, 0.3, 7))
+  // Piso alto o bastante para seguir um alvo ocioso em movimento sem
+  // cair no snap frame a frame (pernas congeladas a deslizar).
+  const desiredSpeed = Math.max(cruise * arrive, Math.min(34, 13 + dist * 2.4) * clamp(m.boost, 0.3, 7))
   let dvx = dist > 0.001 ? (dx / dist) * desiredSpeed : 0
   let dvy = dist > 0.001 ? (dy / dist) * desiredSpeed : 0
 
