@@ -16,7 +16,9 @@ import {
   Upload,
   Waves,
 } from 'lucide-react'
-import { DAY_PHASE_LABELS, formatDateShort, formatHour, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
+import { useEffect, useState } from 'react'
+import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
+import { simulatedClockProgress } from '../engine/config'
 import { WEATHER_LABELS } from '../engine/weather'
 import type { SimSpeed, WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
@@ -66,6 +68,14 @@ export function TopBar({
   onThemeChange,
 }: TopBarProps) {
   const { clock, weather } = world
+  // Relógio vivo: minutos simulados a avançar entre ticks horários.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (speed === 0) return
+    const id = setInterval(() => setNowMs(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [speed, clock.totalTicks, world.lastRealTimestampMs])
+  const simClock = simulatedClockProgress(world, nowMs)
   const timeModeLabel =
     world.config.timeMode === 'real_24x'
       ? '1h=1d'
@@ -90,8 +100,11 @@ export function TopBar({
         </div>
 
         <div className="status-strip">
-          <span className="metric-chip mono" title="Relógio e data simulada">
-            {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · {formatHour(clock.hour)}
+          <span className="metric-chip mono clock-chip" title="Relógio simulado (minutos a avançar; 1h real = 1 dia na aldeia)">
+            {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)} · {simClock.label}
+            <span className="clock-progress" aria-hidden="true">
+              <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
+            </span>
           </span>
           <span className="metric-chip hide-xs" title="Estação e fase do dia">
             {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}

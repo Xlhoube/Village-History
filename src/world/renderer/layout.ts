@@ -67,7 +67,7 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
     for (let gy = py + tile * 1.1; gy <= bottom - tile * 0.7; gy += 15) {
       for (let gx = px + tile * 0.9; gx <= px + w - tile * 0.9; gx += 17) {
         const cy = py + h / 2
-        if (Math.hypot(gx - cx, (gy - cy) * 1.35) < 46) continue // fonte + corpo da personagem
+        if (Math.hypot(gx - cx, (gy - cy) * 1.35) < 56) continue // fonte + corpo/cabeça da personagem
         const onBench = Math.abs(gy - (cy + 2)) < 13 && Math.abs(Math.abs(gx - cx) - 34) < 17
         if (onBench) continue
         spots.push({ x: gx, y: gy })
@@ -120,11 +120,13 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
     return { x: clamp(cx + o.x, px + 12, px + w - 12), y: bottom - 7 + o.y }
   }
 
-  // Edifício fechado (casa, café, escola…): em frente à fachada, filas para sul.
+  // Edifício fechado (casa, café, escola…): bem à frente da fachada. Os pés
+  // ficam ~25px a sul da parede para a cabeça (~31px de sprite) não ficar
+  // colada ao telhado/fachada da Padaria, Mercado, Gráfica, etc.
   const maxPerRow = clamp(Math.floor(w / 19), 3, 7)
-  const offs = slotOffsets(count, maxPerRow, 19, 15)
+  const offs = slotOffsets(count, maxPerRow, 18, 13)
   const o = offs[slot] ?? { x: 0, y: 0 }
-  return { x: clamp(cx + o.x, px + 9, px + w - 9), y: bottom + 13 + o.y }
+  return { x: clamp(cx + o.x, px + 9, px + w - 9), y: bottom + 25 + o.y }
 }
 
 /**
@@ -138,9 +140,9 @@ export function sanitizeWaypoint(pt: Pt, locations: Location[], tile = 16): Pt {
   if (praca) {
     const cx = (praca.x + praca.w / 2) * tile, cy = (praca.y + praca.h / 2) * tile
     const d = Math.hypot(pt.x - cx, (pt.y - cy) * 1.35)
-    if (d < 44) {
+    if (d < 54) {
       const a = Math.atan2((pt.y - cy) * 1.35, pt.x - cx) || 0
-      return { x: cx + Math.cos(a) * 46, y: cy + (Math.sin(a) * 46) / 1.35 }
+      return { x: cx + Math.cos(a) * 56, y: cy + (Math.sin(a) * 56) / 1.35 }
     }
   }
   for (const loc of locations) {
@@ -152,6 +154,131 @@ export function sanitizeWaypoint(pt: Pt, locations: Location[], tile = 16): Pt {
     }
   }
   return pt
+}
+
+
+/** Empurra um ponto para fora da fonte da praça (elipse de exclusão). */
+export function pushOutOfFountain(pt: Pt, locations: Location[], tile = 16): Pt {
+  return sanitizeWaypoint(pt, locations, tile)
+}
+
+function segmentHitsRect(a: Pt, b: Pt, left: number, top: number, right: number, bottom: number): boolean {
+  // amostragem densa: simples, determinística e suficiente para rotas visuais
+  const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6))
+  for (let i = 0; i <= steps; i++) {
+    const x = a.x + ((b.x - a.x) * i) / steps
+    const y = a.y + ((b.y - a.y) * i) / steps
+    if (x > left && x < right && y > top && y < bottom) return true
+  }
+  return false
+}
+
+/**
+ * Insere desvios numa rota visual para ninguém atravessar a fonte nem
+ * edifícios fechados: contorna a fonte em arco e passa à frente (sul) das
+ * fachadas, em vez de cortar telhados em linha reta entre waypoints.
+ */
+export function routeAroundObstacles(points: Pt[], locations: Location[], tile = 16): Pt[] {
+  let pts = points.map((p) => sanitizeWaypoint(p, locations, tile))
+  const praca = locations.find((l) => l.type === 'praca')
+  if (praca) {
+    const cx = (praca.x + praca.w / 2) * tile
+    const cy = (praca.y + praca.h / 2) * tile
+    const rx = 56, ry = 56 / 1.35
+    const out: Pt[] = []
+    for (let i = 0; i < pts.length; i++) {
+      if (i > 0) {
+        const a = pts[i - 1], b = pts[i]
+        const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6))
+        let hits = false
+        for (let k = 0; k <= steps; k++) {
+          const x = a.x + ((b.x - a.x) * k) / steps
+          const y = a.y + ((b.y - a.y) * k) / steps
+          if (Math.hypot(x - cx, (y - cy) * 1.35) < 54) { hits = true; break }
+        }
+        if (hits) {
+          const midY = (a.y + b.y) / 2
+          const side = midY >= cy ? 1 : -1 // contorna pelo lado de onde vem
+          const a0 = Math.atan2((a.y - cy) / ry, (a.x - cx) / rx)
+          const a1 = Math.atan2((b.y - cy) / ry, (b.x - cx) / rx)
+          // arco curto pelo lado escolhido
+          let sweep = a1 - a0
+          while (sweep > Math.PI) sweep -= Math.PI * 2
+          while (sweep < -Math.PI) sweep += Math.PI * 2
+          if (side > 0 && Math.sin(a0 + sweep / 2) < 0) sweep += sweep > 0 ? -Math.PI * 2 : Math.PI * 2
+          if (side < 0 && Math.sin(a0 + sweep / 2) > 0) sweep += sweep > 0 ? -Math.PI * 2 : Math.PI * 2
+          for (let k = 1; k <= 5; k++) {
+            const ang = a0 + (sweep * k) / 6
+            out.push({ x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry })
+          }
+        }
+      }
+      out.push(pts[i])
+    }
+    pts = out
+  }
+  for (const loc of locations) {
+    if (loc.isOutdoor || loc.type === 'praca' || loc.type === 'praia' || loc.type === 'estacao_comboio' || loc.type === 'cais' || loc.type === 'cemiterio' || loc.type === 'paragem_autocarro') continue
+    const left = loc.x * tile - 7, right = (loc.x + loc.w) * tile + 7
+    const top = loc.y * tile - 4, bottom = (loc.y + loc.h) * tile + 10
+    const out: Pt[] = []
+    for (let i = 0; i < pts.length; i++) {
+      if (i > 0 && segmentHitsRect(pts[i - 1], pts[i], left, top, right, bottom)) {
+        const a = pts[i - 1], b = pts[i]
+        const frontY = (loc.y + loc.h) * tile + 22
+        const firstX = a.x <= b.x ? left - 10 : right + 10
+        const secondX = a.x <= b.x ? right + 10 : left - 10
+        // só desvia se os extremos não forem a própria âncora à porta
+        if (!(a.y >= frontY - 4 && b.y >= frontY - 4)) {
+          // contorna pelo lado (vertical fora da fachada) e só depois à frente
+          out.push(
+            { x: firstX, y: a.y }, { x: firstX, y: frontY },
+            { x: secondX, y: frontY }, { x: secondX, y: b.y },
+          )
+        }
+      }
+      out.push(pts[i])
+    }
+    pts = out
+  }
+  return pts
+}
+
+export interface BubbleRect { x: number; top: number; w: number; h: number }
+
+/**
+ * Posiciona um balão pequeno sem tapar rótulos nem outros balões: tenta
+ * acima da cabeça, desfasado para os lados e mais acima; escolhe o primeiro
+ * sítio livre (ou o de menor sobreposição), sempre dentro do mapa.
+ */
+export function placeBubble(
+  speakerX: number, headY: number, bw: number, bh: number, mapW: number,
+  avoid: BubbleRect[], placed: BubbleRect[],
+): BubbleRect {
+  const candidates: BubbleRect[] = []
+  for (const dy of [0, -18, -38, -60]) {
+    for (const dx of [0, -bw * 0.55, bw * 0.55, -bw * 1.05, bw * 1.05, -bw * 1.45, bw * 1.45]) {
+      candidates.push({
+        x: clamp(speakerX + dx, bw / 2 + 4, mapW - bw / 2 - 4),
+        top: Math.max(4, headY - bh - 7 + dy),
+        w: bw, h: bh,
+      })
+    }
+  }
+  const overlapArea = (r: BubbleRect, o: BubbleRect) => {
+    const ox = Math.max(0, (r.w + o.w) / 2 + 4 - Math.abs(r.x - o.x))
+    const oy = Math.max(0, Math.min(r.top + r.h, o.top + o.h) - Math.max(r.top, o.top) + 4)
+    return ox * oy
+  }
+  let best = candidates[0]
+  let bestScore = Infinity
+  for (const c of candidates) {
+    const score = [...avoid, ...placed].reduce((sum, o) => sum + overlapArea(c, o), 0)
+      + Math.abs(c.x - speakerX) * 0.02
+    if (score < bestScore) { bestScore = score; best = c }
+    if (score <= Math.abs(c.x - speakerX) * 0.02 + 0.001) break
+  }
+  return best
 }
 
 /** Quebra texto em linhas que cabem em maxWidth (medido por `measure`). */
@@ -200,24 +327,35 @@ export function wrapBubbleText(
 export interface Camera { scale: number; offsetX: number; offsetY: number }
 
 /** Escala que mostra a aldeia inteira (mar + estação) no viewport. */
-export function fitScale(viewW: number, viewH: number, mapW: number, mapH: number): number {
+export function fitScale(viewW: number, viewH: number, mapW: number, mapH: number, margin = 0): number {
   if (viewW <= 0 || viewH <= 0) return 1
-  return Math.min(viewW / mapW, viewH / mapH)
+  return Math.min(viewW / (mapW + margin * 2), viewH / (mapH + margin * 2))
+}
+
+/** Enquadramento com margem de relva à volta do mundo (estação não cola ao bordo). */
+export function fitCamera(viewW: number, viewH: number, mapW: number, mapH: number, margin = 30): Camera {
+  const scale = fitScale(viewW, viewH, mapW, mapH, margin)
+  return {
+    scale,
+    offsetX: (viewW - mapW * scale) / 2,
+    offsetY: (viewH - mapH * scale) / 2,
+  }
 }
 
 /**
  * Limita arrasto/zoom aos limites do mundo: sem vazio para além do mapa.
  * Se o mapa escalado for menor que o viewport, fica centrado.
  */
-export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: number, mapH: number): Camera {
+export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: number, mapH: number, margin = 0): Camera {
   const scale = clamp(cam.scale, 0.15, 2.8)
   const scaledW = mapW * scale, scaledH = mapH * scale
-  const offsetX = scaledW <= viewW
+  const m = margin * scale
+  const offsetX = scaledW + m * 2 <= viewW
     ? (viewW - scaledW) / 2
-    : clamp(cam.offsetX, viewW - scaledW, 0)
-  const offsetY = scaledH <= viewH
+    : clamp(cam.offsetX, viewW - scaledW - m, m)
+  const offsetY = scaledH + m * 2 <= viewH
     ? (viewH - scaledH) / 2
-    : clamp(cam.offsetY, viewH - scaledH, 0)
+    : clamp(cam.offsetY, viewH - scaledH - m, m)
   return { scale, offsetX, offsetY }
 }
 
@@ -226,6 +364,15 @@ export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: num
  * anda a ritmo de passeio; saltos (+1dia/+1sem) completam em ~1,5–2,5 s
  * animados em vez de teleportar ou arrastar-se.
  */
+/** Duração (s) da deslocação animada após um salto de tempo: +1h ≈ 2s visíveis. */
+export function transitionDuration(distancePx: number, tickDelta: number): number {
+  if (tickDelta <= 0) return 0.8
+  if (tickDelta === 1) return clamp(1.85 + distancePx / 1400, 1.9, 2.3)
+  if (tickDelta < 24) return 2.2
+  if (tickDelta < 24 * 7) return 2.35
+  return 2.5
+}
+
 export function transitionBoost(distancePx: number, tickDelta: number): number {
   if (tickDelta <= 0 || distancePx <= 0) return 1
   // +1h também anima (~2,6s de caminhada), não salta nem arrasta

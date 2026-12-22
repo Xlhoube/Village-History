@@ -1,5 +1,5 @@
-import { AlertTriangle, Crosshair, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { AlertTriangle, Crosshair, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { WEATHER_LABELS } from '../engine/weather'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
@@ -37,6 +37,7 @@ export function VillageMap({
     startY: 0,
     moved: false,
   })
+  const [dismissedEvents, setDismissedEvents] = useState<Set<string>>(new Set())
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const pinchRef = useRef<number | null>(null)
 
@@ -136,7 +137,7 @@ export function VillageMap({
   const followed = followResidentId ? world.residents.find((r) => r.id === followResidentId) : null
 
   return (
-    <div className="map-card">
+    <div className="map-card" id="mapa-vivo">
       <div
         ref={containerRef}
         className="map-viewport"
@@ -194,22 +195,39 @@ export function VillageMap({
       >
         <canvas ref={canvasRef} id="village-map-canvas" role="img" aria-label="Mapa vivo da aldeia. Alternativa operável por teclado: separadores Residentes e Serviços." />
 
-        <div className="map-overlay-top" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {followed && (
-              <button type="button" className="event-banner" onClick={onStopFollow} style={{ color: 'var(--azulejo)', cursor: 'pointer' }}>
-                <Crosshair size={13} /> A seguir {followed.firstName} (clique para parar)
-              </button>
-            )}
-            {world.activeEvents.map((ev) => (
+        {/* Faixa superior livre: seguir fica pequeno no topo; avisos e zoom
+            vão para baixo, sem tapar mar/praia/estação. */}
+        {followed && (
+          <button
+            type="button"
+            className="event-banner follow-banner"
+            onClick={onStopFollow}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+          >
+            <Crosshair size={13} /> A seguir {followed.firstName} (clique para parar)
+          </button>
+        )}
+        <div className="map-overlay-bottom" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+          <div className="map-events">
+            {world.activeEvents.filter((ev) => !dismissedEvents.has(ev.id)).map((ev) => (
               <div key={ev.id} className="event-banner">
                 <AlertTriangle size={13} />
-                {ev.title}
+                <span>{ev.title}</span>
+                <button
+                  type="button"
+                  className="event-dismiss"
+                  aria-label={`Dispensar aviso: ${ev.title}`}
+                  title="Dispensar aviso"
+                  onClick={() => setDismissedEvents((prev) => new Set(prev).add(ev.id))}
+                >
+                  <X size={13} />
+                </button>
               </div>
             ))}
           </div>
 
-          <div className="zoom-controls">
+          <div className="zoom-controls map-zoom">
             <button type="button" className="zoom-btn" onClick={() => adjustZoom(1.18)} title="Aproximar" aria-label="Aproximar">
               <ZoomIn size={15} />
             </button>

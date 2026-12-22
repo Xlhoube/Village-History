@@ -22,12 +22,14 @@ export interface VisualMotion {
   route: { x: number; y: number }[]
   /** true quando o alvo atual é um waypoint de passagem (sem abrandar) */
   throughWaypoint: boolean
+  /** Transição cronometrada (ex.: +1h): interpolação garantida em ~2s. */
+  transition: { points: { x: number; y: number }[]; lengths: number[]; total: number; elapsed: number; duration: number } | null
 }
 
 export function createMotion(x: number, y: number): VisualMotion {
   return {
     x, y, vx: 0, vy: 0, targetX: x, targetY: y, phase: 0, facing: 1, vertical: 1,
-    moving: false, speed: 0, boost: 1, route: [], throughWaypoint: false,
+    moving: false, speed: 0, boost: 1, route: [], throughWaypoint: false, transition: null,
   }
 }
 
@@ -119,6 +121,83 @@ export function stepMotion(
 }
 
 /**
+ * Inicia uma deslocação cronometrada ao longo de uma polilinha. Ao contrário
+ * da física de cruzeiro (que em distâncias curtas/slots novos parecia um
+ * teletransporte), isto garante corpos a deslocar-se durante `duration`
+ * segundos — é o que se vê quando se carrega +1h.
+ */
+export function startTimedTransition(
+  m: VisualMotion,
+  points: { x: number; y: number }[],
+  duration: number,
+): void {
+  const pts = [{ x: m.x, y: m.y }]
+  for (const p of points) {
+    const last = pts[pts.length - 1]
+    if (Math.hypot(p.x - last.x, p.y - last.y) > 2) pts.push({ x: p.x, y: p.y })
+  }
+  if (pts.length < 2 || duration <= 0) {
+    const last = pts[pts.length - 1]
+    m.x = last.x; m.y = last.y; m.targetX = last.x; m.targetY = last.y
+    m.route = []; m.transition = null; m.moving = false; m.speed = 0; m.vx = 0; m.vy = 0
+    return
+  }
+  const lengths: number[] = []
+  let total = 0
+  for (let i = 1; i < pts.length; i++) {
+    const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+    lengths.push(len); total += len
+  }
+  m.transition = { points: pts, lengths, total, elapsed: 0, duration }
+  m.route = pts.slice(1)
+  const last = pts[pts.length - 1]
+  m.targetX = last.x; m.targetY = last.y
+  m.moving = true
+}
+
+/** Um passo da transição cronometrada; true enquanto ainda decorre. */
+export function stepTimedTransition(m: VisualMotion, dt: number): boolean {
+  const tr = m.transition
+  if (!tr) return false
+  const prevX = m.x, prevY = m.y
+  tr.elapsed += Math.max(0, dt)
+  const raw = clamp(tr.elapsed / tr.duration, 0, 1)
+  const eased = raw * raw * (3 - 2 * raw) // ease-in-out suave
+  let remaining = eased * tr.total
+  let pos = tr.points[tr.points.length - 1]
+  for (let i = 0; i < tr.lengths.length; i++) {
+    const len = tr.lengths[i]
+    if (remaining <= len || i === tr.lengths.length - 1) {
+      const t = len > 0 ? clamp(remaining / len, 0, 1) : 1
+      pos = {
+        x: lerp(tr.points[i].x, tr.points[i + 1].x, t),
+        y: lerp(tr.points[i].y, tr.points[i + 1].y, t),
+      }
+      break
+    }
+    remaining -= len
+  }
+  m.x = pos.x; m.y = pos.y
+  const travelled = Math.hypot(m.x - prevX, m.y - prevY)
+  m.vx = dt > 0 ? (m.x - prevX) / dt : 0
+  m.vy = dt > 0 ? (m.y - prevY) / dt : 0
+  m.speed = Math.hypot(m.vx, m.vy)
+  m.moving = raw < 1
+  if (travelled > 0.01) {
+    m.phase += travelled * 0.42
+    if (Math.abs(m.vx) > 4) m.facing = m.vx > 0 ? 1 : -1
+    m.vertical = Math.abs(m.vy) > Math.abs(m.vx) * 1.15 ? (m.vy > 0 ? 1 : -1) : 0
+  }
+  if (raw >= 1) {
+    const last = tr.points[tr.points.length - 1]
+    m.x = last.x; m.y = last.y; m.vx = 0; m.vy = 0; m.speed = 0; m.moving = false
+    m.route = []; m.transition = null; m.boost = 1; m.throughWaypoint = false
+    return false
+  }
+  return true
+}
+
+/**
  * Segue a rota de waypoints (caminhos entre locais) até à âncora final.
  * Corta esquinas nos pontos de passagem para a caminhada ser contínua.
  * Devolve true enquanto ainda há rota por percorrer.
@@ -133,10 +212,12 @@ export function advanceRoute(
     const last = m.route[m.route.length - 1]
     if (last) { m.x = last.x; m.y = last.y; m.targetX = last.x; m.targetY = last.y }
     m.route = []
+    m.transition = null
     m.throughWaypoint = false
     m.moving = false; m.speed = 0; m.vx = 0; m.vy = 0
     return false
   }
+  if (m.transition) return stepTimedTransition(m, dt)
   // descarta waypoints já alcançados (esquina cortada a ~13px)
   while (m.route.length > 1) {
     const wp = m.route[0]

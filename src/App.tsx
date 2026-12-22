@@ -134,6 +134,13 @@ export function App() {
     if (window.location.hash !== `#${tab}`) {
       window.location.hash = tab
     }
+    if (tab === 'mapa') {
+      // Em móvel o mapa fica abaixo do cabeçalho/navegação: ao abrir o
+      // separador, traz o mapa para a vista em vez de parecer que nada mudou.
+      setTimeout(() => {
+        document.getElementById('mapa-vivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 30)
+    }
   }
 
   // Inicializar motor, catch-up offline e autosave contínuo anti-rollback

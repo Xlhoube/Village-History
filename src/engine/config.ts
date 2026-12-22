@@ -79,3 +79,25 @@ export const MAX_NEWSPAPERS = 60
 /** Dimensões lógicas do mapa 2D de Valadares (em tiles) */
 export const MAP_WIDTH = 64
 export const MAP_HEIGHT = 42
+
+/**
+ * Minuto simulado dentro da hora atual, a partir do tempo real decorrido
+ * desde o último tick. A 1x (1h real = 1 dia), cada minuto simulado são
+ * 2,5s reais — o relógio mexe visivelmente sem mudar o ritmo base.
+ */
+export function simulatedClockProgress(
+  world: { clock: { hour: number }; config: SimulationConfig; speed: SimSpeed; isPaused: boolean; lastRealTimestampMs: number },
+  nowMs: number,
+): { hour: number; minute: number; progress: number; label: string } {
+  const tickMs = world.isPaused ? null : getEffectiveTickMs(world.config, world.speed)
+  const elapsed = tickMs && world.lastRealTimestampMs > 0
+    ? Math.min(Math.max(0, nowMs - world.lastRealTimestampMs), tickMs - 1)
+    : 0
+  const progress = tickMs ? elapsed / tickMs : 0
+  const minute = Math.min(59, Math.floor(progress * 60))
+  const hour = world.clock.hour
+  return {
+    hour, minute, progress,
+    label: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+  }
+}

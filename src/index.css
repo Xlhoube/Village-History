@@ -933,3 +933,21 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .chart-summary{margin:8px 0 0; font-size:.8rem; color:var(--text-secondary)}
 
 .map-viewport, .family-canvas { touch-action: none; }
+
+/* Terceira ronda visual: relógio vivo + overlay do mapa em baixo */
+.clock-chip{position:relative; overflow:hidden}
+.clock-progress{position:absolute; left:0; bottom:0; height:3px; width:100%; background:rgba(37,99,166,.16)}
+.clock-progress>span{display:block; height:100%; background:var(--azulejo); transition:width .25s linear}
+.map-card{scroll-margin-top:8px}
+.follow-banner{position:absolute; top:8px; left:8px; z-index:3; color:var(--azulejo); cursor:pointer; max-width:min(78%,340px)}
+.map-overlay-bottom{position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:flex; align-items:flex-end; justify-content:space-between; gap:8px; pointer-events:none}
+.map-events{display:flex; flex-direction:column; gap:6px; max-width:min(72%,360px)}
+.map-events .event-banner{pointer-events:auto}
+.event-dismiss{pointer-events:auto; display:grid; place-items:center; width:26px; height:26px; margin:-3px -6px -3px 2px; border:0; border-radius:6px; background:transparent; color:inherit; cursor:pointer}
+.event-dismiss:hover{background:rgba(37,99,166,.14)}
+.map-zoom{pointer-events:auto; flex-direction:column}
+@media (max-width:640px){
+  .map-events{max-width:68%}
+  .event-banner{font-size:.72rem; padding:4px 8px}
+  .follow-banner{max-width:72%}
+}
