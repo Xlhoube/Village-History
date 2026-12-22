@@ -4,21 +4,25 @@ import type {
   AwaySummary,
   NewResidentInput,
   PhotoSnapshot,
-  SimSpeed,
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS, applySpeedChange, clockProgressAt, getEffectiveTickMs, preserveStepProgress } from './config'
+import {
+  MAX_PHOTOS,
+  normalizeLegacyTimeState,
+  normalizeSimulationConfig,
+  REAL_MS_PER_SIMULATED_HOUR,
+} from './config'
 import { resolveDecision } from './decisions'
 import { setTaxRate } from './government'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
-import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
+import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
 
 export class SimulationBridge {
   private worker: Worker | null = null
   private fallbackWorld: WorldState | null = null
-  private fallbackTimer: ReturnType<typeof setInterval> | null = null
+  private fallbackTimer: ReturnType<typeof setTimeout> | null = null
   private onState: (state: WorldState, awaySummary?: AwaySummary | null, toast?: string) => void
 
   constructor(onState: (state: WorldState, awaySummary?: AwaySummary | null, toast?: string) => void) {
@@ -48,51 +52,50 @@ export class SimulationBridge {
 
   private startFallback(initialState: WorldState | null, config?: Partial<SimulationConfig>, seed?: number): void {
     this.fallbackWorld = initialState ?? createInitialWorld(config, seed, new Date())
+    // Catch-up ao ritmo único; a âncora guarda o resto dentro da hora
+    // atual, por isso não se repõe para «agora» (perdia minutos).
     const away = initialState ? applyOfflineCatchUp(this.fallbackWorld, Date.now()) : null
-    this.fallbackWorld.lastRealTimestampMs = Date.now()
     this.onState({ ...this.fallbackWorld }, away)
     this.restartFallbackTimer()
   }
 
+  /**
+   * Temporizador do ritmo único (150s reais por hora simulada). Se o
+   * aparelho dormir ou a aba ficar suspensa, ao acordar avança de uma
+   * vez as horas devidas — a aldeia não fica atrasada em relação ao
+   * tempo real.
+   */
   private restartFallbackTimer(): void {
     if (this.fallbackTimer !== null) {
-      clearInterval(this.fallbackTimer)
+      clearTimeout(this.fallbackTimer)
       this.fallbackTimer = null
     }
-    if (!this.fallbackWorld || this.fallbackWorld.isPaused || this.fallbackWorld.speed === 0) return
-    const tickMs = getEffectiveTickMs(this.fallbackWorld.config, this.fallbackWorld.speed)
-    if (!tickMs) return
-    const tick = () => {
-      if (!this.fallbackWorld || this.fallbackWorld.isPaused) return
-      stepTick(this.fallbackWorld)
-      this.fallbackWorld.clockProgressFrozen = 0
-      this.fallbackWorld.lastRealTimestampMs = Date.now()
-      this.onState({ ...this.fallbackWorld })
+    if (!this.fallbackWorld) return
+    const schedule = () => {
+      if (!this.fallbackWorld) return
+      const elapsed = Date.now() - this.fallbackWorld.lastRealTimestampMs
+      const remaining = elapsed >= REAL_MS_PER_SIMULATED_HOUR
+        ? 60
+        : Math.min(REAL_MS_PER_SIMULATED_HOUR, Math.max(60, REAL_MS_PER_SIMULATED_HOUR - elapsed))
+      this.fallbackTimer = setTimeout(run, remaining)
     }
-    const remaining = Math.max(60, Math.floor(tickMs * (1 - clockProgressAt(this.fallbackWorld, Date.now()))))
-    this.fallbackTimer = setTimeout(() => {
-      tick()
-      this.fallbackTimer = setInterval(tick, tickMs)
-    }, remaining) as unknown as ReturnType<typeof setInterval>
-  }
-
-  setSpeed(speed: SimSpeed): void {
-    if (this.worker) this.worker.postMessage({ type: 'SET_SPEED', speed })
-    else if (this.fallbackWorld) {
-      applySpeedChange(this.fallbackWorld, speed, Date.now())
-      this.restartFallbackTimer()
-      this.onState({ ...this.fallbackWorld })
+    const run = () => {
+      if (!this.fallbackWorld) return
+      const now = Date.now()
+      const elapsed = now - this.fallbackWorld.lastRealTimestampMs
+      const due = Math.floor(elapsed / REAL_MS_PER_SIMULATED_HOUR)
+      if (due >= 1) {
+        const maxTicks = 24 * 365
+        const ticks = Math.min(maxTicks, due)
+        stepTicks(this.fallbackWorld, ticks)
+        this.fallbackWorld.lastRealTimestampMs = due > maxTicks
+          ? now - (elapsed % REAL_MS_PER_SIMULATED_HOUR)
+          : this.fallbackWorld.lastRealTimestampMs + ticks * REAL_MS_PER_SIMULATED_HOUR
+        this.onState({ ...this.fallbackWorld })
+      }
+      schedule()
     }
-  }
-
-  stepHours(hours: number): void {
-    if (this.worker) this.worker.postMessage({ type: 'STEP_HOURS', hours })
-    else if (this.fallbackWorld) {
-      const restoreProgress = preserveStepProgress(this.fallbackWorld, Date.now())
-      stepTicks(this.fallbackWorld, hours)
-      restoreProgress()
-      this.onState({ ...this.fallbackWorld })
-    }
+    schedule()
   }
 
   reset(config?: Partial<SimulationConfig>, seed?: number, villageName?: string): void {
@@ -108,7 +111,15 @@ export class SimulationBridge {
     if (this.worker) this.worker.postMessage({ type: 'IMPORT', state })
     else {
       this.fallbackWorld = state
-      this.fallbackWorld.lastRealTimestampMs = Date.now()
+      normalizeLegacyTimeState(this.fallbackWorld, Date.now())
+      this.fallbackWorld.config = normalizeSimulationConfig(this.fallbackWorld.config)
+      // Importar retoma o instantâneo: só se mantém a âncora se ainda
+      // estiver dentro da hora simulada atual (preserva os minutos).
+      const now = Date.now()
+      const elapsed = now - this.fallbackWorld.lastRealTimestampMs
+      if (elapsed < 0 || elapsed >= REAL_MS_PER_SIMULATED_HOUR) {
+        this.fallbackWorld.lastRealTimestampMs = now
+      }
       this.onState({ ...this.fallbackWorld })
       this.restartFallbackTimer()
     }
@@ -117,7 +128,7 @@ export class SimulationBridge {
   updateConfig(config: Partial<SimulationConfig>): void {
     if (this.worker) this.worker.postMessage({ type: 'UPDATE_CONFIG', config })
     else if (this.fallbackWorld) {
-      this.fallbackWorld.config = { ...this.fallbackWorld.config, ...config }
+      this.fallbackWorld.config = normalizeSimulationConfig({ ...this.fallbackWorld.config, ...config })
       this.restartFallbackTimer()
       this.onState({ ...this.fallbackWorld })
     }
@@ -191,7 +202,7 @@ export class SimulationBridge {
       this.worker = null
     }
     if (this.fallbackTimer !== null) {
-      clearInterval(this.fallbackTimer)
+      clearTimeout(this.fallbackTimer)
       this.fallbackTimer = null
     }
   }

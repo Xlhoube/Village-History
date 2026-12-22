@@ -11,11 +11,12 @@ import { createInitialLocations } from '../world/locations'
 import { createInitialServices } from '../world/services'
 import { advanceClock, createInitialClock } from './clock'
 import {
-  DEFAULT_CONFIG,
   DEFAULT_VILLAGE_NAME,
-  getEffectiveTickMs,
   MAP_HEIGHT,
   MAP_WIDTH,
+  normalizeLegacyTimeState,
+  normalizeSimulationConfig,
+  REAL_MS_PER_SIMULATED_HOUR,
   WORLD_SCHEMA_VERSION,
 } from './config'
 import { ensureGovernment } from './government'
@@ -42,11 +43,7 @@ export function createInitialWorld(
   referenceDate?: Date,
   villageName = DEFAULT_VILLAGE_NAME
 ): WorldState {
-  const config: SimulationConfig = {
-    ...DEFAULT_CONFIG,
-    ...customConfig,
-    weatherLocation: customConfig.weatherLocation ?? { ...DEFAULT_CONFIG.weatherLocation },
-  }
+  const config = normalizeSimulationConfig(customConfig)
   const clock = createInitialClock(referenceDate)
   const weather = createInitialWeather(clock)
   const { locations, edges } = createInitialLocations()
@@ -60,8 +57,6 @@ export function createInitialWorld(
     seed,
     rngState: createSeed(seed),
     config,
-    isPaused: false,
-    speed: 1,
     lastRealTimestampMs: nowMs,
     clock,
     weather,
@@ -235,28 +230,30 @@ export function stepTicks(state: WorldState, count: number): void {
 
 /**
  * Catch-up offline: quando o utilizador reabre a página após estar fechada,
- * converte o tempo real decorrido em ticks simulados e gera relatório "Enquanto estiveste fora...".
+ * converte o tempo real decorrido em ticks simulados ao ritmo único de
+ * 1 hora real = 1 dia na aldeia e gera o relatório "Enquanto estiveste fora...".
+ * O resto dentro da hora simulada atual fica na âncora, por isso reabrir
+ * várias vezes não faz o relógio recuar nem perder minutos.
  */
 export function applyOfflineCatchUp(state: WorldState, nowMs = Date.now()): AwaySummary | null {
   ensureGovernment(state)
-  if (state.isPaused || state.speed === 0 || !state.lastRealTimestampMs) {
-    state.lastRealTimestampMs = nowMs
-    return null
-  }
+  // Saves antigos podem trazer pausa/velocidade: normalizar antes de
+  // converter a ausência (pausado retoma dos minutos, sem salto retroativo).
+  normalizeLegacyTimeState(state, nowMs)
+  state.config = normalizeSimulationConfig(state.config)
 
   const elapsedMs = Math.max(0, nowMs - state.lastRealTimestampMs)
-  const tickMs = getEffectiveTickMs(state.config, state.speed)
-  if (!tickMs) {
-    state.lastRealTimestampMs = nowMs
-    return null
-  }
-
-  const ticksToRun = Math.min(24 * 365, Math.floor(elapsedMs / tickMs))
-  state.lastRealTimestampMs = nowMs
+  const maxTicks = 24 * 365
+  const ticksToRun = Math.min(maxTicks, Math.floor(elapsedMs / REAL_MS_PER_SIMULATED_HOUR))
   if (ticksToRun < 1) return null
 
   const startTick = state.clock.totalTicks
   stepTicks(state, ticksToRun)
+  state.lastRealTimestampMs = elapsedMs > maxTicks * REAL_MS_PER_SIMULATED_HOUR
+    // Ausência maior que o teto: descarta o excesso, guarda só o resto
+    // dentro da hora atual para o relógio continuar coerente.
+    ? nowMs - (elapsedMs % REAL_MS_PER_SIMULATED_HOUR)
+    : state.lastRealTimestampMs + ticksToRun * REAL_MS_PER_SIMULATED_HOUR
 
   if (ticksToRun < 6) return null
 

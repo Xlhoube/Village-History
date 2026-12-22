@@ -22,8 +22,6 @@ function makeEconomyState(): WorldState {
     seed: 99,
     rngState: 99,
     config: DEFAULT_CONFIG,
-    isPaused: false,
-    speed: 1,
     lastRealTimestampMs: 0,
     clock,
     weather,

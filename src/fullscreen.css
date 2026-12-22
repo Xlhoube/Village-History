@@ -30,7 +30,6 @@
   cursor: pointer;
 }
 .map-fs-btn:hover, .map-fs-btn:focus-visible { background: rgba(255,255,255,.28); }
-.map-fs-btn[aria-pressed="true"] { background: #1d6f4e; border-color: #1d6f4e; }
 /* Em ecrã total os controlos de zoom descem para o canto inferior
    direito (a barra ocupa o topo) e os avisos respeitam a safe-area. */
 .map-card.map-fullscreen .map-zoom {

@@ -2,7 +2,7 @@ import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchBrainStatus, isAiEnabled, type BrainStatus } from '../engine/aiBrain'
 import { fetchRealWeather } from '../engine/realWeather'
-import type { SimulationConfig, TimeMode, VisitorFrequency, WorldState } from '../types/simulation'
+import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { Modal } from './Modal'
 import { InstallButton } from './InstallButton'
@@ -91,7 +91,7 @@ export function ConfigModal({
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Definições da Aldeia</h2>
-            <div className="panel-subtitle">Nome, ritmo de tempo, meteorologia real e probabilidades</div>
+            <div className="panel-subtitle">Nome, meteorologia real e probabilidades</div>
           </div>
           <button type="button" className="zoom-btn" aria-label="Fechar" onClick={handleCancel}>
             <X size={15} />
@@ -108,34 +108,14 @@ export function ConfigModal({
           />
         </div>
 
-        <div className="form-row">
-          <label htmlFor="cfg-time-mode">Modo de tempo</label>
-          <select
-            id="cfg-time-mode"
-            className="select"
-            value={draft.timeMode}
-            onChange={(e) => setDraft({ ...draft, timeMode: e.target.value as TimeMode })}
-          >
-            <option value="real_24x">Acelerado ancorado ao real (1 hora real = 1 dia na aldeia)</option>
-            <option value="real_1x">Tempo real 1:1 (1 hora real = 1 hora na aldeia)</option>
-            <option value="custom">Personalizado / modo teste ({draft.tickIntervalMs}ms por hora)</option>
-          </select>
-        </div>
-
-        {draft.timeMode === 'custom' && (
-          <div className="form-row">
-            <label htmlFor="cfg-tick">Duração de 1 hora simulada (ms a 1x): {draft.tickIntervalMs}ms</label>
-            <input
-              id="cfg-tick"
-              type="range"
-              min={350}
-              max={10000}
-              step={100}
-              value={draft.tickIntervalMs}
-              onChange={(e) => setDraft({ ...draft, tickIntervalMs: Number(e.target.value) })}
-            />
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label" style={{ marginBottom: 6 }}>🕐 Ritmo da aldeia</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+            <strong>1 hora real = 1 dia na aldeia</strong>, sempre — mesmo com a app fechada.
+            Não há pausa, velocidades nem saltos de tempo: a essência é voltar mais tarde
+            e descobrir o que mudou enquanto estiveste fora.
           </div>
-        )}
+        </div>
 
         <div className="info-box" style={{ marginBottom: 12 }}>
           <div className="info-label" style={{ marginBottom: 6 }}>Meteorologia real (Open-Meteo, grátis e sem chave)</div>

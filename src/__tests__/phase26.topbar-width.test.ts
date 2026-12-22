@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import css from '../index.css?raw'
 
 describe('Larguras alinhadas e Menu dentro do viewport', () => {
-  it('barra, tempo e navegação ocupam a largura total', () => {
+  it('barra, Governo e navegação ocupam a largura total', () => {
     expect(css).toContain('.topbar{width:100%;max-width:100%;align-self:stretch}')
-    expect(css).toContain('.topbar-main,.time-controls{width:100%;max-width:100%;min-width:0}')
+    expect(css).toContain('.topbar-main,.government-bar{width:100%;max-width:100%;min-width:0}')
     expect(css).toContain('.nav-tabs{width:100%;max-width:100%}')
   })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeEasterDate, getHolidayDetails } from '../engine/clock'
-import { DEFAULT_CONFIG, getEffectiveTickMs } from '../engine/config'
+import { REAL_MS_PER_SIMULATED_HOUR } from '../engine/config'
 import { ensureGovernment } from '../engine/government'
 import { stepEconomy } from '../engine/economy'
 import { addCustomResident, removeResidentById } from '../engine/lifecycle'
@@ -10,10 +10,8 @@ import { buildTimeAndWeatherLine, stepDialogues } from '../agents/dialogue'
 import { adjustRelationship, canStartRomance, decayRelationships, handleJealousyIfApplicable } from '../agents/relationships'
 
 describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vida e Extras', () => {
-  it('configura 1 hora real = 1 dia simulado por defeito e executa catch-up offline', () => {
-    expect(DEFAULT_CONFIG.timeMode).toBe('real_24x')
-    expect(getEffectiveTickMs(DEFAULT_CONFIG, 1)).toBe(150_000)
-    expect(getEffectiveTickMs({ ...DEFAULT_CONFIG, timeMode: 'real_1x' }, 1)).toBe(3_600_000)
+  it('ritmo único 1 hora real = 1 dia simulado e catch-up offline', () => {
+    expect(REAL_MS_PER_SIMULATED_HOUR).toBe(150_000)
 
     const state = createInitialWorld({}, 2026)
     const now = Date.now()
@@ -24,12 +22,14 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
     expect(away!.simulatedHours).toBe(24)
     expect(away!.simulatedDays).toBe(1)
 
-    // Se estiver em pausa, não avança durante a ausência
-    state.isPaused = true
-    state.lastRealTimestampMs = now - 3_600_000
-    const pausedTick = state.clock.totalTicks
+    // O resto dentro da hora atual fica na âncora: reabrir não perde minutos
+    state.lastRealTimestampMs = now - 75_000
+    const tickBefore = state.clock.totalTicks
     expect(applyOfflineCatchUp(state, now)).toBeNull()
-    expect(state.clock.totalTicks).toBe(pausedTick)
+    expect(state.clock.totalTicks).toBe(tickBefore)
+    expect(state.lastRealTimestampMs).toBe(now - 75_000)
+    expect(applyOfflineCatchUp(state, now + 75_000)).toBeNull()
+    expect(state.clock.totalTicks).toBe(tickBefore + 1)
   })
 
   it('mapeia códigos WMO da Open-Meteo e aplica tempo real com nascer/pôr do sol', () => {

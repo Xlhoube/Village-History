@@ -66,7 +66,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
 
       {data.length < 2 && (
         <div className="card" style={{marginBottom:14,color:'var(--text-secondary)'}}>
-          Ainda há poucos dias registados para desenhar gráficos. Avança com +1 sem ou deixa a aldeia viver — a história aparece aqui.
+          Ainda há poucos dias registados para desenhar gráficos. Deixa a aldeia viver ao ritmo real — a história aparece aqui.
         </div>
       )}
       <div className="charts-grid">

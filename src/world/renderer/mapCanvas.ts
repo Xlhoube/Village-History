@@ -178,7 +178,7 @@ export class VillageCanvasController {
         // NÃO reiniciar nem encurtar a transição em curso.
         return
       } else if (tickDelta >= 1 && Math.hypot(anchor.x - existing.x, anchor.y - existing.y) > 2.5) {
-        // Mesmo local, slot novo após +1h: desloca-se a andar (~2s), não salta
+        // Mesmo local, slot novo após o tick: desloca-se a andar (~2s), não salta
         // nem cai logo no passeio ocioso.
         this.routeTo(world, existing, id, locId, anchor, tickDelta)
       } else if (existing.transition || existing.route.length > 0) {
@@ -261,7 +261,7 @@ export class VillageCanvasController {
     for (let i = 1; i < detoured.length; i++) {
       distance += Math.hypot(detoured[i].x - detoured[i - 1].x, detoured[i].y - detoured[i - 1].y)
     }
-    // Transição cronometrada: +1h mostra corpos a deslocar-se durante ~2s.
+    // Transição cronometrada: o tick mostra corpos a deslocar-se durante ~2s.
     startTimedTransition(m, detoured.slice(1), transitionDuration(distance, tickDelta))
     if (this.reducedMotion) advanceRoute(m, 0, [], true)
   }
@@ -400,7 +400,7 @@ export class VillageCanvasController {
     }
     this.rafId = requestAnimationFrame(loop)
   }
-  /** Garante o loop a correr (ex.: +1h em pausa tem de animar as figuras). */
+  /** Garante o loop a correr (novo tick tem de animar as figuras). */
   wake(): void {
     if (this.rafId === null) { this.start(); return }
     // dt gigante após aba escondida não deve saltar a animação
@@ -458,7 +458,7 @@ export class VillageCanvasController {
 
     // Movimento contínuo entre ticks horários: rota pelos caminhos quando
     // mudam de local; depois passeio ocioso à volta da âncora (a aldeia
-    // mexe a 1x/4x em vez de ficar congelada até ao próximo tick).
+    // mexe entre ticks em vez de ficar congelada até à próxima hora).
     const sleeping = new Set(world.residents.filter((r) => r.statusIcon === 'sleeping').map((r) => r.id))
     const busPhase = this.phaseOf(this.busStartMs, now, busPhaseAt)
     if (!busPhase) this.busStartMs = null
@@ -501,7 +501,7 @@ export class VillageCanvasController {
         let wander = idleWanderTarget(anchor, hashString(id) % 997, now, this.agentIdleRadius.get(id) ?? 9)
         if (this.agentLoc.get(id) === 'praca') wander = pushOutOfFountain(wander, world.locations, TILE_SIZE)
         m.targetX = wander.x; m.targetY = wander.y
-        m.boost = 0.85 // passeio visível a 1x/4x, sem correr
+        m.boost = 0.85 // passeio visível entre ticks, sem correr
         stepMotion(m, dt, neighbours, false)
         m.boost = 1
         if (this.agentLoc.get(id) === 'praca') {

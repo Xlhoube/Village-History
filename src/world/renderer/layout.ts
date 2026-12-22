@@ -407,7 +407,7 @@ export function clampCamera(cam: Camera, viewW: number, viewH: number, mapW: num
  * anda a ritmo de passeio; saltos (+1dia/+1sem) completam em ~1,5–2,5 s
  * animados em vez de teleportar ou arrastar-se.
  */
-/** Duração (s) da deslocação animada após um salto de tempo: +1h ≈ 2s visíveis. */
+/** Duração (s) da deslocação animada após um tick horário: ≈ 2s visíveis. */
 export function transitionDuration(distancePx: number, tickDelta: number): number {
   if (tickDelta <= 0) return 0.8
   if (tickDelta === 1) return clamp(1.85 + distancePx / 1400, 1.9, 2.3)
@@ -418,7 +418,7 @@ export function transitionDuration(distancePx: number, tickDelta: number): numbe
 
 export function transitionBoost(distancePx: number, tickDelta: number): number {
   if (tickDelta <= 0 || distancePx <= 0) return 1
-  // +1h também anima (~2,6s de caminhada), não salta nem arrasta
+  // tick horário também anima (~2,6s de caminhada), não salta nem arrasta
   const targetSeconds = tickDelta >= 24 * 7 ? 1.5 : tickDelta >= 24 ? 1.9 : tickDelta > 1 ? 2.4 : 2.6
   const needed = distancePx / (targetSeconds * 78) // 78px/s ≈ cruzeiro base
   return clamp(needed, 1.15, 7)

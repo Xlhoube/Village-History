@@ -4,13 +4,10 @@ import {
   CloudLightning,
   CloudRain,
   Download,
-  FastForward,
   Home,
   Menu,
   Monitor,
   Moon,
-  Pause,
-  Play,
   Settings,
   Landmark,
   Sun,
@@ -25,15 +22,12 @@ import { useEffect, useRef, useState } from 'react'
 import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
 import { WEATHER_LABELS } from '../engine/weather'
-import type { SimSpeed, WorldState } from '../types/simulation'
+import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 
 interface TopBarProps {
   world: WorldState
-  speed: SimSpeed
-  onSpeedChange: (speed: SimSpeed) => void
-  onStepHours: (hours: number) => void
   onExport: () => void
   onOpenImport: () => void
   onOpenConfig: () => void
@@ -65,18 +59,15 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
 }
 
 /**
- * Barra superior em duas linhas com papéis claros:
+ * Barra superior com papéis claros:
  *  1. identidade da aldeia + estado (data/hora, tempo) + Menu
- *  2. controlos do tempo (velocidade e saltos) + Governo Local
- * Tudo o resto (Entrada, Música, Tema, Instalar, Exportar/Importar,
- * Definições) vive no Menu, agrupado por secções — em vez de uma
- * fila única de botões espalhados.
+ *  2. Governo Local
+ * Não há controlos de tempo: a aldeia vive sempre ao ritmo real de
+ * 1 hora real = 1 dia. Tudo o resto (Entrada, Música, Tema, Instalar,
+ * Exportar/Importar, Definições) vive no Menu, agrupado por secções.
  */
 export function TopBar({
   world,
-  speed,
-  onSpeedChange,
-  onStepHours,
   onExport,
   onOpenImport,
   onOpenConfig,
@@ -91,17 +82,10 @@ export function TopBar({
   // Relógio vivo: minutos simulados a avançar entre ticks horários.
   const [nowMs, setNowMs] = useState(() => Date.now())
   useEffect(() => {
-    if (speed === 0) return
     const id = setInterval(() => setNowMs(Date.now()), 250)
     return () => clearInterval(id)
-  }, [speed, clock.totalTicks, world.lastRealTimestampMs])
+  }, [clock.totalTicks, world.lastRealTimestampMs])
   const simClock = simulatedClockProgress(world, nowMs)
-  const timeModeLabel =
-    world.config.timeMode === 'real_24x'
-      ? '1h=1d'
-      : world.config.timeMode === 'real_1x'
-        ? '1:1'
-        : 'Teste'
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuWrapRef = useRef<HTMLDivElement>(null)
@@ -143,7 +127,7 @@ export function TopBar({
           <div className="brand-text">
             <h1 className="brand-title">{world.villageName}</h1>
             <div className="brand-subtitle">
-              Aldeia Viva · {timeModeLabel}
+              Aldeia Viva · 1h real = 1 dia
               {weather.source === 'open-meteo' ? ' · Tempo real' : ' · Simulado'}
             </div>
           </div>
@@ -258,37 +242,7 @@ export function TopBar({
         </div>
       </div>
 
-      <div className="time-controls">
-        <div className="speed-bar" role="group" aria-label="Velocidade da simulação">
-          {([0, 1, 4, 16] as SimSpeed[]).map((s) => (
-            <button
-              key={s}
-              id={`speed-btn-${s}`}
-              type="button"
-              className={`speed-btn ${speed === s ? 'active' : ''}`}
-              aria-pressed={speed === s}
-              aria-label={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
-              onClick={() => onSpeedChange(s)}
-              title={s === 0 ? 'Pausa' : `Velocidade ${s}x`}
-            >
-              {s === 0 ? <Pause size={12} /> : s === 1 ? <Play size={12} /> : <FastForward size={12} />}
-              {s === 0 ? 'Pausa' : `${s}x`}
-            </button>
-          ))}
-        </div>
-
-        <div className="step-bar" role="group" aria-label="Avançar o tempo">
-          <button id="step-1h-btn" type="button" className="step-btn" onClick={() => onStepHours(1)} title="Avançar uma hora" aria-label="Avançar uma hora">
-            +1h
-          </button>
-          <button id="step-1d-btn" type="button" className="step-btn" onClick={() => onStepHours(24)} title="Avançar um dia" aria-label="Avançar um dia">
-            +1 dia
-          </button>
-          <button id="step-1w-btn" type="button" className="step-btn" onClick={() => onStepHours(24 * 7)} title="Avançar uma semana" aria-label="Avançar uma semana">
-            +1 sem
-          </button>
-        </div>
-
+      <div className="government-bar">
         <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${world.government?.budget ?? 0} euros${world.pendingDecision ? ', pedido pendente' : ''}`}>
           <Landmark size={14} aria-hidden="true" />
           <span className="destiny-label">Governo</span>

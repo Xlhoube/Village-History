@@ -22,7 +22,7 @@ export interface VisualMotion {
   route: { x: number; y: number }[]
   /** true quando o alvo atual é um waypoint de passagem (sem abrandar) */
   throughWaypoint: boolean
-  /** Transição cronometrada (ex.: +1h): interpolação garantida em ~2s. */
+  /** Transição cronometrada (novo tick horário): interpolação garantida em ~2s. */
   transition: { points: { x: number; y: number }[]; lengths: number[]; total: number; elapsed: number; duration: number; hold: number } | null
 }
 
@@ -124,7 +124,7 @@ export function stepMotion(
  * Inicia uma deslocação cronometrada ao longo de uma polilinha. Ao contrário
  * da física de cruzeiro (que em distâncias curtas/slots novos parecia um
  * teletransporte), isto garante corpos a deslocar-se durante `duration`
- * segundos — é o que se vê quando se carrega +1h.
+ * segundos — é o que se vê quando muda a hora simulada.
  */
 export function startTimedTransition(
   m: VisualMotion,
@@ -149,7 +149,7 @@ export function startTimedTransition(
     lengths.push(len); total += len
   }
   // hold inicial: a primeira frame (e ~0,3s) fica na posição antiga —
-  // sem isto, screenshots logo após +1h pareciam teleporte.
+  // sem isto, screenshots logo após o tick pareciam teleporte.
   m.transition = { points: pts, lengths, total, elapsed: 0, duration, hold: Math.min(0.32, duration * 0.16) }
   m.route = pts.slice(1)
   const last = pts[pts.length - 1]

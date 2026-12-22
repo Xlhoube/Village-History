@@ -24,8 +24,6 @@ function makeSocialState(): WorldState {
     seed: 7,
     rngState: 7,
     config: { ...DEFAULT_CONFIG, rumorDistortionChance: 1.0 },
-    isPaused: false,
-    speed: 1,
     lastRealTimestampMs: 0,
     clock,
     weather,

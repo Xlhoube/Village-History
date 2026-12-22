@@ -2,7 +2,7 @@ import app from '../App.tsx?raw'
 import css from '../index.css?raw'
 import canvas from '../world/renderer/mapCanvas.ts?raw'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONFIG, applySpeedChange, simulatedClockProgress } from '../engine/config'
+import { simulatedClockProgress } from '../engine/config'
 import { createInitialLocations } from '../world/locations'
 import { anchorForLocation, fitCamera, routeAroundObstacles } from '../world/renderer/layout'
 import { advanceRoute, createMotion, startTimedTransition } from '../world/renderer/motion'
@@ -12,7 +12,7 @@ const { locations } = createInitialLocations()
 const loc = (id: string) => locations.find((l) => l.id === id)!
 
 describe('quarta ronda visual', () => {
-  it('+1h: primeira frame na posição antiga, depois desloca ~2s (também em pausa: transição é visual)', () => {
+  it('tick horário: primeira frame na posição antiga, depois desloca ~2s sem teletransporte', () => {
     const m = createMotion(100, 100)
     startTimedTransition(m, [{ x: 420, y: 100 }, { x: 420, y: 260 }], 2.1)
     // primeiras frames: ainda no sítio antigo (hold), sem teleporte
@@ -88,22 +88,11 @@ describe('quarta ronda visual', () => {
     expect(anchor.y).toBeGreaterThanOrEqual((mercado.y + mercado.h) * TILE + 24)
   })
 
-  it('pausar às 17:02 mantém 17:02; retomar continua dos mesmos minutos', () => {
-    const world = {
-      clock: { hour: 17 }, config: DEFAULT_CONFIG, speed: 1 as const,
-      isPaused: false, lastRealTimestampMs: 1_000_000, clockProgressFrozen: 0,
-    }
-    // 1x: 150s por hora simulada; 5s reais = 2 minutos simulados
+  it('relógio vivo mantém os minutos dentro da hora simulada', () => {
+    const world = { clock: { hour: 17 }, lastRealTimestampMs: 1_000_000 }
+    // 150s reais por hora simulada; 5s reais = 2 minutos simulados
     expect(simulatedClockProgress(world, 1_005_000).label).toBe('17:02')
-    applySpeedChange(world, 0, 1_005_000)
-    expect(world.isPaused).toBe(true)
-    expect(simulatedClockProgress(world, 1_005_000).label).toBe('17:02')
-    expect(simulatedClockProgress(world, 1_600_000).label).toBe('17:02') // não recua nem avança em pausa
-    applySpeedChange(world, 1, 1_600_000)
-    expect(simulatedClockProgress(world, 1_600_000).label).toBe('17:02')
-    expect(simulatedClockProgress(world, 1_605_000).label).toBe('17:04')
-    // mudar de ritmo também não recua
-    applySpeedChange(world, 4, 1_605_000)
-    expect(simulatedClockProgress(world, 1_605_000).label).toBe('17:04')
+    expect(simulatedClockProgress(world, 1_010_000).label).toBe('17:04')
+    expect(simulatedClockProgress(world, 1_075_000).label).toBe('17:30')
   })
 })

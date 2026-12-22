@@ -147,48 +147,11 @@ select {
   color: #7a520c;
 }
 
-.controls-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
 
-.speed-bar {
-  display: inline-flex;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--bg-elevated);
-}
 
-.speed-btn {
-  border: none;
-  background: transparent;
-  padding: 5px 9px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-weight: 600;
-  font-size: 0.78rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: background 0.15s, color 0.15s;
-}
 
-.speed-btn:not(:last-child) {
-  border-right: 1px solid var(--border);
-}
 
-.speed-btn:hover {
-  background: var(--bg-muted);
-  color: var(--text-primary);
-}
 
-.speed-btn.active {
-  background: var(--azulejo);
-  color: #fff;
-}
 
 .btn {
   display: inline-flex;
@@ -792,29 +755,14 @@ select {
     gap: 4px;
   }
 
-  .controls-group .btn {
-    padding: 4px 6px;
-  }
-
   .metric-chip {
     padding: 3px 7px;
     font-size: 0.7rem;
   }
 
-  .speed-btn {
-    padding: 4px 7px;
-    font-size: 0.72rem;
-  }
-
   .btn {
     padding: 4px 7px;
     font-size: 0.72rem;
-  }
-
-  .controls-group {
-    gap: 4px;
-    width: 100%;
-    justify-content: space-between;
   }
 
   .main-content {
@@ -852,13 +800,12 @@ select {
 .skip-link { position:absolute; left:-9999px; top:0; background:var(--azulejo); color:#fff; padding:10px 14px; z-index:100; border-radius:0 0 8px 0; font-weight:700; }
 .skip-link:focus { left:0; }
 :focus-visible { outline:3px solid var(--focus-ring); outline-offset:2px; }
-.speed-bar { overflow:visible; }
 button:disabled { opacity:.55; cursor:not-allowed; }
 .card-button { text-align:left; font:inherit; color:inherit; width:100%; cursor:pointer; }
 .card-button:hover { border-color:var(--azulejo); }
 button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .zoom-btn { width:34px; height:34px; min-width:34px; }
-.btn, .speed-btn, .nav-tab { min-height:40px; }
+.btn, .nav-tab { min-height:40px; }
 .link-btn { padding:4px 2px; }
 .input, .select { min-height:40px; }
 .cards-grid { grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr)); }
@@ -866,7 +813,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .input,.select{font-size:16px}
   .info-grid{grid-template-columns:1fr}
   .nav-tab{font-size:.74rem; min-height:44px}
-  .btn,.speed-btn{min-height:40px}
+  .btn{min-height:40px}
 }
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{transition:none !important; animation:none !important; scroll-behavior:auto !important}
@@ -896,7 +843,6 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 :root[data-theme="escuro"] .destiny-btn{color:var(--ouro); border-color:var(--border-strong)}
 :root[data-theme="escuro"] .metric-chip.holiday{color:var(--ouro); border-color:var(--border-strong)}
 :root[data-theme="escuro"] .btn.primary{color:#0e2233}
-:root[data-theme="escuro"] .speed-btn.active{color:#0e2233}
 :root[data-theme="escuro"] .theme-btn.active{color:#0e2233}
 @media (prefers-color-scheme: dark){
   :root:not([data-theme]){
@@ -921,7 +867,6 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   :root:not([data-theme]) .destiny-btn{color:var(--ouro); border-color:var(--border-strong)}
   :root:not([data-theme]) .metric-chip.holiday{color:var(--ouro); border-color:var(--border-strong)}
   :root:not([data-theme]) .btn.primary{color:#0e2233}
-  :root:not([data-theme]) .speed-btn.active{color:#0e2233}
   :root:not([data-theme]) .theme-btn.active{color:#0e2233}
 }
 /* Alternância de tema (TopBar) + grupo de visitantes (Diário) + resumo de gráfico */
@@ -1021,12 +966,11 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .install-wrap{display:inline-grid;gap:8px;justify-items:start}
 .install-help{max-width:32rem;font-size:.84rem;line-height:1.5;color:var(--text-secondary);border:1px solid var(--border);border-radius:var(--radius-lg,12px);background:var(--bg-surface);padding:10px 12px;box-shadow:var(--shadow-sm)}
 .install-help svg{vertical-align:-2px}
-.controls-group .install-wrap{position:relative}
-.controls-group .install-help{position:absolute;top:calc(100% + 8px);right:0;z-index:60;width:min(320px,86vw)}
 .landing-actions .install-btn{min-height:44px;border-radius:999px;padding:8px 16px}
 
 /* --- Barra superior redesenhada (2026-12-22) ---
-   Linha 1: identidade + estado + Menu. Linha 2: tempo + Destino.
+   Linha 1: identidade + estado + Menu. Linha 2: Governo Local.
+   Sem controlos de tempo: ritmo real único, 1 hora real = 1 dia.
    As ações secundárias vivem no Menu, agrupadas por secções. */
 .topbar{display:grid;gap:8px;padding:10px 18px}
 .topbar-main{display:flex;align-items:center;gap:12px;min-width:0}
@@ -1054,12 +998,8 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .topbar-menu .install-btn{justify-content:flex-start;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;font-size:.88rem}
 .topbar-menu .install-btn:hover{background:var(--bg-muted)}
 .topbar-menu .install-help{position:static;width:auto;box-shadow:none}
-.time-controls{display:flex;align-items:center;gap:10px}
-.speed-bar,.step-bar{display:inline-flex;border:1px solid var(--border-strong);border-radius:999px;background:var(--bg-elevated);padding:2px;gap:2px}
-.speed-btn,.step-btn{border:0;background:transparent;padding:5px 12px;min-height:36px;border-radius:999px;cursor:pointer;color:var(--text-secondary);font:inherit;font-weight:600;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
-.speed-btn:not(:last-child){border-right:0}
-.step-btn:hover{background:var(--bg-muted);color:var(--text-primary)}
-.destiny-btn{margin-left:auto;min-height:40px;padding:6px 14px;gap:7px}
+.government-bar{display:flex;align-items:center;justify-content:flex-end}
+.destiny-btn{min-height:40px;padding:6px 14px;gap:7px}
 .destiny-points{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--ouro);color:#fff;font-size:.74rem;font-weight:700}
 @media (max-width:640px){
   .topbar{padding:8px 10px;gap:7px}
@@ -1070,12 +1010,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .metric-chip{padding:3px 8px;font-size:.72rem}
   .weather-label{display:none}
   .menu-toggle{padding:6px 10px}
-  .time-controls{gap:6px}
-  .speed-bar{flex:1.25 1 0}
-  .step-bar{flex:1 1 0}
-  .speed-btn,.step-btn{flex:1 1 0;padding:5px 2px;font-size:.76rem;min-height:40px}
   .destiny-btn{flex:none;padding:6px 10px}
-  .destiny-label{display:none}
 }
 @media (max-width:380px){
   .menu-toggle-label{display:none}
@@ -1085,7 +1020,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 
 /* --- Refinamento barra/navegação mobile (2026-12-22) ---
    Uma linha principal limpa (nome completo + estado compacto + Menu
-   alinhados), tempo em duas filas largas e secções em grelha 3×3. */
+   alinhados), Governo rotulado e secções em grelha 3×3. */
 .topbar-menu .install-btn{font-size:.88rem;font-weight:600;gap:10px}
 @media (max-width:640px){
   .topbar{gap:8px;padding:8px 10px}
@@ -1102,11 +1037,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .metric-chip.holiday{display:none}
   .topbar-menu-wrap{align-self:center}
   .menu-toggle{min-height:44px;height:44px;padding:6px 11px;align-items:center}
-  .time-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"speed speed" "step destiny";gap:6px;align-items:stretch}
-  .speed-bar{grid-area:speed;display:flex}
-  .step-bar{grid-area:step;display:flex;min-width:0}
-  .speed-btn,.step-btn{flex:1 1 0;min-width:0;min-height:44px;padding:6px 4px;font-size:.8rem}
-  .destiny-btn{grid-area:destiny;margin-left:0;min-height:44px;padding:6px 12px;white-space:nowrap}
+  .destiny-btn{min-height:44px;padding:6px 12px;white-space:nowrap}
   .destiny-label{display:inline}
   .nav-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px;overflow:visible}
   .nav-tab{flex:none;width:100%;min-width:0;min-height:48px;margin:0;padding:6px 2px;flex-direction:column;justify-content:center;gap:2px;font-size:.74rem;line-height:1.1;text-align:center}
@@ -1122,12 +1053,12 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 }
 
 /* --- Larguras alinhadas + Menu dentro do viewport (2026-12-22) ---
-   A barra superior e os controlos do tempo ocupam a largura total,
-   como a navegação e o mapa; o Menu ancora à barra (não ao botão),
-   por isso nunca transborda/corta à esquerda em móvel. */
+   A barra superior ocupa a largura total, como a navegação e o mapa;
+   o Menu ancora à barra (não ao botão), por isso nunca
+   transborda/corta à esquerda em móvel. */
 .app-shell{width:100%;max-width:100%}
 .topbar{width:100%;max-width:100%;align-self:stretch}
-.topbar-main,.time-controls{width:100%;max-width:100%;min-width:0}
+.topbar-main,.government-bar{width:100%;max-width:100%;min-width:0}
 .nav-tabs{width:100%;max-width:100%}
 @media (max-width:640px){
   .topbar{position:relative}
@@ -1138,7 +1069,6 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .status-strip .metric-chip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .topbar-menu-wrap{position:static}
   .topbar-menu{left:10px;right:10px;width:auto;max-width:calc(100vw - 20px)}
-  .time-controls{width:100%}
 }
 
 /* --- Layout desktop / janela larga (2026-12-22) ---
@@ -1146,21 +1076,18 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
    empilhado: barra numa linha, navegação horizontal, grelhas
    multi-coluna e mapa maior. Abaixo disso nada muda. */
 @media (min-width:1024px){
-  /* Barra superior numa só linha: identidade, estado, tempo, Destino, Menu.
-     topbar-main/time-controls viram display:contents para os filhos
+  /* Barra superior numa só linha: identidade, estado, Governo, Menu.
+     topbar-main/government-bar viram display:contents para os filhos
      poderem ser ordenados numa única fila flex. */
   .topbar{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;padding:8px 20px}
-  .topbar-main,.time-controls{display:contents}
+  .topbar-main,.government-bar{display:contents}
   .brand-group{order:1;flex:none;min-width:0}
   .brand-subtitle{display:none}
   .brand-title{font-size:1.12rem}
   .status-strip{order:2;margin-left:0;flex-wrap:nowrap;justify-content:flex-start;min-width:0;overflow:hidden}
   .status-strip .metric-chip{flex:none;white-space:nowrap}
-  .speed-bar{order:3;flex:none}
-  .step-bar{order:4;flex:none}
-  .speed-btn,.step-btn{padding:5px 9px;font-size:.78rem}
-  .destiny-btn{order:5;flex:none;margin-left:0}
-  .topbar-menu-wrap{order:6;flex:none;margin-left:auto;position:relative}
+  .destiny-btn{order:3;flex:none;margin-left:0}
+  .topbar-menu-wrap{order:4;flex:none;margin-left:auto;position:relative}
   .topbar-menu{left:auto;right:0;width:340px;max-width:calc(100vw - 24px)}
   /* Navegação numa linha horizontal (sem grelha 3x3 do mobile) */
   .nav-tabs{display:flex;flex-direction:row;flex-wrap:nowrap;overflow:visible;padding:0 20px;gap:2px}
@@ -1189,7 +1116,6 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .weather-label{display:none}
   .brand-mark{display:none}
   .metric-chip{padding:4px 8px;font-size:.76rem}
-  .speed-btn,.step-btn{padding:5px 7px}
   .menu-toggle{padding:6px 10px}
 }
 @media (min-width:1440px){

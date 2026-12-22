@@ -16,9 +16,6 @@ export type WeatherCondition =
   | 'onda_calor'
   | 'onda_frio'
 
-/** Modo de progressão temporal da simulação */
-export type TimeMode = 'real_24x' | 'real_1x' | 'custom'
-
 /** Localização geográfica para a meteorologia real (Open-Meteo) */
 export interface WeatherLocation {
   name: string
@@ -582,10 +579,6 @@ export interface StatsSnapshot {
 export interface SimulationConfig {
   /** Número inicial de residentes ao reiniciar (12 a 16+) */
   initialResidentCount: number
-  /** Modo de tempo: real_24x (1h real = 1 dia), real_1x (tempo real), custom (teste/personalizado) */
-  timeMode: TimeMode
-  /** Intervalo base em ms para 1 tick no modo custom a velocidade 1x */
-  tickIntervalMs: number
   /** Multiplicador da probabilidade de nascimento */
   birthRateMultiplier: number
   /** Multiplicador da probabilidade de mortalidade natural */
@@ -612,9 +605,6 @@ export interface SimulationConfig {
   touristsEnabled: boolean
 }
 
-/** Velocidades suportadas */
-export type SimSpeed = 0 | 1 | 4 | 16
-
 /** Dados para adicionar um residente manualmente */
 export interface NewResidentInput {
   firstName: string
@@ -636,13 +626,12 @@ export interface WorldState {
   seed: number
   rngState: number
   config: SimulationConfig
-  /** Estado persistido de pausa e velocidade */
-  isPaused: boolean
-  speed: SimSpeed
-  /** Último instante real (ms) processado para catch-up offline */
+  /**
+   * Âncora real (ms) do início da hora simulada atual. O ritmo é único
+   * (1 hora real = 1 dia na aldeia); esta âncora alimenta o relógio vivo
+   * e o catch-up enquanto a aldeia esteve fechada.
+   */
   lastRealTimestampMs: number
-  /** Progresso (0..1) dentro da hora simulada, congelado em pausa */
-  clockProgressFrozen?: number
   clock: SimClock
   weather: WeatherState
   mapWidth: number

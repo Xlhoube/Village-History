@@ -4,21 +4,23 @@ import type {
   AwaySummary,
   NewResidentInput,
   PhotoSnapshot,
-  SimSpeed,
   SimulationConfig,
   WorldState,
 } from '../types/simulation'
-import { MAX_PHOTOS, applySpeedChange, clockProgressAt, preserveStepProgress } from './config'
+import {
+  MAX_PHOTOS,
+  normalizeLegacyTimeState,
+  normalizeSimulationConfig,
+  REAL_MS_PER_SIMULATED_HOUR,
+} from './config'
 import { resolveDecision } from './decisions'
 import { setTaxRate } from './government'
 import { addCustomResident, removeResidentById } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
-import { applyOfflineCatchUp, createInitialWorld, stepTick, stepTicks } from './simulation'
+import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
 
 export type WorkerIncomingMessage =
   | { type: 'INIT'; state: WorldState | null; config?: Partial<SimulationConfig>; seed?: number }
-  | { type: 'SET_SPEED'; speed: SimSpeed }
-  | { type: 'STEP_HOURS'; hours: number }
   | { type: 'RESET'; config?: Partial<SimulationConfig>; seed?: number; villageName?: string }
   | { type: 'IMPORT'; state: WorldState }
   | { type: 'UPDATE_CONFIG'; config: Partial<SimulationConfig> }
@@ -32,42 +34,50 @@ export type WorkerIncomingMessage =
   | { type: 'SET_TAX_RATE'; rate: number }
 
 let world: WorldState | null = null
-let timerId: ReturnType<typeof setInterval> | null = null
+let timerId: ReturnType<typeof setTimeout> | null = null
 
 function emitState(awaySummary?: AwaySummary | null, toast?: string): void {
   if (!world) return
   self.postMessage({ type: 'STATE', state: world, awaySummary: awaySummary ?? null, toast })
 }
 
+/**
+ * Temporizador do ritmo único (150s reais por hora simulada). Se o
+ * aparelho dormir ou o worker ficar suspenso, ao acordar avança de uma
+ * vez as horas devidas — a aldeia não fica atrasada em relação ao
+ * tempo real.
+ */
 function restartTimer(): void {
   if (timerId !== null) {
-    clearInterval(timerId)
-    clearTimeout(timerId as unknown as ReturnType<typeof setTimeout>)
+    clearTimeout(timerId)
     timerId = null
   }
-  if (!world || world.isPaused || world.speed === 0) return
-
-  const speed = world.speed
-  const tickMs =
-    world.config.timeMode === 'real_24x'
-      ? Math.max(120, Math.floor(150_000 / speed))
-      : world.config.timeMode === 'real_1x'
-        ? Math.max(250, Math.floor(3_600_000 / speed))
-        : Math.max(80, Math.floor(world.config.tickIntervalMs / speed))
-
-  const tick = () => {
-    if (!world || world.isPaused) return
-    stepTick(world)
-    world.clockProgressFrozen = 0
-    world.lastRealTimestampMs = Date.now()
-    emitState()
+  if (!world) return
+  const schedule = () => {
+    if (!world) return
+    const elapsed = Date.now() - world.lastRealTimestampMs
+    const remaining = elapsed >= REAL_MS_PER_SIMULATED_HOUR
+      ? 60
+      : Math.min(REAL_MS_PER_SIMULATED_HOUR, Math.max(60, REAL_MS_PER_SIMULATED_HOUR - elapsed))
+    timerId = setTimeout(run, remaining)
   }
-  // Retomar a meio da hora: primeiro tick ao fim do resto, não uma hora cheia.
-  const remaining = Math.max(60, Math.floor(tickMs * (1 - clockProgressAt(world, Date.now()))))
-  timerId = setTimeout(() => {
-    tick()
-    timerId = setInterval(tick, tickMs)
-  }, remaining) as unknown as ReturnType<typeof setInterval>
+  const run = () => {
+    if (!world) return
+    const now = Date.now()
+    const elapsed = now - world.lastRealTimestampMs
+    const due = Math.floor(elapsed / REAL_MS_PER_SIMULATED_HOUR)
+    if (due >= 1) {
+      const maxTicks = 24 * 365
+      const ticks = Math.min(maxTicks, due)
+      stepTicks(world, ticks)
+      world.lastRealTimestampMs = due > maxTicks
+        ? now - (elapsed % REAL_MS_PER_SIMULATED_HOUR)
+        : world.lastRealTimestampMs + ticks * REAL_MS_PER_SIMULATED_HOUR
+      emitState()
+    }
+    schedule()
+  }
+  schedule()
 }
 
 self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
@@ -75,40 +85,36 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
   switch (msg.type) {
     case 'INIT': {
       world = msg.state ?? createInitialWorld(msg.config, msg.seed, new Date())
+      // Catch-up ao ritmo único; a âncora guarda o resto dentro da hora
+      // atual, por isso não se repõe para «agora» (perdia minutos).
       const away = msg.state ? applyOfflineCatchUp(world, Date.now()) : null
-      world.lastRealTimestampMs = Date.now()
       emitState(away)
       restartTimer()
       break
     }
-    case 'SET_SPEED':
-      if (!world) return
-      applySpeedChange(world, msg.speed, Date.now())
-      restartTimer()
-      emitState()
-      break
-    case 'STEP_HOURS':
-      if (!world) return
-      const restoreProgress = preserveStepProgress(world, Date.now())
-      stepTicks(world, msg.hours)
-      restoreProgress()
-      emitState()
-      break
     case 'RESET':
       world = createInitialWorld(msg.config, msg.seed ?? Date.now(), new Date(), msg.villageName)
       emitState()
       restartTimer()
       break
-    case 'IMPORT':
+    case 'IMPORT': {
       world = msg.state
-      world.lastRealTimestampMs = Date.now()
+      normalizeLegacyTimeState(world, Date.now())
+      world.config = normalizeSimulationConfig(world.config)
+      // Importar retoma o instantâneo: só se mantém a âncora se ainda
+      // estiver dentro da hora simulada atual (preserva os minutos).
+      const now = Date.now()
+      const elapsed = now - world.lastRealTimestampMs
+      if (elapsed < 0 || elapsed >= REAL_MS_PER_SIMULATED_HOUR) {
+        world.lastRealTimestampMs = now
+      }
       emitState()
       restartTimer()
       break
+    }
     case 'UPDATE_CONFIG':
       if (!world) return
-      world.config = { ...world.config, ...msg.config }
-      world.lastRealTimestampMs = Date.now()
+      world.config = normalizeSimulationConfig({ ...world.config, ...msg.config })
       restartTimer()
       emitState()
       break

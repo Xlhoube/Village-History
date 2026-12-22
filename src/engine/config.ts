@@ -1,7 +1,7 @@
 // Parâmetros globais afináveis da simulação "Aldeia Viva" (v2)
 // Altere estes valores aqui ou através do painel de Definições na interface.
 
-import type { SimSpeed, SimulationConfig } from '../types/simulation'
+import type { SimulationConfig } from '../types/simulation'
 
 /** Nome por omissão da aldeia (editável nas Definições) */
 export const DEFAULT_VILLAGE_NAME = 'Valadares'
@@ -9,15 +9,6 @@ export const DEFAULT_VILLAGE_NAME = 'Valadares'
 export const DEFAULT_CONFIG: SimulationConfig = {
   /** Número inicial de residentes (entre 12 e 16 por omissão) */
   initialResidentCount: 14,
-  /**
-   * Modo de tempo por defeito:
-   * - 'real_24x': 1 hora real = 1 dia simulado (150 000 ms por hora simulada)
-   * - 'real_1x': tempo real 1:1 (3 600 000 ms por hora simulada)
-   * - 'custom': usa tickIntervalMs (ótimo para teste rápido)
-   */
-  timeMode: 'real_24x',
-  /** Duração de 1 hora simulada no modo 'custom' à velocidade 1x */
-  tickIntervalMs: 1800,
   /** Multiplicador de fertilidade para casais casados/estáveis */
   birthRateMultiplier: 1.0,
   /** Multiplicador da mortalidade natural em idades avançadas */
@@ -48,17 +39,68 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   touristsEnabled: true,
 }
 
-/** Calcula o intervalo real em milissegundos para avançar 1 hora simulada */
-export function getEffectiveTickMs(config: SimulationConfig, speed: SimSpeed): number | null {
-  if (speed === 0) return null
-  if (config.timeMode === 'real_24x') {
-    // 1 hora real (3 600 000 ms) = 24 horas simuladas -> 150 000 ms por tick a 1x
-    return Math.max(120, Math.floor(150_000 / speed))
+/**
+ * Ritmo único e imutável da aldeia: 1 hora real = 1 dia simulado.
+ * Cada tick (1 hora simulada) dura 150 segundos reais; não há pausa,
+ * velocidades nem saltos de tempo na interface.
+ */
+export const REAL_MS_PER_SIMULATED_HOUR = 150_000
+
+type LegacySimulationConfig = Partial<SimulationConfig> & {
+  timeMode?: unknown
+  tickIntervalMs?: unknown
+}
+
+/**
+ * Normaliza uma config vinda de um save antigo ou das Definições,
+ * removendo os campos obsoletos de modo/velocidade de tempo sem tocar
+ * nos restantes parâmetros da aldeia.
+ */
+export function normalizeSimulationConfig(
+  config: LegacySimulationConfig = {},
+): SimulationConfig {
+  const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, ...rest } = config
+  return {
+    ...DEFAULT_CONFIG,
+    ...rest,
+    weatherLocation: config.weatherLocation
+      ? { ...config.weatherLocation }
+      : { ...DEFAULT_CONFIG.weatherLocation },
   }
-  if (config.timeMode === 'real_1x') {
-    return Math.max(250, Math.floor(3_600_000 / speed))
+}
+
+type LegacyTimeState = {
+  lastRealTimestampMs: number
+  isPaused?: unknown
+  speed?: unknown
+  clockProgressFrozen?: unknown
+}
+
+/**
+ * Retira pausa/velocidade de um save antigo sem perder progresso.
+ * Se a aldeia estava pausada, o relógio retoma dos minutos em que ficou
+ * (sem catch-up retroativo pelo tempo em pausa); se estava a correr, a
+ * âncora real mantém-se para o catch-up converter a ausência ao ritmo
+ * único de 1 hora real = 1 dia simulado.
+ */
+export function normalizeLegacyTimeState<T extends { lastRealTimestampMs: number }>(
+  world: T,
+  nowMs = Date.now(),
+): T {
+  const legacy = world as T & LegacyTimeState
+  const wasPaused = legacy.isPaused === true || legacy.speed === 0
+  if (wasPaused) {
+    const frozen = typeof legacy.clockProgressFrozen === 'number'
+      ? Math.min(0.999, Math.max(0, legacy.clockProgressFrozen))
+      : 0
+    world.lastRealTimestampMs = nowMs - Math.round(frozen * REAL_MS_PER_SIMULATED_HOUR)
+  } else if (!Number.isFinite(world.lastRealTimestampMs) || world.lastRealTimestampMs <= 0) {
+    world.lastRealTimestampMs = nowMs
   }
-  return Math.max(80, Math.floor(config.tickIntervalMs / speed))
+  delete legacy.isPaused
+  delete legacy.speed
+  delete legacy.clockProgressFrozen
+  return world
 }
 
 /** Versão do esquema de persistência JSON/IndexedDB */
@@ -82,64 +124,22 @@ export const MAP_HEIGHT = 42
 
 /**
  * Minuto simulado dentro da hora atual, a partir do tempo real decorrido
- * desde o último tick. A 1x (1h real = 1 dia), cada minuto simulado são
- * 2,5s reais — o relógio mexe visivelmente sem mudar o ritmo base.
+ * desde o último tick. Cada minuto simulado são 2,5s reais — o relógio
+ * mexe visivelmente ao ritmo único de 1 hora real = 1 dia na aldeia.
  */
 type ClockWorld = {
-  clock: { hour: number }; config: SimulationConfig; speed: SimSpeed
-  isPaused: boolean; lastRealTimestampMs: number; clockProgressFrozen?: number
+  clock: { hour: number }
+  lastRealTimestampMs: number
 }
 
-/** Progresso atual (0..1) dentro da hora simulada; em pausa, o congelado. */
+/** Progresso atual (0..1) dentro da hora simulada. */
 export function clockProgressAt(world: ClockWorld, nowMs: number): number {
-  if (world.isPaused || world.speed === 0) {
-    return Math.min(0.999, Math.max(0, world.clockProgressFrozen ?? 0))
-  }
-  const tickMs = getEffectiveTickMs(world.config, world.speed)
-  if (!tickMs || world.lastRealTimestampMs <= 0) return 0
-  const elapsed = Math.min(Math.max(0, nowMs - world.lastRealTimestampMs), tickMs - 1)
-  return elapsed / tickMs
-}
-
-/**
- * Muda velocidade/pausa sem o relógio recuar: congela os minutos ao pausar
- * (17:02 continua 17:02) e retoma do mesmo ponto ao despausar/mudar ritmo.
- */
-export function applySpeedChange(
-  world: ClockWorld & { speed: SimSpeed; isPaused: boolean },
-  nextSpeed: SimSpeed,
-  nowMs: number,
-): void {
-  const progress = clockProgressAt(world, nowMs)
-  world.speed = nextSpeed
-  world.isPaused = nextSpeed === 0
-  if (world.isPaused) {
-    world.clockProgressFrozen = progress
-    world.lastRealTimestampMs = nowMs
-  } else {
-    const tickMs = getEffectiveTickMs(world.config, nextSpeed) ?? 0
-    world.lastRealTimestampMs = nowMs - Math.round(progress * tickMs)
-    world.clockProgressFrozen = 0
-  }
-}
-
-/**
- * Preserva os minutos ao saltar horas (+1h a 20:22 chega a 21:22, não
- * 21:00): guarda o progresso antes do salto e repõe-no depois, em pausa
- * (congelado) ou a correr (ancorado no tempo real).
- */
-export function preserveStepProgress(world: ClockWorld, nowMs: number): () => void {
-  const progress = clockProgressAt(world, nowMs)
-  return () => {
-    if (world.isPaused || world.speed === 0) {
-      world.clockProgressFrozen = progress
-      world.lastRealTimestampMs = nowMs
-    } else {
-      const tickMs = getEffectiveTickMs(world.config, world.speed) ?? 0
-      world.lastRealTimestampMs = nowMs - Math.round(progress * tickMs)
-      world.clockProgressFrozen = 0
-    }
-  }
+  if (!Number.isFinite(world.lastRealTimestampMs) || world.lastRealTimestampMs <= 0) return 0
+  const elapsed = Math.min(
+    Math.max(0, nowMs - world.lastRealTimestampMs),
+    REAL_MS_PER_SIMULATED_HOUR - 1,
+  )
+  return elapsed / REAL_MS_PER_SIMULATED_HOUR
 }
 
 export function simulatedClockProgress(

@@ -122,7 +122,7 @@ describe('câmara', () => {
 
 describe('movimento e transições', () => {
   it('tick normal sem boost; salto de dia/semana acelera para ~2s', () => {
-    expect(transitionBoost(600, 1)).toBeGreaterThan(1) // +1h anima a caminhada
+    expect(transitionBoost(600, 1)).toBeGreaterThan(1) // tick horário anima a caminhada
     expect(transitionBoost(600, 0)).toBe(1)
     const day = transitionBoost(600, 24)
     expect(day).toBeGreaterThan(2)

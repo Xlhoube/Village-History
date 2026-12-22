@@ -32,7 +32,6 @@ import type {
   AwaySummary,
   NewResidentInput,
   PhotoSnapshot,
-  SimSpeed,
   SimulationConfig,
   WorldState,
 } from './types/simulation'
@@ -221,7 +220,7 @@ export function App() {
             specialEventsFrom(fresh, readNotificationPrefs()), nextWorld.villageName)
         }
       }
-      // Autosave com debounce (velocidades altas não escrevem MBs por tick);
+      // Autosave com debounce (não escrever MBs a cada tick horário);
       // flush síncrono em beforeunload/visibilitychange continua a garantir.
       if (Date.now() - lastSaveRef.current > 8000) {
         lastSaveRef.current = Date.now()
@@ -310,14 +309,6 @@ export function App() {
       if (res?.lines?.length) setAiLines(prev => ({ ...prev, [d.id]: `🤖 ${res.lines.map(l => `${l.speaker}: ${l.text}`).join(' · ')}` }))
     }).catch(() => {})
   }, [world?.activeDialogues[0]?.id])
-
-  const handleSpeedChange = (nextSpeed: SimSpeed) => {
-    bridgeRef.current?.setSpeed(nextSpeed)
-  }
-
-  const handleStepHours = (hours: number) => {
-    bridgeRef.current?.stepHours(hours)
-  }
 
   const scrollInspectorIntoView = () => {
     if (window.innerWidth <= 980) {
@@ -516,7 +507,6 @@ export function App() {
     )
   }
 
-  const currentSpeed: SimSpeed = world.isPaused ? 0 : world.speed
   const selectedResident = selectedResidentId
     ? world.residents.find((r) => r.id === selectedResidentId) ?? null
     : null
@@ -529,9 +519,6 @@ export function App() {
       <a className="skip-link" href="#conteudo">Saltar para o conteúdo</a>
       <TopBar
         world={world}
-        speed={currentSpeed}
-        onSpeedChange={handleSpeedChange}
-        onStepHours={handleStepHours}
         onExport={handleExport}
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
@@ -591,8 +578,8 @@ export function App() {
             <div>
               <strong>Bem-vindo à {world.villageName}!</strong> Esta aldeia vive sozinha ao ritmo real de{' '}
               <strong>1 hora real = 1 dia na aldeia</strong> (mesmo com a página fechada — tudo fica guardado).
-              Clique em qualquer morador ou edifício para observar relações, memórias e economia; use{' '}
-              <strong>+1 dia / +1 sem</strong> para experimentar mais depressa.
+              Não há pausa nem acelerar: volta mais tarde e vê o que mudou. Clique em qualquer morador ou
+              edifício para observar relações, memórias e economia.
             </div>
             <button type="button" className="btn primary" onClick={dismissOnboarding}>Percebi</button>
           </div>
@@ -622,8 +609,6 @@ export function App() {
               }}
               onStopFollow={() => setFollowResidentId(null)}
               onCapturePhoto={handleCapturePhoto}
-              speed={currentSpeed}
-              onSpeedChange={handleSpeedChange}
             />
 
             {selectedResident ? (

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import css from '../index.css?raw'
 
 describe('Layout desktop (>=1024px)', () => {
-  it('barra superior numa linha com ordem identidade/estado/tempo/destino/menu', () => {
+  it('barra superior numa linha com ordem identidade/estado/Governo/menu', () => {
     expect(css).toContain('@media (min-width:1024px)')
-    expect(css).toContain('.topbar-main,.time-controls{display:contents}')
+    expect(css).toContain('.topbar-main,.government-bar{display:contents}')
     expect(css).toContain('.brand-group{order:1')
     expect(css).toContain('.status-strip{order:2')
-    expect(css).toContain('.speed-bar{order:3')
-    expect(css).toContain('.destiny-btn{order:5')
-    expect(css).toContain('.topbar-menu-wrap{order:6')
+    expect(css).toContain('.destiny-btn{order:3')
+    expect(css).toContain('.topbar-menu-wrap{order:4')
+    expect(css).not.toContain('.speed-bar')
   })
   it('navegação horizontal e menu nunca cortado', () => {
     expect(css).toContain('.nav-tabs{display:flex;flex-direction:row;flex-wrap:nowrap')

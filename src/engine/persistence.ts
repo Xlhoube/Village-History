@@ -2,7 +2,7 @@
 
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
-import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, WORLD_SCHEMA_VERSION } from './config'
+import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, normalizeLegacyTimeState, normalizeSimulationConfig, WORLD_SCHEMA_VERSION } from './config'
 import { createInitialLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
@@ -50,8 +50,8 @@ export function isValidWorldState(data: unknown): data is WorldState {
 export function migrateWorldState(raw: WorldState): WorldState {
   const now = Date.now()
   const config = {
-    ...DEFAULT_CONFIG,
-    ...raw.config,
+    // Remove modo/velocidade de tempo de saves antigos: o ritmo é único.
+    ...normalizeSimulationConfig(raw.config),
     // Probabilidade de doença antiga (0.0012/h) fazia cada adulto adoecer ~9x/ano
     illnessProbability: (raw.config?.illnessProbability ?? 0) > 0.0006
       ? DEFAULT_CONFIG.illnessProbability
@@ -123,10 +123,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     clock,
     weather,
     residents,
-    isPaused: raw.isPaused ?? false,
-    speed: raw.speed ?? 1,
     lastRealTimestampMs: raw.lastRealTimestampMs ?? now,
-    clockProgressFrozen: typeof raw.clockProgressFrozen === 'number' ? raw.clockProgressFrozen : 0,
     dailySummaries: Array.isArray(raw.dailySummaries) ? raw.dailySummaries : [],
     newspapers: Array.isArray(raw.newspapers) ? raw.newspapers : [],
     // Fotos sólidas/em branco de capturas antes do render são removidas do álbum.
@@ -162,6 +159,9 @@ export function migrateWorldState(raw: WorldState): WorldState {
   }
   // Funcionalidades novas em saves antigos: preencher já, sem esperar
   // pela próxima segunda-feira / próximo dia / próximo marco.
+  // Pausa/velocidade antigas saem do save; se estava pausada, retoma
+  // dos minutos congelados sem catch-up retroativo nem perda de progresso.
+  normalizeLegacyTimeState(migrated, now)
   ensureReflections(migrated)
   ensureWallPosts(migrated)
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta

@@ -1,8 +1,9 @@
-import { AlertTriangle, Crosshair, Maximize, Maximize2, Menu, Minimize, Pause, Play, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { AlertTriangle, Crosshair, Maximize, Maximize2, Menu, Minimize, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { PhotoSnapshot, SimSpeed, WorldState } from '../types/simulation'
+import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import '../fullscreen.css'
 import { WEATHER_LABELS } from '../engine/weather'
+import { simulatedClockProgress } from '../engine/config'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
 
 interface VillageMapProps {
@@ -15,8 +16,6 @@ interface VillageMapProps {
   onSelectLocation: (id: string) => void
   onStopFollow: () => void
   onCapturePhoto: (photo: PhotoSnapshot) => void
-  speed?: SimSpeed
-  onSpeedChange?: (speed: SimSpeed) => void
 }
 
 export function VillageMap({
@@ -29,8 +28,6 @@ export function VillageMap({
   onSelectLocation,
   onStopFollow,
   onCapturePhoto,
-  speed = 1,
-  onSpeedChange,
 }: VillageMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -49,12 +46,15 @@ export function VillageMap({
   // Em ecrã total a aldeia preenche o ecrã (cover); Centrar alterna
   // entre preencher e ver a aldeia inteira.
   const [fsFitAll, setFsFitAll] = useState(false)
+  // Relógio vivo na barra de ecrã inteiro (minutos a avançar entre ticks).
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const fullscreenRef = useRef(false)
   const fsFitAllRef = useRef(false)
   fullscreenRef.current = fullscreen
   fsFitAllRef.current = fsFitAll
 
   const enterFullscreen = async () => {
+    setNowMs(Date.now())
     setFsFitAll(false)
     setFullscreen(true)
     try {
@@ -151,7 +151,7 @@ export function VillageMap({
 
   useEffect(() => {
     controllerRef.current?.setWorld(world)
-    controllerRef.current?.wake() // +1h em pausa também anima
+    controllerRef.current?.wake() // novo tick horário anima as deslocações
     // Capturar automaticamente uma "Foto do Dia" leve (máx 1 por dia simulado)
     const dateKey = `${world.clock.year}-${String(world.clock.month).padStart(2, '0')}-${String(world.clock.day).padStart(2, '0')}`
     if (
@@ -232,6 +232,13 @@ export function VillageMap({
     controllerRef.current.fitToViewport(rect.width, rect.height, true)
   }
 
+  useEffect(() => {
+    if (!fullscreen) return
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [fullscreen])
+  const simClock = simulatedClockProgress(world, nowMs)
+
   const livingCount = world.residents.filter((r) => r.alive && !r.emigrated).length
   const openServices = world.services.filter((s) => s.isOpen && !s.permanentlyClosed).length
   const followed = followResidentId ? world.residents.find((r) => r.id === followResidentId) : null
@@ -300,22 +307,9 @@ export function VillageMap({
             <span className="map-fs-title">{world.villageName}</span>
             <span className="map-fs-clock">
               <span className="map-fs-date">{String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}{' · '}</span>
-              {String(world.clock.hour).padStart(2, '0')}:00
+              {simClock.label}
             </span>
             <span className="map-fs-spacer" />
-            {onSpeedChange && (
-              <>
-                <button type="button" className="map-fs-btn" aria-pressed={speed === 0}
-                  aria-label={speed === 0 ? 'Retomar' : 'Pausa'} title={speed === 0 ? 'Retomar' : 'Pausa'}
-                  onClick={() => onSpeedChange(speed === 0 ? 1 : 0)}>
-                  {speed === 0 ? <Play size={14} /> : <Pause size={14} />}
-                </button>
-                {([1, 4, 16] as SimSpeed[]).map((v) => (
-                  <button key={v} type="button" className="map-fs-btn" aria-pressed={speed === v}
-                    aria-label={`Velocidade ${v}x`} onClick={() => onSpeedChange(v)}>{v}x</button>
-                ))}
-              </>
-            )}
             <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Menu">
               <Menu size={14} /> Menu
             </button>

@@ -76,7 +76,7 @@ export function specialEventsFrom(entries: DiaryEntry[], prefs: NotificationPref
 export interface NotificationPayload { title: string; body: string; tag: string }
 
 /* Anti-spam: no máximo MAX_PER_WINDOW notificações por janela; lotes com
-   mais de GROUP_THRESHOLD eventos (ex.: catch-up após ausência, 16x)
+   mais de GROUP_THRESHOLD eventos (ex.: catch-up após ausência)
    viram uma única notificação-resumo. */
 export const MAX_PER_WINDOW = 4
 export const WINDOW_MS = 15 * 60 * 1000
@@ -145,7 +145,7 @@ async function showOne(payload: NotificationPayload): Promise<void> {
   try { new Notification(payload.title, options) } catch { /* sem permissão/suporte */ }
 }
 
-/** Agrupa eventos que chegam em rajada (ticks a 16x) numa janela curta. */
+/** Agrupa eventos que chegam em rajada (catch-up) numa janela curta. */
 export class SpecialEventNotifier {
   private queue: SpecialEvent[] = []
   private timer: ReturnType<typeof setTimeout> | null = null

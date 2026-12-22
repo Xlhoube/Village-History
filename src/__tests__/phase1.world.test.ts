@@ -55,8 +55,6 @@ describe('Fase 1 — Mundo, Relógio, Calendário e Meteorologia', () => {
       seed: 42,
       rngState: 42,
       config: DEFAULT_CONFIG,
-      isPaused: false,
-      speed: 1,
       lastRealTimestampMs: 0,
       clock,
       weather,

@@ -23,7 +23,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
         <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
         <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
         <p style={{ margin: 0, fontSize: '0.86rem' }}>
-          A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira (ou clique em <strong>+1 sem</strong> para ver já uma edição!).
+          A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira — ao ritmo real da aldeia, é uma questão de horas.
         </p>
       </div></div>
     )

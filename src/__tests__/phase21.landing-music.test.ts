@@ -4,7 +4,7 @@ import landing from '../components/LandingPage.tsx?raw'
 import canvas from '../world/renderer/mapCanvas.ts?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONFIG, preserveStepProgress, simulatedClockProgress } from '../engine/config'
+import { simulatedClockProgress } from '../engine/config'
 import {
   chordForDegree, dayPartForHour, degreeToMidi, musicProfileFor,
   nextChordDegree, nextMelodyDegree, parseMusicPrefs,
@@ -18,26 +18,13 @@ function seeded(seed: number) {
 }
 
 describe('correções da verificação ao vivo', () => {
-  it('+1h preserva minutos: 20:22 → 21:22 (pausa e a correr)', () => {
-    const base = {
-      clock: { hour: 20 }, config: DEFAULT_CONFIG, speed: 0 as const,
-      isPaused: true, lastRealTimestampMs: 1_000_000, clockProgressFrozen: 22 / 60,
-    }
-    const restore = preserveStepProgress(base, 2_000_000)
-    base.clock.hour = 21
-    restore()
-    expect(simulatedClockProgress(base, 2_000_000).label).toBe('21:22')
-
-    const running = {
-      clock: { hour: 20 }, config: DEFAULT_CONFIG, speed: 1 as const,
-      isPaused: false, lastRealTimestampMs: 1_000_000, clockProgressFrozen: 0,
-    }
-    // 22 min simulados a 1x = 22*2500ms reais decorridos
-    const now = 1_000_000 + 22 * 2500
-    const restore2 = preserveStepProgress(running, now)
-    running.clock.hour = 21
-    restore2()
-    expect(simulatedClockProgress(running, now).label).toBe('21:22')
+  it('tick horário preserva a âncora: minutos contam desde o início da hora', () => {
+    const world = { clock: { hour: 20 }, lastRealTimestampMs: 1_000_000 }
+    // 22 min simulados = 22*2500ms reais decorridos
+    expect(simulatedClockProgress(world, 1_000_000 + 22 * 2500).label).toBe('20:22')
+    world.clock.hour = 21
+    world.lastRealTimestampMs += 150_000
+    expect(simulatedClockProgress(world, 1_000_000 + 150_000 + 22 * 2500).label).toBe('21:22')
   })
 
   it('noite: toda a gente em casa a dormir, sem diálogos de rua', () => {
@@ -56,7 +43,7 @@ describe('correções da verificação ao vivo', () => {
     expect(canvas).toContain("world.clock.hour >= 22 || world.clock.hour < 6")
   })
 
-  it('+1h em pausa acorda o loop de animação; zoom compacto; sem faixa azul', () => {
+  it('novo tick acorda o loop de animação; zoom compacto; sem faixa azul', () => {
     expect(villageMap).toContain('controllerRef.current?.wake()')
     expect(canvas).toContain('wake(): void')
     expect(css).toContain('.zoom-btn { width:34px')

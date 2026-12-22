@@ -49,7 +49,7 @@ describe('notificações de eventos especiais', () => {
     expect(payloads[0].tag).not.toBe(payloads[1].tag)
   })
 
-  it('rajada (catch-up/16x) agrupa num resumo único', () => {
+  it('rajada (catch-up) agrupa num resumo único', () => {
     const many = Array.from({ length: 9 }, (_, i) => ev(i % 2 ? 'nascimento' : 'casamento', String(i)))
     const { payloads } = planNotifications(many, 'Valadares', 1000, [])
     expect(payloads).toHaveLength(1)

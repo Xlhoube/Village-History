@@ -2,7 +2,7 @@ import app from '../App.tsx?raw'
 import map from '../components/VillageMap.tsx?raw'
 import canvas from '../world/renderer/mapCanvas.ts?raw'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONFIG, simulatedClockProgress } from '../engine/config'
+import { simulatedClockProgress } from '../engine/config'
 import { createInitialLocations } from '../world/locations'
 import {
   anchorForLocation, clampCamera, fitCamera, placeBubble, pushOutOfFountain,
@@ -15,7 +15,7 @@ const { locations } = createInitialLocations()
 const loc = (id: string) => locations.find((l) => l.id === id)!
 
 describe('terceira ronda visual', () => {
-  it('+1h: transição cronometrada desloca o corpo durante ~2s, sem teletransporte', () => {
+  it('tick horário: transição cronometrada desloca o corpo durante ~2s, sem teletransporte', () => {
     expect(transitionDuration(500, 1)).toBeGreaterThanOrEqual(1.9)
     expect(transitionDuration(500, 1)).toBeLessThanOrEqual(2.3)
     const m = createMotion(0, 0)
@@ -33,15 +33,12 @@ describe('terceira ronda visual', () => {
     expect(m.x).toBe(300); expect(m.y).toBe(160); expect(m.moving).toBe(false)
   })
 
-  it('relógio a 1x: minutos simulados avançam (2,5s reais = 1 min) sem mudar o ritmo', () => {
-    const base = {
-      clock: { hour: 9 }, config: DEFAULT_CONFIG, speed: 1 as const,
-      isPaused: false, lastRealTimestampMs: 1_000_000,
-    }
+  it('relógio vivo: minutos simulados avançam (2,5s reais = 1 min) ao ritmo único', () => {
+    const base = { clock: { hour: 9 }, lastRealTimestampMs: 1_000_000 }
     expect(simulatedClockProgress(base, 1_000_000).label).toBe('09:00')
     expect(simulatedClockProgress(base, 1_000_000 + 28_000).label).toBe('09:11')
     expect(simulatedClockProgress(base, 1_000_000 + 75_000).progress).toBeCloseTo(0.5)
-    expect(simulatedClockProgress({ ...base, isPaused: true }, 1_000_000 + 75_000).label).toBe('09:00')
+    expect(simulatedClockProgress(base, 1_000_000 + 75_000).label).toBe('09:30')
   })
 
   it('âncoras bem à frente da fachada: cabeça fora do telhado (Padaria/Mercado/Gráfica)', () => {

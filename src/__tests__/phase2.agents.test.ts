@@ -20,8 +20,6 @@ function buildPhase2State(): WorldState {
     seed: 10,
     rngState: 10,
     config: DEFAULT_CONFIG,
-    isPaused: false,
-    speed: 1,
     lastRealTimestampMs: 0,
     clock,
     weather,
