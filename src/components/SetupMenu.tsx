@@ -25,6 +25,8 @@ export interface SetupChoices {
 
 interface Props {
   hasSave: boolean
+  /** Abrir já com o formulário de fundação expandido (reinício). */
+  initialOpen?: boolean
   currentVillageName?: string
   music: MusicPrefs
   onMusicChange: (p: MusicPrefs) => void
@@ -46,8 +48,8 @@ const TEMPERAMENTS: { value: Temperament; label: string }[] = [
   { value: 'impulsivo', label: 'Impulsivo' }, { value: 'melancolico', label: 'Melancólico' },
 ]
 
-export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout }: Props) {
-  const [open, setOpen] = useState(!hasSave)
+export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, music, onMusicChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout }: Props) {
+  const [open, setOpen] = useState(initialOpen || !hasSave)
   const [name, setName] = useState('Valadares')
   // Gentílico: sugerido do nome até o utilizador o editar à mão.
   const [demonym, setDemonym] = useState(() => suggestDemonym('Valadares'))
@@ -56,6 +58,17 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
     setName(next)
     if (!demonymTouched) setDemonym(suggestDemonym(next))
   }
+  // Reinício: cair direto no formulário de configuração, sem ter de
+  // passar pelas vizinhas/conta nem procurar o botão de fundar.
+  useEffect(() => {
+    if (!initialOpen) return
+    const t = window.setTimeout(() => {
+      document.getElementById('configuracao-fundacao')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      document.getElementById('setup-village-name')?.focus({ preventScroll: true })
+    }, 60)
+    return () => window.clearTimeout(t)
+  }, [initialOpen])
   const [biome, setBiome] = useState<BiomeId>('costa')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [notifications, setNotifications] = useState(() => readNotificationPrefs().enabled)
@@ -316,11 +329,11 @@ export function SetupMenu({ hasSave, currentVillageName, music, onMusicChange, t
       {visiting && <VisitVillage village={visiting} onClose={() => setVisiting(null)} />}
 
       {open && (
-        <form className="setup-form" onSubmit={(e) => { e.preventDefault(); create() }}>
+        <form id="configuracao-fundacao" className="setup-form" onSubmit={(e) => { e.preventDefault(); create() }}>
           <fieldset>
             <legend>🏘️ A aldeia</legend>
             <label className="setup-field">Nome
-              <input value={name} maxLength={40} onChange={(e) => changeName(e.target.value)}
+              <input id="setup-village-name" value={name} maxLength={40} onChange={(e) => changeName(e.target.value)}
                 aria-label="Nome da aldeia" required />
             </label>
             <label className="setup-field">Nome dos habitantes (gentílico)

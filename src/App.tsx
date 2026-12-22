@@ -58,6 +58,7 @@ const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'd
 const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
 const FOLLOW_KEY = 'aldeia-viva-follow-resident-id'
 const ENTERED_KEY = 'aldeia-viva-entered-v1'
+const RESTART_SETUP_KEY = 'aldeia-viva-restart-setup-v1'
 
 function readTabFromHash(): TabKey {
   const hash = window.location.hash.replace('#', '') as TabKey
@@ -76,7 +77,6 @@ export function App() {
       return null
     }
   })
-  const [resetCameraSignal, setResetCameraSignal] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -92,8 +92,14 @@ export function App() {
   const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference())
   const [aiLines, setAiLines] = useState<Record<string, string>>({})
   const [hasSave, setHasSave] = useState(false)
+  // Reinício confirmado: ir direto à página de configuração/fundação,
+  // mesmo que a página seja recarregada antes de fundar a nova aldeia.
+  const [restartSetup, setRestartSetup] = useState(() => {
+    try { return localStorage.getItem(RESTART_SETUP_KEY) === '1' } catch { return false }
+  })
   const [showLanding, setShowLanding] = useState(() => {
     try {
+      if (localStorage.getItem(RESTART_SETUP_KEY) === '1') return true
       // Primeira visita: página de entrada. Quem já entrou (ou vem por
       // deep-link para um separador) vai direto ao jogo.
       return localStorage.getItem(ENTERED_KEY) !== '1' && !window.location.hash
@@ -504,20 +510,26 @@ export function App() {
     showNotice('Definições atualizadas e guardadas.')
   }
 
-  const handleResetWorld = async (cfg: SimulationConfig, villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
+  // Reiniciar NÃO cria logo uma aldeia vazia nem volta à antiga:
+  // vai direto à página de configuração/fundação (formulário aberto).
+  // A aldeia antiga só é substituída quando a nova for fundada
+  // (handleCreateVillage), por isso nada se perde se a página fechar
+  // a meio — ao reabrir, volta-se à configuração (RESTART_SETUP_KEY).
+  const handleResetWorld = (_cfg: SimulationConfig, _villageName: string, musicDraft: MusicPrefs, aiEnabled: boolean) => {
     musicPreviewSnapshotRef.current = null
     setAiEnabled(aiEnabled)
     if (musicDraft.enabled) musicStartedRef.current = true
     applyMusicPrefs(musicDraft)
-    await clearSavedWorld()
     setSelectedResidentId(null)
     setSelectedLocationId(null)
     setFollowResidentId(null)
-    setResetCameraSignal((n) => n + 1)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    bridgeRef.current?.reset(cfg, Date.now(), villageName)
+    setAwaySummary(null)
     setConfigOpen(false)
-    showNotice(`Nova aldeia "${villageName}" iniciada.`)
+    setGovernmentOpen(false)
+    try { localStorage.setItem(RESTART_SETUP_KEY, '1') } catch { /* ignore */ }
+    setRestartSetup(true)
+    setShowLanding(true)
+    window.scrollTo({ top: 0 })
   }
 
   const handleCapturePhoto = useCallback((photo: PhotoSnapshot) => {
@@ -603,7 +615,13 @@ export function App() {
   }, [])
   const musicStartedRef = useRef(false)
 
+  const clearRestartSetup = useCallback(() => {
+    setRestartSetup(false)
+    try { localStorage.removeItem(RESTART_SETUP_KEY) } catch { /* ignore */ }
+  }, [])
+
   const enterVillage = () => {
+    clearRestartSetup()
     try { localStorage.setItem(ENTERED_KEY, '1') } catch { /* ignore */ }
     setShowLanding(false)
     window.scrollTo({ top: 0 })
@@ -627,6 +645,7 @@ export function App() {
     setCloudPairingCode(encodePairingCode(identity))
     await saveWorld(cloud.state)
     setHasSave(true)
+    clearRestartSetup()
     bridgeRef.current?.importState(cloud.state)
     showNotice(`Aldeia «${cloud.state.villageName}» ligada neste aparelho.`)
     return null
@@ -646,6 +665,7 @@ export function App() {
         setCloudPairingCode(encodePairingCode(identity))
         await saveWorld(cloud.state)
         setHasSave(true)
+        clearRestartSetup()
         bridgeRef.current?.importState(cloud.state)
         showNotice(`Sessão iniciada. Aldeia «${cloud.state.villageName}» neste aparelho.`)
         return
@@ -680,6 +700,7 @@ export function App() {
     cloudRevisionRef.current = null
     setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
     setAwaySummary(null); setHasSave(true)
+    clearRestartSetup()
     bridgeRef.current?.reset(buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
     enterVillage()
     showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
@@ -690,6 +711,7 @@ export function App() {
       <LandingPage
         world={world}
         hasSave={hasSave}
+        restarting={restartSetup}
         music={music}
         onMusicChange={(prefs) => { if (prefs.enabled) musicStartedRef.current = true; applyMusicPrefs(prefs) }}
         theme={theme}
@@ -809,7 +831,7 @@ export function App() {
               selectedResidentId={selectedResidentId}
               selectedLocationId={selectedLocationId}
               followResidentId={followResidentId}
-              resetCameraSignal={resetCameraSignal}
+              resetCameraSignal={0}
               onSelectResident={(id) => {
                 setSelectedResidentId(id)
                 setSelectedLocationId(null)

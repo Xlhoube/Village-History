@@ -11,6 +11,8 @@ import { SetupMenu, type SetupChoices } from './SetupMenu'
 interface LandingPageProps {
   world: WorldState | null
   hasSave: boolean
+  /** Reinício confirmado: mostrar só a configuração/fundação. */
+  restarting?: boolean
   music: MusicPrefs
   onMusicChange: (prefs: MusicPrefs) => void
   theme: ThemePreference
@@ -151,7 +153,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
   )
 }
 
-export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout }: LandingPageProps) {
+export function LandingPage({ world, hasSave, restarting = false, music, onMusicChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout }: LandingPageProps) {
   const population = world ? world.residents.filter((r) => r.alive && !r.emigrated).length : 0
   const lastEntry = world?.diary[0]
   const headline = world?.newspapers[0]?.leadHeadline
@@ -177,14 +179,14 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-hero-text">
             <p className="landing-eyebrow">Valadares · Vila Nova de Gaia</p>
-            <h1 id="landing-title" className="landing-title">{world?.villageName ?? 'Valadares'}</h1>
+            <h1 id="landing-title" className="landing-title">{restarting ? 'Fundar uma nova aldeia' : (world?.villageName ?? 'Valadares')}</h1>
             <p className="landing-lede">
               Uma aldeia costeira que vive sozinha: <strong>1 hora real = 1 dia na aldeia</strong>,
               mesmo com a página fechada. Tu observas, segues quem quiseres — e, muito de vez em
               quando, deliberas na Junta os pedidos dos habitantes.
             </p>
 
-            {world && hasSave ? (
+            {world && hasSave && !restarting ? (
               <div className="landing-status" role="status">
                 <div className="landing-status-row">
                   <span>{formatDateFull(world.clock)} · {String(world.clock.hour).padStart(2, '0')}:00</span>
@@ -209,8 +211,9 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
 
             <div className="landing-actions">
               <SetupMenu
-                hasSave={hasSave}
-                currentVillageName={world?.villageName}
+                hasSave={hasSave && !restarting}
+                initialOpen={restarting}
+                currentVillageName={restarting ? undefined : world?.villageName}
                 music={music}
                 onMusicChange={onMusicChange}
                 theme={theme}
@@ -232,7 +235,7 @@ export function LandingPage({ world, hasSave, music, onMusicChange, theme, onThe
               </p>
             </div>
           </div>
-          <HeroScene world={world} />
+          <HeroScene world={restarting ? null : world} />
         </section>
 
         <section className="landing-features" aria-label="O que acontece na aldeia">

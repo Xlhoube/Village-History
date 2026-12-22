@@ -426,7 +426,7 @@ export function ConfigModal({
               Tens a certeza que queres reiniciar a aldeia?
             </div>
             <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-              Todos os residentes, memórias, relações e crónica serão substituídos por uma nova geração. Recomendamos guardar backup primeiro.
+              Vais direto para a página de configuração, para fundar a nova aldeia (nome, bioma, habitantes, dificuldade). A aldeia atual só é substituída quando fundares a nova. Recomendamos guardar backup primeiro.
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button type="button" className="btn" onClick={onExportBackup}>
@@ -436,7 +436,7 @@ export function ConfigModal({
                 <input className="input" value={resetTyped} onChange={(e)=>setResetTyped(e.target.value)} autoComplete="off" />
               </label>
               <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftMusic, aiOn)}>
-                Confirmar reinício total
+                Confirmar e ir para a configuração
               </button>
               <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
                 Voltar
