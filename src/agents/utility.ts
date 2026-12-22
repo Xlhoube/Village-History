@@ -295,7 +295,8 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     })
   }
 
-  // Garantir que há sempre opção válida
+  // B: pontuação por traços — distância, preço, lotação, novidade e medo
+  for (const c of candidates) c.weight = Math.max(1, c.weight * traitScoreFactor(resident, state, c.locationId))
   const valid = candidates.filter((c) => locations.some((l) => l.id === c.locationId))
   const chosen = weightedPick(state, valid.map((c) => ({ item: c, weight: c.weight })))
 
@@ -344,4 +345,24 @@ function hashString(str: string): number {
     h = (h * 31 + str.charCodeAt(i)) | 0
   }
   return Math.abs(h)
+}
+
+/** Fator multiplicativo por personalidade (PixelVille): perto/barato/novo atrai conforme traços. */
+export function traitScoreFactor(resident:Resident,state:WorldState,locationId:string):number{
+  const loc=state.locations.find(l=>l.id===locationId); if(!loc) return 1
+  const here=state.locations.find(l=>l.id===resident.locationId)
+  const dist=here?Math.hypot(loc.doorX-here.doorX,loc.doorY-here.doorY):0
+  const p=resident.personality
+  let f=1
+  f-=Math.min(0.45,dist/220)*(1.25-p.abertura/160) // longe penaliza, abertura atenua
+  const srv=state.services.find(s=>s.locationId===locationId)
+  if(srv){ const price=srv.serviceFee||0; const thrift=(p.conscienciosidade/100)*(resident.money<250?1.4:0.7); f-=Math.min(0.4,price/60)*thrift }
+  const crowd=state.residents.filter(r=>r.alive&&r.locationId===locationId&&r.id!==resident.id).length
+  f+=Math.min(0.35,crowd*0.06)*((p.extroversao-50)/50) // extrovertido procura gente, reservado evita
+  const visited=resident.memories.some(m=>m.locationId===locationId)
+  if(!visited) f+=(p.abertura-45)/220 // novidade atrai quem é aberto
+  const bad=resident.memories.filter(m=>m.locationId===locationId&&m.valence<0).reduce((a,m)=>a-m.valence,0)
+  f-=Math.min(0.4,bad/40)*(0.5+p.neuroticismo/100) // medo/memória má
+  const essential=locationId===resident.homeId||state.services.find(s=>s.id===resident.workplaceServiceId)?.locationId===locationId
+  return essential?1+(f-1)*0.35:Math.max(0.3,Math.min(1.8,f))
 }
