@@ -1,4 +1,5 @@
 import type { WorldState } from '../types/simulation'
+import { eur } from '../format'
 
 interface ServicesPanelProps {
   world: WorldState
@@ -31,7 +32,7 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
             <div className="info-grid" style={{ marginTop: 10 }}>
               <div className="info-box">
                 <div className="info-label">Caixa</div>
-                <div className="info-value">{s.cash.toFixed(0)}€</div>
+                <div className="info-value">{eur(s.cash)}</div>
               </div>
               <div className="info-box">
                 <div className="info-label">Clientes hoje</div>

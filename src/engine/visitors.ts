@@ -6,6 +6,8 @@ import { addMemory } from '../agents/memory'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne, weightedPick } from './prng'
 import { assignLodging, ensureVisitorLodging, stepLodgingNight } from './lodging'
+import { nextResidentId } from './lifecycle'
+import { eur } from '../format'
 
 const FEMALE = ['Ana','Beatriz','Clara','Diana','Filipa','Helena','Joana','Leonor','Mariana','Sofia']
 const MALE = ['André','Bruno','Diogo','Filipe','Gonçalo','Hugo','João','Miguel','Pedro','Rui']
@@ -84,10 +86,10 @@ function spendAt(state: WorldState, v: Visitor, serviceType: string, amount: num
 }
 
 function convertToResident(state: WorldState, v: Visitor, host: Resident | null) {
-  state.counters.resident += 1
+  const newId = nextResidentId(state)
   const home = host?.homeId ?? state.locations.find(l=>l.type==='casa')?.id ?? 'casa_1'
   const resident: Resident = {
-    id:`res_${state.counters.resident}`, name:v.name, firstName:v.firstName, lastName:v.lastName, gender:v.gender,
+    id:newId, name:v.name, firstName:v.firstName, lastName:v.lastName, gender:v.gender,
     age:v.age, birthMonth:state.clock.month, birthDay:state.clock.day, birthYear:state.clock.year-v.age,
     alive:true, emigrated:false, lifeStage:getLifeStage(v.age), profession: v.kind==='circo'?'artista':v.kind==='musico'?'músico':'a procurar trabalho',
     homeId:home, workplaceServiceId:null, money:Math.max(50,v.money), mood:78,
@@ -147,7 +149,7 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
       const audience = state.residents.filter(r=>r.alive && !r.emigrated && r.age>=4)
       const takings = Math.min(180, audience.length * 6)
       v.money += takings; v.spent -= 0
-      addDiaryEntry(state,{category:'visitante',title:'Espetáculo do circo na praça',text:`A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${takings}€.`,locationId:'praca'})
+      addDiaryEntry(state,{category:'visitante',title:'Espetáculo do circo na praça',text:`A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${eur(takings)}.`,locationId:'praca'})
       for (const r of audience.slice(0,5)) addMemory(state,r,{type:'evento',summary:'Vi o espetáculo do circo na praça.',importance:6,valence:8,locationId:'praca'})
     }
     // conversa/memória com anfitrião ou residente próximo (1x/dia)
@@ -172,7 +174,7 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
       for (const r of state.residents) delete r.relationships[v.id]
       v.promiseToReturn = chance(state,0.55)
       addDiaryEntry(state,{category:'visitante',title:`${v.name} partiu de ${v.transport}`,
-        text:`${v.name} regressou a ${v.origin} depois de gastar ${Math.round(v.spent)}€ nos serviços locais${(v.lodgingPaid??0)>0?` (inclui ${Math.round(v.lodgingPaid??0)}€ de alojamento)`:''}.${v.lodgingStatus==='sem_cama'?' Partiu desiludido por não ter encontrado cama na aldeia.':v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
+        text:`${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid??0)>0?` (inclui ${eur(v.lodgingPaid??0)} de alojamento)`:''}.${v.lodgingStatus==='sem_cama'?' Partiu desiludido por não ter encontrado cama na aldeia.':v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
         residentIds:host?[host.id]:[],locationId:v.transport==='comboio'?'estacao_comboio':'cais'})
       if (host) addMemory(state,host,{type:'social',summary:`${v.name} partiu para ${v.origin}${v.promiseToReturn?' e prometeu voltar':''}.`,importance:6,valence:-2})
     }

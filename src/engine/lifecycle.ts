@@ -9,6 +9,7 @@ import { adjustRelationship } from '../agents/relationships'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne } from './prng'
 import { assignGraduateCareer, enrolInCourse, findSuccessor, isStudent } from './education'
+import { eur } from '../format'
 
 const FEMALE_NAMES = [
   'Matilde', 'Leonor', 'Carolina', 'Clara', 'Margarida', 'Alice', 'Joana', 'Marta', 'Diana', 'Catarina', 'Laura', 'Rita',
@@ -23,6 +24,24 @@ const SHIRT_COLORS = ['#2563a6', '#c96f3a', '#2f6f55', '#b54c3b', '#e0a938', '#4
 /** Helper de concordância de género em português */
 function g(r: Pick<Resident, 'gender'>, masc: string, fem: string): string {
   return r.gender === 'F' ? fem : masc
+}
+
+/** Maior número N entre ids res_N existentes (0 se nenhum). */
+export function maxResidentNumber(residents: Pick<Resident, 'id'>[]): number {
+  return residents.reduce((max, r) => {
+    const m = /^res_(\d+)$/.exec(r.id)
+    return m ? Math.max(max, Number(m[1])) : max
+  }, 0)
+}
+
+/**
+ * Próximo id de residente, sempre único: o contador nunca fica atrás
+ * do maior id existente. (Fundação: ids 1,2,4,5 com contador=len=4
+ * fazia o primeiro colono novo nascer res_5 duplicado.)
+ */
+export function nextResidentId(state: WorldState): string {
+  state.counters.resident = Math.max(state.counters.resident ?? 0, maxResidentNumber(state.residents)) + 1
+  return `res_${state.counters.resident}`
 }
 
 /** Executa a lógica horária e diária de saúde, envelhecimento, natalidade e mortalidade */
@@ -79,6 +98,9 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
 
   // 2. Eventos diários: aniversários, mortalidade natural e pequenas mudanças de emprego/casa de jovens
   if (newDay) {
+    // Sucessão/reparação diária: dono morto/emigrado de save antigo ou
+    // de ontem não fica dono fantasma; casas refletem quem lá vive.
+    repairServiceOwners(state)
     for (const r of [...state.residents]) {
       if (!r.alive || r.emigrated) continue
 
@@ -311,7 +333,7 @@ function handlePregnanciesAndBirths(state: WorldState): void {
 
 /** Cria um novo residente bebé ligado à árvore genealógica */
 export function spawnBaby(state: WorldState, mother: Resident, father?: Resident): Resident {
-  state.counters.resident += 1
+  const babyId = nextResidentId(state)
   const gender: 'F' | 'M' = chance(state, 0.5) ? 'F' : 'M'
   const firstName = gender === 'F' ? pickOne(state, FEMALE_NAMES) : pickOne(state, MALE_NAMES)
   const lastName = father?.lastName ?? mother.lastName
@@ -319,7 +341,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   const childLabel = gender === 'F' ? 'a minha filha' : 'o meu filho'
 
   const baby: Resident = {
-    id: `res_${state.counters.resident}`,
+    id: babyId,
     name: `${firstName} ${lastName}`,
     firstName,
     lastName,
@@ -439,7 +461,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
 
 /** Adiciona um novo residente personalizado criado pelo utilizador */
 export function addCustomResident(state: WorldState, input: NewResidentInput): Resident {
-  state.counters.resident += 1
+  const newId = nextResidentId(state)
   const firstName = input.firstName.trim() || 'Novo'
   const lastName = input.lastName.trim() || 'Vizinho'
   const age = Math.max(0, Math.min(95, Math.round(input.age)))
@@ -457,7 +479,7 @@ export function addCustomResident(state: WorldState, input: NewResidentInput): R
   }
 
   const resident: Resident = {
-    id: `res_${state.counters.resident}`,
+    id: newId,
     name: `${firstName} ${lastName}`,
     firstName,
     lastName,
@@ -575,6 +597,124 @@ function findHeir(state: WorldState, r: Resident): Resident | null {
   return living.find((x) => x.homeId === r.homeId) ?? living[0] ?? null
 }
 
+/**
+ * Sucessão de um serviço cujo dono saiu (morte/emigração/reforma):
+ * formado da área/funcionário da casa primeiro, herdeiro adulto depois.
+ * Quem assume sai de funcionário (aqui e noutro serviço) e passa a
+ * trabalhar neste — dono que trabalha noutro sítio é incoerência.
+ * Devolve nota para o diário, ou '' se ficou sem dono (vaga aberta).
+ */
+export function assignServiceSuccessor(
+  state: WorldState,
+  srv: WorldState['services'][number],
+  former: Resident | null,
+): string {
+  const heir = former ? findHeir(state, former) : null
+  const heirOk = heir && heir.age >= 18 && heir.id !== former?.id &&
+    !state.services.some((x) => x.ownerId === heir.id && x.id !== srv.id) ? heir : null
+  const successor = findSuccessor(state, srv, former?.id) ?? heirOk
+  if (!successor) {
+    srv.ownerId = null
+    return ''
+  }
+  for (const other of state.services) {
+    other.employeeIds = other.employeeIds.filter((id) => id !== successor.id)
+  }
+  srv.ownerId = successor.id
+  successor.workplaceServiceId = srv.id
+  successor.profession = `Responsável (${srv.name})`
+  return ` ${successor.name} assumiu a gestão de ${srv.name}.`
+}
+
+/**
+ * Limpa os papéis de quem sai da aldeia (morte ou emigração): sai da
+ * casa, de funcionário e de dono (com sucessão), da campanha eleitoral
+ * e do local de trabalho. Sem isto, emigrante continuava dono/
+ * funcionário/morador fantasma e bloqueava vagas e casas.
+ * Devolve notas de sucessão para o diário.
+ */
+export function detachResidentFromVillage(state: WorldState, r: Resident): string[] {
+  const notes: string[] = []
+  for (const loc of state.locations) {
+    if (loc.residentIds?.includes(r.id)) {
+      loc.residentIds = loc.residentIds.filter((id) => id !== r.id)
+    }
+  }
+  for (const srv of state.services) {
+    srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id)
+    if (srv.ownerId === r.id) {
+      const note = assignServiceSuccessor(state, srv, r)
+      if (note) notes.push(note.trim())
+    }
+  }
+  r.workplaceServiceId = null
+  if (state.campaign?.candidateIds.includes(r.id)) {
+    state.campaign.candidateIds = state.campaign.candidateIds.filter((id) => id !== r.id)
+  }
+  return notes
+}
+
+/** Emigração completa: marca e limpa dono/funcionário/casa/campanha. */
+export function emigrateResident(state: WorldState, r: Resident, destination: string): string[] {
+  r.emigrated = true
+  const notes = detachResidentFromVillage(state, r)
+  r.currentAction = `A caminho de ${destination}`
+  return notes
+}
+
+/**
+ * Reparação diária de coerência (saves antigos incluídos):
+ * - funcionário morto/emigrado/inexistente sai da equipa;
+ * - dono morto/emigrado/inexistente tem sucessão (ou vaga aberta);
+ * - dono válido trabalha no seu serviço;
+ * - residentIds das casas = quem lá vive (vivo, não emigrado).
+ */
+export function repairServiceOwners(state: WorldState): void {
+  const byId = new Map(state.residents.map((r) => [r.id, r]))
+  const present = (id: string) => {
+    const r = byId.get(id)
+    return Boolean(r && r.alive && !r.emigrated)
+  }
+  for (const srv of state.services) {
+    srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))]
+    if (srv.permanentlyClosed) continue
+    if (srv.ownerId && !present(srv.ownerId)) {
+      const former = byId.get(srv.ownerId) ?? null
+      const note = assignServiceSuccessor(state, srv, former)
+      if (note) {
+        addDiaryEntry(state, {
+          category: 'evolucao',
+          title: `Nova gestão em ${srv.name}`,
+          text: `${former?.name ?? 'O anterior responsável'} já não está na aldeia.${note}`,
+          residentIds: srv.ownerId ? [srv.ownerId] : [],
+          locationId: srv.locationId,
+        })
+      }
+    } else if (srv.ownerId) {
+      const owner = byId.get(srv.ownerId)!
+      if (owner.workplaceServiceId !== srv.id) {
+        for (const other of state.services) {
+          if (other.id !== srv.id) other.employeeIds = other.employeeIds.filter((id) => id !== owner.id)
+        }
+        owner.workplaceServiceId = srv.id
+      }
+    }
+    // Funcionário presente trabalha onde está listado.
+    for (const id of srv.employeeIds) {
+      const emp = byId.get(id)
+      if (emp && emp.workplaceServiceId !== srv.id && !state.services.some((x) => x.ownerId === id)) {
+        emp.workplaceServiceId = srv.id
+      }
+    }
+  }
+  for (const loc of state.locations) {
+    if (loc.type !== 'casa') continue
+    loc.residentIds = state.residents
+      .filter((r) => r.alive && !r.emigrated && r.homeId === loc.id)
+      .map((r) => r.id)
+  }
+}
+
 /** Trata morte, funeral na igreja/cemitério, luto com deriva de personalidade e herança de casa/negócio */
 export function handleDeath(state: WorldState, r: Resident, cause: string): void {
   if (!r.alive) return
@@ -585,42 +725,15 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   r.statusIcon = 'none'
   r.locationId = 'cemiterio'
 
-  const home = state.locations.find((l) => l.id === r.homeId)
-  if (home?.residentIds) {
-    home.residentIds = home.residentIds.filter((id) => id !== r.id)
-  }
-
   const heir = findHeir(state, r)
   let inheritanceText = ''
   if (heir && r.money > 0) {
+    inheritanceText = ` ${heir.name} herdou ${eur(r.money)}.`
     heir.money = Math.round((heir.money + r.money) * 100) / 100
-    inheritanceText = ` ${heir.name} herdou ${Math.round(r.money)}€.`
     r.money = 0
   }
-
-  for (const srv of state.services) {
-    srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id)
-    if (srv.ownerId === r.id) {
-      const successor = findSuccessor(state, srv, r.id)
-      if (successor) {
-        srv.ownerId = successor.id
-        if (!successor.workplaceServiceId) {
-          successor.workplaceServiceId = srv.id
-          successor.profession = `Responsável (${srv.name})`
-        }
-        inheritanceText += ` ${successor.name}, com formação na área, assumiu a gestão de ${srv.name}.`
-      } else if (heir && heir.age >= 18) {
-        srv.ownerId = heir.id
-        if (!heir.workplaceServiceId) {
-          heir.workplaceServiceId = srv.id
-          heir.profession = `Responsável (${srv.name})`
-        }
-        inheritanceText += ` Passou também a gestão de ${srv.name}.`
-      } else {
-        srv.ownerId = null
-      }
-    }
-  }
+  // Sai de casa/funcionário/dono com sucessão (formado > herdeiro adulto).
+  for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`
 
   if (r.partnerId) {
     const partner = state.residents.find((x) => x.id === r.partnerId)
@@ -654,9 +767,8 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
     }
   }
 
-  if (state.juntaPresidentId === r.id) {
-    state.juntaPresidentId = null
-  }
+  // Presidente eleito falecido: a sucessão diária (government.ts)
+  // regista o interino e marca eleições — não apagar aqui em silêncio.
 
   addDiaryEntry(state, {
     category: 'morte',

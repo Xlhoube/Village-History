@@ -23,6 +23,8 @@ import { addDiaryEntry } from './diary'
 import { ensureGovernment } from './government'
 import { generateNeighborVillages } from './neighbors'
 import { chance, pickOne } from './prng'
+import { emigrateResident } from './lifecycle'
+import { eur } from '../format'
 
 /** Catálogo de bens transacionáveis e preço base por unidade (€). */
 export const GOODS: Record<string, { label: string; basePrice: number }> = {
@@ -317,7 +319,7 @@ export function applyOutgoingSent(
       gov.budget = Math.min(5000, gov.budget + draft.price)
       iv.totalTradeRevenue += draft.price
     }
-    const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? 'autocarro')} para ${draft.toVillageName} (${draft.price}€).`
+    const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? 'autocarro')} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`
     logExchange(state, text)
     addDiaryEntry(state, {
       category: 'economia',
@@ -330,12 +332,12 @@ export function applyOutgoingSent(
   if (draft.kind === 'migracao' && draft.resident) {
     const resident = state.residents.find((r) => r.id === draft.resident!.id)
     if (resident && resident.alive && !resident.emigrated) {
-      resident.emigrated = true
-      resident.workplaceServiceId = null
-      resident.currentAction = `A caminho de ${draft.toVillageName}`
+      // Limpa dono (com sucessão)/funcionário/casa/campanha: quem emigra
+      // não fica fantasma a bloquear serviço, vaga nem habitação.
+      const succession = emigrateResident(state, resident, draft.toVillageName)
       iv.lastMigrationDayKey = today
       iv.migrantsOut += 1
-      const text = `${resident.name} partiu ${transportLabel(draft.transport ?? 'autocarro')} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.`
+      const text = `${resident.name} partiu ${transportLabel(draft.transport ?? 'autocarro')} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(' ')}` : ''}`
       logExchange(state, text)
       addDiaryEntry(state, {
         category: 'relacao', title: `${resident.firstName} mudou-se para ${draft.toVillageName}`,
@@ -380,7 +382,7 @@ export function applyIncomingExchange(
       gov.budget -= exchange.price
       profile.resources[exchange.good] = stock + exchange.quantity
       iv.totalTradeSpent += exchange.price
-      const text = `Chegou ${transportLabel(exchange.transport ?? 'autocarro')} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${exchange.price}€.`
+      const text = `Chegou ${transportLabel(exchange.transport ?? 'autocarro')} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${eur(exchange.price)}.`
       logExchange(state, text)
       addDiaryEntry(state, {
         category: 'economia',

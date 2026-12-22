@@ -4,6 +4,7 @@ import { addMemory } from '../agents/memory'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
+import { ensureGovernment } from './government'
 const PROMISES=['mais bancos e sombra na praça','apoiar a pesca e o mercado','festas populares todo o ano','arranjar os caminhos para a praia','um café com preços justos para todos']
 export function stepSocial(state:WorldState,newDay:boolean):void{
   if(!newDay) return
@@ -24,7 +25,7 @@ export function stepSocial(state:WorldState,newDay:boolean):void{
         addDiaryEntry(state,{category:'evento',title:`Jantar em casa de ${host.firstName}`,text:`${guests.map(g=>g.firstName).join(', ')} jantaram em casa de ${host.name} — conversa até tarde.`,residentIds:[host.id,...guests.map(g=>g.id)],locationId:host.homeId}) } }
   }
   // Campanha eleitoral: semana antes das eleições de 12 de outubro
-  const electionYear=state.clock.year%4===1||!state.juntaPresidentId
+  const electionYear=ensureGovernment(state).nextElectionYear===state.clock.year
   if(electionYear&&state.clock.month===10&&state.clock.day>=5&&state.clock.day<12){
     if(!state.campaign||state.campaign.year!==state.clock.year){
       const cands=[...alive].filter(r=>r.age>=25).sort((a,b)=>(b.personality.extroversao+b.personality.amabilidade)-(a.personality.extroversao+a.personality.amabilidade)).slice(0,3)

@@ -7,6 +7,7 @@
 // dotação mensal, e nunca se força destino pessoal (casamentos, mortes).
 import type { GovernmentState, Resident, TaxReport, WorldState } from '../types/simulation'
 import { shiftMood } from '../agents/personality'
+import { addDiaryEntry } from './diary'
 
 export const POINTS_TO_EUROS = 250
 export const TAX_RATE_MIN = 0.05
@@ -33,29 +34,111 @@ export function taxSatisfactionTarget(rate: number): number {
 }
 
 /** Presidente da Junta; se ainda não houve eleição, preside interinamente
- *  o adulto mais velho (registado para a UI mostrar sempre um rosto). */
+ *  o adulto mais velho. Interino e eleito são registos SEPARADOS:
+ *  WorldState.juntaPresidentId só guarda quem ganhou uma eleição;
+ *  o interino vive em government.interimPresidentId. Carimbar o interino
+ *  como eleito (bug antigo) cancelava a primeira eleição para sempre. */
 export const PRESIDENT_LABEL = 'Presidente da Junta'
+export const PRESIDENT_INTERIM_LABEL = 'Presidente interino da Junta'
 
-/** Id do presidente, sem mutar o estado: eleito válido, ou interino
- *  (adulto mais velho) enquanto não houve eleição. Fonte única para
- *  lista, ficha, mapa e Governo mostrarem sempre a mesma pessoa. */
-export function juntaPresidentIdOf(state: WorldState): string | null {
+/** Ano do próximo 12 de outubro (eleições): este ano se ainda vem aí,
+ *  senão o seguinte. É a primeira eleição de uma aldeia nova. */
+export function nextOctoberElectionYear(clock: { year: number; month: number; day: number }): number {
+  return clock.month < 10 || (clock.month === 10 && clock.day <= 12) ? clock.year : clock.year + 1
+}
+
+/** Eleito válido (ganhou eleição, vivo e na aldeia), ou null. */
+export function electedPresidentIdOf(state: WorldState): string | null {
   const elected = state.residents.find((r) => r.id === state.juntaPresidentId && r.alive && !r.emigrated)
-  if (elected) return elected.id
+  return elected?.id ?? null
+}
+
+/** Interino: adulto mais velho elegível, enquanto não há eleito válido. */
+export function interimPresidentIdOf(state: WorldState): string | null {
+  if (electedPresidentIdOf(state)) return null
   const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25 && !r.isClergy)
   if (adults.length === 0) return null
   return [...adults].sort((a, b) => b.age - a.age || a.id.localeCompare(b.id))[0].id
+}
+
+/** Id de quem preside agora (eleito ou interino), sem mutar o estado.
+ *  Fonte única para lista, ficha, mapa e Governo mostrarem a mesma pessoa. */
+export function juntaPresidentIdOf(state: WorldState): string | null {
+  return electedPresidentIdOf(state) ?? interimPresidentIdOf(state)
 }
 
 export function isJuntaPresident(state: WorldState, residentId: string): boolean {
   return juntaPresidentIdOf(state) === residentId
 }
 
+/** Verdadeiro se quem preside é interino (ainda sem eleição ganha). */
+export function isInterimPresident(state: WorldState, residentId?: string): boolean {
+  const interim = interimPresidentIdOf(state)
+  return interim !== null && (residentId === undefined || interim === residentId)
+}
+
+/** Etiqueta certa para quem preside: eleito vs interino. */
+export function presidentLabelOf(state: WorldState): string {
+  return isInterimPresident(state) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL
+}
+
+/** Quem preside agora. Regista o interino no sítio dele — nunca em
+ *  juntaPresidentId, que fica reservado ao eleito. */
 export function juntaPresident(state: WorldState): Resident | null {
   const id = juntaPresidentIdOf(state)
-  if (!id) return null
-  state.juntaPresidentId = id
-  return state.residents.find((r) => r.id === id) ?? null
+  if (state.government) state.government.interimPresidentId = interimPresidentIdOf(state)
+  return id ? state.residents.find((r) => r.id === id) ?? null : null
+}
+
+/** Eleição devida? 12 de outubro do ano marcado — ou qualquer dia
+ *  depois, se a data passou sem eleição (sucessão/atraso não se perde). */
+export function electionDue(state: WorldState): boolean {
+  const gov = state.government
+  if (!gov?.nextElectionYear) return false
+  const { year, month, day } = state.clock
+  if (year > gov.nextElectionYear) return true
+  return year === gov.nextElectionYear && (month > 10 || (month === 10 && day >= 12))
+}
+
+/** Regista o vencedor de uma eleição: eleito a sério, interino sai,
+ *  próxima eleição daqui a 4 anos (12 de outubro). */
+export function recordElectionWinner(state: WorldState, winnerId: string): void {
+  const gov = ensureGovernment(state) // antes: a migração não pode apagar o vencedor
+  state.juntaPresidentId = winnerId
+  gov.presidentElectedYear = state.clock.year
+  gov.interimPresidentId = null
+  gov.nextElectionYear = state.clock.year + 4
+}
+
+/**
+ * Sucessão diária: se o eleito morreu/emigrou (ou o interino deixou de
+ * o ser), o adulto mais velho assume interinamente já hoje e marca-se
+ * eleição para o próximo outubro. Sem isto, um presidente emigrado
+ * ficava "eleito" para sempre e nunca havia nova eleição.
+ */
+export function stepGovernmentSuccession(state: WorldState, newDay: boolean): void {
+  if (!newDay) return
+  const gov = ensureGovernment(state)
+  const electedId = state.juntaPresidentId
+  if (electedId && !electedPresidentIdOf(state)) {
+    const former = state.residents.find((r) => r.id === electedId)
+    state.juntaPresidentId = null
+    gov.presidentElectedYear = null
+    gov.nextElectionYear = nextOctoberElectionYear(state.clock)
+    const interim = juntaPresident(state)
+    addDiaryEntry(state, {
+      category: 'governo',
+      title: interim ? `Sucessão na Junta: ${interim.firstName} preside interinamente` : 'Junta sem presidente',
+      text: `${former?.name ?? 'O presidente eleito'} já não pode presidir (${former && !former.alive ? 'faleceu' : 'emigrou'}). ${interim ? `${interim.name}, o adulto mais velho, assume interinamente até às eleições de 12 de outubro de ${gov.nextElectionYear}.` : `Não há adulto elegível; eleições a 12 de outubro de ${gov.nextElectionYear}.`}`,
+      residentIds: interim ? [interim.id] : [],
+      locationId: 'praca',
+      isMilestone: true,
+    })
+    return
+  }
+  // Interino registado pode ter morrido/emigrado/envelhecido a ordem:
+  // refrescar o registo todos os dias (o cálculo já é diário e puro).
+  gov.interimPresidentId = interimPresidentIdOf(state)
 }
 
 /** Garante o estado do Governo Local, migrando saves antigos:
@@ -90,6 +173,30 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   gov.taxHistory ??= []
   // A dotação antiga (300€) é substituída em parte pelo imposto local.
   if (gov.monthlyGrant === 300) gov.monthlyGrant = 120
+  // Presidente: separar interino de eleito. Saves antigos carimbavam o
+  // interino em juntaPresidentId sem eleição nenhuma — só conta como
+  // eleito quem tem registo de vitória eleitoral no diário/eventos.
+  if (gov.presidentElectedYear === undefined) {
+    const stamped = state.juntaPresidentId
+    const electionEntry = stamped
+      ? (state.diary ?? []).find((d) => d.title.startsWith('Eleições para a Junta:') && d.residentIds?.includes(stamped))
+      : undefined
+    const electionEvent = stamped
+      ? (state.activeEvents ?? []).find((e) => e.type === 'eleicoes_junta' && e.electedPresidentId === stamped)
+      : undefined
+    if (stamped && (electionEntry || electionEvent)) {
+      gov.presidentElectedYear = electionEntry?.year ?? state.clock.year
+      gov.nextElectionYear = gov.presidentElectedYear + 4
+      gov.interimPresidentId = null
+    } else {
+      if (stamped) gov.interimPresidentId = stamped
+      state.juntaPresidentId = null
+      gov.presidentElectedYear = null
+      gov.nextElectionYear = nextOctoberElectionYear(state.clock)
+    }
+  }
+  gov.nextElectionYear ??= nextOctoberElectionYear(state.clock)
+  gov.proposalCooldowns ??= {}
   juntaPresident(state)
   return state.government
 }

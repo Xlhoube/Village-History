@@ -175,6 +175,37 @@ function updateMoodFromState(resident, weatherMoodDelta) {
 	resident.mood = clamp(Math.round((resident.mood * .8 + target * .2) * 10) / 10, -100, 100);
 	resident.temperament = recomputeTemperament(resident);
 }
+// src/engine/diary.ts
+/** Adiciona uma nova entrada ao diário e mantém o limite de histórico (preservando marcos) */
+function addDiaryEntry(state, params) {
+	state.counters.diary += 1;
+	const entry = {
+		id: `dia_${state.counters.diary}`,
+		tick: state.clock.totalTicks,
+		year: state.clock.year,
+		month: state.clock.month,
+		day: state.clock.day,
+		hour: state.clock.hour,
+		category: params.category,
+		title: params.title,
+		text: params.text,
+		residentIds: params.residentIds ?? [],
+		locationId: params.locationId,
+		isMilestone: Boolean(params.isMilestone)
+	};
+	state.diary.unshift(entry);
+	const maxRecent = state.config.maxDiaryEntries;
+	if (state.diary.length > maxRecent + 80) {
+		const milestones = state.diary.filter((d) => d.isMilestone);
+		const regular = state.diary.filter((d) => !d.isMilestone).slice(0, maxRecent);
+		state.diary = [...milestones, ...regular].sort((a, b) => b.tick - a.tick);
+	}
+	if (params.isMilestone || params.category === "evento" || params.category === "economia") {
+		state.recentNews.unshift(params.title);
+		if (state.recentNews.length > 8) state.recentNews.pop();
+	}
+	return entry;
+}
 var TAX_RATE_MIN = .05;
 var TAX_RATE_MAX = .15;
 var TAX_RATE_DEFAULT = .08;
@@ -199,21 +230,95 @@ function clampTaxRate(rate) {
 function taxSatisfactionTarget(rate) {
 	return Math.round(78 - (clampTaxRate(rate) - TAX_RATE_MIN) * 260);
 }
-/** Id do presidente, sem mutar o estado: eleito válido, ou interino
-*  (adulto mais velho) enquanto não houve eleição. Fonte única para
-*  lista, ficha, mapa e Governo mostrarem sempre a mesma pessoa. */
-function juntaPresidentIdOf(state) {
-	const elected = state.residents.find((r) => r.id === state.juntaPresidentId && r.alive && !r.emigrated);
-	if (elected) return elected.id;
+/** Presidente da Junta; se ainda não houve eleição, preside interinamente
+*  o adulto mais velho. Interino e eleito são registos SEPARADOS:
+*  WorldState.juntaPresidentId só guarda quem ganhou uma eleição;
+*  o interino vive em government.interimPresidentId. Carimbar o interino
+*  como eleito (bug antigo) cancelava a primeira eleição para sempre. */
+var PRESIDENT_LABEL = "Presidente da Junta";
+var PRESIDENT_INTERIM_LABEL = "Presidente interino da Junta";
+/** Ano do próximo 12 de outubro (eleições): este ano se ainda vem aí,
+*  senão o seguinte. É a primeira eleição de uma aldeia nova. */
+function nextOctoberElectionYear(clock) {
+	return clock.month < 10 || clock.month === 10 && clock.day <= 12 ? clock.year : clock.year + 1;
+}
+/** Eleito válido (ganhou eleição, vivo e na aldeia), ou null. */
+function electedPresidentIdOf(state) {
+	return state.residents.find((r) => r.id === state.juntaPresidentId && r.alive && !r.emigrated)?.id ?? null;
+}
+/** Interino: adulto mais velho elegível, enquanto não há eleito válido. */
+function interimPresidentIdOf(state) {
+	if (electedPresidentIdOf(state)) return null;
 	const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25 && !r.isClergy);
 	if (adults.length === 0) return null;
 	return [...adults].sort((a, b) => b.age - a.age || a.id.localeCompare(b.id))[0].id;
 }
+/** Id de quem preside agora (eleito ou interino), sem mutar o estado.
+*  Fonte única para lista, ficha, mapa e Governo mostrarem a mesma pessoa. */
+function juntaPresidentIdOf(state) {
+	return electedPresidentIdOf(state) ?? interimPresidentIdOf(state);
+}
+/** Verdadeiro se quem preside é interino (ainda sem eleição ganha). */
+function isInterimPresident(state, residentId) {
+	const interim = interimPresidentIdOf(state);
+	return interim !== null && (residentId === void 0 || interim === residentId);
+}
+/** Etiqueta certa para quem preside: eleito vs interino. */
+function presidentLabelOf(state) {
+	return isInterimPresident(state) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL;
+}
+/** Quem preside agora. Regista o interino no sítio dele — nunca em
+*  juntaPresidentId, que fica reservado ao eleito. */
 function juntaPresident(state) {
 	const id = juntaPresidentIdOf(state);
-	if (!id) return null;
-	state.juntaPresidentId = id;
-	return state.residents.find((r) => r.id === id) ?? null;
+	if (state.government) state.government.interimPresidentId = interimPresidentIdOf(state);
+	return id ? state.residents.find((r) => r.id === id) ?? null : null;
+}
+/** Eleição devida? 12 de outubro do ano marcado — ou qualquer dia
+*  depois, se a data passou sem eleição (sucessão/atraso não se perde). */
+function electionDue(state) {
+	const gov = state.government;
+	if (!gov?.nextElectionYear) return false;
+	const { year, month, day } = state.clock;
+	if (year > gov.nextElectionYear) return true;
+	return year === gov.nextElectionYear && (month > 10 || month === 10 && day >= 12);
+}
+/** Regista o vencedor de uma eleição: eleito a sério, interino sai,
+*  próxima eleição daqui a 4 anos (12 de outubro). */
+function recordElectionWinner(state, winnerId) {
+	const gov = ensureGovernment(state);
+	state.juntaPresidentId = winnerId;
+	gov.presidentElectedYear = state.clock.year;
+	gov.interimPresidentId = null;
+	gov.nextElectionYear = state.clock.year + 4;
+}
+/**
+* Sucessão diária: se o eleito morreu/emigrou (ou o interino deixou de
+* o ser), o adulto mais velho assume interinamente já hoje e marca-se
+* eleição para o próximo outubro. Sem isto, um presidente emigrado
+* ficava "eleito" para sempre e nunca havia nova eleição.
+*/
+function stepGovernmentSuccession(state, newDay) {
+	if (!newDay) return;
+	const gov = ensureGovernment(state);
+	const electedId = state.juntaPresidentId;
+	if (electedId && !electedPresidentIdOf(state)) {
+		const former = state.residents.find((r) => r.id === electedId);
+		state.juntaPresidentId = null;
+		gov.presidentElectedYear = null;
+		gov.nextElectionYear = nextOctoberElectionYear(state.clock);
+		const interim = juntaPresident(state);
+		addDiaryEntry(state, {
+			category: "governo",
+			title: interim ? `Sucessão na Junta: ${interim.firstName} preside interinamente` : "Junta sem presidente",
+			text: `${former?.name ?? "O presidente eleito"} já não pode presidir (${former && !former.alive ? "faleceu" : "emigrou"}). ${interim ? `${interim.name}, o adulto mais velho, assume interinamente até às eleições de 12 de outubro de ${gov.nextElectionYear}.` : `Não há adulto elegível; eleições a 12 de outubro de ${gov.nextElectionYear}.`}`,
+			residentIds: interim ? [interim.id] : [],
+			locationId: "praca",
+			isMilestone: true
+		});
+		return;
+	}
+	gov.interimPresidentId = interimPresidentIdOf(state);
 }
 /** Garante o estado do Governo Local, migrando saves antigos:
 *  cada ponto antigo da Mão do Destino vale 250€ de orçamento inicial. */
@@ -241,6 +346,23 @@ function ensureGovernment(state) {
 	gov.lastTaxReport ??= null;
 	gov.taxHistory ??= [];
 	if (gov.monthlyGrant === 300) gov.monthlyGrant = 120;
+	if (gov.presidentElectedYear === void 0) {
+		const stamped = state.juntaPresidentId;
+		const electionEntry = stamped ? (state.diary ?? []).find((d) => d.title.startsWith("Eleições para a Junta:") && d.residentIds?.includes(stamped)) : void 0;
+		const electionEvent = stamped ? (state.activeEvents ?? []).find((e) => e.type === "eleicoes_junta" && e.electedPresidentId === stamped) : void 0;
+		if (stamped && (electionEntry || electionEvent)) {
+			gov.presidentElectedYear = electionEntry?.year ?? state.clock.year;
+			gov.nextElectionYear = gov.presidentElectedYear + 4;
+			gov.interimPresidentId = null;
+		} else {
+			if (stamped) gov.interimPresidentId = stamped;
+			state.juntaPresidentId = null;
+			gov.presidentElectedYear = null;
+			gov.nextElectionYear = nextOctoberElectionYear(state.clock);
+		}
+	}
+	gov.nextElectionYear ??= nextOctoberElectionYear(state.clock);
+	gov.proposalCooldowns ??= {};
 	juntaPresident(state);
 	return state.government;
 }
@@ -351,37 +473,6 @@ function collectLocalTaxes(state) {
 	gov.lastTaxReport = report;
 	gov.taxHistory = [report, ...gov.taxHistory ?? []].slice(0, 12);
 	return report;
-}
-// src/engine/diary.ts
-/** Adiciona uma nova entrada ao diário e mantém o limite de histórico (preservando marcos) */
-function addDiaryEntry(state, params) {
-	state.counters.diary += 1;
-	const entry = {
-		id: `dia_${state.counters.diary}`,
-		tick: state.clock.totalTicks,
-		year: state.clock.year,
-		month: state.clock.month,
-		day: state.clock.day,
-		hour: state.clock.hour,
-		category: params.category,
-		title: params.title,
-		text: params.text,
-		residentIds: params.residentIds ?? [],
-		locationId: params.locationId,
-		isMilestone: Boolean(params.isMilestone)
-	};
-	state.diary.unshift(entry);
-	const maxRecent = state.config.maxDiaryEntries;
-	if (state.diary.length > maxRecent + 80) {
-		const milestones = state.diary.filter((d) => d.isMilestone);
-		const regular = state.diary.filter((d) => !d.isMilestone).slice(0, maxRecent);
-		state.diary = [...milestones, ...regular].sort((a, b) => b.tick - a.tick);
-	}
-	if (params.isMilestone || params.category === "evento" || params.category === "economia") {
-		state.recentNews.unshift(params.title);
-		if (state.recentNews.length > 8) state.recentNews.pop();
-	}
-	return entry;
 }
 // src/agents/memory.ts
 /** Regista uma nova memória episódica no residente e poda se ultrapassar o limite */
@@ -1365,10 +1456,14 @@ function createInfrastructureLocations() {
 	}];
 }
 // src/format.ts
-/** Formatação pt-PT: decimais com vírgula, milhares com ponto/espaço. */
+/** Formatação pt-PT: decimais com vírgula, milhares agrupados.
+*  Dinheiro nunca se mostra como float cru (1234.56€): passa sempre
+*  por eur() — arredonda a cêntimos, -0 vira 0, inteiro sem decimais. */
 function eur(n) {
-	return `${n.toLocaleString("pt-PT", {
-		minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+	const cents = Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+	const value = cents === 0 ? 0 : cents;
+	return `${value.toLocaleString("pt-PT", {
+		minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
 		maximumFractionDigits: 2
 	})}€`;
 }
@@ -1811,11 +1906,13 @@ function stepEvolution(state, newDay) {
 		state.statsHistory = [...first, ...rest];
 	}
 	state.todayCashCirculation = 0;
-	if (pop > houses.reduce((acc, h) => acc + h.capacity, 0) * .7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)) {
+	const isFounding = Boolean(state.villageProfile?.founding);
+	const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0);
+	if (!isFounding && (pop > totalCapacity * .7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
 		const slot = findAvailableHouseSlot(state.locations);
 		if (slot) buildNewHouse(state, slot);
 	}
-	if (pop >= 16 && avgWealth >= 950) {
+	if (!isFounding && pop >= 16 && avgWealth >= 950) {
 		const nextBiz = NEW_BUSINESSES.find((b) => !b.foundingOnly && !state.services.some((s) => s.id === b.id));
 		const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600);
 		if (nextBiz && founder) openNextBusiness(state, founder);
@@ -1834,9 +1931,14 @@ function stepEvolution(state, newDay) {
 	}
 }
 function buildNewHouse(state, slot) {
-	state.counters.house += 1;
+	const maxHouse = state.locations.reduce((max, l) => {
+		const m = /^casa_(\d+)$/.exec(l.id);
+		return m ? Math.max(max, Number(m[1])) : max;
+	}, 0);
+	state.counters.house = Math.max(state.counters.house ?? 0, maxHouse) + 1;
 	const id = `casa_${state.counters.house}`;
-	const name = NEW_HOUSE_NAMES[(state.counters.house - 8) % NEW_HOUSE_NAMES.length];
+	const takenNames = new Set(state.locations.map((l) => l.name));
+	const name = NEW_HOUSE_NAMES.find((n) => !takenNames.has(n)) ?? `Casa Nova ${state.counters.house}`;
 	const loc = {
 		id,
 		name,
@@ -4780,7 +4882,7 @@ var SLOGANS = {
 	}
 };
 function fmt(n) {
-	return n.toFixed(2).replace(".", ",").replace(/,00$/, "");
+	return eur(n).replace(/€$/, "");
 }
 function eligible(state) {
 	return state.services.filter((s) => !s.permanentlyClosed && SLOGANS[s.type] && s.type !== "centro_saude");
@@ -6436,11 +6538,12 @@ function stepEvents(state, newDay) {
 		title: `Fim de "${ev.title}"`,
 		text: `O acontecimento "${ev.title}" chegou ao fim e a rotina regressou a Valadares.`
 	});
-	if (!newDay || state.activeEvents.length >= 2) return;
-	if (state.clock.month === 10 && state.clock.day === 12 && (state.clock.year % 4 === 1 || !state.juntaPresidentId) && !state.activeEvents.some((e) => e.type === "eleicoes_junta")) {
-		triggerEvent(state, "eleicoes_junta");
-		return;
+	if (!newDay) return;
+	ensureGovernment(state);
+	if (electionDue(state) && !state.activeEvents.some((e) => e.type === "eleicoes_junta")) {
+		if (triggerEvent(state, "eleicoes_junta")) return;
 	}
+	if (state.activeEvents.length >= 2) return;
 	if (!chance(state, state.config.eventProbability)) return;
 	const isSummer = state.clock.season === "verao";
 	const isWinter = state.clock.season === "inverno";
@@ -6599,7 +6702,7 @@ function triggerEvent(state, type) {
 				item: a,
 				weight: 10 + a.personality.amabilidade / 4 + Object.values(a.relationships).reduce((x, r) => x + Math.max(0, r.friendship), 0) / 20
 			})));
-			state.juntaPresidentId = winner.id;
+			recordElectionWinner(state, winner.id);
 			ev = {
 				id,
 				type,
@@ -6689,6 +6792,22 @@ var SHIRT_COLORS = [
 function g(r, masc, fem) {
 	return r.gender === "F" ? fem : masc;
 }
+/** Maior número N entre ids res_N existentes (0 se nenhum). */
+function maxResidentNumber(residents) {
+	return residents.reduce((max, r) => {
+		const m = /^res_(\d+)$/.exec(r.id);
+		return m ? Math.max(max, Number(m[1])) : max;
+	}, 0);
+}
+/**
+* Próximo id de residente, sempre único: o contador nunca fica atrás
+* do maior id existente. (Fundação: ids 1,2,4,5 com contador=len=4
+* fazia o primeiro colono novo nascer res_5 duplicado.)
+*/
+function nextResidentId(state) {
+	state.counters.resident = Math.max(state.counters.resident ?? 0, maxResidentNumber(state.residents)) + 1;
+	return `res_${state.counters.resident}`;
+}
 /** Executa a lógica horária e diária de saúde, envelhecimento, natalidade e mortalidade */
 function stepLifecycle(state, newDay, newMonth) {
 	const { clock, weather } = state;
@@ -6736,6 +6855,7 @@ function stepLifecycle(state, newDay, newMonth) {
 		}
 	}
 	if (newDay) {
+		repairServiceOwners(state);
 		for (const r of [...state.residents]) {
 			if (!r.alive || r.emigrated) continue;
 			if (r.birthMonth === clock.month && r.birthDay === clock.day) {
@@ -6917,14 +7037,14 @@ function handlePregnanciesAndBirths(state) {
 }
 /** Cria um novo residente bebé ligado à árvore genealógica */
 function spawnBaby(state, mother, father) {
-	state.counters.resident += 1;
+	const babyId = nextResidentId(state);
 	const gender = chance(state, .5) ? "F" : "M";
 	const firstName = gender === "F" ? pickOne(state, FEMALE_NAMES) : pickOne(state, MALE_NAMES);
 	const lastName = father?.lastName ?? mother.lastName;
 	const home = state.locations.find((l) => l.id === mother.homeId);
 	const childLabel = gender === "F" ? "a minha filha" : "o meu filho";
 	const baby = {
-		id: `res_${state.counters.resident}`,
+		id: babyId,
 		name: `${firstName} ${lastName}`,
 		firstName,
 		lastName,
@@ -7042,13 +7162,13 @@ function spawnBaby(state, mother, father) {
 }
 /** Adiciona um novo residente personalizado criado pelo utilizador */
 function addCustomResident(state, input) {
-	state.counters.resident += 1;
+	const newId = nextResidentId(state);
 	const firstName = input.firstName.trim() || "Novo";
 	const lastName = input.lastName.trim() || "Vizinho";
 	const age = Math.max(0, Math.min(95, Math.round(input.age)));
 	const home = state.locations.find((l) => l.id === input.homeId) ?? state.locations.find((l) => l.type === "casa");
 	const resident = {
-		id: `res_${state.counters.resident}`,
+		id: newId,
 		name: `${firstName} ${lastName}`,
 		firstName,
 		lastName,
@@ -7183,6 +7303,98 @@ function findHeir(state, r) {
 	if (anyChild.length > 0) return anyChild[0];
 	return living.find((x) => x.homeId === r.homeId) ?? living[0] ?? null;
 }
+/**
+* Sucessão de um serviço cujo dono saiu (morte/emigração/reforma):
+* formado da área/funcionário da casa primeiro, herdeiro adulto depois.
+* Quem assume sai de funcionário (aqui e noutro serviço) e passa a
+* trabalhar neste — dono que trabalha noutro sítio é incoerência.
+* Devolve nota para o diário, ou '' se ficou sem dono (vaga aberta).
+*/
+function assignServiceSuccessor(state, srv, former) {
+	const heir = former ? findHeir(state, former) : null;
+	const heirOk = heir && heir.age >= 18 && heir.id !== former?.id && !state.services.some((x) => x.ownerId === heir.id && x.id !== srv.id) ? heir : null;
+	const successor = findSuccessor(state, srv, former?.id) ?? heirOk;
+	if (!successor) {
+		srv.ownerId = null;
+		return "";
+	}
+	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== successor.id);
+	srv.ownerId = successor.id;
+	successor.workplaceServiceId = srv.id;
+	successor.profession = `Responsável (${srv.name})`;
+	return ` ${successor.name} assumiu a gestão de ${srv.name}.`;
+}
+/**
+* Limpa os papéis de quem sai da aldeia (morte ou emigração): sai da
+* casa, de funcionário e de dono (com sucessão), da campanha eleitoral
+* e do local de trabalho. Sem isto, emigrante continuava dono/
+* funcionário/morador fantasma e bloqueava vagas e casas.
+* Devolve notas de sucessão para o diário.
+*/
+function detachResidentFromVillage(state, r) {
+	const notes = [];
+	for (const loc of state.locations) if (loc.residentIds?.includes(r.id)) loc.residentIds = loc.residentIds.filter((id) => id !== r.id);
+	for (const srv of state.services) {
+		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
+		if (srv.ownerId === r.id) {
+			const note = assignServiceSuccessor(state, srv, r);
+			if (note) notes.push(note.trim());
+		}
+	}
+	r.workplaceServiceId = null;
+	if (state.campaign?.candidateIds.includes(r.id)) state.campaign.candidateIds = state.campaign.candidateIds.filter((id) => id !== r.id);
+	return notes;
+}
+/** Emigração completa: marca e limpa dono/funcionário/casa/campanha. */
+function emigrateResident(state, r, destination) {
+	r.emigrated = true;
+	const notes = detachResidentFromVillage(state, r);
+	r.currentAction = `A caminho de ${destination}`;
+	return notes;
+}
+/**
+* Reparação diária de coerência (saves antigos incluídos):
+* - funcionário morto/emigrado/inexistente sai da equipa;
+* - dono morto/emigrado/inexistente tem sucessão (ou vaga aberta);
+* - dono válido trabalha no seu serviço;
+* - residentIds das casas = quem lá vive (vivo, não emigrado).
+*/
+function repairServiceOwners(state) {
+	const byId = new Map(state.residents.map((r) => [r.id, r]));
+	const present = (id) => {
+		const r = byId.get(id);
+		return Boolean(r && r.alive && !r.emigrated);
+	};
+	for (const srv of state.services) {
+		srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))];
+		if (srv.permanentlyClosed) continue;
+		if (srv.ownerId && !present(srv.ownerId)) {
+			const former = byId.get(srv.ownerId) ?? null;
+			const note = assignServiceSuccessor(state, srv, former);
+			if (note) addDiaryEntry(state, {
+				category: "evolucao",
+				title: `Nova gestão em ${srv.name}`,
+				text: `${former?.name ?? "O anterior responsável"} já não está na aldeia.${note}`,
+				residentIds: srv.ownerId ? [srv.ownerId] : [],
+				locationId: srv.locationId
+			});
+		} else if (srv.ownerId) {
+			const owner = byId.get(srv.ownerId);
+			if (owner.workplaceServiceId !== srv.id) {
+				for (const other of state.services) if (other.id !== srv.id) other.employeeIds = other.employeeIds.filter((id) => id !== owner.id);
+				owner.workplaceServiceId = srv.id;
+			}
+		}
+		for (const id of srv.employeeIds) {
+			const emp = byId.get(id);
+			if (emp && emp.workplaceServiceId !== srv.id && !state.services.some((x) => x.ownerId === id)) emp.workplaceServiceId = srv.id;
+		}
+	}
+	for (const loc of state.locations) {
+		if (loc.type !== "casa") continue;
+		loc.residentIds = state.residents.filter((r) => r.alive && !r.emigrated && r.homeId === loc.id).map((r) => r.id);
+	}
+}
 /** Trata morte, funeral na igreja/cemitério, luto com deriva de personalidade e herança de casa/negócio */
 function handleDeath(state, r, cause) {
 	if (!r.alive) return;
@@ -7192,36 +7404,14 @@ function handleDeath(state, r, cause) {
 	r.currentAction = g(r, "Falecido", "Falecida");
 	r.statusIcon = "none";
 	r.locationId = "cemiterio";
-	const home = state.locations.find((l) => l.id === r.homeId);
-	if (home?.residentIds) home.residentIds = home.residentIds.filter((id) => id !== r.id);
 	const heir = findHeir(state, r);
 	let inheritanceText = "";
 	if (heir && r.money > 0) {
+		inheritanceText = ` ${heir.name} herdou ${eur(r.money)}.`;
 		heir.money = Math.round((heir.money + r.money) * 100) / 100;
-		inheritanceText = ` ${heir.name} herdou ${Math.round(r.money)}€.`;
 		r.money = 0;
 	}
-	for (const srv of state.services) {
-		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
-		if (srv.ownerId === r.id) {
-			const successor = findSuccessor(state, srv, r.id);
-			if (successor) {
-				srv.ownerId = successor.id;
-				if (!successor.workplaceServiceId) {
-					successor.workplaceServiceId = srv.id;
-					successor.profession = `Responsável (${srv.name})`;
-				}
-				inheritanceText += ` ${successor.name}, com formação na área, assumiu a gestão de ${srv.name}.`;
-			} else if (heir && heir.age >= 18) {
-				srv.ownerId = heir.id;
-				if (!heir.workplaceServiceId) {
-					heir.workplaceServiceId = srv.id;
-					heir.profession = `Responsável (${srv.name})`;
-				}
-				inheritanceText += ` Passou também a gestão de ${srv.name}.`;
-			} else srv.ownerId = null;
-		}
-	}
+	for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`;
 	if (r.partnerId) {
 		const partner = state.residents.find((x) => x.id === r.partnerId);
 		if (partner) {
@@ -7251,7 +7441,6 @@ function handleDeath(state, r, cause) {
 			});
 		}
 	}
-	if (state.juntaPresidentId === r.id) state.juntaPresidentId = null;
 	addDiaryEntry(state, {
 		category: "morte",
 		title: `Falecimento de ${r.name}`,
@@ -7298,7 +7487,7 @@ function generateDailySummary(state, year, month, day) {
 	if (arrivals > 0) parts.push(`${arrivals} ${arrivals === 1 ? "chegada de visitante" : "chegadas de visitantes"}`);
 	if (departures > 0) parts.push(`${departures} ${departures === 1 ? "partida" : "partidas"}`);
 	if (stayed > 0) parts.push(`${stayed} ${stayed === 1 ? "novo residente" : "novos residentes"}`);
-	const statsLine = `${living.length} residentes` + (visitorsNow > 0 ? ` e ${visitorsNow} ${visitorsNow === 1 ? "visitante" : "visitantes"} na aldeia` : "") + ` · ${openServices} ${openServices === 1 ? "serviço em funcionamento" : "serviços em funcionamento"}` + (cashCirculation > 0 ? ` · ${cashCirculation}€ circularam nos serviços` : "") + (sick > 0 ? ` · ${sick} ${sick === 1 ? "doente" : "doentes"}` : "") + (conversations > 0 ? ` · ${conversations} ${conversations === 1 ? "conversa registada" : "conversas registadas"}` : "");
+	const statsLine = `${living.length} residentes` + (visitorsNow > 0 ? ` e ${visitorsNow} ${visitorsNow === 1 ? "visitante" : "visitantes"} na aldeia` : "") + ` · ${openServices} ${openServices === 1 ? "serviço em funcionamento" : "serviços em funcionamento"}` + (cashCirculation > 0 ? ` · ${eur(cashCirculation)} circularam nos serviços` : "") + (sick > 0 ? ` · ${sick} ${sick === 1 ? "doente" : "doentes"}` : "") + (conversations > 0 ? ` · ${conversations} ${conversations === 1 ? "conversa registada" : "conversas registadas"}` : "");
 	const narrative = (parts.length > 0 ? `Marcado por ${parts.join(", ")}. ` : "") + `${statsLine}. Tempo: ${weatherSummary}. ` + (notable.length > 0 ? `Destaques: ${notable.join(" · ")}.` : "A rotina seguiu serena entre o mar, o café e a praça.");
 	state.counters.summary += 1;
 	const summary = {
@@ -7698,10 +7887,10 @@ function spendAt(state, v, serviceType, amount) {
 	state.todayCashCirculation += paid;
 }
 function convertToResident(state, v, host) {
-	state.counters.resident += 1;
+	const newId = nextResidentId(state);
 	const home = host?.homeId ?? state.locations.find((l) => l.type === "casa")?.id ?? "casa_1";
 	const resident = {
-		id: `res_${state.counters.resident}`,
+		id: newId,
 		name: v.name,
 		firstName: v.firstName,
 		lastName: v.lastName,
@@ -7857,7 +8046,7 @@ function stepVisitors(state, _newDay) {
 			addDiaryEntry(state, {
 				category: "visitante",
 				title: "Espetáculo do circo na praça",
-				text: `A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${takings}€.`,
+				text: `A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${eur(takings)}.`,
 				locationId: "praca"
 			});
 			for (const r of audience.slice(0, 5)) addMemory(state, r, {
@@ -7908,7 +8097,7 @@ function stepVisitors(state, _newDay) {
 			addDiaryEntry(state, {
 				category: "visitante",
 				title: `${v.name} partiu de ${v.transport}`,
-				text: `${v.name} regressou a ${v.origin} depois de gastar ${Math.round(v.spent)}€ nos serviços locais${(v.lodgingPaid ?? 0) > 0 ? ` (inclui ${Math.round(v.lodgingPaid ?? 0)}€ de alojamento)` : ""}.${v.lodgingStatus === "sem_cama" ? " Partiu desiludido por não ter encontrado cama na aldeia." : v.promiseToReturn ? " Prometeu voltar — e deixou uma carta de agradecimento." : " A aldeia ficou um pouco mais vazia."}`,
+				text: `${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid ?? 0) > 0 ? ` (inclui ${eur(v.lodgingPaid ?? 0)} de alojamento)` : ""}.${v.lodgingStatus === "sem_cama" ? " Partiu desiludido por não ter encontrado cama na aldeia." : v.promiseToReturn ? " Prometeu voltar — e deixou uma carta de agradecimento." : " A aldeia ficou um pouco mais vazia."}`,
 				residentIds: host ? [host.id] : [],
 				locationId: v.transport === "comboio" ? "estacao_comboio" : "cais"
 			});
@@ -8385,6 +8574,31 @@ function foundingNeed(state) {
 // src/engine/decisions.ts
 var PROPOSAL_COOLDOWN_TICKS = 168;
 var PROPOSAL_DEADLINE_TICKS = 120;
+var ESSENTIAL_BUSINESSES = [
+	"srv_agua",
+	"srv_luz",
+	"srv_saude"
+];
+/** Chave de cooldown: por tipo, refinada onde o alvo distingue pedidos
+*  (rejeitar a gelataria não bloqueia a farmácia nem outro subsídio). */
+function proposalCooldownKey(card) {
+	if (card.kind === "novo_servico" && card.businessId) return `novo_servico:${card.businessId}`;
+	if ([
+		"subsidio_servico",
+		"compra_servico",
+		"ajuda_residente"
+	].includes(card.kind) && card.targetId) return `${card.kind}:${card.targetId}`;
+	return card.kind;
+}
+function setProposalCooldown(state, card, ticks) {
+	const gov = ensureGovernment(state);
+	gov.proposalCooldowns ??= {};
+	gov.proposalCooldowns[proposalCooldownKey(card)] = state.clock.totalTicks + ticks;
+}
+function proposalOnCooldown(state, key) {
+	if (state.config.destinyCooldownDisabled) return false;
+	return state.clock.totalTicks < (ensureGovernment(state).proposalCooldowns?.[key] ?? -1e400);
+}
 function postToWall(state, author, text) {
 	state.wallPosts ??= [];
 	state.wallPosts.unshift({
@@ -8405,7 +8619,7 @@ function presentProposal(state, card) {
 	addDiaryEntry(state, {
 		category: "governo",
 		title: `Pedido à Junta: ${card.title}`,
-		text: `${card.requesterName ?? "Um habitante"} apresentou o pedido${president ? ` a ${president.name}, presidente da Junta` : ""}. Custo estimado: ${card.budgetCost}€ do orçamento. Prazo de resposta: 5 dias.`,
+		text: `${card.requesterName ?? "Um habitante"} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ""}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
 		residentIds: card.requesterId ? [card.requesterId] : [],
 		locationId: "praca"
 	});
@@ -8454,12 +8668,13 @@ function subsidyDiagnosis(state, s) {
 }
 function stepDecisions(state, newDay) {
 	ensureGovernment(state);
+	stepGovernmentSuccession(state, newDay);
 	if (newDay) {
 		const grant = stepGovernmentBudget(state);
 		if (grant > 0) addDiaryEntry(state, {
 			category: "governo",
 			title: "Dotação mensal da Junta",
-			text: `Entraram ${grant}€ de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${ensureGovernment(state).budget}€).`,
+			text: `Entraram ${eur(grant)} de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${eur(ensureGovernment(state).budget)}).`,
 			locationId: "praca"
 		});
 		const tax = collectLocalTaxes(state);
@@ -8474,6 +8689,7 @@ function stepDecisions(state, newDay) {
 		const card = state.pendingDecision;
 		state.pendingDecision = null;
 		state.lastDecisionTick = state.clock.totalTicks;
+		setProposalCooldown(state, card, card.businessId && ESSENTIAL_BUSINESSES.includes(card.businessId) ? 168 : 336);
 		recordGovernmentOutcome(state, card.title, "expirada", 0);
 		if (card.kind === "subsidio_servico") {
 			const s = state.services.find((x) => x.id === card.targetId);
@@ -8502,13 +8718,21 @@ function stepDecisions(state, newDay) {
 			locationId: "praca"
 		});
 	}
+	if (state.pendingDecision && newDay && ensureGovernment(state).budget < (state.pendingDecision.budgetCost ?? 0)) {
+		const card = state.pendingDecision;
+		state.pendingDecision = null;
+		recordGovernmentOutcome(state, card.title, "expirada", 0);
+		addDiaryEntry(state, {
+			category: "governo",
+			title: `Pedido retirado por falta de orçamento: ${card.title}`,
+			text: `O pedido custava ${eur(card.budgetCost ?? 0)} e a Junta só tem ${eur(ensureGovernment(state).budget)}; foi retirado para não bloquear outros pedidos e volta a ser apresentado quando houver verba.`,
+			residentIds: card.requesterId ? [card.requesterId] : [],
+			locationId: "praca"
+		});
+	}
 	if (state.pendingDecision) return;
 	const fNeed = foundingNeed(state);
-	const essential = fNeed && [
-		"srv_agua",
-		"srv_luz",
-		"srv_saude"
-	].includes(fNeed.businessId);
+	const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId);
 	if (!newDay && !fNeed) return;
 	const cooldown = essential ? 24 : fNeed ? 48 : PROPOSAL_COOLDOWN_TICKS;
 	if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return;
@@ -8522,13 +8746,43 @@ function stepDecisions(state, newDay) {
 		cost: 1
 	};
 	let card = null;
+	const budget = ensureGovernment(state).budget;
+	const canPropose = (key, cost) => budget >= cost && !proposalOnCooldown(state, key);
+	const foundingCard = () => {
+		const need = foundingNeed(state);
+		if (!need || !canPropose(`novo_servico:${need.businessId}`, 400)) return null;
+		const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy);
+		const b = NEW_BUSINESSES.find((x) => x.id === need.businessId);
+		if (!founder || !b) return null;
+		return {
+			...base,
+			kind: "novo_servico",
+			targetId: founder.id,
+			requesterId: founder.id,
+			requesterName: founder.name,
+			budgetCost: 400,
+			businessId: b.id,
+			title: `Construir ${b.name}`,
+			body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
+			approveLabel: "Autorizar a construção",
+			rejectLabel: "Adiar",
+			facts: [
+				`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
+				`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`,
+				`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
+			],
+			consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento.`,
+			rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta após o período de espera.`
+		};
+	};
+	if (essential) card = foundingCard();
 	for (const s of state.services) {
 		if (s.permanentlyClosed || PUBLIC_SERVICES.includes(s.type)) continue;
 		const elig = subsidyEligibility(state, s);
 		if (!elig.eligible && elig.approvedInWindow >= 2 && (s.cash < 60 || s.insolvencyDays > 0)) closeAndListForSale(state, s, elig.reason);
 	}
 	const forSale = state.services.find((s) => s.forSale && state.clock.totalTicks - (s.forSale.lastProposalTick ?? 0) >= 336);
-	if (forSale) {
+	if (!card && forSale && canPropose(`compra_servico:${forSale.id}`, 0)) {
 		const cand = bestBuyerCandidate(state, forSale);
 		if (cand) {
 			forSale.forSale.lastProposalTick = state.clock.totalTicks;
@@ -8557,7 +8811,7 @@ function stepDecisions(state, newDay) {
 	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
 	const crowded = houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity);
 	const slot = findAvailableHouseSlot(state.locations);
-	if (!card && slot && (living.length > capacity * .7 || crowded)) {
+	if (!card && slot && canPropose("nova_casa", 900) && (living.length > capacity * .7 || crowded)) {
 		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60));
 		card = {
 			...base,
@@ -8579,7 +8833,7 @@ function stepDecisions(state, newDay) {
 			rejectConsequence: "As casas continuam cheias: casais novos têm dificuldade em sair de casa dos pais e a pressão habitacional volta a gerar pedido."
 		};
 	}
-	if (!card && !slot && (living.length > capacity * .7 || crowded)) {
+	if (!card && !slot && canPropose("apartamentos", 1800) && (living.length > capacity * .7 || crowded)) {
 		const target = apartmentCandidate(state);
 		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults);
 		if (target && requester) {
@@ -8601,7 +8855,7 @@ function stepDecisions(state, newDay) {
 					moradores.length ? `Moradores atuais realojados numa fração do prédio, sem sair do lugar: ${moradores.join(", ")}.` : "A casa está desabitada — ninguém é deslocado.",
 					`O nome e a história de ${target.name} ficam registados no edifício e no diário. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 				],
-				consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${APARTMENT_COST}€ do orçamento.`,
+				consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${eur(APARTMENT_COST)} do orçamento.`,
 				rejectConsequence: "Sem terreno e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido."
 			};
 		}
@@ -8614,7 +8868,7 @@ function stepDecisions(state, newDay) {
 			const turismoGrad = adults.find((r) => !r.workplaceServiceId && (r.education?.completedAreas ?? []).includes("turismo"));
 			const requester = (existing?.ownerId ? adults.find((r) => r.id === existing.ownerId) : void 0) ?? turismoGrad ?? adults.find((r) => !r.workplaceServiceId && !r.isClergy) ?? pickOne(state, adults);
 			const cost = existing ? 450 : 800;
-			card = {
+			if (canPropose("alojamento", cost)) card = {
 				...base,
 				kind: "alojamento",
 				targetId: existing?.id ?? requester.id,
@@ -8625,7 +8879,7 @@ function stepDecisions(state, newDay) {
 				body: `${requester.name} traz à Junta um problema que os números mostram: ${problem.detail} Sem camas, os turistas reclamam no mural, gastam menos e partem mais cedo.`,
 				approveLabel: existing ? "Autorizar a ampliação" : "Autorizar a construção",
 				rejectLabel: "Recusar por agora",
-				consequence: existing ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${cost}€ do orçamento.` : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${cost}€ do orçamento.`,
+				consequence: existing ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${eur(cost)} do orçamento.` : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${eur(cost)} do orçamento.`,
 				facts: [
 					`Visitantes agora: ${state.visitors?.length ?? 0}; quartos: ${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados.`,
 					problem.detail,
@@ -8635,40 +8889,12 @@ function stepDecisions(state, newDay) {
 			};
 		}
 	}
-	if (!card) {
-		const need = foundingNeed(state);
-		if (need) {
-			const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy);
-			if (founder) {
-				const b = NEW_BUSINESSES.find((x) => x.id === need.businessId);
-				if (b) card = {
-					...base,
-					kind: "novo_servico",
-					targetId: founder.id,
-					requesterId: founder.id,
-					requesterName: founder.name,
-					budgetCost: 400,
-					businessId: b.id,
-					title: `Construir ${b.name}`,
-					body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
-					approveLabel: "Autorizar a construção",
-					rejectLabel: "Adiar",
-					facts: [
-						`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
-						`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`,
-						`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
-					],
-					consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa 400€ do orçamento.`,
-					rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta.`
-				};
-			}
-		}
-	}
+	if (!card && !essential) card = foundingCard();
 	if (!card) {
 		const qualified = living.filter((r) => r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150 && (r.education?.completedAreas ?? []).some((a) => nextBusinessAvailable(state, a))).sort((a, b) => Number(/à procura/.test(b.profession)) - Number(/à procura/.test(a.profession)) || a.age - b.age)[0];
 		const founder = qualified ?? living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400);
 		const biz = founder ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ?? nextBusinessAvailable(state) : null;
-		if (biz && founder && living.length >= (qualified ? 12 : 16)) {
+		if (biz && founder && canPropose(`novo_servico:${biz.id}`, 700) && living.length >= (qualified ? 12 : 16)) {
 			const formed = (founder.education?.completedAreas ?? []).includes(biz.area);
 			card = {
 				...base,
@@ -8693,7 +8919,7 @@ function stepDecisions(state, newDay) {
 		}
 	}
 	if (!card) {
-		const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible);
+		const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible && canPropose(`subsidio_servico:${s.id}`, 250));
 		if (struggling) {
 			const owner = adults.find((r) => r.id === struggling.ownerId) ?? pickOne(state, adults);
 			const diag = subsidyDiagnosis(state, struggling);
@@ -8722,7 +8948,7 @@ function stepDecisions(state, newDay) {
 		}
 	}
 	if (!card) {
-		const poor = adults.find((r) => r.money < 25);
+		const poor = adults.find((r) => r.money < 25 && canPropose(`ajuda_residente:${r.id}`, 120));
 		if (poor) card = {
 			...base,
 			kind: "ajuda_residente",
@@ -8743,9 +8969,9 @@ function stepDecisions(state, newDay) {
 			rejectConsequence: `${poor.firstName} continua quase sem dinheiro, com ânimo em queda; a rede familiar/social pode aguentar, mas o pedido tende a voltar.`
 		};
 	}
-	if (!card && chance(state, .16)) {
+	if (!card && (canPropose("obras", 350) || canPropose("festa", 180)) && chance(state, .16)) {
 		const requester = pickOne(state, adults);
-		if (chance(state, .6)) card = {
+		if (chance(state, .6) ? canPropose("obras", 350) : !canPropose("festa", 180)) card = {
 			...base,
 			kind: "obras",
 			targetId: requester.id,
@@ -8843,7 +9069,7 @@ function stepSocial(state, newDay) {
 			}
 		}
 	}
-	if ((state.clock.year % 4 === 1 || !state.juntaPresidentId) && state.clock.month === 10 && state.clock.day >= 5 && state.clock.day < 12) {
+	if (ensureGovernment(state).nextElectionYear === state.clock.year && state.clock.month === 10 && state.clock.day >= 5 && state.clock.day < 12) {
 		if (!state.campaign || state.campaign.year !== state.clock.year) {
 			const cands = [...alive].filter((r) => r.age >= 25).sort((a, b) => b.personality.extroversao + b.personality.amabilidade - (a.personality.extroversao + a.personality.amabilidade)).slice(0, 3);
 			state.campaign = {
@@ -9145,7 +9371,7 @@ function applyOutgoingSent(state, draft, exchangeId) {
 			gov.budget = Math.min(5e3, gov.budget + draft.price);
 			iv.totalTradeRevenue += draft.price;
 		}
-		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? "autocarro")} para ${draft.toVillageName} (${draft.price}€).`;
+		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? "autocarro")} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`;
 		logExchange(state, text);
 		addDiaryEntry(state, {
 			category: "economia",
@@ -9157,12 +9383,10 @@ function applyOutgoingSent(state, draft, exchangeId) {
 	if (draft.kind === "migracao" && draft.resident) {
 		const resident = state.residents.find((r) => r.id === draft.resident.id);
 		if (resident && resident.alive && !resident.emigrated) {
-			resident.emigrated = true;
-			resident.workplaceServiceId = null;
-			resident.currentAction = `A caminho de ${draft.toVillageName}`;
+			const succession = emigrateResident(state, resident, draft.toVillageName);
 			iv.lastMigrationDayKey = today;
 			iv.migrantsOut += 1;
-			const text = `${resident.name} partiu ${transportLabel(draft.transport ?? "autocarro")} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.`;
+			const text = `${resident.name} partiu ${transportLabel(draft.transport ?? "autocarro")} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(" ")}` : ""}`;
 			logExchange(state, text);
 			addDiaryEntry(state, {
 				category: "relacao",
@@ -9307,8 +9531,11 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 			dialogue: 0,
 			rumor: 0,
 			event: 0,
-			house: locations.filter((l) => l.type === "casa").length,
-			resident: residents.length,
+			house: locations.reduce((max, l) => {
+				const m = /^casa_(\d+)$/.exec(l.id);
+				return m ? Math.max(max, Number(m[1])) : max;
+			}, 0),
+			resident: maxResidentNumber(residents),
 			service: services.length,
 			summary: 0,
 			newspaper: 0,

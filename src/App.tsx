@@ -11,6 +11,7 @@ import {
   nextTrackId, readMusicPrefs, storeMusicPrefs, trackById, MUSIC_PREFS_KEY,
   type MusicPrefs,
 } from './engine/musicPlayer'
+import { eur } from './format'
 import {
   clearSavedWorld,
   exportWorldJson,
@@ -26,7 +27,7 @@ import { SimulationBridge } from './engine/simBridge'
 import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
-import { PRESIDENT_LABEL, juntaPresidentIdOf } from './engine/government'
+import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from './engine/government'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
@@ -952,12 +953,12 @@ export function App() {
 
       {world.pendingDecision && (
         <section className="card" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
-          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {world.government?.budget ?? 0}€)</div>
+          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
           <h2 className="panel-title">{world.pendingDecision.title}</h2>
           <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>
           {world.pendingDecision.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Se aprovares: {world.pendingDecision.consequence}</p>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(world.pendingDecision.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−{world.pendingDecision.budgetCost}€)</button>
+            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(world.pendingDecision.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−{eur(world.pendingDecision.budgetCost ?? 0)})</button>
             <button type="button" className="btn" onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}</button>
           </div>
         </section>
@@ -1100,7 +1101,7 @@ export function App() {
                     <button type="button" key={r.id} className="list-item clickable" onClick={() => setSelectedResidentId(r.id)}>
                       <div>
                         <strong>{r.firstName}</strong>
-                        {r.id === juntaPresidentIdOf(world) && <span className="badge open" style={{ marginLeft: 6 }}>🏛️ {PRESIDENT_LABEL}</span>}
+                        {r.id === juntaPresidentIdOf(world) && <span className="badge open" style={{ marginLeft: 6 }}>🏛️ {isInterimPresident(world, r.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
                       </div>
                       <span className="badge">{r.age}a</span>

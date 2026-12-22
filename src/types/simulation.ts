@@ -558,7 +558,16 @@ export interface PublicOpinion { support:number; oppose:number; undecided:number
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
-export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[] }
+export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[];
+  /** Presidente interino (adulto mais velho) — separado do eleito (WorldState.juntaPresidentId). */
+  interimPresidentId?: string|null;
+  /** Ano da última eleição ganha; null/ausente = ainda nunca houve eleição. */
+  presidentElectedYear?: number|null;
+  /** Ano da próxima eleição (12 de outubro): primeira no outubro seguinte à fundação. */
+  nextElectionYear?: number;
+  /** Cooldown por tipo de proposta rejeitada/expirada: chave -> tick até ao qual não volta. */
+  proposalCooldowns?: Record<string, number>;
+}
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
 export interface BillboardCampaign {

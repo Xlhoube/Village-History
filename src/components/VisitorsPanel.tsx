@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { visitorKindLabel } from '../engine/visitors'
 import type { Visitor, WorldState } from '../types/simulation'
 import { lodgingCapacity, lodgingOccupied } from '../engine/lodging'
+import { eur } from '../format'
 
 export function VisitorsPanel({ world }: { world: WorldState }) {
   const [selected, setSelected] = useState<Visitor | null>(null)
@@ -33,7 +34,7 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
           <div style={{fontWeight:700}}>{selected.name}, {selected.age} anos — {visitorKindLabel(selected.kind)}</div>
           <div style={{fontSize:'0.8rem',color:'var(--text-secondary)'}}>
             Veio de {selected.origin} de {selected.transport} para {selected.reason}. Temperamento {selected.temperament}.
-            Já gastou {Math.round(selected.spent)}€ nos serviços locais{(selected.lodgingPaid??0)>0?` (inclui ${Math.round(selected.lodgingPaid??0)}€ de dormidas)`:''}. {selected.lodgingStatus==='sem_cama'?'⚠️ Sem cama na aldeia — desconfortável e a encurtar a estadia.':selected.lodgingStatus==='hospedado'?'🛏️ Hospedado na pensão.':selected.lodgingStatus==='anfitriao'?'Dorme em casa do anfitrião.':''}{selected.knownFace?' · cara conhecida na aldeia':''}
+            Já gastou {eur(selected.spent)} nos serviços locais{(selected.lodgingPaid??0)>0?` (inclui ${eur(selected.lodgingPaid??0)} de dormidas)`:''}. {selected.lodgingStatus==='sem_cama'?'⚠️ Sem cama na aldeia — desconfortável e a encurtar a estadia.':selected.lodgingStatus==='hospedado'?'🛏️ Hospedado na pensão.':selected.lodgingStatus==='anfitriao'?'Dorme em casa do anfitrião.':''}{selected.knownFace?' · cara conhecida na aldeia':''}
           </div>
           <button type="button" className="btn" style={{marginTop:8}} onClick={()=>setSelected(null)}>Fechar ficha</button>
         </div>

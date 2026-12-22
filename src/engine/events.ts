@@ -5,6 +5,7 @@ import { addMemory } from '../agents/memory'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne, weightedPick } from './prng'
+import { electionDue, ensureGovernment, recordElectionWinner } from './government'
 
 /** Atualiza eventos ativos e sorteia novos eventos emergentes diariamente */
 export function stepEvents(state: WorldState, newDay: boolean): void {
@@ -27,19 +28,20 @@ export function stepEvents(state: WorldState, newDay: boolean): void {
     })
   }
 
-  // Sortear novo evento apenas uma vez por dia, se não houver demasiados simultâneos
-  if (!newDay || state.activeEvents.length >= 2) return
+  if (!newDay) return
 
-  // Eleições para a Junta de Freguesia em Outubro de 4 em 4 anos (ou 1º ano se ainda não houver presidente)
-  if (
-    state.clock.month === 10 &&
-    state.clock.day === 12 &&
-    (state.clock.year % 4 === 1 || !state.juntaPresidentId) &&
-    !state.activeEvents.some((e) => e.type === 'eleicoes_junta')
-  ) {
-    triggerEvent(state, 'eleicoes_junta')
-    return
+  // Eleições para a Junta: primeira no outubro seguinte à fundação,
+  // depois de 4 em 4 anos; sucessão (morte/emigração do eleito) marca
+  // o próximo outubro. Têm prioridade sobre o teto de eventos e, se o
+  // dia 12 passar sem eleição, realizam-se no dia seguinte possível —
+  // nunca se perdem por haver outros eventos ativos.
+  ensureGovernment(state)
+  if (electionDue(state) && !state.activeEvents.some((e) => e.type === 'eleicoes_junta')) {
+    if (triggerEvent(state, 'eleicoes_junta')) return
   }
+
+  // Sortear novo evento apenas uma vez por dia, se não houver demasiados simultâneos
+  if (state.activeEvents.length >= 2) return
 
   // Probabilidade configurável de evento emergente diário
   if (!chance(state, state.config.eventProbability)) return
@@ -188,7 +190,7 @@ export function triggerEvent(state: WorldState, type: VillageEventType): Village
       if (adults.length === 0) return null
       const pool=(state.campaign?.candidateIds?.length?adults.filter(a=>state.campaign!.candidateIds.includes(a.id)):adults)
       const winner=weightedPick(state,(pool.length?pool:adults).map(a=>({item:a,weight:10+a.personality.amabilidade/4+Object.values(a.relationships).reduce((x,r)=>x+Math.max(0,r.friendship),0)/20})))
-      state.juntaPresidentId = winner.id
+      recordElectionWinner(state, winner.id)
       ev = {
         id,
         type,

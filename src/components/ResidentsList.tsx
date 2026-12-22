@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { TEMPERAMENT_LABELS } from '../agents/personality'
 import { Modal } from './Modal'
 import type { NewResidentInput, Temperament, WorldState } from '../types/simulation'
-import { PRESIDENT_LABEL, juntaPresidentIdOf } from '../engine/government'
+import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from '../engine/government'
+import { eur } from '../format'
 
 interface ResidentsListProps {
   world: WorldState
@@ -93,7 +94,7 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
                   </div>
                 </div>
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                  {r.id === presidentId && r.alive && <span className="badge open">🏛️ {PRESIDENT_LABEL}</span>}
+                  {r.id === presidentId && r.alive && <span className="badge open">🏛️ {isInterimPresident(world, r.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}
                   <span className={`badge ${r.alive ? 'blue' : 'closed'}`}>
                     {r.alive ? TEMPERAMENT_LABELS[r.temperament] : `† ${r.deathYear}`}
                   </span>
@@ -105,7 +106,7 @@ export function ResidentsList({ world, onSelectResident, onAddResident }: Reside
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontFamily: 'var(--font-mono)' }}>
-                <span>Saldo: {Math.round(r.money)}€</span>
+                <span>Saldo: {eur(r.money)}</span>
                 <span>Humor: {Math.round(r.mood)}</span>
                 <span>Saúde: {Math.round(r.needs.saude)}</span>
               </div>

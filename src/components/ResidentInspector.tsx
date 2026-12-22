@@ -2,7 +2,8 @@ import { Crosshair, X } from 'lucide-react'
 import { temperamentLabel } from '../agents/personality'
 import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
-import { PRESIDENT_LABEL, isJuntaPresident } from '../engine/government'
+import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, isJuntaPresident } from '../engine/government'
+import { eur } from '../format'
 
 interface ResidentInspectorProps {
   resident: Resident
@@ -102,7 +103,7 @@ export function ResidentInspector({
             {resident.isSick && <span className="badge closed">Doente</span>}
             {resident.griefTicksLeft > 0 && <span className="badge warm">Em luto</span>}
             {resident.pregnancy && <span className="badge warm">Grávida ({resident.pregnancy.monthsRemaining}m)</span>}
-            {isPresident && <span className="badge open">🏛️ {PRESIDENT_LABEL}</span>}
+            {isPresident && <span className="badge open">🏛️ {isInterimPresident(world, resident.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}
           </div>
         </div>
         <button type="button" className="zoom-btn" onClick={onClose} title="Fechar ficha" aria-label="Fechar ficha">
@@ -126,7 +127,7 @@ export function ResidentInspector({
       <div className="info-grid">
         <div className="info-box">
           <div className="info-label">Saldo</div>
-          <div className="info-value">{resident.money.toFixed(0)}€</div>
+          <div className="info-value">{eur(resident.money)}</div>
         </div>
         <div className="info-box">
           <div className="info-label">Localização</div>

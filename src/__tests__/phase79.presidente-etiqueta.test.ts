@@ -16,7 +16,9 @@ describe('phase79 etiqueta Presidente da Junta consistente', () => {
     expect(isJuntaPresident(w, antonio.id)).toBe(true)
     expect(w.juntaPresidentId).toBeNull() // leitura pura, sem mutar
     expect(juntaPresident(w)?.id).toBe(antonio.id)
-    expect(w.juntaPresidentId).toBe(antonio.id)
+    // Interino separado do eleito: ler o presidente não o elege.
+    expect(w.juntaPresidentId).toBeNull()
+    expect(w.government?.interimPresidentId).toBe(antonio.id)
   })
 
   it('eleito válido manda; presidente morto/emigrado cai para interino', () => {

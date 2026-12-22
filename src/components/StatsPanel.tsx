@@ -12,6 +12,7 @@ import {
 } from 'recharts'
 import type { WorldState } from '../types/simulation'
 import { summarizeSeries } from './statsSummary'
+import { eur } from '../format'
 
 interface StatsPanelProps {
   world: WorldState
@@ -48,7 +49,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
         <div className="card">
           <div className="info-label">Riqueza média</div>
-          <div className="panel-title">{avgWealth}€</div>
+          <div className="panel-title">{eur(avgWealth)}</div>
         </div>
         <div className="card">
           <div className="info-label">Felicidade média</div>
@@ -60,7 +61,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
         <div className="card">
           <div className="info-label">Liquidez nos serviços</div>
-          <div className="panel-title">{totalCashInServices}€</div>
+          <div className="panel-title">{eur(totalCashInServices)}</div>
         </div>
       </div>
 

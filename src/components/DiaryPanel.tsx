@@ -5,6 +5,7 @@ import { ACHIEVEMENT_DEFS } from '../engine/achievements'
 import { isLikelyBlankPhotoDataUrl } from '../engine/persistence'
 import { generationLabelForYear, generationOf } from '../engine/generations'
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
+import { eur } from '../format'
 
 interface DiaryPanelProps {
   world: WorldState
@@ -128,7 +129,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
           {ACHIEVEMENT_DEFS.map(def=>{
             const unlocked=world.achievements?.some(a=>a.id===def.id)
             const [current,target]=def.progress(world)
-            const shown=target>=1000?`${Math.floor(current)}€/${target}€`:`${Math.min(current,target)}/${target}`
+            const shown=target>=1000?`${eur(Math.floor(current))}/${eur(target)}`:`${Math.min(current,target)}/${target}`
             return (<div key={def.id} style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap',opacity:unlocked?1:0.72}}>
               <span>{unlocked?'🏆':'🔒'} <strong>{def.title}</strong> <span style={{color:'var(--text-secondary)',fontSize:'0.82rem'}}>— {def.description}</span></span>
               <span className={`badge ${unlocked?'open':''}`}>{unlocked?'Conquistado':shown}</span>

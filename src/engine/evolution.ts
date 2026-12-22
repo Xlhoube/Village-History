@@ -92,15 +92,21 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   }
   state.todayCashCirculation = 0
 
+  // Fundação por colonos: casas e serviços SÓ nascem por pedido à
+  // Junta (decisions.ts) — construir aqui de graça contornava a
+  // deliberação e o orçamento. Aldeias clássicas mantêm o crescimento
+  // automático de sempre.
+  const isFounding = Boolean(state.villageProfile?.founding)
+
   // Crescimento urbano: nova moradia quando a aldeia cresce
   const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0)
-  if (pop > totalCapacity * 0.7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)) {
+  if (!isFounding && (pop > totalCapacity * 0.7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
     const slot = findAvailableHouseSlot(state.locations)
     if (slot) buildNewHouse(state, slot)
   }
 
   // Abertura de novo negócio local quando a população e liquidez justificam
-  if (pop >= 16 && avgWealth >= 950) {
+  if (!isFounding && pop >= 16 && avgWealth >= 950) {
     const nextBiz = NEW_BUSINESSES.find((b) => !b.foundingOnly && !state.services.some((s) => s.id === b.id))
     const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600)
     if (nextBiz && founder) openNextBusiness(state, founder)
@@ -124,9 +130,18 @@ export function buildNewHouse(
   state: WorldState,
   slot: { x: number; y: number; doorX: number; doorY: number; connectTo: string }
 ): void {
-  state.counters.house += 1
+  // Contador nunca atrás da maior casa existente (fundação tem só
+  // casa_1/casa_2 e contador=2; o índice antigo (n-8)%8 dava negativo
+  // em JS e o nome nascia undefined).
+  const maxHouse = state.locations.reduce((max, l) => {
+    const m = /^casa_(\d+)$/.exec(l.id)
+    return m ? Math.max(max, Number(m[1])) : max
+  }, 0)
+  state.counters.house = Math.max(state.counters.house ?? 0, maxHouse) + 1
   const id = `casa_${state.counters.house}`
-  const name = NEW_HOUSE_NAMES[(state.counters.house - 8) % NEW_HOUSE_NAMES.length]
+  const takenNames = new Set(state.locations.map((l) => l.name))
+  const name = NEW_HOUSE_NAMES.find((n) => !takenNames.has(n))
+    ?? `Casa Nova ${state.counters.house}`
   const loc: Location = {
     id,
     name,

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
+import { eur } from '../format'
 
 interface ServiceInspectorProps {
   location: Location
@@ -47,7 +48,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
           <div className="info-grid">
             <div className="info-box">
               <div className="info-label">Caixa atual</div>
-              <div className="info-value">{service.cash.toFixed(0)}€</div>
+              <div className="info-value">{eur(service.cash)}</div>
             </div>
             <div className="info-box">
               <div className="info-label">Clientes hoje</div>
@@ -56,13 +57,13 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             <div className="info-box">
               <div className="info-label">Receita hoje</div>
               <div className="info-value" style={{ color: 'var(--pinhal)' }}>
-                +{service.dailyRevenue.toFixed(0)}€
+                +{eur(service.dailyRevenue)}
               </div>
             </div>
             <div className="info-box">
               <div className="info-label">Despesa hoje</div>
               <div className="info-value" style={{ color: 'var(--terracota)' }}>
-                -{service.dailyExpenses.toFixed(0)}€
+                -{eur(service.dailyExpenses)}
               </div>
             </div>
           </div>
@@ -81,7 +82,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
           {staff.map((emp) => (
             <button type="button" key={emp.id} className="list-item clickable" onClick={() => onSelectResident(emp.id)}>
               <span>{emp.name}</span>
-              <span className="badge">{emp.isSick ? 'Doente' : `${service.hourlyWage}€/h`}</span>
+              <span className="badge">{emp.isSick ? 'Doente' : `${eur(service.hourlyWage)}/h`}</span>
             </button>
           ))}
 
@@ -95,7 +96,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: 3 }}>
                       <span>{item.name}</span>
                       <span style={{ fontFamily: 'var(--font-mono)' }}>
-                        {item.quantity}/{item.maxQuantity} · {item.unitPrice.toFixed(2)}€
+                        {item.quantity}/{item.maxQuantity} · {eur(item.unitPrice)}
                       </span>
                     </div>
                     <div className="bar-track">

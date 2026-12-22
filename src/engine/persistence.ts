@@ -67,6 +67,111 @@ export function isValidWorldState(data: unknown): data is WorldState {
   return residentsOk && servicesOk && locationsOk
 }
 
+
+const HOUSE_NAME_FALLBACKS = [
+  'Casa do Mar', 'Casa da Brisa', 'Casa do Jardim', 'Casa da Vela',
+  'Casa da Oliveira', 'Casa do Sol', 'Casa da Serra', 'Casa da Ribeira',
+]
+
+/**
+ * Repara saves com ids de residente duplicados (fundação: contador=len
+ * fazia o 1.º colono novo nascer com id de um fundador). A primeira
+ * ocorrência mantém o id; cada duplicado ganha id novo acima do maior
+ * existente e as referências recíprocas/sem ambiguidade são remapeadas
+ * (parceiro, pais/filhos, gravidez, dono/funcionário pelo local de
+ * trabalho, diário/mural/pedido pelo nome). Casas voltam a listar quem
+ * lá vive e casas com nome undefined ganham nome. Devolve quantos
+ * residentes foram renumerados.
+ */
+export function repairDuplicateResidentIds(state: WorldState): number {
+  const maxNum = state.residents.reduce((max, r) => {
+    const m = /^res_(\d+)$/.exec(r.id)
+    return m ? Math.max(max, Number(m[1])) : max
+  }, 0)
+  let counter = Math.max(state.counters?.resident ?? 0, maxNum)
+  const seen = new Map<string, WorldState['residents'][number]>()
+  const renamed: { oldId: string; newId: string; resident: WorldState['residents'][number]; first: WorldState['residents'][number] }[] = []
+  for (const r of state.residents) {
+    const first = seen.get(r.id)
+    if (!first) { seen.set(r.id, r); continue }
+    const oldId = r.id
+    counter += 1
+    r.id = `res_${counter}`
+    seen.set(r.id, r)
+    renamed.push({ oldId, newId: r.id, resident: r, first })
+  }
+  state.counters.resident = counter
+  // Contador de casas também nunca atrás da maior casa existente.
+  const maxHouse = state.locations.reduce((max, l) => {
+    const m = /^casa_(\d+)$/.exec(l.id)
+    return m ? Math.max(max, Number(m[1])) : max
+  }, 0)
+  state.counters.house = Math.max(state.counters.house ?? 0, maxHouse)
+  // Casas com nome undefined/vazio (índice negativo antigo) ganham nome.
+  const takenNames = new Set(state.locations.map((l) => l.name).filter(Boolean))
+  for (const loc of state.locations) {
+    if (loc.type === 'casa' && (!loc.name || loc.name === 'undefined')) {
+      loc.name = HOUSE_NAME_FALLBACKS.find((n) => !takenNames.has(n)) ?? `Casa Nova ${loc.id.replace('casa_', '')}`
+      takenNames.add(loc.name)
+    }
+  }
+  if (renamed.length === 0) return 0
+
+  for (const { oldId, newId, resident: dup, first } of renamed) {
+    for (const r of state.residents) {
+      if (r === dup) continue
+      // Parceiro recíproco do duplicado (não do primeiro com o mesmo id).
+      if (r.partnerId === oldId && dup.partnerId === r.id) r.partnerId = newId
+      if (r.pregnancy?.partnerId === oldId && dup.partnerId === r.id) r.pregnancy.partnerId = newId
+      // Filho do duplicado / pai do duplicado, por reciprocidade.
+      if (r.parentIds?.includes(oldId) && dup.childIds?.includes(r.id)) {
+        r.parentIds = r.parentIds.map((id) => (id === oldId ? newId : id))
+      }
+      if (r.childIds?.includes(oldId) && dup.parentIds?.includes(r.id)) {
+        r.childIds = r.childIds.map((id) => (id === oldId ? newId : id))
+      }
+      // Relação com o duplicado (parceiro/família recíproca) muda de chave.
+      const rel = r.relationships?.[oldId]
+      if (rel && (dup.partnerId === r.id || dup.childIds?.includes(r.id) || dup.parentIds?.includes(r.id))) {
+        if (!r.relationships[newId]) r.relationships[newId] = { ...rel, targetId: newId }
+        if (first.partnerId !== r.id && !first.childIds?.includes(r.id) && !first.parentIds?.includes(r.id)) {
+          delete r.relationships[oldId]
+        }
+      }
+    }
+    // Dono/funcionário: o local de trabalho desambigua quem era.
+    for (const srv of state.services) {
+      if (srv.ownerId === oldId && dup.workplaceServiceId === srv.id && first.workplaceServiceId !== srv.id) {
+        srv.ownerId = newId
+      }
+      if (srv.employeeIds?.includes(oldId) && dup.workplaceServiceId === srv.id && first.workplaceServiceId !== srv.id) {
+        srv.employeeIds = srv.employeeIds.map((id) => (id === oldId ? newId : id))
+      }
+    }
+    // Diário/mural/pedido: o nome desambigua.
+    for (const d of state.diary ?? []) {
+      if (d.residentIds?.includes(oldId) && (d.title.includes(dup.name) || d.text.includes(dup.name)) &&
+          !d.title.includes(first.name) && !d.text.includes(first.name)) {
+        d.residentIds = d.residentIds.map((id) => (id === oldId ? newId : id))
+      }
+    }
+    for (const w of state.wallPosts ?? []) {
+      if (w.residentId === oldId && w.residentName === dup.name) w.residentId = newId
+    }
+    const card = state.pendingDecision
+    if (card?.requesterId === oldId && card.requesterName === dup.name) card.requesterId = newId
+    if (card?.targetId === oldId && card.requesterName === dup.name) card.targetId = newId
+  }
+  // Casas listam quem lá vive (ids já únicos, sem mortos/emigrados).
+  for (const loc of state.locations) {
+    if (loc.type !== 'casa') continue
+    loc.residentIds = state.residents
+      .filter((r) => r.alive && !r.emigrated && r.homeId === loc.id)
+      .map((r) => r.id)
+  }
+  return renamed.length
+}
+
 /** Migra saves v1 para o esquema v2 sem perder nenhum dado existente */
 export function migrateWorldState(raw: WorldState): WorldState {
   const now = Date.now()
@@ -196,8 +301,8 @@ export function migrateWorldState(raw: WorldState): WorldState {
       dialogue: raw.counters?.dialogue ?? 0,
       rumor: raw.counters?.rumor ?? 0,
       event: raw.counters?.event ?? 0,
-      house: raw.counters?.house ?? 7,
-      resident: raw.counters?.resident ?? residents.length,
+      house: raw.counters?.house ?? 0,
+      resident: raw.counters?.resident ?? 0,
       service: raw.counters?.service ?? raw.services.length,
       summary: raw.counters?.summary ?? 0,
       newspaper: raw.counters?.newspaper ?? 0,
@@ -209,6 +314,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   // pela próxima segunda-feira / próximo dia / próximo marco.
   // Pausa/velocidade antigas saem do save; se estava pausada, retoma
   // dos minutos congelados sem catch-up retroativo nem perda de progresso.
+  repairDuplicateResidentIds(migrated) // ids duplicados + contadores + nomes de casa
   normalizeLegacyTimeState(migrated, now)
   ensureReflections(migrated)
   ensureWallPosts(migrated)

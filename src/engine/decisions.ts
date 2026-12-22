@@ -8,7 +8,7 @@ import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { collectLocalTaxes, ensureGovernment, juntaPresident, recordGovernmentOutcome, stepGovernmentBudget } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, stepGovernmentBudget, stepGovernmentSuccession } from './government'
 import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot } from '../world/locations'
 import { eur } from '../format'
@@ -20,6 +20,39 @@ import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, record
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
 const PROPOSAL_DEADLINE_TICKS = 24 * 5 // 5 dias para responder
+/** Tipo rejeitado não volta a bloquear a fila durante um mês;
+ *  essencial de fundação (água/luz/saúde) volta mais cedo, mas não já. */
+export const REJECTED_KIND_COOLDOWN_TICKS = 24 * 30
+export const EXPIRED_KIND_COOLDOWN_TICKS = 24 * 14
+export const ESSENTIAL_REJECTED_COOLDOWN_TICKS = 24 * 7
+const ESSENTIAL_BUSINESSES = ['srv_agua', 'srv_luz', 'srv_saude']
+
+/** Chave de cooldown: por tipo, refinada onde o alvo distingue pedidos
+ *  (rejeitar a gelataria não bloqueia a farmácia nem outro subsídio). */
+export function proposalCooldownKey(card: Pick<DecisionCard, 'kind' | 'businessId' | 'targetId'>): string {
+  if (card.kind === 'novo_servico' && card.businessId) return `novo_servico:${card.businessId}`
+  if (['subsidio_servico', 'compra_servico', 'ajuda_residente'].includes(card.kind) && card.targetId) {
+    return `${card.kind}:${card.targetId}`
+  }
+  return card.kind
+}
+
+export function setProposalCooldown(state: WorldState, card: DecisionCard, ticks: number): void {
+  const gov = ensureGovernment(state)
+  gov.proposalCooldowns ??= {}
+  gov.proposalCooldowns[proposalCooldownKey(card)] = state.clock.totalTicks + ticks
+}
+
+export function proposalOnCooldown(state: WorldState, key: string): boolean {
+  if (state.config.destinyCooldownDisabled) return false
+  return state.clock.totalTicks < (ensureGovernment(state).proposalCooldowns?.[key] ?? -Infinity)
+}
+
+function rejectedCooldownTicks(card: DecisionCard): number {
+  return card.businessId && ESSENTIAL_BUSINESSES.includes(card.businessId)
+    ? ESSENTIAL_REJECTED_COOLDOWN_TICKS
+    : REJECTED_KIND_COOLDOWN_TICKS
+}
 
 function postToWall(state: WorldState, author: Resident, text: string): void {
   state.wallPosts ??= []
@@ -42,7 +75,7 @@ function presentProposal(state: WorldState, card: DecisionCard): void {
   addDiaryEntry(state, {
     category: 'governo',
     title: `Pedido à Junta: ${card.title}`,
-    text: `${card.requesterName ?? 'Um habitante'} apresentou o pedido${president ? ` a ${president.name}, presidente da Junta` : ''}. Custo estimado: ${card.budgetCost}€ do orçamento. Prazo de resposta: 5 dias.`,
+    text: `${card.requesterName ?? 'Um habitante'} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ''}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
     residentIds: card.requesterId ? [card.requesterId] : [],
     locationId: 'praca',
   })
@@ -93,13 +126,14 @@ export function subsidyDiagnosis(state: WorldState, s: import('../types/simulati
 
 export function stepDecisions(state: WorldState, newDay: boolean): void {
   ensureGovernment(state)
+  stepGovernmentSuccession(state, newDay) // sucessão diária do presidente
   if (newDay) {
     const grant = stepGovernmentBudget(state)
     if (grant > 0) {
       addDiaryEntry(state, {
         category: 'governo',
         title: 'Dotação mensal da Junta',
-        text: `Entraram ${grant}€ de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${ensureGovernment(state).budget}€).`,
+        text: `Entraram ${eur(grant)} de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${eur(ensureGovernment(state).budget)}).`,
         locationId: 'praca',
       })
     }
@@ -117,6 +151,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     const card = state.pendingDecision
     state.pendingDecision = null
     state.lastDecisionTick = state.clock.totalTicks
+    setProposalCooldown(state, card, card.businessId && ESSENTIAL_BUSINESSES.includes(card.businessId) ? ESSENTIAL_REJECTED_COOLDOWN_TICKS : EXPIRED_KIND_COOLDOWN_TICKS)
     recordGovernmentOutcome(state, card.title, 'expirada', 0)
     if (card.kind === 'subsidio_servico') {
       const s = state.services.find((x) => x.id === card.targetId)
@@ -141,6 +176,22 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       locationId: 'praca',
     })
   }
+  // Pedido impagável não bloqueia a fila: se o orçamento já não chega
+  // (caiu depois da apresentação, ou save antigo), o pedido é retirado
+  // sem cooldown de tipo — volta quando houver verba — e pedidos mais
+  // baratos podem nascer já hoje.
+  if (state.pendingDecision && newDay && ensureGovernment(state).budget < (state.pendingDecision.budgetCost ?? 0)) {
+    const card = state.pendingDecision
+    state.pendingDecision = null
+    recordGovernmentOutcome(state, card.title, 'expirada', 0)
+    addDiaryEntry(state, {
+      category: 'governo',
+      title: `Pedido retirado por falta de orçamento: ${card.title}`,
+      text: `O pedido custava ${eur(card.budgetCost ?? 0)} e a Junta só tem ${eur(ensureGovernment(state).budget)}; foi retirado para não bloquear outros pedidos e volta a ser apresentado quando houver verba.`,
+      residentIds: card.requesterId ? [card.requesterId] : [],
+      locationId: 'praca',
+    })
+  }
   if (state.pendingDecision) return
   // Fundação viva: os serviços mínimos (água/luz/saúde) não esperam uma
   // semana entre deliberações nem pelo virar do dia — o primeiro pedido
@@ -148,7 +199,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   // pedidos de fundação têm cadência de 2 dias; aldeias clássicas mantêm
   // a deliberação semanal. O relógio não acelera: muda só a cadência.
   const fNeed = foundingNeed(state)
-  const essential = fNeed && ['srv_agua', 'srv_luz', 'srv_saude'].includes(fNeed.businessId)
+  const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId)
   if (!newDay && !fNeed) return
   const cooldown = essential ? 24 : fNeed ? 24 * 2 : PROPOSAL_COOLDOWN_TICKS
   if (!state.config.destinyCooldownDisabled && state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return
@@ -164,6 +215,34 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   let card: DecisionCard | null = null
 
+  // Impagável ou em cooldown de tipo rejeitado: salta-se este pedido e
+  // tenta-se o seguinte, em vez de bloquear a fila dias/semanas.
+  const budget = ensureGovernment(state).budget
+  const canPropose = (key: string, cost: number) => budget >= cost && !proposalOnCooldown(state, key)
+
+  // Pedido de fundação (serviço essencial em falta por necessidade).
+  const foundingCard = (): DecisionCard | null => {
+    const need = foundingNeed(state)
+    if (!need || !canPropose(`novo_servico:${need.businessId}`, 400)) return null
+    const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy)
+    const b = NEW_BUSINESSES.find((x) => x.id === need.businessId)
+    if (!founder || !b) return null
+    return {
+      ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name,
+      budgetCost: 400, businessId: b.id,
+      title: `Construir ${b.name}`,
+      body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
+      approveLabel: 'Autorizar a construção', rejectLabel: 'Adiar',
+      facts: [`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`, `Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
+      consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento.`,
+      rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta após o período de espera.`,
+    }
+  }
+
+  // 0a) Essenciais de fundação (água/luz/saúde) ANTES de casa,
+  // alojamento ou qualquer outro pedido: sem água não há aldeia.
+  if (essential) card = foundingCard()
+
   // 0) Serviço que esgotou subsídios e continua inviável: encerra e vende-se.
   for (const s of state.services) {
     if (s.permanentlyClosed || PUBLIC_SERVICES.includes(s.type)) continue
@@ -174,7 +253,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   // 0b) Leilão/proposta de compra de serviço encerrado à venda.
   const forSale = state.services.find((s) => s.forSale && state.clock.totalTicks - (s.forSale.lastProposalTick ?? 0) >= 24 * 14)
-  if (forSale) {
+  if (!card && forSale && canPropose(`compra_servico:${forSale.id}`, 0)) {
     const cand = bestBuyerCandidate(state, forSale)
     if (cand) {
       forSale.forSale!.lastProposalTick = state.clock.totalTicks
@@ -195,7 +274,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   const capacity = houses.reduce((a, h) => a + h.capacity, 0)
   const crowded = houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity)
   const slot = findAvailableHouseSlot(state.locations)
-  if (!card && slot && (living.length > capacity * 0.7 || crowded)) {
+  if (!card && slot && canPropose('nova_casa', 900) && (living.length > capacity * 0.7 || crowded)) {
     const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60))
     card = {
       ...base, kind: 'nova_casa', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 900,
@@ -209,7 +288,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   // 1a) Sem terreno para mais casas: densificar — demolir a moradia
   // mais antiga e erguer apartamentos para vários agregados.
-  if (!card && !slot && (living.length > capacity * 0.7 || crowded)) {
+  if (!card && !slot && canPropose('apartamentos', APARTMENT_COST) && (living.length > capacity * 0.7 || crowded)) {
     const target = apartmentCandidate(state)
     const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults)
     if (target && requester) {
@@ -229,7 +308,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
             : 'A casa está desabitada — ninguém é deslocado.',
           `O nome e a história de ${target.name} ficam registados no edifício e no diário. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`,
         ],
-        consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${APARTMENT_COST}€ do orçamento.`,
+        consequence: `Nasce um prédio de apartamentos no mapa, com lugar para vários agregados e os antigos moradores realojados. Custa ${eur(APARTMENT_COST)} do orçamento.`,
         rejectConsequence: 'Sem terreno e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido.',
       }
     }
@@ -247,39 +326,22 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         ?? adults.find((r) => !r.workplaceServiceId && !r.isClergy)
         ?? pickOne(state, adults)
       const cost = existing ? 450 : 800
-      card = {
+      if (canPropose('alojamento', cost)) card = {
         ...base, kind: 'alojamento', targetId: existing?.id ?? requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: cost,
         title: existing ? `Ampliar o alojamento: ${existing.name}` : 'Construir alojamento para visitantes (Pensão Maré Alta)',
         body: `${requester.name} traz à Junta um problema que os números mostram: ${problem.detail} Sem camas, os turistas reclamam no mural, gastam menos e partem mais cedo.`,
         approveLabel: existing ? 'Autorizar a ampliação' : 'Autorizar a construção', rejectLabel: 'Recusar por agora',
         consequence: existing
-          ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${cost}€ do orçamento.`
-          : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${cost}€ do orçamento.`,
+          ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${eur(cost)} do orçamento.`
+          : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${eur(cost)} do orçamento.`,
         facts: [`Visitantes agora: ${state.visitors?.length ?? 0}; quartos: ${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados.`, problem.detail, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         rejectConsequence: 'Visitantes continuam sem cama: reclamam, gastam menos, partem mais cedo e a pressão volta a gerar pedido.',
       }
     }
   }
-  // 1c) Fundação por colonos: serviço essencial em falta por necessidade
-  if (!card) {
-    const need = foundingNeed(state)
-    if (need) {
-      const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy)
-      if (founder) {
-        const b = NEW_BUSINESSES.find((x) => x.id === need.businessId)
-        if (b) card = {
-          ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name,
-          budgetCost: 400, businessId: b.id,
-          title: `Construir ${b.name}`,
-          body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
-          approveLabel: 'Autorizar a construção', rejectLabel: 'Adiar',
-          facts: [`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`, `Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
-          consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa 400€ do orçamento.`,
-          rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta.`,
-        }
-      }
-    }
-  }
+  // 1c) Fundação por colonos: serviço não-essencial em falta
+  // (os essenciais já foram tentados antes de casa/alojamento).
+  if (!card && !essential) card = foundingCard()
   // 2) Novo serviço/empresa — um formando desbloqueia o ofício da sua área
   if (!card) {
     const qualified = living
@@ -295,7 +357,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ??
         nextBusinessAvailable(state)
       : null
-    if (biz && founder && living.length >= (qualified ? 12 : 16)) {
+    if (biz && founder && canPropose(`novo_servico:${biz.id}`, 700) && living.length >= (qualified ? 12 : 16)) {
       const formed = (founder.education?.completedAreas ?? []).includes(biz.area)
       card = {
         ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name, budgetCost: 700, businessId: biz.id,
@@ -312,7 +374,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   // 3) Subsídio a serviço em dificuldades
   if (!card) {
-    const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible) // públicos têm financiamento próprio; limite/cooldown impede recorrência
+    const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible && canPropose(`subsidio_servico:${s.id}`, 250)) // públicos têm financiamento próprio; limite/cooldown impede recorrência
     if (struggling) {
       const owner = adults.find((r) => r.id === struggling.ownerId) ?? pickOne(state, adults)
       const diag = subsidyDiagnosis(state, struggling)
@@ -334,7 +396,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   }
   // 4) Ajuda social a residente apertado
   if (!card) {
-    const poor = adults.find((r) => r.money < 25)
+    const poor = adults.find((r) => r.money < 25 && canPropose(`ajuda_residente:${r.id}`, 120))
     if (poor) {
       card = {
         ...base, kind: 'ajuda_residente', targetId: poor.id, requesterId: poor.id, requesterName: poor.name, budgetCost: 120,
@@ -348,9 +410,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     }
   }
   // 5) Obras na aldeia / festa na Praça
-  if (!card && chance(state, 0.16)) {
+  if (!card && (canPropose('obras', 350) || canPropose('festa', 180)) && chance(state, 0.16)) {
     const requester = pickOne(state, adults)
-    if (chance(state, 0.6)) {
+    if (chance(state, 0.6) ? canPropose('obras', 350) : !canPropose('festa', 180)) {
       card = {
         ...base, kind: 'obras', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 350,
         title: 'Obras de melhoramento na Praça e passeios',
@@ -383,13 +445,16 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
   const requester = state.residents.find((r) => r.id === card.requesterId)
 
   if (approve && gov.budget < cost) {
-    return { ok: false, message: `Orçamento insuficiente: a Junta tem ${gov.budget}€ e o pedido custa ${cost}€. O pedido continua à espera.` }
+    return { ok: false, message: `Orçamento insuficiente: a Junta tem ${eur(gov.budget)} e o pedido custa ${eur(cost)}. O pedido continua à espera.` }
   }
 
   state.pendingDecision = null
   state.lastDecisionTick = state.clock.totalTicks
 
   if (!approve) {
+    // Cooldown do tipo rejeitado: não volta já a bloquear a fila;
+    // outros pedidos podem nascer entretanto.
+    setProposalCooldown(state, card, rejectedCooldownTicks(card))
     recordGovernmentOutcome(state, card.title, 'rejeitada', 0)
     if (card.kind === 'subsidio_servico') {
       const s = state.services.find((x) => x.id === card.targetId)
@@ -408,14 +473,15 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     addDiaryEntry(state, {
       category: 'governo',
       title: `Junta recusou: ${card.title}`,
-      text: `Após deliberação, o pedido de ${card.requesterName ?? 'um habitante'} foi recusado. O orçamento fica intacto (${gov.budget}€).`,
+      text: `Após deliberação, o pedido de ${card.requesterName ?? 'um habitante'} foi recusado. O orçamento fica intacto (${eur(gov.budget)}).`,
       residentIds: card.requesterId ? [card.requesterId] : [],
       locationId: 'praca',
     })
     return { ok: true, message: `Pedido recusado pela Junta: ${card.title}.` }
   }
 
-  gov.budget -= cost
+  gov.budget = Math.round((gov.budget - cost) * 100) / 100
+  if (gov.proposalCooldowns) delete gov.proposalCooldowns[proposalCooldownKey(card)]
   recordGovernmentOutcome(state, card.title, 'aprovada', cost)
   let msg = ''
   if (card.kind === 'nova_casa') {
@@ -454,7 +520,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     msg = 'Obras aprovadas: Praça e passeios renovados.'
   } else if (card.kind === 'subsidio_servico') {
     const s = state.services.find((x) => x.id === card.targetId)
-    if (s) { s.cash += cost; s.insolvencyDays = 0; recordSubsidyOutcome(state, s, 'aprovado', cost); msg = `Subsídio de ${cost}€ entregue a ${s.name} (cooldown de 60 dias; limite de ${SUBSIDY_MAX_IN_WINDOW} em 180 dias).` }
+    if (s) { s.cash += cost; s.insolvencyDays = 0; recordSubsidyOutcome(state, s, 'aprovado', cost); msg = `Subsídio de ${eur(cost)} entregue a ${s.name} (cooldown de 60 dias; limite de ${SUBSIDY_MAX_IN_WINDOW} em 180 dias).` }
   } else if (card.kind === 'compra_servico') {
     const s = state.services.find((x) => x.id === card.targetId)
     const buyer = state.residents.find((x) => x.id === card.requesterId)
@@ -462,7 +528,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     else msg = 'A venda já não está disponível.'
   } else if (card.kind === 'ajuda_residente') {
     const r = state.residents.find((x) => x.id === card.targetId)
-    if (r) { r.money += cost; shiftMood(r, 14); msg = `Apoio de ${cost}€ entregue a ${r.firstName}.` }
+    if (r) { r.money += cost; shiftMood(r, 14); msg = `Apoio de ${eur(cost)} entregue a ${r.firstName}.` }
   } else if (card.kind === 'festa') {
     triggerEvent(state, 'festa')
     msg = 'Festa na Praça aprovada e apoiada pela Junta!'
@@ -476,7 +542,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
   addDiaryEntry(state, {
     category: 'governo',
     title: `Junta aprovou: ${card.title}`,
-    text: `${msg} Custo: ${cost}€ do orçamento (saldo: ${gov.budget}€).`,
+    text: `${msg} Custo: ${eur(cost)} do orçamento (saldo: ${eur(gov.budget)}).`,
     residentIds: card.requesterId ? [card.requesterId] : [],
     locationId: 'praca',
     isMilestone: true,

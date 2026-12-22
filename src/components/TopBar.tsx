@@ -1,3 +1,4 @@
+import { eur } from '../format'
 import {
   Brain,
   Clock,
@@ -283,10 +284,10 @@ export function TopBar({
           </button>
           <input className="music-volume" type="range" min={0} max={100} value={Math.round(music.volume * 100)} aria-label="Volume da música" title="Volume" onChange={(e) => onMusicChange({ ...music, volume: Number(e.target.value) / 100 })} />
         </div>
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${world.government?.budget ?? 0} euros${world.pendingDecision ? ', pedido pendente' : ''}`}>
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${eur(world.government?.budget ?? 0)}${world.pendingDecision ? ', pedido pendente' : ''}`}>
           <Landmark size={14} aria-hidden="true" />
           <span className="destiny-label">Governo</span>
-          <span className="destiny-points" aria-hidden="true">{world.pendingDecision ? '!' : `${world.government?.budget ?? 0}€`}</span>
+          <span className="destiny-points" aria-hidden="true">{world.pendingDecision ? '!' : eur(world.government?.budget ?? 0)}</span>
         </button>
       </div>
     </header>

@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { PRESIDENT_LABEL, TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident } from '../engine/government'
+import { PRESIDENT_LABEL, TAX_RESIDENT_ALLOWANCE, TAX_SERVICE_ALLOWANCE, estimateLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf } from '../engine/government'
 import type { WorldState } from '../types/simulation'
 import { detectVillageProblems } from '../engine/problems'
 import { demonymOf } from '../engine/biomes'
@@ -31,7 +31,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           </h2>
           <div className="panel-subtitle">
             Junta de Freguesia de {world.villageName} · terra dos {demonymOf(world)}
-            {president ? ` · ${PRESIDENT_LABEL}: ${president.name}` : ''}
+            {president ? ` · ${presidentLabelOf(world)}: ${president.name}${presidentLabelOf(world) !== PRESIDENT_LABEL && gov.nextElectionYear ? ` (eleições a 12 de outubro de ${gov.nextElectionYear})` : ''}` : ''}
           </div>
         </div>
         <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
@@ -64,7 +64,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             <div>
               <strong>🧾 Imposto local: {Math.round(rate * 100)}%</strong>
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                Cobrado uma vez por mês sobre o excedente acima de {TAX_RESIDENT_ALLOWANCE}€ (habitantes) e {TAX_SERVICE_ALLOWANCE}€ (serviços),
+                Cobrado uma vez por mês sobre o excedente acima de {eur(TAX_RESIDENT_ALLOWANCE)} (habitantes) e {eur(TAX_SERVICE_ALLOWANCE)} (serviços),
                 com tetos por contribuinte. Isentos: crianças, reformados, baixos rendimentos, escola, centro de saúde e igreja.
                 Satisfação fiscal: {gov.taxSatisfaction ?? '—'}% · Total cobrado: {eur(gov.totalTaxCollected ?? 0)}
               </div>

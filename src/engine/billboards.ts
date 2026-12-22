@@ -5,6 +5,7 @@
 import type { BillboardCampaign, Service, WorldState } from '../types/simulation'
 import { addDiaryEntry } from './diary'
 import { clamp } from './prng'
+import { eur } from '../format'
 
 export interface BillboardPanel { id:string; label:string; x:number; y:number }
 /** Posições em tiles (mapa 64×42), fora de edifícios e caminhos principais. */
@@ -26,7 +27,7 @@ const SLOGANS: Record<string,{slogan:string;color:string;price:(s:Service)=>stri
   oficina_grafica:{ slogan:'Imprimimos a aldeia inteira', color:'#be185d', price:()=>'Cartazes e painéis' },
   centro_saude:{ slogan:'Cuide de si, nós tratamos do resto', color:'#dc2626', price:()=>'Consultas abertas' },
 }
-function fmt(n:number):string{ return n.toFixed(2).replace('.',',').replace(/,00$/,'') }
+function fmt(n:number):string{ return eur(n).replace(/€$/,'') }
 
 function eligible(state:WorldState):Service[]{
   return state.services.filter(s=>!s.permanentlyClosed && SLOGANS[s.type] && s.type!=='centro_saude')

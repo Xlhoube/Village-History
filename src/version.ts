@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.40'
+export const APP_VERSION = '2026.12.22.41'
 
 export interface VersionInfo {
   version: string
@@ -12,7 +12,9 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'O mapa volta a navegar-se: arrasta para andar pela aldeia, roda do rato ou pinça para zoom, duplo toque/clique aproxima e afasta.',
-    'Toque curto num colono ou edifício continua a abrir a ficha — arrastar já não seleciona por engano.',
+    'Correções da auditoria: colonos novos já não nascem com identidade duplicada (e saves afetados são reparados) e casas novas têm sempre nome.',
+    'Na fundação, casas e serviços só nascem por pedido à Junta; água, luz e saúde vêm antes de alojamento, pedidos impagáveis não bloqueiam a fila e tipos recusados esperam antes de voltar.',
+    'Presidente interino separado do eleito, com primeira eleição no outubro seguinte e sucessão diária; quem emigra ou morre deixa dono/funcionário/casa limpos, com sucessor.',
+    'Dinheiro sempre formatado em português (1 234,56€), nunca como número cru.',
   ],
 }

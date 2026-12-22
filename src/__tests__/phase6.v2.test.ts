@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeEasterDate, getHolidayDetails } from '../engine/clock'
 import { REAL_MS_PER_SIMULATED_HOUR } from '../engine/config'
-import { ensureGovernment } from '../engine/government'
+import { ensureGovernment, juntaPresidentIdOf } from '../engine/government'
 import { stepEconomy } from '../engine/economy'
 import { addCustomResident, removeResidentById } from '../engine/lifecycle'
 import { applyRealWeatherToWorld, mapWmoCodeToCondition } from '../engine/realWeather'
@@ -150,6 +150,10 @@ describe('Aldeia Viva v2 — Tempo Real, Meteorologia, Festividades, Ciclo de Vi
     const state = createInitialWorld({}, 42)
     const gov = ensureGovernment(state)
     expect(gov.budget).toBe(600 + state.destiny.points * 250)
-    expect(state.juntaPresidentId).toBeTruthy()
+    // Sem eleição ainda: preside interino, eleito continua por eleger.
+    expect(state.juntaPresidentId).toBeNull()
+    expect(gov.interimPresidentId).toBeTruthy()
+    expect(juntaPresidentIdOf(state)).toBe(gov.interimPresidentId)
+    expect(gov.nextElectionYear).toBeTruthy()
   })
 })

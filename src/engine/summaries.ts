@@ -56,7 +56,7 @@ export function generateDailySummary(state: WorldState, year: number, month: num
     `${living.length} residentes` +
     (visitorsNow > 0 ? ` e ${visitorsNow} ${visitorsNow === 1 ? 'visitante' : 'visitantes'} na aldeia` : '') +
     ` · ${openServices} ${openServices === 1 ? 'serviço em funcionamento' : 'serviços em funcionamento'}` +
-    (cashCirculation > 0 ? ` · ${cashCirculation}€ circularam nos serviços` : '') +
+    (cashCirculation > 0 ? ` · ${eur(cashCirculation)} circularam nos serviços` : '') +
     (sick > 0 ? ` · ${sick} ${sick === 1 ? 'doente' : 'doentes'}` : '') +
     (conversations > 0 ? ` · ${conversations} ${conversations === 1 ? 'conversa registada' : 'conversas registadas'}` : '')
   const narrative =

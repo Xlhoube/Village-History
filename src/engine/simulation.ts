@@ -26,7 +26,7 @@ import { addDiaryEntry } from './diary'
 import { stepEconomy } from './economy'
 import { stepEvents } from './events'
 import { stepEvolution } from './evolution'
-import { stepLifecycle } from './lifecycle'
+import { maxResidentNumber, stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
 import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
 import { stepVisitors } from './visitors'
@@ -156,8 +156,13 @@ export function createInitialWorld(
       dialogue: 0,
       rumor: 0,
       event: 0,
-      house: locations.filter((l) => l.type === 'casa').length,
-      resident: residents.length,
+      // Contadores = maior id existente, nunca a contagem: fundação tem
+      // res_1,res_2,res_4,res_5 (4 pessoas, maior id 5) e casa_1/casa_2.
+      house: locations.reduce((max, l) => {
+        const m = /^casa_(\d+)$/.exec(l.id)
+        return m ? Math.max(max, Number(m[1])) : max
+      }, 0),
+      resident: maxResidentNumber(residents),
       service: services.length,
       summary: 0,
       newspaper: 0,
