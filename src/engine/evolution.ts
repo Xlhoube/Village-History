@@ -1,7 +1,7 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
 import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
-import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot } from '../world/locations'
+import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot, housingLotsExhausted } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
@@ -231,10 +231,13 @@ export interface ApartmentResult {
 /** Demole a moradia antiga e ergue um prédio de apartamentos no mesmo
  *  lote. O id, a posição, os caminhos e os moradores mantêm-se: quem lá
  *  vivia é realojado numa fração do prédio, sem perder casa nem história
- *  (nome antigo e ano ficam registados na descrição e no diário). */
+ *  (nome antigo e ano ficam registados na descrição e no diário).
+ *  Regra dura: só com TODOS os lotes de habitação esgotados — havendo
+ *  um lote livre, constrói-se moradia nova, nunca se demole. */
 export function buildApartments(state: WorldState, targetId: string): ApartmentResult | null {
   const loc = state.locations.find((l) => l.id === targetId && l.type === 'casa')
   if (!loc || loc.housingKind === 'apartamentos') return null
+  if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null
   const oldName = loc.name
   const capacityBefore = loc.capacity
   const residentIds = [...(loc.residentIds ?? [])]
@@ -248,11 +251,11 @@ export function buildApartments(state: WorldState, targetId: string): ApartmentR
   loc.apartmentYear = state.clock.year
   loc.replacedHouseName = oldName
   loc.capacity = Math.max(APARTMENT_CAPACITY, capacityBefore + 12)
-  loc.description = `Prédio de ${APARTMENT_FLOORS} pisos e ${APARTMENT_UNITS} frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ''}. Sem terreno livre para novas moradias, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`
+  loc.description = `Prédio de ${APARTMENT_FLOORS} pisos e ${APARTMENT_UNITS} frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ''}. Com os lotes destinados a habitação todos esgotados, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Apartamentos inaugurados: ${name}`,
-    text: `Sem espaço para mais casas, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: ${APARTMENT_FLOORS} pisos, ${APARTMENT_UNITS} frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
+    text: `Com os lotes de habitação todos esgotados, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: ${APARTMENT_FLOORS} pisos, ${APARTMENT_UNITS} frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
     locationId: loc.id,
     residentIds,
     isMilestone: true,

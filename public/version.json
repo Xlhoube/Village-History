@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.22.74",
+  "version": "2026.12.22.75",
   "notes": [
-    "Trabalhadores conforme a demanda: quando os clientes, a fila à porta ou a procura (alunos, doentes, casas ligadas) superam a capacidade de produção da equipa, o serviço contrata um habitante desempregado (qualificado na saúde, escola, água e luz) e produz/atende mais; com excesso sustentado durante uma semana, o trabalhador a mais é dispensado. A ficha de cada serviço mostra demanda vs capacidade."
+    "Apartamentos só quando os lotes destinados a habitação estiverem todos esgotados: havendo um lote livre, a Junta propõe moradia nova e nenhuma casa é demolida — a regra é revalidada na aprovação e a preocupação habitacional já não sugere prédio com lotes livres."
   ]
 }

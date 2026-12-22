@@ -34,7 +34,7 @@ describe('apartamentos quando não há espaço para casas', () => {
     expect(w.pendingDecision?.kind).toBe('apartamentos')
     expect(w.pendingDecision?.targetId).toBe('casa_5')
     expect(w.pendingDecision?.title).toContain('Casa dos Azulejos')
-    expect(w.pendingDecision?.body).toContain('não há terreno livre')
+    expect(w.pendingDecision?.body).toContain('lotes destinados a habitação estão esgotados')
     expect(w.pendingDecision?.facts?.join(' ')).toContain('realojados')
   })
 

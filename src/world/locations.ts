@@ -791,45 +791,63 @@ const NEW_HOUSE_SLOTS: { x: number; y: number; doorX: number; doorY: number; con
 ]
 
 /** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
- *  candidatos varia por aldeia); null quando já não há espaço. */
+ *  candidatos varia por aldeia); null quando já não há espaço.
+ *  A primeira passagem usa a grelha de 2 em 2 (terrenos alinhados);
+ *  se nenhum servir, uma segunda passagem exaustiva de 1 em 1 garante
+ *  que null significa mesmo «não há terreno» — nunca se declara o
+ *  espaço esgotado havendo um lote livre fora da grelha par. */
 export function findFreePlot(
   locations: Location[], w: number, h: number, layoutSeed?: number,
 ): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
-  const candidates: { x: number; y: number }[] = []
-  for (let x = 13; x + w < 64; x += 2) for (let y = 1; y + h < 42; y += 2) candidates.push({ x, y })
   const rand = mulberry32((layoutSeed ?? 20250501) ^ (locations.length * 2654435761))
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]
-  }
   const praca = locations.find((l) => l.id === 'praca')
-  for (const c of candidates) {
-    const clash = locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x
-      && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)
-    if (clash) continue
-    return {
-      x: c.x, y: c.y,
-      doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
-      doorY: c.y + Math.floor(h / 2),
-      connectTo: praca?.id ?? locations[0]?.id ?? 'praca',
+  const search = (step: number, offset: number) => {
+    const candidates: { x: number; y: number }[] = []
+    for (let x = 13 + offset; x + w < 64; x += step) for (let y = 1 + offset; y + h < 42; y += step) candidates.push({ x, y })
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]
     }
+    for (const c of candidates) {
+      const clash = locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x
+        && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)
+      if (clash) continue
+      return {
+        x: c.x, y: c.y,
+        doorX: praca && praca.doorX < c.x ? c.x : c.x + w,
+        doorY: c.y + Math.floor(h / 2),
+        connectTo: praca?.id ?? locations[0]?.id ?? 'praca',
+      }
+    }
+    return null
   }
-  return null
+  return search(2, 0) ?? search(1, 0)
 }
 
-/** Encontra um terreno livre para construir uma nova moradia.
- *  Com semente, a ordem dos terrenos é própria de cada aldeia;
- *  sem espaço livre devolve null (aí nascem apartamentos). */
+/** Encontra um lote livre destinado a habitação para uma nova moradia.
+ *  Aldeia clássica: os lotes reservados NEW_HOUSE_SLOTS, ocupados se
+ *  qualquer edifício os sobrepuser (mesmo parcialmente). Com semente,
+ *  a ordem dos lotes é própria de cada aldeia e a procura é exaustiva.
+ *  Null só quando TODOS os lotes de habitação estão esgotados. */
 export function findAvailableHouseSlot(
   locations: Location[], layoutSeed?: number,
 ): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
   if (layoutSeed !== undefined) return findFreePlot(locations, 4, 4, layoutSeed)
   for (const slot of NEW_HOUSE_SLOTS) {
     const occupied = locations.some(
-      (l) => Math.abs(l.x - slot.x) < 4 && Math.abs(l.y - slot.y) < 4
+      (l) => slot.x < l.x + l.w && slot.x + 4 > l.x
+        && slot.y < l.y + l.h && slot.y + 4 > l.y
     )
     if (!occupied) return slot
   }
   return null
+}
+
+/** Regra dos apartamentos (Silvio, 2026-12-22): uma habitação só se
+ *  transforma em prédio de apartamentos quando TODOS os lotes
+ *  destinados a habitação estiverem esgotados. Esta é a única fonte
+ *  de verdade — proposta, aprovação e construção consultam-na. */
+export function housingLotsExhausted(locations: Location[], layoutSeed?: number): boolean {
+  return findAvailableHouseSlot(locations, layoutSeed) === null
 }
 
 /** Obtém um local pelo ID */

@@ -7,6 +7,7 @@ import type { VillageProblem, VillageProblemKind, WorldState } from '../types/si
 import { addDiaryEntry } from './diary'
 import { lodgingPressure, visitorsWithoutBed } from './lodging'
 import { pickOne } from './prng'
+import { housingLotsExhausted } from '../world/locations'
 
 type Draft = Omit<VillageProblem, 'sinceTick' | 'lastSeenTick'>
 
@@ -47,7 +48,9 @@ export function detectVillageProblems(state: WorldState): Draft[] {
   if (capacity > 0 && (living.length / capacity >= 0.85 || crowded > 0)) {
     out.push(draft('habitacao', living.length / capacity >= 1 ? 3 : 2,
       'Pressão habitacional',
-      `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ''}. Famílias novas não têm onde morar${houses.some((h) => h.housingKind === 'apartamentos') ? '' : ' — sem terreno livre, a saída é crescer em altura com apartamentos'}.`,
+      `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ''}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)
+        ? ' — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos'
+        : ' — ainda há lotes de habitação livres para moradias novas'}.`,
       'ocupação habitacional %', (living.length / capacity) * 100, 85))
   }
 
