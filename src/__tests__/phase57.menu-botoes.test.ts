@@ -10,6 +10,11 @@ import { professionForBiome } from '../engine/biomes'
 import { createInitialWorld } from '../engine/simulation'
 
 describe('Fase 57 — botões do menu (teste do Silvio)', () => {
+  it('sem escolha de dificuldade: recursos iguais para todos', () => {
+    expect(setup).not.toContain('Dificuldade e recursos')
+    expect(setup).not.toContain('DIFFICULTIES')
+    expect(setup).toContain('todas as aldeias começam com os mesmos recursos')
+  })
   it('vizinhas sem duplicadas e no máximo 8 cartões', () => {
     expect(setup).toContain('byKey')
     expect(setup).toContain('slice(0, 8)')
@@ -25,7 +30,7 @@ describe('Fase 57 — botões do menu (teste do Silvio)', () => {
     expect(professionForBiome('Pescador', 'floresta')).toBe('Lenhador')
     expect(professionForBiome('Pescador', 'costa')).toBe('Pescador')
     const world = createInitialWorld({}, 7, undefined, 'Alto da Serra',
-      { villageName: 'Alto da Serra', biome: 'montanha', difficulty: 'normal' })
+      { villageName: 'Alto da Serra', biome: 'montanha' })
     expect(world.residents.some((r) => r.profession === 'Pescador')).toBe(false)
     expect(landing).toContain("biome === 'costa' && (")
   })

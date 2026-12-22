@@ -809,7 +809,7 @@ export function App() {
       clearRestartSetup()
       if (!bridgeRef.current) throw new Error('O motor da aldeia ainda está a arrancar.')
       bridgeRef.current.reset(
-        buildSetupConfig(setup.biome, setup.difficulty), Date.now(), setup.villageName, setup)
+        buildSetupConfig(setup.biome), Date.now(), setup.villageName, setup)
       enterVillage()
       showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
     } catch (err) {

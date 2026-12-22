@@ -58,7 +58,7 @@ describe('phase64 primeiros habitantes aleatórios ou nome a nome', () => {
   it('fundar com habitantes gerados aplica nome, temperamento e personalidade', () => {
     const generated = generateRandomResidents(INITIAL_RESIDENT_PREVIEW, seededRng(2026))
     const w = createInitialWorld({}, 42, new Date(2026, 11, 22), 'Nova', {
-      villageName: 'Nova', biome: 'montanha', difficulty: 'normal',
+      villageName: 'Nova', biome: 'montanha',
       residentOverrides: generated,
     })
     generated.forEach((g, i) => {

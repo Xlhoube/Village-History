@@ -8,7 +8,6 @@ export const DEFAULT_VILLAGE_NAME = 'Valadares'
 
 export const DEFAULT_CONFIG: SimulationConfig = {
   biome: 'costa',
-  difficulty: 'normal',
   /** Número inicial de residentes (entre 12 e 16 por omissão) */
   initialResidentCount: 14,
   /** Multiplicador de fertilidade para casais casados/estáveis */
@@ -51,6 +50,8 @@ export const REAL_MS_PER_SIMULATED_HOUR = 150_000
 type LegacySimulationConfig = Partial<SimulationConfig> & {
   timeMode?: unknown
   tickIntervalMs?: unknown
+  /** Dificuldade escolhível removida: recursos iguais para todos. */
+  difficulty?: unknown
 }
 
 /**
@@ -61,7 +62,7 @@ type LegacySimulationConfig = Partial<SimulationConfig> & {
 export function normalizeSimulationConfig(
   config: LegacySimulationConfig = {},
 ): SimulationConfig {
-  const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, ...rest } = config
+  const { timeMode: _timeMode, tickIntervalMs: _tickIntervalMs, difficulty: _difficulty, ...rest } = config
   return {
     ...DEFAULT_CONFIG,
     ...rest,

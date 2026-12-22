@@ -1,12 +1,12 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
-// ou fundar uma nova (nome, bioma, habitantes, dificuldade e opções).
+// ou fundar uma nova (nome, bioma, habitantes e opções).
 import { useEffect, useState } from 'react'
 import { Bell, Dices, Music, PenLine, Play, Sprout, Volume2, VolumeX } from 'lucide-react'
 import { INITIAL_RESIDENT_PREVIEW } from '../agents/initialResidents'
 import {
   generateRandomResidents, personalityForTemperament, rerollResident,
 } from '../engine/randomResidents'
-import { BIOMES, DIFFICULTIES, biomeById, normalizeDemonym, professionForBiome, suggestDemonym } from '../engine/biomes'
+import { BIOMES, biomeById, normalizeDemonym, professionForBiome, suggestDemonym } from '../engine/biomes'
 import { generateNeighborVillages, type NeighborVillage } from '../engine/neighbors'
 import {
   fetchCloudVillageVisit, listCloudVillages, loginAccount, readIdentity,
@@ -17,7 +17,7 @@ import { VisitVillage } from './VisitVillage'
 import type { MusicPrefs } from '../engine/ambientMusic'
 import { readNotificationPrefs } from '../notifications'
 import type {
-  BiomeId, DifficultyId, ResidentSetupOverride, Temperament, VillageSetup,
+  BiomeId, ResidentSetupOverride, Temperament, VillageSetup,
 } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 
@@ -75,7 +75,6 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
     return () => window.clearTimeout(t)
   }, [initialOpen])
   const [biome, setBiome] = useState<BiomeId>('costa')
-  const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [notifications, setNotifications] = useState(() => readNotificationPrefs().enabled)
   // Primeiros habitantes: gerar aleatório ou escrever nome a nome.
   const [residentMode, setResidentMode] = useState<'aleatorio' | 'manual'>('manual')
@@ -228,7 +227,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
       await onCreate({
         setup: {
           villageName: name.trim(),
-          demonym: normalizeDemonym(demonym, name.trim()), biome, difficulty,
+          demonym: normalizeDemonym(demonym, name.trim()), biome,
           residentOverrides: residents,
         },
         theme, music, notifications,
@@ -364,18 +363,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, mu
             </div>
           </fieldset>
 
-          <fieldset>
-            <legend>⚖️ Dificuldade e recursos</legend>
-            <div className="setup-grid" role="radiogroup" aria-label="Dificuldade">
-              {DIFFICULTIES.map((d) => (
-                <button key={d.id} type="button" role="radio" aria-checked={difficulty === d.id}
-                  className={`setup-card ${difficulty === d.id ? 'active' : ''}`}
-                  onClick={() => setDifficulty(d.id)}>
-                  <strong>{d.label}</strong><span>{d.description}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <p className="setup-note">⚖️ Sem dificuldade à escolha: todas as aldeias começam com os mesmos recursos — justo entre jogadores. O bioma muda só o que cada uma produz e o que lhe falta.</p>
 
           <fieldset>
             <legend>🎛️ Opções</legend>

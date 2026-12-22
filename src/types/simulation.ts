@@ -591,13 +591,11 @@ export interface StatsSnapshot {
 
 /** Parâmetros configuráveis pelo utilizador */
 export type BiomeId = 'costa' | 'montanha' | 'planicie' | 'floresta'
-export type DifficultyId = 'tranquila' | 'normal' | 'desafiante'
 
 /** Identidade/recursos da aldeia — base para rede multi-aldeia e comércio futuro. */
 export interface VillageProfile {
   id: string
   biome: BiomeId
-  difficulty: DifficultyId
   foundedAtRealMs: number
   /** Stock inicial/especialidades (peixe, queijo, cereais, madeira…) p/ comércio entre aldeias. */
   resources: Record<string, number>
@@ -623,14 +621,12 @@ export interface VillageSetup {
   /** Gentílico dos habitantes (ex.: valadarenses); sugerido se omitido. */
   demonym?: string
   biome: BiomeId
-  difficulty: DifficultyId
   residentOverrides?: ResidentSetupOverride[]
   knownLayoutFingerprints?: string[]
 }
 
 export interface SimulationConfig {
   biome?: BiomeId
-  difficulty?: DifficultyId
   /** Número inicial de residentes ao reiniciar (12 a 16+) */
   initialResidentCount: number
   /** Multiplicador da probabilidade de nascimento */

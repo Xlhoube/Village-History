@@ -20,7 +20,7 @@ describe('phase56 gentílico dos habitantes', () => {
 
   it('fundação guarda gentílico escolhido e usa-o na crónica', () => {
     const w = createInitialWorld({}, 42, new Date(2026, 11, 22), 'Valadares', {
-      villageName: 'Valadares', demonym: 'valadarenses', biome: 'costa', difficulty: 'normal',
+      villageName: 'Valadares', demonym: 'valadarenses', biome: 'costa',
     })
     expect(w.villageProfile?.demonym).toBe('valadarenses')
     expect(demonymOf(w)).toBe('valadarenses')
@@ -29,7 +29,7 @@ describe('phase56 gentílico dos habitantes', () => {
 
   it('sem gentílico no setup, sugere do nome', () => {
     const w = createInitialWorld({}, 7, new Date(2026, 11, 22), 'Alto da Serra', {
-      villageName: 'Alto da Serra', biome: 'montanha', difficulty: 'normal',
+      villageName: 'Alto da Serra', biome: 'montanha',
     })
     expect(w.villageProfile?.demonym).toBe('serranos')
   })
@@ -45,7 +45,7 @@ describe('phase56 gentílico dos habitantes', () => {
 
   it('jornal e visitas mostram o gentílico', () => {
     const w = createInitialWorld({}, 5, new Date(2026, 11, 22), 'Valadares', {
-      villageName: 'Valadares', demonym: 'valadarenses', biome: 'costa', difficulty: 'normal',
+      villageName: 'Valadares', demonym: 'valadarenses', biome: 'costa',
     })
     const edition = generateWeeklyNewspaper(w)
     expect(`${edition.leadBody} ${edition.economyNote}`).toContain('valadarense')
