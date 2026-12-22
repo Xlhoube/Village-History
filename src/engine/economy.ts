@@ -2,6 +2,7 @@
 
 import type { Resident, Service, WorldState } from '../types/simulation'
 import { addMemory } from '../agents/memory'
+import { practiceSkill, wageMultiplier } from '../agents/skills'
 import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
@@ -312,7 +313,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
             recordCashFlow(state, draw)
           }
         } else if (srv.employeeIds.includes(resident.id)) {
-          const wage = Math.min(srv.hourlyWage, Math.max(0, srv.cash))
+          const wage = Math.min(Math.round(srv.hourlyWage*wageMultiplier(resident)*100)/100, Math.max(0, srv.cash))
           if (wage > 0) {
             srv.cash -= wage
             srv.dailyExpenses += wage
@@ -321,6 +322,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
           }
         }
         resident.workStreak += 1
+        practiceSkill(state,resident)
       }
     }
 

@@ -71,6 +71,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     ...r,
     isClergy: r.isClergy ?? r.id === 'res_12',
     reflections: Array.isArray(r.reflections) ? r.reflections : [],
+    skillLevel: typeof r.skillLevel==='number'?r.skillLevel:Math.min(70,Math.max(5,(r.age-16)*1.2+(r.educationLevel??0)*6)),
   }))
 
   const fresh = createInitialLocations()

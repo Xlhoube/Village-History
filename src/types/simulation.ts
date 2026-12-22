@@ -354,6 +354,7 @@ export interface Resident {
   workStreak: number
   appearance: ResidentAppearance
   educationLevel: number
+  skillLevel?: number
 }
 
 /** Conversa ativa exibida em balões no mapa */

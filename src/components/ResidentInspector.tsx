@@ -124,7 +124,7 @@ export function ResidentInspector({
             <h2 className="panel-title">{resident.name}</h2>
           )}
           <div className="panel-subtitle">
-            {resident.age} anos · {resident.profession}
+            {resident.age} anos · {resident.profession} · competência {Math.round(resident.skillLevel ?? 0)}/100
             {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
