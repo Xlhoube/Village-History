@@ -1,4 +1,5 @@
 import {
+  Brain,
   Cloud,
   CloudFog,
   CloudLightning,
@@ -38,6 +39,7 @@ interface TopBarProps {
   onExport: () => void
   onOpenImport: () => void
   onOpenConfig: () => void
+  onOpenApis: () => void
   onOpenGovernment: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
@@ -78,6 +80,7 @@ export function TopBar({
   onExport,
   onOpenImport,
   onOpenConfig,
+  onOpenApis,
   onOpenGovernment,
   theme,
   onThemeChange,
@@ -197,6 +200,11 @@ export function TopBar({
                   <Settings size={16} aria-hidden="true" />
                   <span>Definições</span>
                   <span className="menu-item-meta">E reiniciar</span>
+                </button>
+                <button id="apis-btn" type="button" className="menu-item" onClick={runAndClose(onOpenApis)}>
+                  <Brain size={16} aria-hidden="true" />
+                  <span>Cérebro / APIs</span>
+                  <span className="menu-item-meta">Gemini e OpenRouter</span>
                 </button>
               </div>
 

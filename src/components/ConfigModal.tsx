@@ -1,6 +1,6 @@
 import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchBrainStatus, isAiEnabled, type BrainStatus } from '../engine/aiBrain'
+import { isAiEnabled } from '../engine/aiBrain'
 import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { MusicPrefs } from '../engine/ambientMusic'
@@ -54,7 +54,7 @@ export function ConfigModal({
   const [resetTyped, setResetTyped] = useState('')
   const [weatherTesting, setWeatherTesting] = useState(false)
   const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
-  const [aiOn, setAiOn] = useState(isAiEnabled())
+  const [aiOn] = useState(isAiEnabled()) // interruptor vive no menu Cérebro/APIs
   // Rascunho local: nada (música, IA, config, nome) é guardado até «Aplicar».
   const [draftMusic, setDraftMusic] = useState<MusicPrefs>(music)
   const handleCancel = () => {
@@ -65,7 +65,6 @@ export function ConfigModal({
     setDraftMusic(prefs)
     onMusicPreview(prefs)
   }
-  const [brain, setBrain] = useState<BrainStatus | null>(null)
   // Notificações: preferência do aparelho, aplicada de imediato (não é
   // rascunho do modal — a permissão do browser também é imediata).
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => readNotificationPrefs())
@@ -146,8 +145,6 @@ export function ConfigModal({
       setServerSimBusy(false)
     }
   }
-  useEffect(() => { void fetchBrainStatus().then(setBrain).catch(() => setBrain(null)) }, [])
-
   const handleTestWeather = async () => {
     setWeatherTesting(true)
     setWeatherMsg(null)
@@ -318,15 +315,10 @@ export function ConfigModal({
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.touristsEnabled ?? true} onChange={(e)=>setDraft({...draft, touristsEnabled:e.target.checked})} /> Turistas</label></div>
         </div>
         <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>🧠 Cérebro da aldeia (IA no servidor)</div>
-          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
-            <input type="checkbox" checked={aiOn} onChange={(e)=>setAiOn(e.target.checked)} />
-            Diálogos gerados por IA (Gemini → OpenRouter → templates)</label></div>
-          <div style={{fontSize:'0.76rem',color:'var(--text-secondary)'}}>
-            {brain ? (brain.configured
-              ? `Ligado · Gemini ${brain.usedToday.gemini}/${brain.budgets.gemini} hoje · OpenRouter ${brain.usedToday.openrouter}/${brain.budgets.openrouter} hoje`
-              : 'Sem chaves configuradas na Vercel — a aldeia usa templates (ver README).')
-              : 'Estado indisponível (API não respondeu) — templates assumem.'}
+          <div className="info-label" style={{ marginBottom: 6 }}>🧠 Cérebro da aldeia (IA)</div>
+          <div style={{fontSize:'0.8rem',color:'var(--text-secondary)'}}>
+            As APIs têm menu próprio: <strong>Menu → Cérebro / APIs</strong> — estado do
+            Gemini/OpenRouter, links diretos para criar as chaves e teste de ligação.
           </div>
         </div>
         <div className="info-box" style={{ marginBottom: 12 }}>

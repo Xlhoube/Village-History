@@ -52,6 +52,7 @@ const ServicesPanel = lazy(() => import('./components/ServicesPanel').then((m) =
 const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) => ({ default: m.VisitorsPanel })))
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
+const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -80,6 +81,7 @@ export function App() {
   })
   const [configOpen, setConfigOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
+  const [apisOpen, setApisOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -902,6 +904,7 @@ export function App() {
         onExport={handleExport}
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
+        onOpenApis={() => setApisOpen(true)}
         onOpenGovernment={() => setGovernmentOpen(true)}
         theme={theme}
         onThemeChange={setTheme}
@@ -1144,6 +1147,10 @@ export function App() {
           onMusicCancelPreview={cancelMusicPreview}
           onClose={() => setConfigOpen(false)}
         /></Suspense>
+      )}
+
+      {apisOpen && (
+        <Suspense fallback={null}><ApisModal onClose={() => setApisOpen(false)} /></Suspense>
       )}
 
       {governmentOpen && (

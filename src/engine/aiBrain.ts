@@ -212,3 +212,30 @@ export async function requestAiText(
   if (!text) return null
   return { source: data.source, text }
 }
+
+/**
+ * Teste de ligação do menu Cérebro/APIs: pede uma frase curta ao
+ * servidor (conta para o orçamento diário). Ignora o interruptor
+ * local — é um teste explícito do utilizador. Nunca expõe chaves.
+ */
+export async function testBrainConnection(
+  timeoutMs: number = DEFAULT_TEXT_TIMEOUT_MS,
+): Promise<{ ok: true; source: 'gemini' | 'openrouter'; text: string } | { ok: false }> {
+  const data = await fetchJson(
+    '/api/texto',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'resumo',
+        facts: ['Teste de ligação do Cérebro da aldeia.'],
+        context: 'Responde com uma frase curta e simpática em português europeu.',
+      }),
+    },
+    timeoutMs,
+  )
+  if (!isRecord(data) || data.ok !== true) return { ok: false }
+  if (data.source !== 'gemini' && data.source !== 'openrouter') return { ok: false }
+  const text = cleanNullableString(data.text, 280)
+  return text ? { ok: true, source: data.source, text } : { ok: false }
+}
