@@ -114,6 +114,21 @@ export const SCHEMA_STATEMENTS = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
   `CREATE INDEX IF NOT EXISTS aldeias_updated_idx ON aldeias (updated_at DESC)`,
+  // Trocas entre aldeias reais: comércio, migrações e ideias.
+  // O payload é validado no servidor (bens/quantidades/preço/limites);
+  // só a aldeia recetora (com o seu token) confirma ou recusa.
+  `CREATE TABLE IF NOT EXISTS trocas (
+     id TEXT PRIMARY KEY,
+     from_village TEXT NOT NULL REFERENCES aldeias(id),
+     to_village TEXT NOT NULL REFERENCES aldeias(id),
+     kind TEXT NOT NULL,
+     payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+     status TEXT NOT NULL DEFAULT 'pendente',
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     resolved_at TIMESTAMPTZ
+   )`,
+  `CREATE INDEX IF NOT EXISTS trocas_to_idx ON trocas (to_village, status, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS trocas_from_idx ON trocas (from_village, created_at DESC)`,
 ]
 
 let schemaReady: Promise<void> | null = null

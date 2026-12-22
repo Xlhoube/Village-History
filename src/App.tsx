@@ -22,10 +22,15 @@ import { SimulationBridge } from './engine/simBridge'
 import { readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { buildSetupConfig } from './engine/biomes'
 import {
-  decodePairingCode, encodePairingCode, ensureIdentity, loadCloudVillage,
-  readIdentity, readRevision, saveCloudVillage, storeIdentity, storeRevision,
-  type CloudIdentity,
+  decodePairingCode, encodePairingCode, ensureIdentity, fetchExchangeInbox,
+  listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
+  readRevision, resolveExchange, saveCloudVillage, storeIdentity,
+  storeRevision, type CloudIdentity,
 } from './engine/cloud'
+import {
+  applyIncomingExchange, planOutgoingExchanges,
+} from './engine/interactions'
+import type { PartnerVillage } from './types/simulation'
 import type { SetupChoices } from './components/SetupMenu'
 import type {
   AwaySummary,
@@ -124,6 +129,7 @@ export function App() {
   const cloudRevisionRef = useRef<number | null>(readRevision())
   const lastCloudSaveRef = useRef(0)
   const cloudBusyRef = useRef(false)
+  const lastExchangeRef = useRef(0)
   const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
 
   // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
@@ -145,6 +151,39 @@ export function App() {
         const linked = { ...identity, villageId: villageId ?? identity.villageId }
         cloudIdentityRef.current = linked
         setCloudPairingCode(encodePairingCode(linked))
+        // Ronda de trocas entre aldeias reais (máx. 1 a cada 5 min):
+        // listar parceiras, propor comércio/migração/ideia, receber e
+        // aplicar com consentimento local, confirmar/recusar no servidor.
+        if (linked.villageId && Date.now() - lastExchangeRef.current > 300_000) {
+          lastExchangeRef.current = Date.now()
+          try {
+            const list = await listCloudVillages()
+            const partners: PartnerVillage[] = list.villages
+              .filter((v) => v.id !== linked.villageId)
+              .map((v) => ({
+                id: v.id, name: v.name, biome: v.biome,
+                specialties: v.specialties, lacks: v.lacks,
+                population: v.population, real: true,
+              }))
+            const inbox = await fetchExchangeInbox(linked)
+            const sent: { draft: ReturnType<typeof planOutgoingExchanges>[number]; exchangeId: string }[] = []
+            if (partners.length > 0) {
+              for (const draft of planOutgoingExchanges(state, partners)) {
+                const exchangeId = await proposeExchange(linked, draft)
+                if (exchangeId) sent.push({ draft, exchangeId })
+              }
+            }
+            // Veredito local numa cópia; o worker aplica a sério.
+            const probe = structuredClone(state)
+            const accepted = inbox.incoming.filter(
+              (ex) => applyIncomingExchange(probe, ex).accepted)
+            const refused = inbox.incoming.filter(
+              (ex) => !accepted.some((a) => a.id === ex.id))
+            bridgeRef.current?.applyExchanges(partners, accepted, sent)
+            for (const ex of accepted) void resolveExchange(linked, ex.id, true)
+            for (const ex of refused) void resolveExchange(linked, ex.id, false)
+          } catch { /* rede em baixo: vizinhas procedurais tratam localmente */ }
+        }
       } else if (outcome.kind === 'conflict') {
         // Outro aparelho vai à frente: adotar a versão da nuvem.
         const cloud = await loadCloudVillage({ ...identity, villageId })

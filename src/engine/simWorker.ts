@@ -3,11 +3,16 @@
 import type {
   AwaySummary,
   NewResidentInput,
+  PartnerVillage,
   PhotoSnapshot,
   SimulationConfig,
+  VillageExchange,
   VillageSetup,
   WorldState,
 } from '../types/simulation'
+import {
+  applyIncomingExchange, applyOutgoingSent, setRealPartners,
+} from './interactions'
 import {
   MAX_PHOTOS,
   normalizeLegacyTimeState,
@@ -33,6 +38,7 @@ export type WorkerIncomingMessage =
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
   | { type: 'RESOLVE_DECISION'; approve: boolean }
   | { type: 'SET_TAX_RATE'; rate: number }
+  | { type: 'APPLY_EXCHANGES'; partners: PartnerVillage[]; incoming: VillageExchange[]; sent: { draft: VillageExchange; exchangeId: string }[] }
 
 let world: WorldState | null = null
 let timerId: ReturnType<typeof setTimeout> | null = null
@@ -153,6 +159,17 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     }
     case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }
     case 'SET_TAX_RATE': { if(!world) return; const r=setTaxRate(world,msg.rate); emitState(null,r.message); break }
+    case 'APPLY_EXCHANGES': {
+      if (!world) return
+      setRealPartners(world, msg.partners)
+      for (const s of msg.sent) applyOutgoingSent(world, s.draft, s.exchangeId)
+      let accepted = 0
+      for (const ex of msg.incoming) {
+        if (applyIncomingExchange(world, ex).accepted) accepted += 1
+      }
+      emitState(null, accepted > 0 ? `Chegaram ${accepted} troca(s) de aldeias vizinhas.` : undefined)
+      break
+    }
     case 'ADD_PHOTO': {
       if (!world) return
       if (msg.photo.dataUrl.length>=4000 && !world.photos.some((p) => p.dateKey === msg.photo.dateKey)) {

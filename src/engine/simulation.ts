@@ -38,6 +38,7 @@ import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
 import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
+import { stepInterVillage } from './interactions'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -255,6 +256,7 @@ export function stepTick(state: WorldState): void {
   stepDecisions(state,newDay)
   stepWall(state,newDay)
   stepBillboards(state,newDay)
+  stepInterVillage(state,newDay)
   stepDialogues(state)
   stepEvolution(state, newDay)
 }

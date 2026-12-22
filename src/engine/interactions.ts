@@ -1,0 +1,475 @@
+// Interação entre aldeias: comércio entre biomas, migrações de
+// habitantes e partilha de ideias/rumores.
+//
+// Com aldeias reais (Neon), as trocas viajam pela tabela `trocas`
+// (api/trocas.ts valida token, bens, quantidades e limites). Sem rede
+// ou sem parceiras reais, as vizinhas procedurais fazem de mercado
+// local — a dinâmica (excedente ⇄ escassez, preços, transporte) é a
+// mesma, só muda o parceiro.
+//
+// Regras de consentimento/limites:
+// - comércio só é aceite se a aldeia recetora precisa do bem (falta-lhe
+//   ou stock baixo) e a Junta tem orçamento para pagar;
+// - migração só é aceite com habitação e população abaixo do teto, e
+//   no máximo 1 migrante recebido por semana simulada;
+// - quem sai leva memória, família (referências) e dinheiro; quem
+//   chega entra como residente com casa e procura de colocação.
+
+import type {
+  BiomeId, InterVillageState, PartnerVillage, Resident, VillageExchange, WorldState,
+} from '../types/simulation'
+import { ensureVillageProfile } from './biomes'
+import { addDiaryEntry } from './diary'
+import { ensureGovernment } from './government'
+import { generateNeighborVillages } from './neighbors'
+import { chance, pickOne } from './prng'
+
+/** Catálogo de bens transacionáveis e preço base por unidade (€). */
+export const GOODS: Record<string, { label: string; basePrice: number }> = {
+  peixe: { label: 'peixe', basePrice: 3.2 },
+  marisco: { label: 'marisco', basePrice: 6.5 },
+  sal: { label: 'sal', basePrice: 1.1 },
+  turismo: { label: 'pacotes de turismo', basePrice: 9 },
+  queijo: { label: 'queijo', basePrice: 5.8 },
+  leite: { label: 'leite', basePrice: 1.6 },
+  'lã': { label: 'lã', basePrice: 4.2 },
+  cereais: { label: 'cereais', basePrice: 1.9 },
+  'hortícolas': { label: 'hortícolas', basePrice: 2.4 },
+  azeite: { label: 'azeite', basePrice: 7.5 },
+  madeira: { label: 'madeira', basePrice: 4.8 },
+  cogumelos: { label: 'cogumelos', basePrice: 5.5 },
+  mel: { label: 'mel', basePrice: 6.8 },
+}
+
+export const MAX_EXCHANGE_QUANTITY = 60
+export const MAX_EXCHANGE_PRICE = 900
+
+/** Transporte plausível entre biomas. */
+export function transportBetween(
+  from: BiomeId, to: BiomeId,
+): 'comboio' | 'barco' | 'autocarro' {
+  if (from === 'costa' && to === 'costa') return 'barco'
+  if (from === 'montanha' || to === 'montanha') return 'comboio'
+  return 'autocarro'
+}
+
+const transportLabel = (t: string) =>
+  t === 'comboio' ? 'de comboio' : t === 'barco' ? 'de barco' : 'de autocarro'
+
+/** Preço com escassez: bem em falta na recetora vale mais. */
+export function tradePrice(
+  good: string, quantity: number, buyerLacks: boolean, sellerSurplus: number,
+): number {
+  const base = GOODS[good]?.basePrice ?? 3
+  const scarcity = buyerLacks ? 1.35 : 1
+  const glut = sellerSurplus > 150 ? 0.85 : 1
+  return Math.min(
+    MAX_EXCHANGE_PRICE,
+    Math.max(5, Math.round(base * quantity * scarcity * glut)),
+  )
+}
+
+export function ensureInterVillage(state: WorldState): InterVillageState {
+  ensureVillageProfile(state)
+  state.interVillage ??= {
+    partners: [],
+    processedExchangeIds: [],
+    lastTradeDayKey: '',
+    lastMigrationDayKey: '',
+    lastIdeaDayKey: '',
+    log: [],
+    totalTradeRevenue: 0,
+    totalTradeSpent: 0,
+    migrantsIn: 0,
+    migrantsOut: 0,
+  }
+  const iv = state.interVillage
+  iv.partners ??= []
+  iv.processedExchangeIds ??= []
+  iv.log ??= []
+  return iv
+}
+
+function dayKey(state: WorldState): string {
+  return `${state.clock.year}-${state.clock.month}-${state.clock.day}`
+}
+
+function aliveResidents(state: WorldState): Resident[] {
+  return state.residents.filter((r) => r.alive && !r.emigrated)
+}
+
+function logExchange(state: WorldState, text: string): void {
+  const iv = ensureInterVillage(state)
+  iv.log.unshift({ tick: state.clock.totalTicks, text })
+  iv.log = iv.log.slice(0, 30)
+}
+
+function wallAnnouncement(state: WorldState, text: string): void {
+  const adults = aliveResidents(state).filter((r) => r.age >= 18)
+  if (adults.length === 0) return
+  const author = [...adults].sort((a, b) => b.personality.extroversao - a.personality.extroversao)[0]
+  state.wallPosts ??= []
+  state.wallPosts.unshift({
+    id: `wall_troca_${state.clock.totalTicks}_${author.id}`,
+    tick: state.clock.totalTicks,
+    residentId: author.id,
+    residentName: author.name,
+    text,
+    mood: Math.round(author.mood),
+    likes: 4,
+    comments: [],
+  })
+  state.wallPosts = state.wallPosts.slice(0, 60)
+}
+
+/** Parceiras procedurais (fallback sem rede/sem aldeias reais). */
+export function proceduralPartners(state: WorldState): PartnerVillage[] {
+  return generateNeighborVillages(state.villageProfile?.layoutFingerprint).map((n) => ({
+    id: n.id, name: n.name, biome: n.biome,
+    specialties: n.specialties, lacks: n.lacks,
+    population: n.population, real: false,
+  }))
+}
+
+export function knownPartners(state: WorldState): PartnerVillage[] {
+  const iv = ensureInterVillage(state)
+  const real = iv.partners.filter((p) => p.real)
+  return real.length > 0 ? real : proceduralPartners(state)
+}
+
+/** Atualiza a lista de parceiras reais (vem da rede, via App). */
+export function setRealPartners(state: WorldState, partners: PartnerVillage[]): void {
+  const iv = ensureInterVillage(state)
+  iv.partners = partners.filter((p) => p.id !== state.villageProfile?.id).slice(0, 50)
+  const profile = ensureVillageProfile(state)
+  profile.tradePartners = iv.partners.map((p) => p.id)
+}
+
+// ---------------------------------------------------------------------------
+// Produção/consumo diário + receitas com bens importados
+// ---------------------------------------------------------------------------
+
+const RECIPES: { needs: string[]; name: string }[] = [
+  { needs: ['peixe', 'azeite'], name: 'peixe grelhado com azeite novo' },
+  { needs: ['queijo', 'cereais'], name: 'broa com queijo curado' },
+  { needs: ['leite', 'mel'], name: 'leite com mel das colmeias' },
+  { needs: ['cogumelos', 'hortícolas'], name: 'refogado de cogumelos da floresta' },
+  { needs: ['marisco', 'sal'], name: 'mariscada de domingo' },
+]
+
+export function stepInterVillage(state: WorldState, newDay: boolean): void {
+  if (!newDay) return
+  const profile = ensureVillageProfile(state)
+  const iv = ensureInterVillage(state)
+  const pop = Math.max(1, aliveResidents(state).length)
+
+  // Produção das especialidades, consumo do que falta e do resto.
+  for (const good of profile.specialties) {
+    profile.resources[good] = Math.min(400, (profile.resources[good] ?? 0) + Math.round(pop * 0.9))
+  }
+  for (const good of Object.keys(GOODS)) {
+    const have = profile.resources[good] ?? 0
+    if (have <= 0) continue
+    const use = profile.specialties.includes(good) ? pop * 0.35 : pop * 0.5
+    profile.resources[good] = Math.max(0, Math.round(have - use))
+  }
+
+  // Receita com ingredientes de dois biomas: ânimo e registo.
+  if (chance(state, 0.3)) {
+    const recipe = RECIPES.find((r) => r.needs.every((g) => (profile.resources[g] ?? 0) >= 8))
+    if (recipe) {
+      for (const g of recipe.needs) profile.resources[g] -= 6
+      for (const r of aliveResidents(state)) r.mood = Math.min(100, r.mood + 2)
+      logExchange(state, `Receita nova na aldeia: ${recipe.name}.`)
+      if (chance(state, 0.5)) {
+        addDiaryEntry(state, {
+          category: 'economia',
+          title: `Receita nova: ${recipe.name}`,
+          text: `Com produtos vindos de outras aldeias, ${state.villageName} provou ${recipe.name}. O comércio também se come.`,
+        })
+      }
+    }
+  }
+
+  // Sem parceiras reais, o mercado das vizinhas procedurais resolve
+  // excedente/escassez localmente (preços piores que entre reais).
+  const hasReal = iv.partners.some((p) => p.real)
+  if (!hasReal && iv.lastTradeDayKey !== dayKey(state) && chance(state, 0.45)) {
+    const drafts = planOutgoingExchanges(state, proceduralPartners(state))
+    for (const draft of drafts) applyOutgoingSent(state, draft, `local_${draft.id}`)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Planear trocas a enviar (puro: não altera o estado)
+// ---------------------------------------------------------------------------
+
+let draftCounter = 0
+
+export function planOutgoingExchanges(
+  state: WorldState, partners: PartnerVillage[],
+): VillageExchange[] {
+  const profile = ensureVillageProfile(state)
+  const iv = ensureInterVillage(state)
+  const drafts: VillageExchange[] = []
+  const today = dayKey(state)
+  const others = partners.filter((p) => p.id !== profile.id)
+  if (others.length === 0) return drafts
+
+  // 1) Comércio: exportar excedente de especialidade para quem lhe falta.
+  if (iv.lastTradeDayKey !== today) {
+    outer: for (const good of profile.specialties) {
+      const stock = profile.resources[good] ?? 0
+      if (stock < 70) continue
+      for (const partner of others) {
+        if (!partner.lacks.includes(good)) continue
+        const quantity = Math.min(MAX_EXCHANGE_QUANTITY, Math.floor((stock - 40) / 2))
+        if (quantity < 10) continue
+        drafts.push({
+          id: `rascunho_${++draftCounter}_${state.clock.totalTicks}`,
+          kind: 'comercio',
+          fromVillageId: profile.id, fromVillageName: state.villageName,
+          fromBiome: profile.biome,
+          toVillageId: partner.id, toVillageName: partner.name,
+          good, quantity,
+          price: tradePrice(good, quantity, true, stock),
+          transport: transportBetween(profile.biome, partner.biome),
+          createdTick: state.clock.totalTicks,
+        })
+        break outer
+      }
+    }
+  }
+
+  // 2) Migração: adulto sem colocação ou aventureiro procura vida nova
+  //    numa aldeia maior/com falta de gente. No máximo 1 por semana.
+  const lastMig = iv.lastMigrationDayKey
+  const weekPassed = !lastMig ||
+    (Date.parse(today) - Date.parse(lastMig)) >= 7 * 86400000
+  if (weekPassed && aliveResidents(state).length >= 10) {
+    const candidate = aliveResidents(state)
+      .filter((r) =>
+        r.age >= 19 && r.age <= 45 && !r.isClergy && !r.partnerId &&
+        (!r.workplaceServiceId || r.personality.abertura > 75) &&
+        r.mood < 55)
+      .sort((a, b) => a.mood - b.mood)[0]
+    const destination = others
+      .filter((p) => p.population < 40)
+      .sort((a, b) => a.population - b.population)[0]
+    if (candidate && destination &&
+        (!candidate.workplaceServiceId || chance(state, 0.6))) {
+      drafts.push({
+        id: `rascunho_${++draftCounter}_${state.clock.totalTicks}`,
+        kind: 'migracao',
+        fromVillageId: profile.id, fromVillageName: state.villageName,
+        fromBiome: profile.biome,
+        toVillageId: destination.id, toVillageName: destination.name,
+        resident: structuredClone(candidate),
+        transport: transportBetween(profile.biome, destination.biome),
+        createdTick: state.clock.totalTicks,
+      })
+    }
+  }
+
+  // 3) Ideia/rumor: partilhar uma notícia ou invenção da aldeia.
+  if (iv.lastIdeaDayKey !== today && chance(state, 0.5)) {
+    const partner = pickOne(state, others)
+    const author = aliveResidents(state).filter((r) => r.age >= 16)[0]
+    const news = state.recentNews?.[0]
+    const ideas = [
+      news ? `Contam em ${state.villageName}: ${news}` : '',
+      `Em ${state.villageName} começámos a trocar ${profile.specialties[0] ?? 'produtos'} com as aldeias vizinhas. Resulta!`,
+      `Ideia de ${state.villageName}: festa da praça com produtos de cada bioma. Quem alinha?`,
+      `Rumor de ${state.villageName}: dizem que o próximo inverno vai ser rigoroso. Preparem lenha e queijo.`,
+    ].filter(Boolean)
+    drafts.push({
+      id: `rascunho_${++draftCounter}_${state.clock.totalTicks}`,
+      kind: 'ideia',
+      fromVillageId: profile.id, fromVillageName: state.villageName,
+      fromBiome: profile.biome,
+      toVillageId: partner.id, toVillageName: partner.name,
+      text: pickOne(state, ideas),
+      authorName: author?.name ?? state.villageName,
+      createdTick: state.clock.totalTicks,
+    })
+  }
+
+  return drafts
+}
+
+/** Aplica localmente o envio confirmado (deduz stock, marca emigrante). */
+export function applyOutgoingSent(
+  state: WorldState, draft: VillageExchange, exchangeId: string,
+): void {
+  const profile = ensureVillageProfile(state)
+  const iv = ensureInterVillage(state)
+  const today = dayKey(state)
+
+  if (draft.kind === 'comercio' && draft.good && draft.quantity) {
+    profile.resources[draft.good] = Math.max(
+      0, (profile.resources[draft.good] ?? 0) - draft.quantity)
+    iv.lastTradeDayKey = today
+    // Parceira procedural paga já; real paga ao aceitar (receita entra
+    // quando a confirmação voltar — aqui regista-se a expedição).
+    const isLocal = exchangeId.startsWith('local_')
+    if (isLocal && draft.price) {
+      const gov = ensureGovernment(state)
+      gov.budget = Math.min(5000, gov.budget + draft.price)
+      iv.totalTradeRevenue += draft.price
+    }
+    const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? 'autocarro')} para ${draft.toVillageName} (${draft.price}€).`
+    logExchange(state, text)
+    addDiaryEntry(state, {
+      category: 'economia',
+      title: `Exportação para ${draft.toVillageName}`,
+      text,
+    })
+    wallAnnouncement(state, `🚚 Saiu carga de ${GOODS[draft.good]?.label ?? draft.good} para ${draft.toVillageName}. O comércio entre aldeias está vivo!`)
+  }
+
+  if (draft.kind === 'migracao' && draft.resident) {
+    const resident = state.residents.find((r) => r.id === draft.resident!.id)
+    if (resident && resident.alive && !resident.emigrated) {
+      resident.emigrated = true
+      resident.workplaceServiceId = null
+      resident.currentAction = `A caminho de ${draft.toVillageName}`
+      iv.lastMigrationDayKey = today
+      iv.migrantsOut += 1
+      const text = `${resident.name} partiu ${transportLabel(draft.transport ?? 'autocarro')} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.`
+      logExchange(state, text)
+      addDiaryEntry(state, {
+        category: 'relacao', title: `${resident.firstName} mudou-se para ${draft.toVillageName}`,
+        text, residentIds: [resident.id], isMilestone: true,
+      })
+      wallAnnouncement(state, `🧳 ${resident.firstName} foi viver para ${draft.toVillageName}. Boa sorte — volta para visitar!`)
+    }
+  }
+
+  if (draft.kind === 'ideia') {
+    iv.lastIdeaDayKey = today
+    logExchange(state, `Ideia partilhada com ${draft.toVillageName}: ${draft.text ?? ''}`)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Receber trocas (consentimento da aldeia recetora)
+// ---------------------------------------------------------------------------
+
+export interface ExchangeVerdict { accepted: boolean; reason: string }
+
+export function applyIncomingExchange(
+  state: WorldState, exchange: VillageExchange,
+): ExchangeVerdict {
+  const profile = ensureVillageProfile(state)
+  const iv = ensureInterVillage(state)
+  if (iv.processedExchangeIds.includes(exchange.id)) {
+    return { accepted: true, reason: 'já aplicada' }
+  }
+
+  let verdict: ExchangeVerdict = { accepted: false, reason: 'desconhecida' }
+
+  if (exchange.kind === 'comercio' && exchange.good && exchange.quantity && exchange.price) {
+    const gov = ensureGovernment(state)
+    const stock = profile.resources[exchange.good] ?? 0
+    const needs = profile.lacks.includes(exchange.good) || stock < 50
+    if (!needs) {
+      verdict = { accepted: false, reason: `já temos ${exchange.good} suficiente` }
+    } else if (gov.budget < exchange.price) {
+      verdict = { accepted: false, reason: 'a Junta não tem orçamento' }
+    } else {
+      gov.budget -= exchange.price
+      profile.resources[exchange.good] = stock + exchange.quantity
+      iv.totalTradeSpent += exchange.price
+      const text = `Chegou ${transportLabel(exchange.transport ?? 'autocarro')} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${exchange.price}€.`
+      logExchange(state, text)
+      addDiaryEntry(state, {
+        category: 'economia',
+        title: `Importação de ${exchange.fromVillageName}`, text,
+      })
+      wallAnnouncement(state, `📦 Chegou ${GOODS[exchange.good]?.label ?? exchange.good} de ${exchange.fromVillageName}! Já há na aldeia o que nos faltava.`)
+      verdict = { accepted: true, reason: 'comprado' }
+    }
+  }
+
+  if (exchange.kind === 'migracao' && exchange.resident) {
+    const pop = aliveResidents(state).length
+    const houses = state.locations.filter((l) => l.type === 'casa')
+    const capacity = Math.max(
+      18, houses.reduce((a, h) => a + (h.capacity ?? 4), 0))
+    const recentIn = iv.log.filter((l) => l.text.includes('veio viver')).length
+    if (pop >= capacity) {
+      verdict = { accepted: false, reason: 'sem habitação livre' }
+    } else if (iv.migrantsIn > 0 && recentIn >= 1 &&
+      state.clock.totalTicks - (iv.log[0]?.tick ?? 0) < 24 * 7) {
+      verdict = { accepted: false, reason: 'já recebemos um migrante esta semana' }
+    } else {
+      const newcomer = structuredClone(exchange.resident)
+      // Identidade nova nesta aldeia, memória e família preservadas.
+      const oldId = newcomer.id
+      newcomer.id = `${oldId}_de_${exchange.fromVillageId.slice(-6)}`
+      if (state.residents.some((r) => r.id === newcomer.id)) {
+        newcomer.id = `${newcomer.id}_${state.clock.totalTicks}`
+      }
+      newcomer.emigrated = false
+      newcomer.alive = true
+      newcomer.workplaceServiceId = null
+      newcomer.profession = 'À procura de colocação'
+      const house = state.locations.find((l) => l.type === 'casa')
+      if (house) {
+        newcomer.homeId = house.id
+        newcomer.locationId = house.id
+        newcomer.targetLocationId = house.id
+        newcomer.x = house.x
+        newcomer.y = house.y
+      }
+      newcomer.currentAction = `Acabou de chegar de ${exchange.fromVillageName}`
+      newcomer.memories = [
+        ...(newcomer.memories ?? []).slice(0, 40),
+        {
+          id: `mem_migracao_${state.clock.totalTicks}`,
+          tick: state.clock.totalTicks,
+          year: state.clock.year, month: state.clock.month, day: state.clock.day,
+          type: 'social' as const,
+          summary: `Mudei-me de ${exchange.fromVillageName} para ${state.villageName} em busca de vida nova.`,
+          importance: 9, valence: 6,
+        },
+      ]
+      newcomer.mood = Math.min(100, newcomer.mood + 10)
+      state.residents.push(newcomer)
+      iv.migrantsIn += 1
+      const text = `${newcomer.name} veio viver para ${state.villageName}, vindo de ${exchange.fromVillageName} ${transportLabel(exchange.transport ?? 'autocarro')}. Traz memórias, família longe e vontade de recomeçar.`
+      logExchange(state, text)
+      addDiaryEntry(state, {
+        category: 'relacao',
+        title: `Novo habitante: ${newcomer.name}`,
+        text, residentIds: [newcomer.id], isMilestone: true,
+      })
+      wallAnnouncement(state, `👋 Bem-vindo/a, ${newcomer.firstName}! Veio de ${exchange.fromVillageName} viver connosco.`)
+      verdict = { accepted: true, reason: 'acolhido' }
+    }
+  }
+
+  if (exchange.kind === 'ideia' && exchange.text) {
+    const text = exchange.text.slice(0, 300)
+    logExchange(state, `Ideia de ${exchange.fromVillageName}: ${text}`)
+    state.recentNews.unshift(text)
+    state.recentNews = state.recentNews.slice(0, 8)
+    state.rumors.unshift({
+      id: `rumor_${exchange.id}`,
+      originTick: state.clock.totalTicks,
+      originalText: text,
+      currentText: text,
+      distortionLevel: 0,
+      knownByIds: aliveResidents(state).slice(0, 5).map((r) => r.id),
+      importance: 5,
+    })
+    wallAnnouncement(state, `💡 De ${exchange.fromVillageName}: ${text}`)
+    verdict = { accepted: true, reason: 'partilhada' }
+  }
+
+  if (verdict.accepted) {
+    iv.processedExchangeIds.push(exchange.id)
+    iv.processedExchangeIds = iv.processedExchangeIds.slice(-200)
+  }
+  return verdict
+}

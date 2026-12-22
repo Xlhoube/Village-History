@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.22.5'
+export const APP_VERSION = '2026.12.22.6'
 
 export interface VersionInfo {
   version: string
@@ -12,8 +12,8 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Rede multi-aldeia ligada: a tua aldeia guarda-se na nuvem (Neon) e segue-te entre aparelhos com um código de ligação.',
-    'Aldeias vizinhas reais para visitar em só leitura: mapa, mural e jornal de outros jogadores.',
-    'Sem nuvem ou sem rede, a aldeia continua a viver neste aparelho como sempre.',
+    'Aldeias reais já interagem: comércio entre biomas (peixe da costa ⇄ queijo da montanha) de comboio, barco ou autocarro, com preços de escassez.',
+    'Habitantes podem mudar-se entre aldeias reais, levando memórias e família longe — com limites e consentimento da aldeia que recebe.',
+    'Ideias e rumores viajam entre aldeias e aparecem no mural, no jornal e nas conversas. Sem rede, as vizinhas procedurais fazem de mercado.',
   ],
 }

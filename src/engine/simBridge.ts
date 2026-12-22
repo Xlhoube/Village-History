@@ -3,11 +3,16 @@
 import type {
   AwaySummary,
   NewResidentInput,
+  PartnerVillage,
   PhotoSnapshot,
   SimulationConfig,
+  VillageExchange,
   VillageSetup,
   WorldState,
 } from '../types/simulation'
+import {
+  applyIncomingExchange, applyOutgoingSent, setRealPartners,
+} from './interactions'
 import {
   MAX_PHOTOS,
   normalizeLegacyTimeState,
@@ -188,6 +193,21 @@ export class SimulationBridge {
     if(this.worker) this.worker.postMessage({type:'RESOLVE_DECISION',approve})
     else if(this.fallbackWorld){const r=resolveDecision(this.fallbackWorld,approve);this.onState({...this.fallbackWorld},null,r.message)}
   }
+  applyExchanges(
+    partners: PartnerVillage[],
+    incoming: VillageExchange[],
+    sent: { draft: VillageExchange; exchangeId: string }[],
+  ): void {
+    if (this.worker) {
+      this.worker.postMessage({ type: 'APPLY_EXCHANGES', partners, incoming, sent })
+    } else if (this.fallbackWorld) {
+      setRealPartners(this.fallbackWorld, partners)
+      for (const s of sent) applyOutgoingSent(this.fallbackWorld, s.draft, s.exchangeId)
+      for (const ex of incoming) applyIncomingExchange(this.fallbackWorld, ex)
+      this.onState({ ...this.fallbackWorld })
+    }
+  }
+
   addPhoto(photo: PhotoSnapshot): void {
     if (this.worker) this.worker.postMessage({ type: 'ADD_PHOTO', photo })
     else if (this.fallbackWorld && photo.dataUrl.length>=4000 && !this.fallbackWorld.photos.some((p) => p.dateKey === photo.dateKey)) {

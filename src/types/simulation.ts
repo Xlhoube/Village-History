@@ -725,6 +725,60 @@ export interface WorldState {
   /** Pressões/problemas detetados automaticamente a partir dos dados da aldeia */
   villageProblems?: VillageProblem[]
   villageProfile?: VillageProfile
+  /** Interação com outras aldeias (comércio, migrações, ideias) */
+  interVillage?: InterVillageState
+}
+
+/** Tipos de troca entre aldeias reais (rede Neon) ou vizinhas procedurais. */
+export type ExchangeKind = 'comercio' | 'migracao' | 'ideia'
+
+/** Parceira conhecida (aldeia real da rede ou vizinha procedural). */
+export interface PartnerVillage {
+  id: string
+  name: string
+  biome: BiomeId
+  specialties: string[]
+  lacks: string[]
+  population: number
+  real: boolean
+}
+
+/** Troca proposta/recebida entre aldeias (validada no servidor). */
+export interface VillageExchange {
+  id: string
+  kind: ExchangeKind
+  fromVillageId: string
+  fromVillageName: string
+  fromBiome: BiomeId
+  toVillageId: string
+  toVillageName: string
+  /** comercio: bem exportado, quantidade e preço total (€) */
+  good?: string
+  quantity?: number
+  price?: number
+  transport?: 'comboio' | 'barco' | 'autocarro'
+  /** migracao: retrato do habitante que se muda (com memória/família) */
+  resident?: Resident
+  /** ideia/rumor: texto partilhado */
+  text?: string
+  authorName?: string
+  createdTick?: number
+}
+
+export interface InterVillageState {
+  partners: PartnerVillage[]
+  /** IDs de trocas recebidas já aplicadas (nunca aplicar duas vezes) */
+  processedExchangeIds: string[]
+  /** Último dia simulado (chave) com comércio/migração/ideia enviados */
+  lastTradeDayKey: string
+  lastMigrationDayKey: string
+  lastIdeaDayKey: string
+  /** Registo curto para jornal/mural */
+  log: { tick: number; text: string }[]
+  totalTradeRevenue: number
+  totalTradeSpent: number
+  migrantsIn: number
+  migrantsOut: number
 }
 
 /** Problema estrutural detetado pelo sistema de monitorização da aldeia */

@@ -9,7 +9,7 @@
 // Tudo é best-effort: sem rede, sem DATABASE_URL ou com erro, a app
 // continua 100% local e tenta outra vez mais tarde.
 
-import type { BiomeId, WorldState } from '../types/simulation'
+import type { BiomeId, VillageExchange, WorldState } from '../types/simulation'
 import type { NeighborVillage } from './neighbors'
 import { isValidWorldState, migrateWorldState } from './persistence'
 
@@ -265,5 +265,87 @@ export async function saveCloudVillage(
     return { kind: 'saved', revision }
   } catch {
     return { kind: 'error' }
+  }
+}
+
+// --- Trocas entre aldeias reais (/api/trocas) ------------------------------
+
+export interface ExchangeInbox {
+  configured: boolean
+  incoming: VillageExchange[]
+  outgoing: (VillageExchange & { status?: string })[]
+}
+
+export async function fetchExchangeInbox(
+  identity: CloudIdentity,
+): Promise<ExchangeInbox> {
+  if (!identity.villageId) return { configured: false, incoming: [], outgoing: [] }
+  try {
+    const res = await apiFetch(
+      `/api/trocas?villageId=${encodeURIComponent(identity.villageId)}`,
+      { headers: { 'x-village-token': identity.token } },
+    )
+    if (!res.ok) return { configured: false, incoming: [], outgoing: [] }
+    const data = (await res.json()) as Partial<ExchangeInbox>
+    return {
+      configured: data.configured === true,
+      incoming: Array.isArray(data.incoming) ? data.incoming : [],
+      outgoing: Array.isArray(data.outgoing) ? data.outgoing : [],
+    }
+  } catch {
+    return { configured: false, incoming: [], outgoing: [] }
+  }
+}
+
+/** Propõe uma troca; devolve o id no servidor ou null (limite/erro). */
+export async function proposeExchange(
+  identity: CloudIdentity, draft: VillageExchange,
+): Promise<string | null> {
+  if (!identity.villageId) return null
+  try {
+    const res = await apiFetch('/api/trocas', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'propor',
+        villageId: identity.villageId,
+        token: identity.token,
+        exchange: {
+          kind: draft.kind,
+          toVillageId: draft.toVillageId,
+          good: draft.good,
+          quantity: draft.quantity,
+          price: draft.price,
+          transport: draft.transport,
+          resident: draft.resident,
+          text: draft.text,
+          authorName: draft.authorName,
+        },
+      }),
+    })
+    if (!res.ok) return null
+    const data = (await res.json().catch(() => ({}))) as { exchangeId?: unknown }
+    return typeof data.exchangeId === 'string' ? data.exchangeId : null
+  } catch {
+    return null
+  }
+}
+
+export async function resolveExchange(
+  identity: CloudIdentity, exchangeId: string, accept: boolean,
+): Promise<boolean> {
+  if (!identity.villageId) return false
+  try {
+    const res = await apiFetch('/api/trocas', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: accept ? 'confirmar' : 'recusar',
+        villageId: identity.villageId,
+        token: identity.token,
+        exchangeId,
+      }),
+    })
+    return res.ok
+  } catch {
+    return false
   }
 }
