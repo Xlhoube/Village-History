@@ -22,7 +22,8 @@ export function skillOf(r:Resident):number{return typeof r.skillLevel==='number'
 export function skillTitle(r:Resident):string{const s=skillOf(r);return s>=90?'Mestre':s>=75?'Especialista':s>=50?'Experiente':s>=25?'Competente':'Aprendiz'}
 export function wageMultiplier(r:Resident):number{return 0.85+skillOf(r)/200}
 export function practiceSkill(state:WorldState,r:Resident):void{
-  const before=skillOf(r); const gain=0.03*(0.55+(r.personality.abertura+r.personality.conscienciosidade)/180)*(1-before/130)
+  const before=skillOf(r); const formed=(r.education?.completedAreas.length??0)>0?1.35:1 // formação acelera a prática
+  const gain=0.03*formed*(0.55+(r.personality.abertura+r.personality.conscienciosidade)/180)*(1-before/130)
   r.skillLevel=Math.min(100,Math.round((before+gain)*100)/100)
   for(const mark of [50,75,90]) if(before<mark&&r.skillLevel>=mark)
     addMemory(state,r,{type:'trabalho',summary:`Tornei-me ${skillTitle(r).toLowerCase()} em ${r.profession}. Anos de prática a dar frutos.`,importance:8,valence:8,locationId:r.locationId})

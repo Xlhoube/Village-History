@@ -355,6 +355,28 @@ export interface Resident {
   appearance: ResidentAppearance
   educationLevel: number
   skillLevel?: number
+  /** Percurso académico (básico -> curso por área -> qualificação) */
+  education?: EducationState
+}
+
+/** Áreas de formação / ofícios da aldeia */
+export type CourseArea =
+  | 'saude' | 'educacao' | 'comercio' | 'artes_graficas' | 'mar_pesca'
+  | 'transportes' | 'agricultura' | 'tecnologia' | 'construcao' | 'turismo'
+
+export type EducationStage = 'pre_escolar' | 'basico' | 'secundario' | 'profissional' | 'concluido'
+
+export interface EducationState {
+  stage: EducationStage
+  /** Curso atual (13-18) */
+  courseArea?: CourseArea
+  courseName?: string
+  /** Progresso do curso atual 0-100 */
+  progress: number
+  startedAge?: number
+  /** Áreas concluídas (qualificações) */
+  completedAreas: CourseArea[]
+  qualification?: string
 }
 
 /** Conversa ativa exibida em balões no mapa */
@@ -509,7 +531,7 @@ export interface Visitor {
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
 export type ProposalKind = 'nova_casa'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
-export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string }
+export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[] }
 export interface Achievement { id:string; title:string; description:string; tick:number }

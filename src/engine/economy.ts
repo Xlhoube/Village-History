@@ -383,7 +383,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         valence: 3,
         locationId: 'centro_saude',
       })
-    } else if (hereSrv.type === 'escola' && resident.lifeStage === 'crianca') {
+    } else if (hereSrv.type === 'escola' && resident.age >= 6 && resident.age <= 18) {
       resident.educationLevel = clamp(resident.educationLevel + 0.6, 0, 100)
       registerCustomer(hereSrv, resident.id)
     } else if (hereSrv.type === 'autocarro' && resident.statusIcon === 'traveling') {

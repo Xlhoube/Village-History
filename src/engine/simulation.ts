@@ -33,6 +33,7 @@ import { backfillAchievements, stepAchievements } from './achievements'
 import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
 import { ensureBillboards, stepBillboards } from './billboards'
+import { ensureEducation, stepEducation } from './education'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
 export function createInitialWorld(
@@ -143,6 +144,7 @@ export function createInitialWorld(
   ensureReflections(state,24*7) // devida na 1.ª semana
   ensureWallPosts(state)
   ensureGovernment(state)
+  ensureEducation(state)
   ensureBillboards(state,false)
   backfillAchievements(state)
   stepEvolution(state, true)
@@ -205,6 +207,7 @@ export function stepTick(state: WorldState): void {
   stepVisitors(state, newDay)
   stepEvents(state, newDay)
   stepLifecycle(state, newDay, newMonth)
+  stepEducation(state, newDay)
   stepEconomy(state, newDay)
 
   for (const r of state.residents) {

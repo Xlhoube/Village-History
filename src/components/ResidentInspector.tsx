@@ -126,6 +126,18 @@ export function ResidentInspector({
           )}
           <div className="panel-subtitle">
             {resident.age} anos · {resident.profession} · competência {Math.round(skillOf(resident))}/100 ({skillTitle(resident)})
+            {resident.education && (
+              <>
+                <br />
+                🎓 {resident.education.stage === 'basico'
+                  ? `Ensino básico (${Math.round(resident.education.progress)}%)`
+                  : resident.education.stage === 'secundario' || resident.education.stage === 'profissional'
+                    ? `${resident.education.courseName} (${Math.round(resident.education.progress)}%)`
+                    : resident.education.stage === 'concluido' && resident.education.qualification
+                      ? `Formação concluída: ${resident.education.qualification}`
+                      : 'Ainda sem idade escolar'}
+              </>
+            )}
             {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>

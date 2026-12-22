@@ -8,6 +8,7 @@ import { applyAgingPersonalityDrift, driftPersonality, shiftMood } from '../agen
 import { adjustRelationship } from '../agents/relationships'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne } from './prng'
+import { assignGraduateCareer, enrolInCourse, findSuccessor, isStudent } from './education'
 
 const FEMALE_NAMES = [
   'Matilde', 'Leonor', 'Carolina', 'Clara', 'Margarida', 'Alice', 'Joana', 'Marta', 'Diana', 'Catarina', 'Laura', 'Rita',
@@ -154,6 +155,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
   if (r.age === 6 && !r.workplaceServiceId) {
     r.workplaceServiceId = 'srv_escola'
     r.profession = 'Estudante'
+    r.education = { stage: 'basico', progress: 0, completedAreas: r.education?.completedAreas ?? [] }
     addDiaryEntry(state, {
       category: 'evolucao',
       title: `${r.firstName} entrou na Escola Básica`,
@@ -164,15 +166,18 @@ function handleBirthday(state: WorldState, r: Resident): void {
     })
   }
 
-  // Só crianças vão à escola: aos 13 (jovem) sai da escola e
-  // começa a ajudar/aprender um ofício na aldeia.
-  if (prevStage === 'crianca' && r.lifeStage === 'jovem' && r.workplaceServiceId === 'srv_escola') {
-    r.workplaceServiceId = null
-    assignAdultCareer(state, r)
+  // Percurso académico: aos 13 termina o básico e entra no
+  // secundário/profissional — não vai trabalhar a tempo inteiro.
+  if (r.age === 13 && !isStudent(r)) {
+    enrolInCourse(state, r)
   }
-
-  // Transição de jovem/estudante para adulto trabalhador (aos 19 anos)
-  if (prevStage !== 'adulto' && r.lifeStage === 'adulto' && r.profession === 'Estudante') {
+  // Aos 19, quem ainda estiver em curso conclui-o (stepEducation trata
+  // da formatura e da colocação no dia seguinte).
+  if (r.age === 19 && isStudent(r) && r.education) {
+    r.education.progress = 100
+  }
+  // Adulto sem colocação e já formado: entra pela área de formação.
+  if (prevStage !== 'adulto' && r.lifeStage === 'adulto' && !r.workplaceServiceId && !isStudent(r)) {
     assignAdultCareer(state, r)
   }
 
@@ -182,7 +187,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
     if (srv) {
       srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id)
       if (srv.ownerId === r.id) {
-        const heir = findHeir(state, r)
+        const heir = findSuccessor(state, srv, r.id) ?? findHeir(state, r)
         if (heir) {
           srv.ownerId = heir.id
           heir.workplaceServiceId = srv.id
@@ -224,6 +229,18 @@ function handleBirthday(state: WorldState, r: Resident): void {
 
 /** Atribui profissão a um jovem que chegou à idade adulta */
 function assignAdultCareer(state: WorldState, r: Resident): void {
+  if (r.age < 18) { enrolInCourse(state, r); return }
+  if ((r.education?.completedAreas.length ?? 0) > 0) {
+    const placement = assignGraduateCareer(state, r)
+    addDiaryEntry(state, {
+      category: 'evolucao',
+      title: `${r.firstName} iniciou carreira profissional`,
+      text: `${r.name} ${placement}.`,
+      residentIds: [r.id],
+      isMilestone: true,
+    })
+    return
+  }
   const needsOwner = state.services.find(
     (s) => !s.permanentlyClosed && !s.ownerId && s.type !== 'igreja' && s.type !== 'escola'
   )
@@ -597,7 +614,15 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   for (const srv of state.services) {
     srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id)
     if (srv.ownerId === r.id) {
-      if (heir && heir.age >= 18) {
+      const successor = findSuccessor(state, srv, r.id)
+      if (successor) {
+        srv.ownerId = successor.id
+        if (!successor.workplaceServiceId) {
+          successor.workplaceServiceId = srv.id
+          successor.profession = `Responsável (${srv.name})`
+        }
+        inheritanceText += ` ${successor.name}, com formação na área, assumiu a gestão de ${srv.name}.`
+      } else if (heir && heir.age >= 18) {
         srv.ownerId = heir.id
         if (!heir.workplaceServiceId) {
           heir.workplaceServiceId = srv.id

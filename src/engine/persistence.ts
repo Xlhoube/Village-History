@@ -8,6 +8,7 @@ import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
 import { ensureGovernment } from './government'
+import { ensureEducation } from './education'
 import { backfillAchievements } from './achievements'
 
 /** JPEG sólido (canvas capturado antes do 1.º render) é minúsculo vs foto real do mapa. */
@@ -94,7 +95,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     // save antigo (sem ser professor) deixa de ser aluno.
     const escola = raw.services?.find((s) => s.id === 'srv_escola')
     const isTeacher = escola && (escola.ownerId === resident.id || escola.employeeIds?.includes(resident.id) || /professor/i.test(resident.profession ?? ''))
-    if (resident.workplaceServiceId === 'srv_escola' && resident.lifeStage !== 'crianca' && !isTeacher) {
+    if (resident.workplaceServiceId === 'srv_escola' && resident.age > 18 && !isTeacher) {
       resident.workplaceServiceId = null
       if (resident.profession === 'Estudante') resident.profession = 'A procurar trabalho'
       if (resident.locationId === 'escola') resident.locationId = resident.homeId
@@ -164,6 +165,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   ensureReflections(migrated)
   ensureWallPosts(migrated)
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
+  ensureEducation(migrated) // percurso académico: jovens em curso, adultos qualificados
   backfillAchievements(migrated)
   return migrated
 }

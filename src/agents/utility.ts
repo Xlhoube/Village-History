@@ -6,6 +6,7 @@ import { findPath } from '../world/locations'
 import { locationMemoryBiasMap } from './memory'
 import { updateMoodFromState } from './personality'
 import { adBoostFactor } from '../engine/billboards'
+import { isStudent } from '../engine/education'
 
 interface ActionCandidate {
   locationId: string
@@ -88,8 +89,8 @@ function isWorkHourFor(resident: Resident, state: WorldState): boolean {
   const srv = state.services.find((s) => s.id === resident.workplaceServiceId)
   if (!srv || srv.permanentlyClosed) return false
   if (!srv.openDays.includes(state.clock.weekday)) return false
-  // Crianças estudam no horário da escola
-  if (resident.lifeStage === 'crianca') {
+  // Estudantes (básico e secundário/profissional) têm horário letivo
+  if (isStudent(resident)) {
     return state.clock.hour >= srv.openHour && state.clock.hour < srv.closeHour
   }
   // Mesmo se temporariamente fechado por causa do dono doente, quem trabalha lá deve saber
@@ -165,12 +166,12 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   if (!resident.isSick && isWorkHourFor(resident, state) && resident.workplaceServiceId) {
     const srv = services.find((s) => s.id === resident.workplaceServiceId)!
     const isFisherman = srv.type === 'pesca'
-    const isStudent = resident.lifeStage === 'crianca' && srv.type === 'escola'
+    const studentHere = isStudent(resident) && srv.type === 'escola'
     const isOwner = srv.ownerId === resident.id
     // Só crianças frequentam a escola como alunos; adultos só lá
     // entram a trabalhar (professor/dono/funcionário da escola).
     const isSchoolStaff = srv.type === 'escola' && (isOwner || srv.employeeIds.includes(resident.id) || /professor/i.test(resident.profession))
-    const schoolBlocked = srv.type === 'escola' && !isStudent && !isSchoolStaff
+    const schoolBlocked = srv.type === 'escola' && !studentHere && !isSchoolStaff
     // Se o serviço não estiver de greve e (for o próprio dono ou funcionário de serviço aberto)
     const blockedByStorm = isFisherman && weather.isSevereStorm
     if (!schoolBlocked && !blockedByStorm && (isOwner || srv.isOpen || srv.type === 'escola' || srv.type === 'autocarro')) {
@@ -179,8 +180,12 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
         p.conscienciosidade * 0.55 +
         (100 - n.dinheiro) * 0.45 +
         (clock.activeHoliday && !clock.holidayPostponed && !['srv_cafe', 'srv_pesca', 'srv_igreja'].includes(srv.id) ? -60 : 0)
-      const label = isStudent
-        ? 'Nas aulas da escola'
+      const label = studentHere
+        ? resident.education?.stage === 'basico'
+          ? 'Nas aulas do ensino básico'
+          : `Nas aulas — ${resident.education?.courseName ?? 'ensino secundário'}`
+        : isStudent(resident)
+          ? 'Em estágio do curso'
         : isSchoolStaff
           ? 'A dar aulas na escola'
         : isFisherman
@@ -191,7 +196,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       candidates.push({
         locationId: srv.locationId,
         action: label,
-        icon: isStudent ? 'studying' : isFisherman ? 'fishing' : srv.type === 'autocarro' ? 'traveling' : 'working',
+        icon: studentHere || isStudent(resident) ? 'studying' : isFisherman ? 'fishing' : srv.type === 'autocarro' ? 'traveling' : 'working',
         weight: Math.max(10, workWeight),
       })
     }
@@ -295,7 +300,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   }
 
   // 9. Paragem de autocarro (ida a Gaia para compras ou lazer)
-  if (isServiceAvailable(services, 'srv_autocarro') && hour >= 9 && hour < 19 && resident.money > 150 && resident.lifeStage !== 'crianca') {
+  if (isServiceAvailable(services, 'srv_autocarro') && hour >= 9 && hour < 19 && resident.money > 150 && resident.age >= 16) {
     candidates.push({
       locationId: 'paragem_autocarro',
       action: 'A apanhar o autocarro para Gaia',

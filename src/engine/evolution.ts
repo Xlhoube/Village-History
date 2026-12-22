@@ -1,6 +1,6 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
-import type { Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
+import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
 import { findAvailableHouseSlot } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
@@ -18,10 +18,20 @@ const NEW_HOUSE_NAMES = [
 ]
 const ACCENT_COLORS = ['#2b6cb0', '#c05621', '#2f855a', '#b83227', '#8c5a32', '#3b6ea5']
 
-const NEW_BUSINESSES: { id: string; name: string; locationId: string; type: Service['type']; fee: number }[] = [
-  { id: 'srv_gelataria', name: 'Gelataria da Praia', locationId: 'praia', type: 'cafe', fee: 3.5 },
-  { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0 },
-  { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0 },
+export interface NewBusiness { id: string; name: string; locationId: string; type: Service['type']; fee: number; area: CourseArea }
+/** Ofícios novos que um formando pode desbloquear e propor à Junta. */
+export const NEW_BUSINESSES: NewBusiness[] = [
+  { id: 'srv_gelataria', name: 'Gelataria da Praia', locationId: 'praia', type: 'cafe', fee: 3.5, area: 'comercio' },
+  { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0, area: 'agricultura' },
+  { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0, area: 'artes_graficas' },
+  { id: 'srv_farmacia', name: 'Farmácia da Aldeia', locationId: 'centro_saude', type: 'centro_saude', fee: 7.0, area: 'saude' },
+  { id: 'srv_creche', name: 'Creche O Farolinho', locationId: 'escola', type: 'escola', fee: 5.0, area: 'educacao' },
+  { id: 'srv_peixaria', name: 'Peixaria do Cais', locationId: 'cais', type: 'mercado', fee: 8.5, area: 'mar_pesca' },
+  { id: 'srv_bicicletas', name: 'Oficina de Bicicletas', locationId: 'paragem_autocarro', type: 'autocarro', fee: 6.0, area: 'transportes' },
+  { id: 'srv_carpintaria', name: 'Carpintaria do Largo', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 14.0, area: 'construcao' },
+  { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
+  { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 18.0, area: 'turismo' },
+  { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
 ]
 
 /** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
@@ -173,13 +183,13 @@ export function buildNewHouse(
 }
 
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
-export function nextBusinessAvailable(state: WorldState) {
-  return NEW_BUSINESSES.find((b) => !state.services.some((s) => s.id === b.id)) ?? null
+export function nextBusinessAvailable(state: WorldState, area?: CourseArea) {
+  return NEW_BUSINESSES.find((b) => (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null
 }
 
 /** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
-export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }): Service | null {
-  const nextBiz = nextBusinessAvailable(state)
+export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }, businessId?: string): Service | null {
+  const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state)
   if (!nextBiz) return null
   const service: Service = {
     id: nextBiz.id,

@@ -105,15 +105,29 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       consequence: 'Nasce uma casa nova no mapa e uma família ganha espaço. Custa 900€ do orçamento.',
     }
   }
-  // 2) Novo serviço/empresa
+  // 2) Novo serviço/empresa — um formando desbloqueia o ofício da sua área
   if (!card) {
-    const biz = nextBusinessAvailable(state)
-    const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400)
-    if (biz && founder && living.length >= 16) {
+    const qualified = living
+      .filter((r) =>
+        r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150 &&
+        (r.education?.completedAreas ?? []).some((a) => nextBusinessAvailable(state, a)))
+      // Quem acabou de se formar e está à procura de colocação propõe primeiro.
+      .sort((a, b) =>
+        Number(/à procura/.test(b.profession)) - Number(/à procura/.test(a.profession)) || a.age - b.age)[0]
+    const founder = qualified ??
+      living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400)
+    const biz = founder
+      ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ??
+        nextBusinessAvailable(state)
+      : null
+    if (biz && founder && living.length >= (qualified ? 12 : 16)) {
+      const formed = (founder.education?.completedAreas ?? []).includes(biz.area)
       card = {
-        ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name, budgetCost: 700,
+        ...base, kind: 'novo_servico', targetId: founder.id, requesterId: founder.id, requesterName: founder.name, budgetCost: 700, businessId: biz.id,
         title: `Autorização para abrir: ${biz.name}`,
-        body: `${founder.name} quer abrir ${biz.name} e pede licença e um apoio inicial da Junta. Um serviço novo traz emprego e vida à aldeia.`,
+        body: formed
+          ? `${founder.name} concluiu a formação na área e quer abrir ${biz.name} — um ofício novo para a aldeia. Pede licença e um apoio inicial da Junta para construir/abrir o serviço.`
+          : `${founder.name} quer abrir ${biz.name} e pede licença e um apoio inicial da Junta. Um serviço novo traz emprego e vida à aldeia.`,
         approveLabel: 'Autorizar a abertura', rejectLabel: 'Recusar por agora',
         consequence: `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento.`,
       }
@@ -215,7 +229,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     }
   } else if (card.kind === 'novo_servico') {
     const founder = state.residents.find((r) => r.id === card.targetId)
-    const service = founder ? openNextBusiness(state, founder) : null
+    const service = founder ? openNextBusiness(state, founder, card.businessId) : null
     if (service) msg = `Licença aprovada: abriu ${service.name}!`
     else { gov.budget += cost; msg = 'Não foi possível abrir o serviço — orçamento devolvido.' }
   } else if (card.kind === 'obras') {
