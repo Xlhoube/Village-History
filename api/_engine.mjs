@@ -7091,8 +7091,34 @@ function registerCustomer(service, residentId) {
 	service.totalCustomers += 1;
 }
 // src/engine/events.ts
+var liveService = (state, id) => state.services.find((sv) => sv.id === id && !sv.permanentlyClosed);
+var biomeOf = (state) => state.villageProfile?.biome ?? state.config?.biome ?? "costa";
+/**
+* Um evento só pode acontecer se aquilo de que fala já existir na aldeia:
+* sem autocarro não há greve do autocarro, sem pesca/costa não há peixe
+* escasso nem agitação marítima, sem padaria/café/gráfica/luz não há
+* avaria. (Silvio, 23 dez: «apareceu uma greve no autocarro de Gaia e o
+* autocarro de Gaia ainda nem sequer existe».)
+*/
+function eventPossible(state, type) {
+	switch (type) {
+		case "greve_autocarro": return Boolean(liveService(state, "srv_autocarro"));
+		case "peixe_escasso": return biomeOf(state) === "costa" && Boolean(liveService(state, "srv_pesca"));
+		case "temporal_maritimo": return biomeOf(state) === "costa";
+		case "turistas_verao": return biomeOf(state) === "costa" && state.config.touristsEnabled !== false;
+		case "avaria": return state.services.some((sv) => !sv.permanentlyClosed && [
+			"padaria",
+			"oficina_grafica",
+			"cafe",
+			"luz"
+		].includes(sv.type));
+		case "eleicoes_junta": return state.residents.some((r) => r.alive && !r.emigrated && r.age >= 25);
+		default: return true;
+	}
+}
 /** Atualiza eventos ativos e sorteia novos eventos emergentes diariamente */
 function stepEvents(state, newDay) {
+	state.activeEvents = state.activeEvents.filter((ev) => eventPossible(state, ev.type));
 	const expired = [];
 	state.activeEvents = state.activeEvents.filter((ev) => {
 		ev.remainingTicks -= 1;
@@ -7105,7 +7131,7 @@ function stepEvents(state, newDay) {
 	for (const ev of expired) addDiaryEntry(state, {
 		category: "evento",
 		title: `Fim de "${ev.title}"`,
-		text: `O acontecimento "${ev.title}" chegou ao fim e a rotina regressou a Valadares.`
+		text: `O acontecimento "${ev.title}" chegou ao fim e a rotina regressou a ${state.villageName}.`
 	});
 	if (!newDay) return;
 	ensureGovernment(state);
@@ -7116,7 +7142,7 @@ function stepEvents(state, newDay) {
 	if (!chance(state, .11)) return;
 	const isSummer = state.clock.season === "verao";
 	const isWinter = state.clock.season === "inverno";
-	const chosen = weightedPick(state, [
+	const possible = [
 		{
 			item: "festa",
 			weight: 16
@@ -7145,12 +7171,15 @@ function stepEvents(state, newDay) {
 			item: "temporal_maritimo",
 			weight: isWinter ? 18 : 6
 		}
-	]);
+	].filter((c) => eventPossible(state, c.item));
+	if (!possible.length) return;
+	const chosen = weightedPick(state, possible);
 	if (state.activeEvents.some((e) => e.type === chosen)) return;
 	triggerEvent(state, chosen);
 }
 /** Dispara um evento emergente concreto com efeitos no mundo */
 function triggerEvent(state, type) {
+	if (!eventPossible(state, type)) return null;
 	state.counters.event += 1;
 	const id = `evt_${state.counters.event}`;
 	const startTick = state.clock.totalTicks;
@@ -7173,65 +7202,70 @@ function triggerEvent(state, type) {
 			break;
 		}
 		case "avaria": {
-			const candidates = state.services.filter((s) => !s.permanentlyClosed && [
+			const target = pickOne(state, state.services.filter((s) => !s.permanentlyClosed && [
 				"padaria",
 				"oficina_grafica",
-				"cafe"
-			].includes(s.type));
-			const target = candidates.length > 0 ? pickOne(state, candidates) : void 0;
+				"cafe",
+				"luz"
+			].includes(s.type)));
 			ev = {
 				id,
 				type,
-				title: target ? `Avaria em ${target.name}` : "Corte elétrico local",
-				description: target ? `Uma avaria nas máquinas obrigou ${target.name} a parar para reparação.` : "Equipa técnica a reparar a rede da aldeia.",
+				title: `Avaria em ${target.name}`,
+				description: `Uma avaria obrigou ${target.name} a parar para reparação.`,
 				startTick,
 				durationTicks: nextInt(state, 12, 24),
 				remainingTicks: 18,
-				affectedServiceId: target?.id
+				affectedServiceId: target.id
 			};
 			break;
 		}
-		case "greve_autocarro":
+		case "greve_autocarro": {
+			const bus = liveService(state, "srv_autocarro");
+			const mercado = liveService(state, "srv_mercado");
 			ev = {
 				id,
 				type,
-				title: "Greve do autocarro para Gaia",
-				description: "A ligação a Vila Nova de Gaia está suspensa e o abastecimento do mercado abranda.",
+				title: `Greve do ${bus.name.toLowerCase()}`,
+				description: mercado ? `A ligação está suspensa e o abastecimento de ${mercado.name} abranda.` : "A ligação está suspensa e quem precisa de sair da aldeia fica a pé.",
 				startTick,
 				durationTicks: nextInt(state, 18, 36),
 				remainingTicks: 24,
 				affectedServiceId: "srv_autocarro"
 			};
 			break;
+		}
 		case "peixe_escasso":
 			ev = {
 				id,
 				type,
 				title: "Peixe escasso na costa",
-				description: "As correntes atlânticas afastaram os cardumes de Valadares; a pesca rende menos.",
+				description: `As correntes atlânticas afastaram os cardumes de ${state.villageName}; a pesca rende menos.`,
 				startTick,
 				durationTicks: nextInt(state, 48, 96),
 				remainingTicks: 72,
 				affectedServiceId: "srv_pesca"
 			};
 			break;
-		case "turistas_verao":
+		case "turistas_verao": {
+			const cafe = liveService(state, "srv_cafe");
 			ev = {
 				id,
 				type,
 				title: "Onda de turistas na praia",
-				description: "Veraneantes enchem o areal e o Café Atlântico, trazendo receita extra à aldeia.",
+				description: cafe ? `Veraneantes enchem o areal e ${cafe.name}, trazendo receita extra à aldeia.` : "Veraneantes enchem o areal, trazendo receita extra à aldeia.",
 				startTick,
 				durationTicks: nextInt(state, 48, 96),
 				remainingTicks: 72
 			};
 			break;
+		}
 		case "surto_doenca": {
 			ev = {
 				id,
 				type,
 				title: "Surto sazonal de gripe",
-				description: "Vários moradores apresentaram sintomas e o Centro de Saúde está mais movimentado.",
+				description: liveService(state, "srv_saude") ? `Vários moradores apresentaram sintomas e ${liveService(state, "srv_saude").name} está mais movimentado.` : "Vários moradores apresentaram sintomas e tratam-se em casa, sem posto de saúde na aldeia.",
 				startTick,
 				durationTicks: nextInt(state, 36, 72),
 				remainingTicks: 48
@@ -7250,12 +7284,12 @@ function triggerEvent(state, type) {
 			ev = {
 				id,
 				type,
-				title: "Agitação marítima em Valadares",
-				description: "Ondas altas no passeio marítimo impedem a saída dos barcos de pesca.",
+				title: `Agitação marítima em ${state.villageName}`,
+				description: liveService(state, "srv_pesca") ? "Ondas altas no passeio marítimo impedem a saída dos barcos de pesca." : "Ondas altas no passeio marítimo e vento forte junto à costa.",
 				startTick,
 				durationTicks: 18,
 				remainingTicks: 18,
-				affectedServiceId: "srv_pesca"
+				affectedServiceId: liveService(state, "srv_pesca")?.id
 			};
 			state.weather.condition = "temporal";
 			state.weather.rainIntensity = .92;
@@ -7276,7 +7310,7 @@ function triggerEvent(state, type) {
 				id,
 				type,
 				title: `Eleições para a Junta: ${winner.firstName} venceu`,
-				description: `${winner.name} foi eleito(a) representante da Junta de Freguesia de Valadares.`,
+				description: `${winner.name} foi eleito(a) representante da Junta de Freguesia de ${state.villageName}.`,
 				startTick,
 				durationTicks: 36,
 				remainingTicks: 36,
@@ -7285,7 +7319,7 @@ function triggerEvent(state, type) {
 			shiftMood(winner, 20);
 			addMemory(state, winner, {
 				type: "evento",
-				summary: "Fui eleito(a) Presidente da Junta de Freguesia de Valadares!",
+				summary: `Fui eleito(a) Presidente da Junta de Freguesia de ${state.villageName}!`,
 				importance: 10,
 				valence: 10,
 				locationId: "praca"
