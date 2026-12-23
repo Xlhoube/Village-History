@@ -8,7 +8,7 @@ import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, stepGovernmentBudget, stepGovernmentSuccession, stepPublicServicesEconomy } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, registerGovernmentRequest, stepGovernmentBudget, stepGovernmentSuccession, stepPublicServicesEconomy } from './government'
 import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot, housingLotsExhausted } from '../world/locations'
 import { eur } from '../format'
@@ -70,6 +70,7 @@ function postToWall(state: WorldState, author: Resident, text: string): void {
 
 function presentProposal(state: WorldState, card: DecisionCard): void {
   state.pendingDecision = card
+  registerGovernmentRequest(state, card) // entra na lista: por aprovar
   const president = juntaPresident(state)
   addDiaryEntry(state, {
     category: 'governo',
@@ -160,7 +161,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     state.pendingDecision = null
     state.lastDecisionTick = state.clock.totalTicks
     setProposalCooldown(state, card, card.businessId && ESSENTIAL_BUSINESSES.includes(card.businessId) ? ESSENTIAL_REJECTED_COOLDOWN_TICKS : EXPIRED_KIND_COOLDOWN_TICKS)
-    recordGovernmentOutcome(state, card.title, 'expirada', 0)
+    recordGovernmentOutcome(state, card.title, 'expirada', 0, card)
     if (card.kind === 'subsidio_servico') {
       const s = state.services.find((x) => x.id === card.targetId)
       if (s && !s.permanentlyClosed) {
@@ -174,12 +175,12 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     if (requester) {
       shiftMood(requester, -8)
       addMemory(state, requester, { type: 'evento', summary: `O meu pedido à Junta («${card.title}») ficou sem resposta.`, importance: 6, valence: -5, locationId: 'praca' })
-      postToWall(state, requester, `O meu pedido à Junta expirou sem resposta… «${card.title}» terá de esperar.`)
+      postToWall(state, requester, `O meu pedido à Junta ficou sem resposta… «${card.title}» fica a aguardar na lista da Junta.`)
     }
     addDiaryEntry(state, {
       category: 'governo',
-      title: `Pedido expirado: ${card.title}`,
-      text: 'A Junta não deliberou a tempo e o pedido caducou. A aldeia seguiu o seu caminho.',
+      title: `Pedido a aguardar: ${card.title}`,
+      text: 'A Junta não deliberou a tempo. O pedido não se perde: fica na lista do Governo Local a aguardar e volta a ser apresentado.',
       residentIds: card.requesterId ? [card.requesterId] : [],
       locationId: 'praca',
     })
@@ -191,10 +192,10 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   if (state.pendingDecision && newDay && ensureGovernment(state).budget < (state.pendingDecision.budgetCost ?? 0)) {
     const card = state.pendingDecision
     state.pendingDecision = null
-    recordGovernmentOutcome(state, card.title, 'expirada', 0)
+    recordGovernmentOutcome(state, card.title, 'expirada', 0, card)
     addDiaryEntry(state, {
       category: 'governo',
-      title: `Pedido retirado por falta de orçamento: ${card.title}`,
+      title: `Pedido a aguardar por falta de orçamento: ${card.title}`,
       text: `O pedido custava ${eur(card.budgetCost ?? 0)} e a Junta só tem ${eur(ensureGovernment(state).budget)}; foi retirado para não bloquear outros pedidos e volta a ser apresentado quando houver verba.`,
       residentIds: card.requesterId ? [card.requesterId] : [],
       locationId: 'praca',
@@ -464,7 +465,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     // Cooldown do tipo rejeitado: não volta já a bloquear a fila;
     // outros pedidos podem nascer entretanto.
     setProposalCooldown(state, card, rejectedCooldownTicks(card))
-    recordGovernmentOutcome(state, card.title, 'rejeitada', 0)
+    recordGovernmentOutcome(state, card.title, 'rejeitada', 0, card)
     if (card.kind === 'subsidio_servico') {
       const s = state.services.find((x) => x.id === card.targetId)
       if (s && !s.permanentlyClosed) {
@@ -492,7 +493,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
   gov.budget = Math.round((gov.budget - cost) * 100) / 100
   recordLedger(state, card.title, -cost)
   if (gov.proposalCooldowns) delete gov.proposalCooldowns[proposalCooldownKey(card)]
-  recordGovernmentOutcome(state, card.title, 'aprovada', cost)
+  recordGovernmentOutcome(state, card.title, 'aprovada', cost, card)
   let msg = ''
   if (card.kind === 'nova_casa') {
     const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed)

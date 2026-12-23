@@ -38,6 +38,16 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
   const entradas = ledger.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0)
   const saidas = -ledger.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0)
   const concerns = residentConcerns(world)
+  const requests = [...(gov.requests ?? [])].sort((a, b) => {
+    const rank = { por_aprovar: 0, aguardar: 1, aprovado: 2, recusado: 3 } as const
+    return rank[a.status] - rank[b.status] || b.updatedTick - a.updatedTick
+  })
+  const statusBadge = {
+    por_aprovar: { label: '🟡 Por aprovar', color: '#975a16' },
+    aguardar: { label: '⏳ A aguardar', color: '#4a5568' },
+    aprovado: { label: '🟢 Aprovado', color: '#2f855a' },
+    recusado: { label: '🔴 Recusado', color: '#c53030' },
+  } as const
   const managerName = (type: string) => {
     const svc = world.services.find((x) => x.type === type && !x.permanentlyClosed)
     const owner = svc?.ownerId ? world.residents.find((r) => r.id === svc.ownerId) : null
@@ -76,6 +86,28 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
                 <strong>{c.title}.</strong>{' '}
                 <span style={{ color: 'var(--text-secondary)' }}>{c.detail}</span>
               </span>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Lista de pedidos: nenhum se perde, cada um com o seu estado */}
+      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
+        <strong style={{ fontSize: '0.95rem' }}>📋 Pedidos à Junta</strong>
+        {requests.length === 0 ? (
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+            Ainda sem pedidos. Quando um habitante pedir alguma coisa, aparece aqui.
+          </div>
+        ) : (
+          requests.slice(0, 12).map((r) => (
+            <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: '0.84rem' }}>
+              <span>
+                <strong>{r.title}</strong>
+                {r.requesterName ? <span style={{ color: 'var(--text-secondary)' }}> · {r.requesterName}</span> : null}
+                {r.cost > 0 ? <span style={{ color: 'var(--text-secondary)' }}> · {eur(r.cost)}</span> : null}
+                {r.note ? <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{r.note}</div> : null}
+              </span>
+              <strong style={{ color: statusBadge[r.status].color, whiteSpace: 'nowrap' }}>{statusBadge[r.status].label}</strong>
             </div>
           ))
         )}

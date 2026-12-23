@@ -580,6 +580,10 @@ export interface PublicOpinion { support:number; oppose:number; undecided:number
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
+export type GovernmentRequestStatus = 'por_aprovar'|'aprovado'|'aguardar'|'recusado'
+/** Registo permanente de um pedido à Junta — nunca se perde:
+ *  sem resposta ou sem orçamento fica «a aguardar», não desaparece. */
+export interface GovernmentRequest { id:string; title:string; requesterName?:string; kind?:ProposalKind; businessId?:string; targetId?:string; cost:number; status:GovernmentRequestStatus; tick:number; updatedTick:number; note?:string }
 export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[];
   /** Presidente interino (adulto mais velho) — separado do eleito (WorldState.juntaPresidentId). */
   interimPresidentId?: string|null;
@@ -593,6 +597,8 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   ledger?: { tick:number; label:string; amount:number }[];
   /** Mês da última cobrança de água/luz e financiamento de saúde/educação. */
   lastPublicServicesMonthKey?: string;
+  /** Lista de pedidos com estado (por aprovar/aprovado/aguardar/recusado). */
+  requests?: GovernmentRequest[];
 }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */

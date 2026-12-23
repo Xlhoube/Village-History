@@ -5,7 +5,7 @@
 // rejeitar é grátis mas tem consequências sociais. Limites anti-abuso:
 // uma proposta de cada vez, prazo para responder, orçamento finito com
 // dotação mensal, e nunca se força destino pessoal (casamentos, mortes).
-import type { GovernmentState, Resident, TaxReport, WorldState } from '../types/simulation'
+import type { DecisionCard, GovernmentRequest, GovernmentRequestStatus, GovernmentState, Resident, TaxReport, WorldState } from '../types/simulation'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 
@@ -199,6 +199,17 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   gov.proposalCooldowns ??= {}
   gov.ledger ??= []
   gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`
+  // Lista de pedidos: saves antigos reconstroem-na do histórico —
+  // expirado sem resposta fica «a aguardar», nunca se perde.
+  if (!gov.requests) {
+    gov.requests = (gov.history ?? []).map((h, i) => ({
+      id: `req_old_${h.tick}_${i}`, title: h.title, cost: h.cost,
+      status: h.outcome === 'aprovada' ? 'aprovado' as const : h.outcome === 'rejeitada' ? 'recusado' as const : 'aguardar' as const,
+      tick: h.tick, updatedTick: h.tick,
+      note: h.outcome === 'expirada' ? 'Sem resposta — a aguardar nova apresentação' : undefined,
+    }))
+  }
+  if (state.pendingDecision) registerGovernmentRequest(state, state.pendingDecision)
   juntaPresident(state)
   return state.government
 }
@@ -224,11 +235,60 @@ export function recordLedger(state: WorldState, label: string, amount: number): 
   gov.ledger = [{ tick: state.clock.totalTicks, label, amount: round2(amount) }, ...(gov.ledger ?? [])].slice(0, 40)
 }
 
+function trimRequests(gov: GovernmentState): void {
+  const all = gov.requests ?? []
+  const active = all.filter((r) => r.status === 'por_aprovar' || r.status === 'aguardar')
+  const done = all.filter((r) => r.status === 'aprovado' || r.status === 'recusado')
+    .sort((a, b) => b.updatedTick - a.updatedTick).slice(0, 30)
+  gov.requests = [...active, ...done].sort((a, b) => b.updatedTick - a.updatedTick)
+}
+
+/** Regista (ou reativa) um pedido na lista do Governo: «por aprovar».
+ *  Um pedido igual que estava «a aguardar» volta a «por aprovar»
+ *  na mesma linha — não se duplica nem se perde. */
+export function registerGovernmentRequest(state: WorldState, card: DecisionCard): GovernmentRequest {
+  const gov = state.government!
+  gov.requests ??= []
+  const same = gov.requests.find((r) => r.id === card.id)
+    ?? gov.requests.find((r) => r.status === 'aguardar' && r.kind === card.kind
+      && (r.businessId ?? '') === (card.businessId ?? '')
+      && (r.targetId ?? '') === (card.targetId ?? ''))
+    ?? gov.requests.find((r) => r.status === 'aguardar' && !r.kind && r.title === card.title)
+  if (same) {
+    same.id = card.id; same.title = card.title; same.requesterName = card.requesterName
+    same.kind = card.kind; same.businessId = card.businessId; same.targetId = card.targetId
+    same.cost = card.budgetCost ?? 0; same.status = 'por_aprovar'; same.note = undefined
+    same.updatedTick = state.clock.totalTicks
+    trimRequests(gov)
+    return same
+  }
+  const req: GovernmentRequest = {
+    id: card.id, title: card.title, requesterName: card.requesterName, kind: card.kind,
+    businessId: card.businessId, targetId: card.targetId, cost: card.budgetCost ?? 0,
+    status: 'por_aprovar', tick: card.tick, updatedTick: state.clock.totalTicks,
+  }
+  gov.requests.unshift(req)
+  trimRequests(gov)
+  return req
+}
+
+/** Muda o estado de um pedido na lista (aprovado/aguardar/recusado). */
+export function setGovernmentRequestStatus(
+  state: WorldState, card: DecisionCard, status: GovernmentRequestStatus, note?: string,
+): void {
+  const req = registerGovernmentRequest(state, card)
+  req.status = status
+  req.note = note
+  req.updatedTick = state.clock.totalTicks
+  trimRequests(state.government!)
+}
+
 export function recordGovernmentOutcome(
   state: WorldState,
   title: string,
   outcome: 'aprovada' | 'rejeitada' | 'expirada',
   cost: number,
+  card?: DecisionCard,
 ): void {
   const gov = ensureGovernment(state)
   gov.history.unshift({ tick: state.clock.totalTicks, title, outcome, cost })
@@ -236,6 +296,12 @@ export function recordGovernmentOutcome(
   if (outcome === 'aprovada') gov.totalApproved += 1
   else if (outcome === 'rejeitada') gov.totalRejected += 1
   else gov.totalExpired += 1
+  if (card) {
+    // Expirado/sem orçamento não desaparece: fica «a aguardar».
+    setGovernmentRequestStatus(state, card,
+      outcome === 'aprovada' ? 'aprovado' : outcome === 'rejeitada' ? 'recusado' : 'aguardar',
+      outcome === 'expirada' ? 'Sem resposta — a aguardar nova apresentação' : undefined)
+  }
 }
 
 /** Quem está isento: crianças/jovens, reformados (65+) e baixos rendimentos. */
