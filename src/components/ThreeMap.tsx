@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { findPath } from '../world/locations'
-import { anchorForLocation } from '../world/renderer/layout'
+import { anchorForLocation, doorPointForLocation, isIndoorBuilding } from '../world/renderer/layout'
 import { ambientPlan, animalSpots } from '../world/renderer/ambient'
 import { boatPhaseAt, busPhaseAt, trainPhaseAt, type VehiclePhase } from '../world/renderer/vehicles'
 import { WEATHER_LABELS } from '../engine/weather'
@@ -52,6 +52,8 @@ interface Agent {
   speed: number
   moving: boolean
   sleeping: boolean
+  /** Destino é edifício fechado: ao chegar à porta entra e desaparece. */
+  inside: boolean
   label: THREE.Sprite
   ring: THREE.Mesh
 }
@@ -1824,7 +1826,7 @@ function buildScene(
     return {
       group, legL, legR, armL, armR, body, locId: '', route: [],
       anchor: { x: 0, z: 0 }, wander: null, wanderAt: 0, // passeia já no 1.º frame
-      phase: Math.random() * Math.PI * 2, speed: 2.25 + Math.random() * 0.75, moving: false, sleeping: false, label, ring,
+      phase: Math.random() * Math.PI * 2, speed: 2.25 + Math.random() * 0.75, moving: false, sleeping: false, inside: false, label, ring,
     }
   }
 
@@ -1840,7 +1842,12 @@ function buildScene(
       const loc = world.locations.find((l) => l.id === locId)
       if (!loc) return { x: gx(MW / 2), z: gz(MH / 2) }
       const group = groups.get(locId) ?? [id]
-      const pt = anchorForLocation(loc, Math.max(0, group.indexOf(id)), group.length, TILE)
+      const slot = Math.max(0, group.indexOf(id))
+      // Edifício fechado: o destino é a porta, onde a pessoa entra e some;
+      // ao ar livre, a âncora de aglomerado do costume.
+      const pt = isIndoorBuilding(loc)
+        ? doorPointForLocation(loc, slot, group.length, TILE)
+        : anchorForLocation(loc, slot, group.length, TILE)
       return { x: gx(pt.x / TILE), z: gz(pt.y / TILE) }
     }
     const presidentId = juntaPresidentIdOf(world)
@@ -1860,12 +1867,21 @@ function buildScene(
       }
       agent.anchor = anchor
       agent.sleeping = sleeping
+      agent.inside = isIndoorBuilding(world.locations.find((l) => l.id === locId))
       if (agent.locId !== locId) {
         const path = findPath(world.locations, world.edges, agent.locId, locId)
         agent.route = path.map((p) => ({ x: gx(p.x), z: gz(p.y) }))
         agent.route.push(anchor)
         agent.locId = locId
         agent.wander = null
+      } else if (agent.inside && agent.route.length > 0) {
+        // slot da porta mudou a meio do caminho: fechar na porta atual
+        agent.route[agent.route.length - 1] = anchor
+      } else if (agent.inside) {
+        // Já dentro: fica na porta, escondido — sem passear cá fora nem
+        // sair só porque o slot mudou com gente a entrar/sair.
+        agent.wander = null
+        agent.group.position.set(anchor.x, 0, anchor.z)
       } else if (agent.route.length === 0 && !agent.wander
         && Math.hypot(anchor.x - agent.group.position.x, anchor.z - agent.group.position.z) > 2.2) {
         agent.route = [anchor]
@@ -2383,7 +2399,8 @@ function buildScene(
       const ndc = new T.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1)
       raycaster.setFromCamera(ndc, camera)
       const agentObjs: THREE.Object3D[] = []
-      for (const a of agents.values()) agentObjs.push(a.group)
+      // Quem está dentro de um edifício não se toca: toca-se o edifício.
+      for (const a of agents.values()) if (a.body.visible) agentObjs.push(a.group)
       const hits = raycaster.intersectObjects([...agentObjs, ...pickables], true)
       for (const hit of hits) {
         let o: THREE.Object3D | null = hit.object
@@ -2663,7 +2680,7 @@ function buildScene(
       const pos = agent.group.position
       let target: { x: number; z: number } | null = null
       if (agent.route.length > 0) target = agent.route[0]
-      else if (!agent.sleeping && !reduced) {
+      else if (!agent.sleeping && !agent.inside && !reduced) {
         if (!agent.wander && nowMs > agent.wanderAt) {
           const a = Math.random() * Math.PI * 2
           const r = 1.4 + Math.random() * 2.6
@@ -2707,7 +2724,12 @@ function buildScene(
       agent.body.rotation.z = agent.sleeping ? 0.06 : 0
       const lean = agent.moving && !reduced ? 0.08 : 0
       agent.body.rotation.x += (lean - agent.body.rotation.x) * Math.min(1, dt * 8)
-      agent.label.visible = cam.dist < 58
+      // Dentro de um edifício fechado (chegou à porta): desaparece do
+      // mapa — corpo e nome escondidos; o anel de seleção fica na porta
+      // para se saber onde está. Ao sair, reaparece na porta e anda.
+      const hiddenInside = agent.inside && agent.route.length === 0
+      agent.body.visible = !hiddenInside
+      agent.label.visible = !hiddenInside && cam.dist < 58
       agent.ring.visible = p.selectedResidentId === id
       if (agent.ring.visible) {
         const s = 1 + Math.sin(t * 5) * 0.14

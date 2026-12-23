@@ -51,6 +51,42 @@ export function locationDepthY(loc: Location, tile = 16): number {
 }
 
 /**
+ * Locais ao ar livre: quem lá está vê-se no mapa (praça, praia, plataforma
+ * da estação, paragem, cais, cemitério, pesca). Tudo o resto é edifício
+ * fechado — casa, café, padaria, mercado, escola, saúde, igreja, gráfica,
+ * água, luz — e quem está lá dentro não fica encostado à fachada: entra
+ * pela porta e desaparece do mapa até sair.
+ */
+const OPEN_AIR_TYPES = new Set<Location['type']>([
+  'praca', 'praia', 'cais', 'cemiterio', 'paragem_autocarro', 'pesca', 'estacao_comboio',
+])
+
+export function isIndoorBuilding(loc: Location | undefined | null): boolean {
+  return !!loc && !loc.isOutdoor && !OPEN_AIR_TYPES.has(loc.type)
+}
+
+/**
+ * Ponto da porta de um edifício fechado: junto à fachada (não 25px à
+ * frente como a âncora de aglomerado), com um pequeno desfasamento por
+ * pessoa para não entrarem todos pelo mesmo pixel.
+ */
+export function doorPointForLocation(loc: Location, slot: number, count: number, tile = 16): Pt {
+  const px = loc.x * tile
+  const w = loc.w * tile
+  const bottom = (loc.y + loc.h) * tile
+  const offset = clamp((slot - (count - 1) / 2) * 7, -w / 2 + 12, w / 2 - 12)
+  return { x: px + w / 2 + offset, y: bottom + 5 }
+}
+
+/**
+ * Quem já chegou a um edifício fechado está dentro dele: escondido no
+ * mapa. A caminho (rota em curso) continua visível a andar até à porta.
+ */
+export function personHiddenInside(loc: Location | undefined | null, enRoute: boolean): boolean {
+  return isIndoorBuilding(loc) && !enRoute
+}
+
+/**
  * Âncora visual de quem está num local: à porta/frente do edifício ou em
  * pontos próprios do espaço exterior — nunca dentro do retângulo do telhado,
  * mesmo quando doorY está no topo do edifício (igreja, algumas casas).

@@ -6,8 +6,8 @@ import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { mapReducedMotion } from '../../engine/motionPref'
 import { findPath } from '../locations'
 import {
-  anchorForLocation, clampCamera, coverCamera, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
-  declutterLabels, locationDepthY, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
+  anchorForLocation, clampCamera, coverCamera, doorPointForLocation, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
+  declutterLabels, isIndoorBuilding, locationDepthY, personHiddenInside, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
   transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
 } from './layout'
 import { advanceRoute, clamp, createMotion, damp, smoothPathPoints, startTimedTransition, stepMotion, type VisualMotion } from './motion'
@@ -146,7 +146,11 @@ export class VillageCanvasController {
       const loc = world.locations.find((l) => l.id === locId)
       const group = groups.get(locId) ?? [id]
       if (!loc) return { x: 30 * TILE_SIZE, y: 21 * TILE_SIZE }
-      return anchorForLocation(loc, Math.max(0, group.indexOf(id)), group.length, TILE_SIZE)
+      const slot = Math.max(0, group.indexOf(id))
+      // Edifício fechado: destino é a porta, onde entra e desaparece.
+      return isIndoorBuilding(loc)
+        ? doorPointForLocation(loc, slot, group.length, TILE_SIZE)
+        : anchorForLocation(loc, slot, group.length, TILE_SIZE)
     }
     const idleRadiusOf = (locId: string): number => {
       const loc = world.locations.find((l) => l.id === locId)
@@ -182,6 +186,13 @@ export class VillageCanvasController {
         // Atualização sem tick novo (foto/meteorologia) com o mesmo destino:
         // NÃO reiniciar nem encurtar a transição em curso.
         return
+      } else if (!existing.transition && existing.route.length === 0
+        && isIndoorBuilding(world.locations.find((l) => l.id === locId))) {
+        // Já dentro do edifício: fica na porta, escondido — o slot pode
+        // mudar com gente a entrar/sair sem ele aparecer cá fora a andar.
+        existing.x = anchor.x; existing.y = anchor.y
+        existing.targetX = anchor.x; existing.targetY = anchor.y
+        existing.vx = 0; existing.vy = 0; existing.moving = false; existing.speed = 0
       } else if (tickDelta >= 1 && Math.hypot(anchor.x - existing.x, anchor.y - existing.y) > 2.5) {
         // Mesmo local, slot novo após o tick: desloca-se a andar (~2s), não salta
         // nem cai logo no passeio ocioso.
@@ -415,6 +426,15 @@ export class VillageCanvasController {
     if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null }
   }
 
+  /** Já chegou a um edifício fechado: está dentro, escondido no mapa. */
+  private personInside(id: string): boolean {
+    if (!this.world) return false
+    const m = this.agents.get(id) ?? this.visitorAgents.get(id)
+    if (!m) return false
+    const loc = this.world.locations.find((l) => l.id === this.agentLoc.get(id))
+    return personHiddenInside(loc, !!m.transition || m.route.length > 0)
+  }
+
   pickAt(clientX: number, clientY: number): { residentId?: string; locationId?: string } {
     if (!this.world) return {}
     const rect = this.canvas.getBoundingClientRect()
@@ -424,7 +444,7 @@ export class VillageCanvasController {
     for (const r of this.world.residents) {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
-      if (!vis) continue
+      if (!vis || this.personInside(r.id)) continue // dentro: toca-se o edifício
       const dist = Math.hypot(worldX - vis.x, worldY - (vis.y - 10))
       if (dist <= 17 && (!best || dist < best.dist)) best = { id: r.id, dist }
     }
@@ -494,6 +514,13 @@ export class VillageCanvasController {
     const entries: [string, VisualMotion][] = [...this.agents.entries(), ...this.visitorAgents.entries()]
     const all = entries.map(([, m]) => m)
     for (const [id, m] of entries) {
+      if (this.personInside(id)) {
+        // Dentro do edifício: parado na porta, sem passeio cá fora.
+        const anchor = this.agentAnchor.get(id)
+        if (anchor) { m.x = anchor.x; m.y = anchor.y; m.targetX = anchor.x; m.targetY = anchor.y }
+        m.vx = 0; m.vy = 0; m.moving = false; m.speed = 0
+        continue
+      }
       const neighbours = all.filter((o) => o !== m && Math.abs(o.x - m.x) < 20 && Math.abs(o.y - m.y) < 20)
       if (m.transition || m.route.length > 0) {
         advanceRoute(m, dt, neighbours, this.reducedMotion)
@@ -627,10 +654,25 @@ export class VillageCanvasController {
       if (!r.alive || r.emigrated) continue
       const vis = this.agents.get(r.id)
       if (!vis) continue
-      // A dormir em casa = dentro de casa: não fica na rua à porta.
-      // Só aparece se estiver selecionado/seguido (para não se perder).
-      const asleepAtHome = r.statusIcon === 'sleeping' && r.locationId === r.homeId && !vis.transition && vis.route.length === 0
-      if (asleepAtHome && r.id !== this.selectedResidentId && r.id !== this.followResidentId) continue
+      // Dentro de um edifício fechado (casa, café, escola…): desaparece
+      // do mapa, não fica encostado à fachada. Se estiver selecionado,
+      // fica só o anel na porta para se saber onde está.
+      const insideBuilding = this.personInside(r.id)
+      if (insideBuilding) {
+        if (r.id === this.selectedResidentId) {
+          items.push({
+            y: vis.y + 6,
+            draw: () => {
+              ctx.save()
+              const pulse = this.reducedMotion ? 0 : Math.sin(now / 280) * 1.6
+              ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4
+              ctx.beginPath(); ctx.ellipse(vis.x, vis.y + 7, 13 + pulse, 5.5 + pulse * 0.4, 0, 0, Math.PI * 2); ctx.stroke()
+              ctx.restore()
+            },
+          })
+        }
+        continue
+      }
       if (this.boardedBus.has(r.id)) continue // embarcou para Gaia
       items.push({
         y: vis.y + 6,
@@ -639,7 +681,7 @@ export class VillageCanvasController {
     }
     for (const v of world.visitors ?? []) {
       const vis = this.visitorAgents.get(v.id)
-      if (!vis) continue
+      if (!vis || this.personInside(v.id)) continue // dentro de um edifício
       items.push({
         y: vis.y + 6,
         draw: () => drawVisitorSprite(ctx, v.kind, v.firstName, vis.x, vis.y, now, vis, vis.moving, this.reducedMotion),
@@ -1447,8 +1489,11 @@ export class VillageCanvasController {
     const LINE_H = 12
     const placed: BubbleRect[] = []
     if (world.clock.hour >= 22 || world.clock.hour < 6) { ctx.restore(); return }
-    const awakeIds = new Set(world.residents.filter((r) => r.statusIcon !== 'sleeping').map((r) => r.id))
-    for (const v of world.visitors) if (v.status === 'presente') awakeIds.add(v.id)
+    // Balões só de quem está cá fora: conversa dentro de um edifício
+    // não flutua sobre o telhado.
+    const awakeIds = new Set(world.residents
+      .filter((r) => r.statusIcon !== 'sleeping' && !this.personInside(r.id)).map((r) => r.id))
+    for (const v of world.visitors) if (v.status === 'presente' && !this.personInside(v.id)) awakeIds.add(v.id)
     for (const d of world.activeDialogues.filter((x) => awakeIds.has(x.speakerId) && awakeIds.has(x.listenerId)).slice(0, 2)) {
       const speaker = this.agents.get(d.speakerId)
       const sx = speaker ? speaker.x : d.x * TILE_SIZE

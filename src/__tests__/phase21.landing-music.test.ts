@@ -31,7 +31,7 @@ describe('correções da verificação ao vivo', () => {
     expect(awakeOut).toEqual([])
     expect(world.activeDialogues).toEqual([])
     // renderer: a dormir em casa não fica na rua; balões nunca à noite
-    expect(canvas).toContain('asleepAtHome')
+    expect(canvas).toContain('insideBuilding')
     expect(canvas).toContain("world.clock.hour >= 22 || world.clock.hour < 6")
   })
 
