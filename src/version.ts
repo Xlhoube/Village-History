@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.23.76'
+export const APP_VERSION = '2026.12.23.77'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Eventos só sobre serviços que já existem: sem autocarro não há greve do autocarro, sem pesca não há peixe escasso, fora da costa não há agitação marítima nem turistas de praia, e sem padaria/café/gráfica/luz não há avaria. Uma greve fantasma já ativa desaparece sozinha.',
+    'Chegadas registadas: cada habitante guarda quem é, quando chegou (tempo da aldeia e data), de onde veio, como chegou e porquê — na ficha (🧭 Chegada à aldeia) e no diário. Os casais de colonos chegam de carrinha/carro próprio pelo caminho enquanto não houver autocarro, estação ou cais; saves antigos são completados a partir do diário, por isso já dá para ver de onde vieram os colonos que chegaram depois dos fundadores.',
   ],
 }

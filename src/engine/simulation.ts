@@ -41,6 +41,7 @@ import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
 import { stepInterVillage } from './interactions'
 import { stepFounding } from './founding'
+import { ensureResidentArrivals } from './arrivals'
 import { ensureFoundedYear, generationForTicks, ordinalGeneration } from './generations'
 
 /** Cria o estado inicial completo (determinístico pela semente) */
@@ -208,6 +209,8 @@ export function createInitialWorld(
     isMilestone: true,
   })
 
+  // Fundadores/habitantes iniciais: registo de chegada desde o dia 1.
+  ensureResidentArrivals(state)
   stepEconomy(state, false)
   for (const r of state.residents) {
     decideNextAction(r, state)

@@ -25,6 +25,7 @@ import { generateNeighborVillages } from './neighbors'
 import { chance, pickOne } from './prng'
 import { emigrateResident } from './lifecycle'
 import { eur } from '../format'
+import { makeArrival } from './arrivals'
 
 /** Catálogo de bens transacionáveis e preço base por unidade (€). */
 export const GOODS: Record<string, { label: string; basePrice: number }> = {
@@ -428,6 +429,12 @@ export function applyIncomingExchange(
         newcomer.y = house.y
       }
       newcomer.currentAction = `Acabou de chegar de ${exchange.fromVillageName}`
+      newcomer.arrival = makeArrival(state, {
+        kind: 'migracao', origin: exchange.fromVillageName,
+        transport: transportLabel(exchange.transport ?? 'autocarro'),
+        reason: 'em busca de vida nova',
+        homeName: house?.name,
+      })
       newcomer.memories = [
         ...(newcomer.memories ?? []).slice(0, 40),
         {

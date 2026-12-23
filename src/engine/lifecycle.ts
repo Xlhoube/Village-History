@@ -10,6 +10,7 @@ import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne } from './prng'
 import { assignGraduateCareer, enrolInCourse, findSuccessor, isStudent } from './education'
 import { eur } from '../format'
+import { makeArrival, originFor, transportFor } from './arrivals'
 
 const FEMALE_NAMES = [
   'Matilde', 'Leonor', 'Carolina', 'Clara', 'Margarida', 'Alice', 'Joana', 'Marta', 'Diana', 'Catarina', 'Laura', 'Rita',
@@ -409,6 +410,12 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
       hairStyle: gender === 'F' ? 'comprido' : 'curto',
     },
     educationLevel: 0,
+    arrival: makeArrival(state, {
+      kind: 'nascimento', origin: state.villageName, transport: 'nasceu na aldeia',
+      reason: 'filho/a da terra, nascido/a cá',
+      companionNames: [mother.name, ...(father ? [father.name] : [])],
+      homeName: home?.name,
+    }),
   }
 
   state.residents.push(baby)
@@ -541,6 +548,14 @@ export function addCustomResident(state: WorldState, input: NewResidentInput): R
       hairStyle: input.gender === 'F' ? 'comprido' : 'curto',
     },
     educationLevel: age >= 18 ? 72 : age * 6,
+    arrival: makeArrival(state, {
+      kind: input.arrival?.kind ?? 'mudanca',
+      origin: input.arrival?.origin ?? originFor(state, newId),
+      transport: input.arrival?.transport ?? transportFor(state, newId),
+      reason: input.arrival?.reason ?? 'mudou-se para a aldeia em busca de vida nova',
+      companionNames: input.arrival?.companionNames,
+      homeName: home.name,
+    }),
   }
 
   state.residents.push(resident)
@@ -554,14 +569,21 @@ export function addCustomResident(state: WorldState, input: NewResidentInput): R
     }
   }
 
-  addDiaryEntry(state, {
-    category: 'evolucao',
-    title: `${resident.firstName} chegou a ${state.villageName}`,
-    text: `${resident.name} (${resident.age} anos, ${resident.profession}) mudou-se para ${home.name}.`,
-    residentIds: [resident.id],
-    locationId: home.id,
-    isMilestone: true,
+  addMemory(state, resident, {
+    type: 'social',
+    summary: `Cheguei a ${state.villageName} vindo/a de ${resident.arrival!.origin}, ${resident.arrival!.transport}. Instalei-me em ${home.name}.`,
+    importance: 9, valence: 7, locationId: home.id,
   })
+  if (!input.suppressArrivalDiary) {
+    addDiaryEntry(state, {
+      category: 'evolucao',
+      title: `${resident.firstName} chegou a ${state.villageName}`,
+      text: `${resident.name} (${resident.age} anos, ${resident.profession}) veio de ${resident.arrival!.origin}, ${resident.arrival!.transport} — ${resident.arrival!.reason}. Mudou-se para ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+      residentIds: [resident.id],
+      locationId: home.id,
+      isMilestone: true,
+    })
+  }
   return resident
 }
 

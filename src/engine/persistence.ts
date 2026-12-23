@@ -11,6 +11,7 @@ import { ensureGovernment } from './government'
 import { ensureVillageProfile } from './biomes'
 import { ensureEducation } from './education'
 import { backfillAchievements } from './achievements'
+import { ensureResidentArrivals } from './arrivals'
 
 /** JPEG sólido (canvas capturado antes do 1.º render) é minúsculo vs foto real do mapa. */
 export function isLikelyBlankPhotoDataUrl(dataUrl:unknown):boolean{
@@ -325,6 +326,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   ensureVillageProfile(migrated) // perfil/bioma p/ multi-aldeia, sem tocar no progresso
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
   ensureEducation(migrated) // percurso académico: jovens em curso, adultos qualificados
+  ensureResidentArrivals(migrated) // quem/quando/de onde/como chegou cada habitante
   backfillAchievements(migrated)
   return migrated
 }

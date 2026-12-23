@@ -322,6 +322,23 @@ export interface ResidentAppearance {
 }
 
 /** Agente residente da aldeia */
+export type ArrivalKind = 'fundador'|'colono'|'nascimento'|'visitante'|'migracao'|'mudanca'|'habitante_inicial'
+
+/** Como um habitante cá chegou: quem/quando/de onde/como/porquê. */
+export interface ResidentArrival {
+  tick: number
+  year: number
+  month: number
+  day: number
+  hour: number
+  kind: ArrivalKind
+  origin: string
+  transport: string
+  reason: string
+  companionNames?: string[]
+  homeName?: string
+}
+
 export interface Resident {
   id: string
   name: string
@@ -377,6 +394,8 @@ export interface Resident {
   skillLevel?: number
   /** Percurso académico (básico -> curso por área -> qualificação) */
   education?: EducationState
+  /** Registo de chegada à aldeia (quem/quando/de onde/como). */
+  arrival?: ResidentArrival
 }
 
 /** Áreas de formação / ofícios da aldeia */
@@ -688,6 +707,10 @@ export interface NewResidentInput {
   workplaceServiceId: string | null
   temperament: Temperament
   lifeGoal: string
+  /** Chegada registada (origem/transporte/motivo); sem isto, gera-se. */
+  arrival?: { kind: ArrivalKind; origin: string; transport: string; reason: string; companionNames?: string[] }
+  /** Família que chega junta: uma só entrada no diário, feita por quem chama. */
+  suppressArrivalDiary?: boolean
 }
 
 /** Estado completo e serializável do mundo */

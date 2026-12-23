@@ -7,6 +7,7 @@ import { addCustomResident } from './lifecycle'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
 import { RANDOM_NAMES_F, RANDOM_NAMES_M, RANDOM_TEMPERAMENTS } from './randomResidents'
+import { originFor, reasonFor, transportFor } from './arrivals'
 
 const SURNAMES = ['Almeida','Barbosa','Cardoso','Costa','Dias','Freitas','Gomes','Lopes','Marques','Martins','Moreira','Nogueira','Pinto','Ribeiro','Rocha','Santos','Silva','Teixeira','Vieira']
 const ARRIVAL_GAP_TICKS = 24 * 7 // depois do arranque: um casal/família por semana
@@ -40,26 +41,38 @@ function arriveCouple(state: WorldState, withChild: boolean): boolean {
   const home = houseWithRoom(state, needed)
   if (!home) return false // sem casa com lugar: chegadas esperam pela Junta construir
   const surname = pickOne(state, SURNAMES)
+  // Quem/quando/de onde/como: a família inteira partilha a chegada.
+  const familyKey = `colonos|${surname}|${state.clock.totalTicks}`
+  const origin = originFor(state, familyKey)
+  const transport = transportFor(state, familyKey)
+  const reason = reasonFor(state, familyKey)
   const mk = (gender: 'F' | 'M', age: number, profession: string) => addCustomResident(state, {
     firstName: unusedName(state, gender), lastName: surname, gender, age,
     profession, homeId: home.id, workplaceServiceId: null,
     temperament: pickOne(state, RANDOM_TEMPERAMENTS),
     lifeGoal: `Ajudar ${state.villageName} a crescer desde o início`,
+    arrival: { kind: 'colono', origin, transport, reason },
+    suppressArrivalDiary: true,
   })
   const a = mk('M', 26 + Math.floor(Math.abs(state.rngState) % 14), 'Colono')
   const b = mk('F', 25 + Math.floor(Math.abs(state.rngState >> 3) % 14), 'Colona')
   a.partnerId = b.id; b.partnerId = a.id; a.isMarried = true; b.isMarried = true
   a.money = 900; b.money = 900
+  a.arrival!.companionNames = [b.name]; b.arrival!.companionNames = [a.name]
+  let child: ReturnType<typeof mk> | undefined
   if (withChild) {
-    const child = mk(pickOne(state, ['F', 'M'] as const), 7, 'Estudante')
+    child = mk(pickOne(state, ['F', 'M'] as const), 7, 'Estudante')
     child.parentIds = [a.id, b.id]; a.childIds.push(child.id); b.childIds.push(child.id)
     child.money = 20
+    child.arrival!.reason = 'veio com os pais, ainda criança'
+    child.arrival!.companionNames = [a.name, b.name]
+    a.arrival!.companionNames.push(child.name); b.arrival!.companionNames.push(child.name)
   }
   addDiaryEntry(state, {
     category: 'evolucao',
     title: `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
-    text: `${a.name} e ${b.name}${withChild ? ' chegaram com o filho' : ''} para ajudar a fundar ${state.villageName}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
-    residentIds: [a.id, b.id], locationId: home.id, isMilestone: true,
+    text: `${a.name} e ${b.name}${child ? ` chegaram com ${child.gender === 'F' ? 'a filha' : 'o filho'} ${child.firstName} (7 anos)` : ''} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+    residentIds: [a.id, b.id, ...(child ? [child.id] : [])], locationId: home.id, isMilestone: true,
   })
   return true
 }

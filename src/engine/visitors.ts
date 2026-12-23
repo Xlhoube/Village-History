@@ -8,6 +8,7 @@ import { chance, nextInt, pickOne, weightedPick } from './prng'
 import { assignLodging, ensureVisitorLodging, stepLodgingNight } from './lodging'
 import { nextResidentId } from './lifecycle'
 import { eur } from '../format'
+import { makeArrival } from './arrivals'
 
 const FEMALE = ['Ana','Beatriz','Clara','Diana','Filipa','Helena','Joana','Leonor','Mariana','Sofia']
 const MALE = ['André','Bruno','Diogo','Filipe','Gonçalo','Hugo','João','Miguel','Pedro','Rui']
@@ -101,6 +102,13 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
     currentAction:'a instalar-se',statusIcon:'in_love',relationships:{},memories:[],knownRumorIds:[],workStreak:0,
     appearance:{skinTone:'#e2b48f',hairColor:'#3b2f2f',shirtColor:'#2f6f55',pantsColor:'#374151',hairStyle:v.gender==='F'?'comprido':'curto'},
     educationLevel:48,
+    arrival: makeArrival(state, {
+      kind:'visitante', tick:v.arrivalTick, origin:v.origin,
+      transport:`de ${v.transport}, como ${KIND_LABEL[v.kind]}`,
+      reason:`veio para ${v.reason} e decidiu ficar para sempre`,
+      companionNames: host ? [host.name] : [],
+      homeName: state.locations.find(l=>l.id===home)?.name,
+    }),
   }
   const romance = v.kind === 'noivo' && host && !host.isMarried && !host.isClergy ? 45 : 0
   if (host) {
@@ -111,7 +119,7 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
   state.residents.push(resident)
   const homeLoc = state.locations.find(l=>l.id===home)
   if (homeLoc && !(homeLoc.residentIds ?? []).includes(resident.id)) homeLoc.residentIds = [...(homeLoc.residentIds ?? []), resident.id]
-  addDiaryEntry(state,{category:'visitante',title:`${v.name} ficou para sempre`,text:`${v.name}, que viera de ${v.origin}, apaixonou-se pela aldeia${host?` e por ${host.firstName}`:''} e tornou-se residente de ${state.villageName}.`,residentIds:host?[host.id,resident.id]:[resident.id],locationId:'praca',isMilestone:true})
+  addDiaryEntry(state,{category:'visitante',title:`${v.name} ficou para sempre`,text:`${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host?` e por ${host.firstName}`:''} e tornou-se residente de ${state.villageName}.`,residentIds:host?[host.id,resident.id]:[resident.id],locationId:'praca',isMilestone:true})
 }
 
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */

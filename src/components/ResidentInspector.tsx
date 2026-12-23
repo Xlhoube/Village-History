@@ -4,6 +4,7 @@ import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
 import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, isJuntaPresident } from '../engine/government'
 import { eur } from '../format'
+import { ARRIVAL_KIND_LABEL, arrivalWhenLabel } from '../engine/arrivals'
 
 interface ResidentInspectorProps {
   resident: Resident
@@ -160,6 +161,25 @@ export function ResidentInspector({
           </div>
         </div>
       </div>
+
+      <div className="section-heading">🧭 Chegada à aldeia</div>
+      {resident.arrival ? (
+        <div className="list-item" style={{ fontSize: '0.8rem', lineHeight: 1.55 }}>
+          <div><strong>{ARRIVAL_KIND_LABEL[resident.arrival.kind]}</strong></div>
+          <div>🗓️ Quando: {arrivalWhenLabel(resident.arrival)}</div>
+          <div>📍 De onde: {resident.arrival.origin}</div>
+          <div>🧳 Como: {resident.arrival.transport}</div>
+          <div>💬 Porquê: {resident.arrival.reason}</div>
+          {resident.arrival.companionNames && resident.arrival.companionNames.length > 0 && (
+            <div>👥 Com quem: {resident.arrival.companionNames.join(', ')}</div>
+          )}
+          {resident.arrival.homeName && <div>🏠 Instalou-se em: {resident.arrival.homeName}</div>}
+        </div>
+      ) : (
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          Sem registo de chegada — habitante de um save antigo ou de uma aldeia visitada.
+        </div>
+      )}
 
       <div className="section-heading">Atividade atual</div>
       <div className="list-item">{resident.currentAction}</div>

@@ -5223,7 +5223,7 @@ function ensureBillboards(state, charge = true) {
 		}
 		if (!service) {
 			const day = Math.floor(tick / 24);
-			service = [...pool].sort((a, b) => (advertised.has(a.id) ? 1 : 0) - (advertised.has(b.id) ? 1 : 0) || hash(`${day}|${a.id}`) % 97 - hash(`${day}|${b.id}`) % 97)[0];
+			service = [...pool].sort((a, b) => (advertised.has(a.id) ? 1 : 0) - (advertised.has(b.id) ? 1 : 0) || hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97)[0];
 		}
 		if (!service) continue;
 		const campaign = makeCampaign(state, service, panel.id, spec, slogan);
@@ -5252,7 +5252,7 @@ function ensureBillboards(state, charge = true) {
 	});
 	return created;
 }
-function hash(text) {
+function hash$1(text) {
 	let h = 0x811c9dc5;
 	for (let i = 0; i < text.length; i++) {
 		h ^= text.charCodeAt(i);
@@ -5282,7 +5282,7 @@ function stepBillboards(state, newDay) {
 		if (b.endTick <= tick || b.special) continue;
 		const s = state.services.find((x) => x.id === b.serviceId);
 		if (!s || !s.isOpen || s.type === "oficina_grafica") continue;
-		const extra = 1.5 + hash(`${tick}|${s.id}`) % 30 / 10;
+		const extra = 1.5 + hash$1(`${tick}|${s.id}`) % 30 / 10;
 		s.cash += extra;
 		s.dailyRevenue += extra;
 		s.totalCustomers += 1;
@@ -7339,6 +7339,217 @@ function triggerEvent(state, type) {
 	});
 	return ev;
 }
+// src/engine/arrivals.ts
+var ORIGINS$1 = [
+	"Vila Nova de Gaia",
+	"Porto",
+	"Espinho",
+	"Santa Maria da Feira",
+	"Oliveira de Azeméis",
+	"Aveiro",
+	"Braga",
+	"Guimarães",
+	"Coimbra",
+	"Viseu"
+];
+var COLONIST_REASONS = [
+	"souberam que a aldeia nova precisava de mãos e quiseram ajudar a fundá-la",
+	"procuravam uma vida mais calma, com casa e terra para recomeçar",
+	"vieram pelo trabalho e pela promessa de uma aldeia a nascer",
+	"quiseram criar os filhos longe da cidade e perto da comunidade"
+];
+function hash(text) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return Math.abs(h);
+}
+var normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Origem estável para uma chave (casal/família partilha a mesma). */
+function originFor(state, key) {
+	const pool = ORIGINS$1.filter((o) => normalize(o) !== normalize(state.villageName));
+	return pool[hash(`${state.villageName}|${key}`) % pool.length];
+}
+function reasonFor(state, key) {
+	return COLONIST_REASONS[hash(`razao|${state.villageName}|${key}`) % COLONIST_REASONS.length];
+}
+/**
+* Como chegaram, só com meios que já existem na aldeia nesse momento.
+* Sem estação/paragem/cais, é caminho de terra e veículo próprio.
+*/
+function transportFor(state, key) {
+	const options = ["de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra", "de carro próprio, com as malas e caixas da mudança, pela estrada da aldeia"];
+	if (state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) options.push("de autocarro, com as malas da mudança");
+	if (state.locations.some((l) => l.id === "estacao_comboio")) options.push("de comboio, apeando-se na estação da aldeia com as malas");
+	if (state.locations.some((l) => l.id === "cais" && l.type === "cais")) options.push("de barco de passageiros, desembarcando no cais com as malas");
+	return options[hash(`transporte|${state.villageName}|${key}`) % options.length];
+}
+/** Data do calendário simulado correspondente a um tick. */
+function calendarForTick(state, tick) {
+	const diffHours = state.clock.totalTicks - tick;
+	const d = /* @__PURE__ */ new Date(Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day, state.clock.hour) - diffHours * 36e5);
+	return {
+		year: d.getUTCFullYear(),
+		month: d.getUTCMonth() + 1,
+		day: d.getUTCDate(),
+		hour: d.getUTCHours()
+	};
+}
+function makeArrival(state, input) {
+	const tick = input.tick ?? state.clock.totalTicks;
+	return {
+		tick,
+		...calendarForTick(state, tick),
+		...input
+	};
+}
+var FOUNDER_IDS = /* @__PURE__ */ new Set([
+	"res_1",
+	"res_2",
+	"res_4",
+	"res_5"
+]);
+function founderArrival(state, r) {
+	const partner = r.partnerId ? state.residents.find((x) => x.id === r.partnerId) : void 0;
+	const key = `fundadores|${r.homeId}`;
+	const home = state.locations.find((l) => l.id === r.homeId);
+	return makeArrival(state, {
+		kind: "fundador",
+		tick: 0,
+		origin: originFor(state, key),
+		transport: "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra",
+		reason: `vieram fundar ${state.villageName} do zero — praça, duas casas e nenhum serviço ainda`,
+		companionNames: partner ? [partner.name] : [],
+		homeName: home?.name
+	});
+}
+/**
+* Completa o registo de chegada de quem ainda não o tem (saves
+* antigos), a partir do diário. Idempotente: quem já tem registo
+* fica como está, e o diário só ganha a frase de origem uma vez.
+*/
+function ensureResidentArrivals(state) {
+	let filled = 0;
+	const founding = Boolean(state.villageProfile?.founding);
+	const diaryAsc = [...state.diary ?? []].sort((a, b) => a.tick - b.tick);
+	const byId = new Map(state.residents.map((r) => [r.id, r]));
+	for (const r of state.residents) {
+		if (r.arrival) continue;
+		if (founding && FOUNDER_IDS.has(r.id)) {
+			r.arrival = founderArrival(state, r);
+			filled++;
+			continue;
+		}
+		const entry = diaryAsc.find((d) => d.residentIds.includes(r.id) && (d.title.startsWith("Novos colonos") || d.title.startsWith("Nascimento de") || d.title.endsWith("ficou para sempre") || d.title.startsWith("Novo habitante:") || d.title.includes(" chegou a ")));
+		if (entry) {
+			const companions = entry.residentIds.filter((id) => id !== r.id).map((id) => byId.get(id)?.name).filter((n) => Boolean(n));
+			const home = state.locations.find((l) => l.id === r.homeId);
+			if (entry.title.startsWith("Novos colonos")) {
+				const origin = originFor(state, entry.id);
+				const transport = "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra";
+				r.arrival = makeArrival(state, {
+					kind: "colono",
+					tick: entry.tick,
+					origin,
+					transport,
+					reason: reasonFor(state, entry.id),
+					companionNames: companions,
+					homeName: home?.name
+				});
+				if (!entry.text.includes("Vieram de ")) entry.text += ` Vieram de ${origin}, ${transport} — ${reasonFor(state, entry.id)}.`;
+			} else if (entry.title.startsWith("Nascimento de")) r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: entry.tick,
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: companions,
+				homeName: home?.name
+			});
+			else if (entry.title.endsWith("ficou para sempre")) {
+				const origin = /viera de ([^,]+)/.exec(entry.text)?.[1] ?? originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "visitante",
+					tick: entry.tick,
+					origin,
+					transport: "chegou como visitante e decidiu ficar",
+					reason: "apaixonou-se pela aldeia e tornou-se residente",
+					companionNames: companions,
+					homeName: home?.name
+				});
+			} else if (entry.title.startsWith("Novo habitante:")) {
+				const origin = /vindo de ([^ ]+(?: [^ ]+)*?) (?:de|no|na) /.exec(entry.text)?.[1] ?? /de ([^.]+)\./.exec(entry.text)?.[1] ?? originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "migracao",
+					tick: entry.tick,
+					origin,
+					transport: "veio de outra aldeia da rede",
+					reason: "em busca de vida nova",
+					companionNames: companions,
+					homeName: home?.name
+				});
+			} else {
+				const origin = originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "mudanca",
+					tick: entry.tick,
+					origin,
+					transport: transportFor(state, entry.id),
+					reason: "mudou-se para a aldeia",
+					companionNames: companions,
+					homeName: home?.name
+				});
+				if (!entry.text.includes("Veio de ")) entry.text += ` Veio de ${origin}, ${r.arrival.transport}.`;
+			}
+			filled++;
+			continue;
+		}
+		const parents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
+		const parentArrival = parents.find((p) => p.arrival?.kind === "colono")?.arrival;
+		if (parentArrival && r.age < 18) {
+			r.arrival = {
+				...parentArrival,
+				companionNames: parents.map((p) => p.name),
+				reason: "veio com os pais, ainda criança"
+			};
+			filled++;
+			continue;
+		}
+		if (parents.length && r.age < 18) {
+			r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: parents.map((p) => p.name)
+			});
+			filled++;
+			continue;
+		}
+		r.arrival = makeArrival(state, {
+			kind: "habitante_inicial",
+			tick: 0,
+			origin: state.villageName,
+			transport: "já cá vivia quando a crónica começou",
+			reason: "habitante da aldeia desde o início do registo"
+		});
+		filled++;
+	}
+	if (founding) {
+		const start = diaryAsc.find((d) => d.title.startsWith("Início da crónica"));
+		if (start && !start.text.includes("Chegaram de ")) {
+			const couples = [...new Map(state.residents.filter((r) => FOUNDER_IDS.has(r.id) && r.arrival).map((r) => [r.homeId, r])).values()];
+			if (couples.length) start.text += " Chegaram " + couples.map((r) => {
+				const partner = r.partnerId ? byId.get(r.partnerId) : void 0;
+				return `${r.firstName}${partner ? ` e ${partner.firstName}` : ""} de ${r.arrival.origin}`;
+			}).join(" e ") + ", de carrinha própria pelo caminho de terra, com móveis e ferramentas.";
+		}
+	}
+	return filled;
+}
 // src/engine/lifecycle.ts
 var FEMALE_NAMES = [
 	"Matilde",
@@ -7714,7 +7925,15 @@ function spawnBaby(state, mother, father) {
 			pantsColor: "#374151",
 			hairStyle: gender === "F" ? "comprido" : "curto"
 		},
-		educationLevel: 0
+		educationLevel: 0,
+		arrival: makeArrival(state, {
+			kind: "nascimento",
+			origin: state.villageName,
+			transport: "nasceu na aldeia",
+			reason: "filho/a da terra, nascido/a cá",
+			companionNames: [mother.name, ...father ? [father.name] : []],
+			homeName: home?.name
+		})
 	};
 	state.residents.push(baby);
 	if (home) {
@@ -7875,7 +8094,15 @@ function addCustomResident(state, input) {
 			pantsColor: "#374151",
 			hairStyle: input.gender === "F" ? "comprido" : "curto"
 		},
-		educationLevel: age >= 18 ? 72 : age * 6
+		educationLevel: age >= 18 ? 72 : age * 6,
+		arrival: makeArrival(state, {
+			kind: input.arrival?.kind ?? "mudanca",
+			origin: input.arrival?.origin ?? originFor(state, newId),
+			transport: input.arrival?.transport ?? transportFor(state, newId),
+			reason: input.arrival?.reason ?? "mudou-se para a aldeia em busca de vida nova",
+			companionNames: input.arrival?.companionNames,
+			homeName: home.name
+		})
 	};
 	state.residents.push(resident);
 	if (!home.residentIds) home.residentIds = [];
@@ -7884,10 +8111,17 @@ function addCustomResident(state, input) {
 		const srv = state.services.find((s) => s.id === input.workplaceServiceId);
 		if (srv && !srv.employeeIds.includes(resident.id) && srv.ownerId !== resident.id) srv.employeeIds.push(resident.id);
 	}
-	addDiaryEntry(state, {
+	addMemory(state, resident, {
+		type: "social",
+		summary: `Cheguei a ${state.villageName} vindo/a de ${resident.arrival.origin}, ${resident.arrival.transport}. Instalei-me em ${home.name}.`,
+		importance: 9,
+		valence: 7,
+		locationId: home.id
+	});
+	if (!input.suppressArrivalDiary) addDiaryEntry(state, {
 		category: "evolucao",
 		title: `${resident.firstName} chegou a ${state.villageName}`,
-		text: `${resident.name} (${resident.age} anos, ${resident.profession}) mudou-se para ${home.name}.`,
+		text: `${resident.name} (${resident.age} anos, ${resident.profession}) veio de ${resident.arrival.origin}, ${resident.arrival.transport} — ${resident.arrival.reason}. Mudou-se para ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
 		residentIds: [resident.id],
 		locationId: home.id,
 		isMilestone: true
@@ -8559,7 +8793,16 @@ function convertToResident(state, v, host) {
 			pantsColor: "#374151",
 			hairStyle: v.gender === "F" ? "comprido" : "curto"
 		},
-		educationLevel: 48
+		educationLevel: 48,
+		arrival: makeArrival(state, {
+			kind: "visitante",
+			tick: v.arrivalTick,
+			origin: v.origin,
+			transport: `de ${v.transport}, como ${KIND_LABEL[v.kind]}`,
+			reason: `veio para ${v.reason} e decidiu ficar para sempre`,
+			companionNames: host ? [host.name] : [],
+			homeName: state.locations.find((l) => l.id === home)?.name
+		})
 	};
 	const romance = v.kind === "noivo" && host && !host.isMarried && !host.isClergy ? 45 : 0;
 	if (host) {
@@ -8585,7 +8828,7 @@ function convertToResident(state, v, host) {
 	addDiaryEntry(state, {
 		category: "visitante",
 		title: `${v.name} ficou para sempre`,
-		text: `${v.name}, que viera de ${v.origin}, apaixonou-se pela aldeia${host ? ` e por ${host.firstName}` : ""} e tornou-se residente de ${state.villageName}.`,
+		text: `${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host ? ` e por ${host.firstName}` : ""} e tornou-se residente de ${state.villageName}.`,
 		residentIds: host ? [host.id, resident.id] : [resident.id],
 		locationId: "praca",
 		isMilestone: true
@@ -9004,6 +9247,10 @@ function arriveCouple(state, withChild) {
 	const home = houseWithRoom(state, withChild ? 3 : 2);
 	if (!home) return false;
 	const surname = pickOne(state, SURNAMES);
+	const familyKey = `colonos|${surname}|${state.clock.totalTicks}`;
+	const origin = originFor(state, familyKey);
+	const transport = transportFor(state, familyKey);
+	const reason = reasonFor(state, familyKey);
 	const mk = (gender, age, profession) => addCustomResident(state, {
 		firstName: unusedName(state, gender),
 		lastName: surname,
@@ -9013,7 +9260,14 @@ function arriveCouple(state, withChild) {
 		homeId: home.id,
 		workplaceServiceId: null,
 		temperament: pickOne(state, RANDOM_TEMPERAMENTS),
-		lifeGoal: `Ajudar ${state.villageName} a crescer desde o início`
+		lifeGoal: `Ajudar ${state.villageName} a crescer desde o início`,
+		arrival: {
+			kind: "colono",
+			origin,
+			transport,
+			reason
+		},
+		suppressArrivalDiary: true
 	});
 	const a = mk("M", 26 + Math.floor(Math.abs(state.rngState) % 14), "Colono");
 	const b = mk("F", 25 + Math.floor(Math.abs(state.rngState >> 3) % 14), "Colona");
@@ -9023,18 +9277,29 @@ function arriveCouple(state, withChild) {
 	b.isMarried = true;
 	a.money = 900;
 	b.money = 900;
+	a.arrival.companionNames = [b.name];
+	b.arrival.companionNames = [a.name];
+	let child;
 	if (withChild) {
-		const child = mk(pickOne(state, ["F", "M"]), 7, "Estudante");
+		child = mk(pickOne(state, ["F", "M"]), 7, "Estudante");
 		child.parentIds = [a.id, b.id];
 		a.childIds.push(child.id);
 		b.childIds.push(child.id);
 		child.money = 20;
+		child.arrival.reason = "veio com os pais, ainda criança";
+		child.arrival.companionNames = [a.name, b.name];
+		a.arrival.companionNames.push(child.name);
+		b.arrival.companionNames.push(child.name);
 	}
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
-		text: `${a.name} e ${b.name}${withChild ? " chegaram com o filho" : ""} para ajudar a fundar ${state.villageName}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
-		residentIds: [a.id, b.id],
+		text: `${a.name} e ${b.name}${child ? ` chegaram com ${child.gender === "F" ? "a filha" : "o filho"} ${child.firstName} (7 anos)` : ""} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+		residentIds: [
+			a.id,
+			b.id,
+			...child ? [child.id] : []
+		],
 		locationId: home.id,
 		isMilestone: true
 	});
@@ -10175,6 +10440,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		locationId: "praca",
 		isMilestone: true
 	});
+	ensureResidentArrivals(state);
 	stepEconomy(state, false);
 	for (const r of state.residents) decideNextAction(r, state);
 	ensureReflections(state, 168);

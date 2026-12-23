@@ -90,6 +90,7 @@ export function buildVisitWorld(village: NeighborVillage): WorldState {
       statusIcon: (r.status || '🙂') as Resident['statusIcon'],
       relationships: {},
       memories: [],
+      arrival: undefined, // snapshot público não traz a chegada de ninguém
       appearance: {
         ...template.appearance,
         hairStyle: r.gender === 'F' ? 'comprido' : 'curto',
