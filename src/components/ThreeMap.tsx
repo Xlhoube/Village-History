@@ -15,6 +15,7 @@ import { villageTimeLabelOf } from '../engine/generations'
 import { biomeById } from '../engine/biomes'
 import { juntaPresidentIdOf } from '../engine/government'
 import { CanvasMap } from './CanvasMap'
+import { bubbleVisibilityForZoom, mapBubbles, type MapBubble } from '../world/renderer/bubbles'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 
 interface Props {
@@ -261,7 +262,7 @@ export function ThreeMap(props: Props) {
         </span>
       </div>
       <div className="canvas-map-toolbar">
-        <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom</span>
+        <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom e ouvir conversas</span>
       </div>
     </div>
   )
@@ -289,6 +290,64 @@ function textSprite(T: Three, text: string, opts: { size?: number; bg?: string; 
   const h = 0.85
   sp.scale.set(h * (c.width / c.height), h, 1)
   sp.renderOrder = 20
+  return sp
+}
+
+// Balão de conversa/pensamento: só aparece com zoom aproximado (ver
+// renderer/bubbles). Conversa = balão branco com bico; pensamento =
+// balão lilás tracejado com bolhinhas, como nas bandas desenhadas.
+function bubbleSprite(T: Three, bubble: MapBubble): THREE.Sprite {
+  const W = 380, PAD = 22, NAME_H = 34, LINE_H = 38, TAIL = 30
+  const measure = document.createElement('canvas').getContext('2d')!
+  measure.font = '500 30px system-ui, sans-serif'
+  const words = bubble.text.split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word
+    if (measure.measureText(next).width > W - PAD * 2 && line) { lines.push(line); line = word }
+    else line = next
+  }
+  if (line) lines.push(line)
+  const shown = lines.slice(0, 4)
+  if (lines.length > 4) shown[3] = `${shown[3].replace(/\s+\S*$/, '')}…`
+  const H = PAD + NAME_H + shown.length * LINE_H + PAD + TAIL
+  const c = document.createElement('canvas')
+  c.width = W; c.height = H
+  const g = c.getContext('2d')!
+  const thought = bubble.kind === 'pensamento'
+  g.fillStyle = thought ? 'rgba(244,241,255,0.97)' : 'rgba(255,253,248,0.97)'
+  g.strokeStyle = thought ? '#7c6bb3' : '#2563a6'
+  g.lineWidth = 3
+  if (thought) g.setLineDash([9, 7])
+  g.beginPath(); g.roundRect(3, 3, W - 6, H - TAIL - 6, 26); g.fill(); g.stroke()
+  g.setLineDash([])
+  // bico (conversa) ou bolhinhas (pensamento) a apontar para a cabeça
+  if (thought) {
+    for (const [cx, cy, r] of [[W / 2 - 14, H - TAIL + 8, 9], [W / 2 - 26, H - 10, 6]] as const) {
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); g.stroke()
+    }
+  } else {
+    g.beginPath()
+    g.moveTo(W / 2 - 16, H - TAIL - 4); g.lineTo(W / 2 + 16, H - TAIL - 4); g.lineTo(W / 2 - 6, H - 4)
+    g.closePath(); g.fill()
+    g.beginPath(); g.moveTo(W / 2 - 16, H - TAIL - 4); g.lineTo(W / 2 - 6, H - 4); g.lineTo(W / 2 + 16, H - TAIL - 4); g.stroke()
+  }
+  g.textAlign = 'left'; g.textBaseline = 'middle'
+  g.font = '700 25px system-ui, sans-serif'
+  g.fillStyle = thought ? '#6d5aa8' : '#2563a6'
+  g.fillText(thought ? `💭 ${bubble.name}` : bubble.name, PAD, PAD + NAME_H / 2)
+  g.font = '500 30px system-ui, sans-serif'
+  g.fillStyle = '#1e293b'
+  shown.forEach((l, i) => g.fillText(l, PAD, PAD + NAME_H + LINE_H / 2 + i * LINE_H))
+  const tex = new T.CanvasTexture(c)
+  tex.colorSpace = T.SRGBColorSpace
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true, opacity: 0 }))
+  const w = 7.6
+  sp.scale.set(w, w * (H / W), 1)
+  sp.renderOrder = 30
+  sp.userData.baseW = w
+  sp.userData.baseH = w * (H / W)
   return sp
 }
 
@@ -2355,6 +2414,7 @@ function buildScene(
     cam.userMoved = false
   }
   cam.dist = cam.targetDist = fitDist()
+  let homeDist = cam.targetDist // distância do zoom out total (aldeia inteira)
 
   // Limites do pan: o alvo da câmara fica preso de forma a que a vista
   // nunca fuja da aldeia para o vazio. Quanto mais afastado (zoom out),
@@ -2438,11 +2498,69 @@ function buildScene(
     renderer.setSize(rect.width, rect.height, false)
     camera.aspect = rect.width / rect.height
     camera.updateProjectionMatrix()
-    if (!cam.userMoved) cam.targetDist = fitDist()
+    homeDist = fitDist()
+    if (!cam.userMoved) cam.targetDist = homeDist
   }
   const ro = new ResizeObserver(resize)
   ro.observe(wrap)
   resize()
+
+
+  // Balões de conversa/pensamento: zoom out (aldeia inteira) não mostra
+  // nenhum; ao aproximar de uma personagem aparecem suavemente sobre
+  // quem está cá fora, perto do centro da vista. Ver renderer/bubbles.
+  const bubblePool = new Map<string, { sprite: THREE.Sprite; key: string }>()
+  const dropBubble = (personId: string, dispose: boolean) => {
+    const entry = bubblePool.get(personId)
+    if (!entry) return
+    entry.sprite.parent?.remove(entry.sprite)
+    if (dispose) {
+      const m = entry.sprite.material as THREE.SpriteMaterial
+      m.map?.dispose(); m.dispose()
+    }
+    bubblePool.delete(personId)
+  }
+  const updateBubbles = (world: WorldState, p: Props, nowMs: number, t: number) => {
+    const visibility = bubbleVisibilityForZoom(homeDist / Math.max(1, cam.dist))
+    if (visibility <= 0) {
+      for (const entry of bubblePool.values()) entry.sprite.visible = false
+      return
+    }
+    const focusId = p.followResidentId ?? p.selectedResidentId ?? null
+    const near = [...agents.entries()]
+      .filter(([, a]) => a.body.visible && !a.sleeping)
+      .map(([id, a]) => ({ id, d: Math.hypot(a.group.position.x - cam.target.x, a.group.position.z - cam.target.z) }))
+      .filter((x) => x.d <= Math.max(16, cam.dist * 0.9) || x.id === focusId)
+      .sort((a, b) => (a.id === focusId ? -1 : b.id === focusId ? 1 : a.d - b.d))
+      .map((x) => x.id)
+    const bubbles = mapBubbles(world, { visibleIds: near, focusId, max: 3, nowMs })
+    const wanted = new Set(bubbles.map((b) => b.personId))
+    for (const personId of [...bubblePool.keys()]) {
+      if (!wanted.has(personId)) dropBubble(personId, agents.has(personId))
+    }
+    for (const bubble of bubbles) {
+      const agent = agents.get(bubble.personId)
+      if (!agent) continue
+      const key = `${bubble.id}|${bubble.text}`
+      let entry = bubblePool.get(bubble.personId)
+      if (entry && (entry.key !== key || entry.sprite.parent !== agent.group)) {
+        dropBubble(bubble.personId, entry.sprite.parent === agent.group)
+        entry = undefined
+      }
+      if (!entry) {
+        const sprite = bubbleSprite(T, bubble)
+        sprite.userData.residentId = bubble.personId
+        agent.group.add(sprite)
+        entry = { sprite, key }
+        bubblePool.set(bubble.personId, entry)
+      }
+      const pop = 0.82 + 0.18 * visibility
+      entry.sprite.visible = true
+      entry.sprite.scale.set(entry.sprite.userData.baseW * pop, entry.sprite.userData.baseH * pop, 1)
+      entry.sprite.position.set(0, 5.05 + (reduced ? 0 : Math.sin(t * 2 + bubble.personId.length) * 0.07), 0)
+      ;(entry.sprite.material as THREE.SpriteMaterial).opacity = visibility
+    }
+  }
 
   // ---- ciclo de animação: movimento contínuo, sempre
   let raf = 0
@@ -2795,6 +2913,7 @@ function buildScene(
       cam.target.z + cam.dist * 0.72,
     )
     camera.lookAt(cam.target.x, 0, cam.target.z - cam.dist * 0.04)
+    updateBubbles(world, p, nowMs, t)
 
     try {
       renderer.render(scene, camera)

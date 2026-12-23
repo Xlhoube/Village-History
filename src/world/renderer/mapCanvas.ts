@@ -20,6 +20,7 @@ import { BILLBOARD_PANELS } from '../../engine/billboards'
 import { juntaPresidentIdOf } from '../../engine/government'
 import { mapGrowth } from './growth'
 import { ambientPlan, animalSpots, drawAnimal, drawBirds, drawButterflies, drawDriftingLeaves, drawFireflies, drawFlags, drawGrassWind } from './ambient'
+import { bubbleVisibilityForZoom, mapBubbles } from './bubbles'
 
 export const TILE_SIZE = 16
 /** Costa partilhada mapa/fundo: os mesmos x dentro e fora da aldeia,
@@ -1481,24 +1482,43 @@ export class VillageCanvasController {
   }
 
   private drawDialogueBubbles(ctx: CanvasRenderingContext2D, world: WorldState, now: number, avoid: BubbleRect[] = []): void {
+    // Zoom out (aldeia inteira): nenhum balão. Ao aproximar de uma
+    // personagem, conversas e pensamentos aparecem suavemente — a
+    // mesma regra do mapa Three.js (renderer/bubbles).
+    const fit = fitScale(this.viewW, this.viewH, this.mapPxW(), this.mapPxH(), 8, 10)
+    const visibility = bubbleVisibilityForZoom(fit > 0 ? this.scale / fit : 1)
+    if (visibility <= 0) return
     const mapW = (Number.isFinite(world.mapWidth)&&world.mapWidth>0?world.mapWidth:64) * TILE_SIZE
     ctx.save()
+    ctx.globalAlpha = visibility
     ctx.font = '500 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     const MAX_TEXT_W = 92
     const LINE_H = 12
     const placed: BubbleRect[] = []
-    if (world.clock.hour >= 22 || world.clock.hour < 6) { ctx.restore(); return }
     // Balões só de quem está cá fora: conversa dentro de um edifício
-    // não flutua sobre o telhado.
-    const awakeIds = new Set(world.residents
-      .filter((r) => r.statusIcon !== 'sleeping' && !this.personInside(r.id)).map((r) => r.id))
-    for (const v of world.visitors) if (v.status === 'presente' && !this.personInside(v.id)) awakeIds.add(v.id)
-    for (const d of world.activeDialogues.filter((x) => awakeIds.has(x.speakerId) && awakeIds.has(x.listenerId)).slice(0, 2)) {
-      const speaker = this.agents.get(d.speakerId)
-      const sx = speaker ? speaker.x : d.x * TILE_SIZE
-      const headY = speaker ? speaker.y - 31 : d.y * TILE_SIZE - 34
-      const raw = `${d.speakerName}: ${d.lines[0]?.text ?? ''}`
+    // não flutua sobre o telhado. Ordem: perto do centro da vista primeiro.
+    const centreX = (this.viewW / 2 - this.offsetX) / this.scale
+    const centreY = (this.viewH / 2 - this.offsetY) / this.scale
+    const focusId = this.followResidentId ?? this.selectedResidentId
+    const posOf = (id: string) => this.agents.get(id) ?? this.visitorAgents.get(id)
+    const visibleIds = [
+      ...world.residents.filter((r) => r.alive && !r.emigrated && r.statusIcon !== 'sleeping' && !this.personInside(r.id)).map((r) => r.id),
+      ...(world.visitors ?? []).filter((v) => v.status === 'presente' && !this.personInside(v.id)).map((v) => v.id),
+    ].filter((id) => posOf(id) && !this.boardedBus.has(id))
+      .sort((a, b) => {
+        if (a === focusId) return -1
+        if (b === focusId) return 1
+        const pa = posOf(a)!, pb = posOf(b)!
+        return Math.hypot(pa.x - centreX, pa.y - centreY) - Math.hypot(pb.x - centreX, pb.y - centreY)
+      })
+    for (const bubble of mapBubbles(world, { visibleIds, focusId, max: 3, nowMs: now })) {
+      const speaker = posOf(bubble.personId)
+      if (!speaker) continue
+      const sx = speaker.x
+      const headY = speaker.y - 31
+      const thought = bubble.kind === 'pensamento'
+      const raw = thought ? `💭 ${bubble.text}` : `${bubble.name}: ${bubble.text}`
       const lines = wrapBubbleText(raw, (str) => ctx.measureText(str).width, MAX_TEXT_W, 3)
       if (lines.length === 0) continue
       const textW = Math.max(...lines.map((l) => ctx.measureText(l).width))
@@ -1509,13 +1529,22 @@ export class VillageCanvasController {
       placed.push(rect)
       ctx.fillStyle = 'rgba(60,45,25,0.18)'
       ctx.beginPath(); ctx.roundRect(bx - bw / 2, top + 2, bw, bh, 8); ctx.fill()
-      ctx.fillStyle = 'rgba(255,253,248,0.97)'
-      ctx.strokeStyle = '#2563a6'; ctx.lineWidth = 1.2
+      ctx.fillStyle = thought ? 'rgba(244,241,255,0.97)' : 'rgba(255,253,248,0.97)'
+      ctx.strokeStyle = thought ? '#7c6bb3' : '#2563a6'; ctx.lineWidth = 1.2
+      ctx.setLineDash(thought ? [4, 3] : [])
       ctx.beginPath(); ctx.roundRect(bx - bw / 2, top, bw, bh, 8); ctx.fill(); ctx.stroke()
-      const tailX = clamp(sx, bx - bw / 2 + 10, bx + bw / 2 - 10)
-      ctx.beginPath()
-      ctx.moveTo(tailX - 4, top + bh - 1); ctx.lineTo(tailX + 4, top + bh - 1); ctx.lineTo(sx, headY + 3)
-      ctx.closePath(); ctx.fillStyle = 'rgba(255,253,248,0.97)'; ctx.fill()
+      ctx.setLineDash([])
+      if (thought) {
+        // bolhinhas de pensamento a descer para a cabeça
+        for (const [cx, cy, r] of [[sx - 5, top + bh + 4, 3.4], [sx - 9, top + bh + 10, 2.2]] as const) {
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        }
+      } else {
+        const tailX = clamp(sx, bx - bw / 2 + 10, bx + bw / 2 - 10)
+        ctx.beginPath()
+        ctx.moveTo(tailX - 4, top + bh - 1); ctx.lineTo(tailX + 4, top + bh - 1); ctx.lineTo(sx, headY + 3)
+        ctx.closePath(); ctx.fillStyle = 'rgba(255,253,248,0.97)'; ctx.fill()
+      }
       ctx.fillStyle = '#1e293b'
       lines.forEach((line, i) => ctx.fillText(line, bx, top + 13.5 + i * LINE_H))
     }

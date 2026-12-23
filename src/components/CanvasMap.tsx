@@ -246,7 +246,7 @@ export function CanvasMap({
     </div>
     {/* Só a dica: navegação pelos dedos/roda/teclado, sem botões. */}
     <div className="canvas-map-toolbar">
-      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom</span>
+      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom e ouvir conversas</span>
     </div>
     </div>
   )
