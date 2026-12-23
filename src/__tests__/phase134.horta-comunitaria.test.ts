@@ -81,10 +81,10 @@ describe('horta comunitária visível e a produzir alimento', () => {
     expect(garden.foodKg).toBeGreaterThan(0)
   }, 60000)
 
-  it('mapas desenham a horta junto à praça (Three.js e 2D)', () => {
+  it('mapas desenham a horta no lote afastado (Three.js e 2D)', () => {
     const three = readFileSync('src/components/ThreeMap.tsx', 'utf8')
     const canvas = readFileSync('src/world/renderer/mapCanvas.ts', 'utf8')
-    expect(three).toContain('horta comunitária semeada pela Junta')
+    expect(three).toContain('horta comunitária no seu lote próprio afastado da aldeia')
     expect(three).toContain("symbolSign('🥕'")
     expect(canvas).toContain('drawCommunityGarden')
     expect(canvas).toContain('growth.communityGarden')

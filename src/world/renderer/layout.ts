@@ -58,7 +58,7 @@ export function locationDepthY(loc: Location, tile = 16): number {
  * pela porta e desaparece do mapa até sair.
  */
 const OPEN_AIR_TYPES = new Set<Location['type']>([
-  'praca', 'praia', 'cais', 'cemiterio', 'paragem_autocarro', 'pesca', 'estacao_comboio',
+  'praca', 'praia', 'cais', 'cemiterio', 'paragem_autocarro', 'pesca', 'estacao_comboio', 'horta',
 ])
 
 export function isIndoorBuilding(loc: Location | undefined | null): boolean {
@@ -148,6 +148,13 @@ export function anchorForLocation(loc: Location, slot: number, count: number, ti
     const offs = slotOffsets(count, 6, 17, 14)
     const o = offs[slot] ?? { x: 0, y: 0 }
     return { x: clamp(cx + o.x, px + 14, px + w - 14), y: bottom - 16 - o.y }
+  }
+
+  if (loc.type === 'horta') {
+    // Entre as leiras do lote afastado, visível a cuidar da horta.
+    const offs = slotOffsets(count, 4, 18, 13)
+    const o = offs[slot] ?? { x: 0, y: 0 }
+    return { x: clamp(cx + o.x, px + 14, px + w - 14), y: clamp(py + h / 2 + o.y, py + 16, bottom - 10) }
   }
 
   if (loc.type === 'paragem_autocarro') {

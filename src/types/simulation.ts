@@ -102,6 +102,7 @@ export type LocationType =
   | 'pesca'
   | 'agua'
   | 'luz'
+  | 'horta'
 
 /** Ponto de coordenadas na grelha lógica do mapa */
 export interface GridPoint {
@@ -700,8 +701,8 @@ export interface VillageProfile {
     objectiveBonusPaid?: boolean
     earlyChoiceIndex?: number
     lastEarlyChoiceTick?: number
-    /** Horta comunitária semeada (evento inicial A): visível no mapa
-     *  junto à praça e a produzir comida todos os dias. */
+    /** Horta comunitária semeada (evento inicial A): lote próprio
+     *  afastado da aldeia, visível no mapa e a produzir comida. */
     communityGarden?: { sinceTick:number; lastHarvestTick?:number; harvests:number; foodKg:number }
   }
 }

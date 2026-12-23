@@ -296,6 +296,22 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     })
   }
 
+  // 6b. Horta comunitária (lote afastado): cuidar das leiras de dia
+  if (locations.some((l) => l.id === 'horta_comunitaria')
+    && hour >= 8 && hour < 19 && !weather.isSevereStorm && resident.age >= 10) {
+    const gardenWeight = 10
+      + (100 - n.fome) * 0.25
+      + (resident.likes.some((l) => /horta|campo|natureza|jardim/i.test(l)) ? 16 : 0)
+      + (/agricultor|horta|campo|colono/i.test(resident.profession) ? 12 : 0)
+      + biasFor('horta_comunitaria')
+    candidates.push({
+      locationId: 'horta_comunitaria',
+      action: 'A cuidar da horta comunitária',
+      icon: 'working',
+      weight: Math.max(3, gardenWeight),
+    })
+  }
+
   // 7. Igreja (conforto espiritual / luto)
   if (isServiceAvailable(services, 'srv_igreja') && (resident.griefTicksLeft > 0 || resident.age >= 65) && hour >= 9 && hour < 19) {
     candidates.push({

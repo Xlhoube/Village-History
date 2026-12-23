@@ -13,6 +13,7 @@ import {
   ensureGovernment, LEGISLATIVE_OBJECTIVE_BONUS, payLegislativeSubsidy,
 } from './government'
 import { shiftMood } from '../agents/personality'
+import { buildPathNetwork, COMMUNITY_GARDEN_ID, ensureCommunityGardenLocation } from '../world/locations'
 import { eur } from '../format'
 
 export const EARLY_OBJECTIVE_DAYS = 7
@@ -62,6 +63,16 @@ export function ensureEarlyGame(state: WorldState): void {
     if (born) {
       founding.communityGarden = { sinceTick: born.tick, harvests: 0, foodKg: 0 }
     }
+  }
+  // Lote próprio afastado da aldeia: quem já a tinha pago (desenhada
+  // em cima da praça) ganha o talhão fora do casario, com caminho.
+  if (founding.communityGarden
+    && ensureCommunityGardenLocation(state.locations, state.villageProfile?.layoutSeed)) {
+    state.edges = buildPathNetwork(
+      state.locations,
+      state.config.biome ?? state.villageProfile?.biome ?? 'costa',
+      state.edges,
+    )
   }
 }
 
@@ -118,10 +129,10 @@ export function stepCommunityGarden(state: WorldState, newDay: boolean): GardenH
     addDiaryEntry(state, {
       category: 'governo',
       title: '🥕 Colheita da horta comunitária',
-      text: `A horta junto à praça deu ${foodKg.toLocaleString('pt-PT')} kg de legumes, `
+      text: `A horta, no seu lote afastado da aldeia, deu ${foodKg.toLocaleString('pt-PT')} kg de legumes, `
         + `distribuídos pelos ${people.length} habitantes${mercado ? ' e com excedente para o mercado' : ''}. `
         + `Desde que foi semeada já retribuiu ${garden.foodKg.toLocaleString('pt-PT')} kg de alimento à aldeia.`,
-      locationId: 'praca',
+      locationId: COMMUNITY_GARDEN_ID,
     })
   }
   return { foodKg, perResident, residents: people.length }
@@ -242,11 +253,11 @@ export const EARLY_CHOICES: EarlyChoiceDef[] = [
   },
   {
     id: 'horta_comunitaria',
-    title: 'Horta comunitária na praça',
-    body: (v) => `Há um talhão livre junto à praça de ${v}. Comprar sementes e ferramentas, ou cada família cultiva o seu quintal?`,
+    title: 'Horta comunitária fora da aldeia',
+    body: (v) => `Há um talhão livre afastado de ${v}, fora do casario. Comprar sementes e ferramentas para a horta comum, ou cada família cultiva o seu quintal?`,
     optionA: 'A — Semear a horta comum', optionB: 'B — Cada um no seu quintal',
     costA: 50, costB: 0,
-    consequenceA: 'Nasce a horta junto à praça (visível no mapa) e passa a dar legumes todos os dias: a fome alivia e a praça ganha vida.',
+    consequenceA: 'Nasce a horta no seu lote afastado da aldeia (visível no mapa, com caminho até lá) e passa a dar legumes todos os dias: a fome alivia.',
     consequenceB: 'Sem custo; cada casa desenrasca-se, com menos partilha.',
     apply: (state, a) => {
       for (const r of living(state)) clampNeed(r, 'fome', a ? 8 : 3)
@@ -258,7 +269,14 @@ export const EARLY_CHOICES: EarlyChoiceDef[] = [
             sinceTick: state.clock.totalTicks, harvests: 0, foodKg: 0,
           }
         }
-        return 'A horta comunitária nasceu junto à praça — vê-se no mapa e dá legumes todos os dias aos habitantes.'
+        if (ensureCommunityGardenLocation(state.locations, state.villageProfile?.layoutSeed)) {
+          state.edges = buildPathNetwork(
+            state.locations,
+            state.config.biome ?? state.villageProfile?.biome ?? 'costa',
+            state.edges,
+          )
+        }
+        return 'A horta comunitária nasceu num lote próprio afastado da aldeia — vê-se no mapa, com caminho até lá, e dá legumes todos os dias aos habitantes.'
       }
       return 'Cada família tratou do seu quintal.'
     },

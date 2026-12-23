@@ -790,6 +790,106 @@ const NEW_HOUSE_SLOTS: { x: number; y: number; doorX: number; doorY: number; con
   { x: 28, y: 36, doorX: 30, doorY: 36, connectTo: 'igreja' },
 ]
 
+export const COMMUNITY_GARDEN_ID = 'horta_comunitaria'
+export const COMMUNITY_GARDEN_W = 6
+export const COMMUNITY_GARDEN_H = 4
+
+/** Lote próprio da horta comunitária: afastado da praça e do casario,
+ *  junto a uma margem do mapa (norte, sul ou este — nunca no mar/praia
+ *  nem em cima da praça), sem sobrepor locais existentes nem as zonas
+ *  decorativas fixas do sudeste (hortas clássicas/campo de jogos).
+ *  A semente da aldeia varia o sítio; uma vez criado, o local fica no
+ *  estado e reserva o lote — casas e serviços futuros contornam-no
+ *  como qualquer outro local. */
+export function findCommunityGardenPlot(
+  locations: Location[], layoutSeed?: number,
+): { x: number; y: number; doorX: number; doorY: number } | null {
+  const praca = locations.find((l) => l.id === 'praca')
+  const pcx = praca ? praca.x + praca.w / 2 : 30
+  const pcy = praca ? praca.y + praca.h / 2 : 21
+  const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x484f5254)
+  const reserved = [
+    { x: 42.5, y: 36.2, w: 10.5, h: 4.6 }, // hortas clássicas (2D)
+    { x: 54, y: 33.4, w: 9.2, h: 7.4 }, // campo de jogos (2D)
+  ]
+  const overlaps = (
+    x: number, y: number,
+    r: { x: number; y: number; w: number; h: number }, margin: number,
+  ) => x - margin < r.x + r.w && x + COMMUNITY_GARDEN_W + margin > r.x
+    && y - margin < r.y + r.h && y + COMMUNITY_GARDEN_H + margin > r.y
+  let best: { x: number; y: number; score: number } | null = null
+  for (let x = 15; x + COMMUNITY_GARDEN_W <= 63; x++) {
+    for (let y = 1; y + COMMUNITY_GARDEN_H <= 41; y++) {
+      const cx = x + COMMUNITY_GARDEN_W / 2
+      const cy = y + COMMUNITY_GARDEN_H / 2
+      const distPraca = Math.hypot(cx - pcx, cy - pcy)
+      // Afastada a sério: nem encostada à praça nem no meio do casario.
+      if (distPraca < 15) continue
+      // Periferia: margem norte, sul ou este do mapa.
+      const edge = Math.min(y - 1, 41 - (y + COMMUNITY_GARDEN_H), 63 - (x + COMMUNITY_GARDEN_W))
+      if (edge > 5) continue
+      if (locations.some((l) => l.id !== COMMUNITY_GARDEN_ID && overlaps(x, y, l, 1.5))) continue
+      if (reserved.some((r) => overlaps(x, y, r, 0.5))) continue
+      // Folga do edifício mais próximo (não fica colada a uma casa).
+      let clearance = Infinity
+      for (const l of locations) {
+        if (l.id === COMMUNITY_GARDEN_ID) continue
+        const dx = Math.max(l.x - (x + COMMUNITY_GARDEN_W), x - (l.x + l.w), 0)
+        const dy = Math.max(l.y - (y + COMMUNITY_GARDEN_H), y - (l.y + l.h), 0)
+        clearance = Math.min(clearance, Math.hypot(dx, dy))
+      }
+      if (clearance < 2) continue
+      const score = Math.min(distPraca, 26) * 2
+        + Math.min(clearance, 10) * 1.6
+        - edge * 1.8
+        + rand() * 7 // variação própria de cada aldeia
+      if (!best || score > best.score) best = { x, y, score }
+    }
+  }
+  if (!best) return null
+  return {
+    x: best.x, y: best.y,
+    // Porta virada para a aldeia (lado da praça), a meio do lote.
+    doorX: pcx < best.x + COMMUNITY_GARDEN_W / 2 ? best.x : best.x + COMMUNITY_GARDEN_W,
+    doorY: best.y + COMMUNITY_GARDEN_H / 2,
+  }
+}
+
+/** Garante o local da horta no estado (cria-o no lote afastado se ainda
+ *  não existir — saves de quem já a pagou recuperam-na fora da praça).
+ *  Devolve true se criou/repôs o local. Um lote já criado fica onde
+ *  está, mesmo que a aldeia cresça à volta: é o lote dela. */
+export function ensureCommunityGardenLocation(
+  locations: Location[], layoutSeed?: number,
+): boolean {
+  const existing = locations.find((l) => l.id === COMMUNITY_GARDEN_ID)
+  const praca = locations.find((l) => l.id === 'praca')
+  const tooClose = existing && praca
+    && Math.hypot(
+      existing.x + existing.w / 2 - (praca.x + praca.w / 2),
+      existing.y + existing.h / 2 - (praca.y + praca.h / 2),
+    ) < 12
+  const clashing = existing && locations.some((l) => l.id !== COMMUNITY_GARDEN_ID
+    && existing.x < l.x + l.w && existing.x + existing.w > l.x
+    && existing.y < l.y + l.h && existing.y + existing.h > l.y)
+  if (existing && !tooClose && !clashing) return false
+  const plot = findCommunityGardenPlot(locations, layoutSeed)
+  if (!plot) return false
+  const garden: Location = {
+    id: COMMUNITY_GARDEN_ID,
+    name: 'Horta Comunitária',
+    type: 'horta',
+    x: plot.x, y: plot.y, w: COMMUNITY_GARDEN_W, h: COMMUNITY_GARDEN_H,
+    doorX: plot.doorX, doorY: plot.doorY,
+    capacity: 12,
+    isOutdoor: true,
+    description: 'Talhão comum afastado da aldeia, semeado pela Junta: leiras de legumes que retribuem em alimento todos os dias.',
+  }
+  if (existing) Object.assign(existing, garden)
+  else locations.push(garden)
+  return true
+}
+
 /** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
  *  candidatos varia por aldeia); null quando já não há espaço.
  *  A primeira passagem usa a grelha de 2 em 2 (terrenos alinhados);

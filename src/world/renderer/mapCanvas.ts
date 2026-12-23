@@ -597,6 +597,11 @@ export class VillageCanvasController {
     })
     for (const loc of world.locations) {
       if (loc.type === 'praia' || loc.type === 'praca') continue
+      if (loc.type === 'horta') {
+        // Lote próprio afastado da aldeia (nunca em cima da praça).
+        items.push({ y: (loc.y + loc.h) * TILE_SIZE, draw: () => this.drawCommunityGarden(ctx, loc, world) })
+        continue
+      }
       items.push({ y: locationDepthY(loc, TILE_SIZE), draw: () => this.drawLocation(ctx, loc, lightsOn, world) })
     }
     const growth = mapGrowth(world)
@@ -607,10 +612,6 @@ export class VillageCanvasController {
     if (praca && growth.fountain) {
       const cy = (praca.y + praca.h / 2) * TILE_SIZE
       items.push({ y: cy + 13, draw: () => this.drawFountain(ctx, praca, now) })
-    }
-    if (praca && growth.communityGarden) {
-      const gy = (praca.y + praca.h + 3.4) * TILE_SIZE
-      items.push({ y: gy, draw: () => this.drawCommunityGarden(ctx, praca, world) })
     }
     const beach = world.locations.find((l) => l.id === 'praia')
     if (growth.umbrellas && biomeOf(world) === 'costa' && beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
@@ -1278,19 +1279,19 @@ export class VillageCanvasController {
     }
   }
 
-  /** Horta comunitária junto à praça: leiras, culturas, vedação e placa. */
-  private drawCommunityGarden(ctx: CanvasRenderingContext2D, praca: Location, world: WorldState): void {
+  /** Horta comunitária no seu lote afastado: leiras, culturas, vedação e placa. */
+  private drawCommunityGarden(ctx: CanvasRenderingContext2D, garden: Location, world: WorldState): void {
     const T = TILE_SIZE
-    const hx = (praca.x + praca.w - 1.2) * T, hy = (praca.y + praca.h - 0.4) * T
-    const hw = 5.6 * T, hh = 3.8 * T
+    const hx = garden.x * T, hy = garden.y * T
+    const hw = garden.w * T, hh = garden.h * T
     ctx.fillStyle = 'rgba(122,92,58,0.9)'
     ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 8); ctx.fill()
     const crops = ['#5d9c59', '#7fb069', '#a7c957', '#588157']
     for (let row = 0; row < 4; row++) {
       ctx.fillStyle = 'rgba(90,64,38,0.65)'
-      ctx.fillRect(hx + 8, hy + 10 + row * 21, hw - 16, 7)
+      ctx.fillRect(hx + 8, hy + 8 + row * ((hh - 16) / 4), hw - 16, 7)
       for (let col = 0; col < 7; col++) {
-        const cx = hx + 18 + col * 21, cy = hy + 14 + row * 21
+        const cx = hx + 14 + col * ((hw - 28) / 6), cy = hy + 12 + row * ((hh - 16) / 4)
         ctx.fillStyle = crops[(row + col) % crops.length]
         ctx.beginPath(); ctx.ellipse(cx, cy, 8, 5.5, 0.3, 0, Math.PI * 2); ctx.fill()
         if (world.clock.season !== 'inverno' && (row * 7 + col) % 5 === 0) {

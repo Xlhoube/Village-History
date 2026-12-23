@@ -1906,6 +1906,94 @@ var NEW_HOUSE_SLOTS = [
 		connectTo: "igreja"
 	}
 ];
+var COMMUNITY_GARDEN_ID = "horta_comunitaria";
+/** Lote próprio da horta comunitária: afastado da praça e do casario,
+*  junto a uma margem do mapa (norte, sul ou este — nunca no mar/praia
+*  nem em cima da praça), sem sobrepor locais existentes nem as zonas
+*  decorativas fixas do sudeste (hortas clássicas/campo de jogos).
+*  A semente da aldeia varia o sítio; uma vez criado, o local fica no
+*  estado e reserva o lote — casas e serviços futuros contornam-no
+*  como qualquer outro local. */
+function findCommunityGardenPlot(locations, layoutSeed) {
+	const praca = locations.find((l) => l.id === "praca");
+	const pcx = praca ? praca.x + praca.w / 2 : 30;
+	const pcy = praca ? praca.y + praca.h / 2 : 21;
+	const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x484f5254);
+	const reserved = [{
+		x: 42.5,
+		y: 36.2,
+		w: 10.5,
+		h: 4.6
+	}, {
+		x: 54,
+		y: 33.4,
+		w: 9.2,
+		h: 7.4
+	}];
+	const overlaps = (x, y, r, margin) => x - margin < r.x + r.w && x + 6 + margin > r.x && y - margin < r.y + r.h && y + 4 + margin > r.y;
+	let best = null;
+	for (let x = 15; x + 6 <= 63; x++) for (let y = 1; y + 4 <= 41; y++) {
+		const cx = x + 3;
+		const cy = y + 2;
+		const distPraca = Math.hypot(cx - pcx, cy - pcy);
+		if (distPraca < 15) continue;
+		const edge = Math.min(y - 1, 41 - (y + 4), 63 - (x + 6));
+		if (edge > 5) continue;
+		if (locations.some((l) => l.id !== "horta_comunitaria" && overlaps(x, y, l, 1.5))) continue;
+		if (reserved.some((r) => overlaps(x, y, r, .5))) continue;
+		let clearance = 1e400;
+		for (const l of locations) {
+			if (l.id === "horta_comunitaria") continue;
+			const dx = Math.max(l.x - (x + 6), x - (l.x + l.w), 0);
+			const dy = Math.max(l.y - (y + 4), y - (l.y + l.h), 0);
+			clearance = Math.min(clearance, Math.hypot(dx, dy));
+		}
+		if (clearance < 2) continue;
+		const score = Math.min(distPraca, 26) * 2 + Math.min(clearance, 10) * 1.6 - edge * 1.8 + rand() * 7;
+		if (!best || score > best.score) best = {
+			x,
+			y,
+			score
+		};
+	}
+	if (!best) return null;
+	return {
+		x: best.x,
+		y: best.y,
+		doorX: pcx < best.x + 3 ? best.x : best.x + 6,
+		doorY: best.y + 2
+	};
+}
+/** Garante o local da horta no estado (cria-o no lote afastado se ainda
+*  não existir — saves de quem já a pagou recuperam-na fora da praça).
+*  Devolve true se criou/repôs o local. Um lote já criado fica onde
+*  está, mesmo que a aldeia cresça à volta: é o lote dela. */
+function ensureCommunityGardenLocation(locations, layoutSeed) {
+	const existing = locations.find((l) => l.id === COMMUNITY_GARDEN_ID);
+	const praca = locations.find((l) => l.id === "praca");
+	const tooClose = existing && praca && Math.hypot(existing.x + existing.w / 2 - (praca.x + praca.w / 2), existing.y + existing.h / 2 - (praca.y + praca.h / 2)) < 12;
+	const clashing = existing && locations.some((l) => l.id !== "horta_comunitaria" && existing.x < l.x + l.w && existing.x + existing.w > l.x && existing.y < l.y + l.h && existing.y + existing.h > l.y);
+	if (existing && !tooClose && !clashing) return false;
+	const plot = findCommunityGardenPlot(locations, layoutSeed);
+	if (!plot) return false;
+	const garden = {
+		id: COMMUNITY_GARDEN_ID,
+		name: "Horta Comunitária",
+		type: "horta",
+		x: plot.x,
+		y: plot.y,
+		w: 6,
+		h: 4,
+		doorX: plot.doorX,
+		doorY: plot.doorY,
+		capacity: 12,
+		isOutdoor: true,
+		description: "Talhão comum afastado da aldeia, semeado pela Junta: leiras de legumes que retribuem em alimento todos os dias."
+	};
+	if (existing) Object.assign(existing, garden);
+	else locations.push(garden);
+	return true;
+}
 /** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
 *  candidatos varia por aldeia); null quando já não há espaço.
 *  A primeira passagem usa a grelha de 2 em 2 (terrenos alinhados);
@@ -9517,6 +9605,15 @@ function decideNextAction(resident, state) {
 			weight: Math.max(3, plazaWeight)
 		});
 	}
+	if (locations.some((l) => l.id === "horta_comunitaria") && hour >= 8 && hour < 19 && !weather.isSevereStorm && resident.age >= 10) {
+		const gardenWeight = 10 + (100 - n.fome) * .25 + (resident.likes.some((l) => /horta|campo|natureza|jardim/i.test(l)) ? 16 : 0) + (/agricultor|horta|campo|colono/i.test(resident.profession) ? 12 : 0) + biasFor("horta_comunitaria");
+		candidates.push({
+			locationId: "horta_comunitaria",
+			action: "A cuidar da horta comunitária",
+			icon: "working",
+			weight: Math.max(3, gardenWeight)
+		});
+	}
 	if (isServiceAvailable(services, "srv_igreja") && (resident.griefTicksLeft > 0 || resident.age >= 65) && hour >= 9 && hour < 19) candidates.push({
 		locationId: "igreja",
 		action: resident.griefTicksLeft > 0 ? "A rezar pelos que partiram" : "Em recolhimento na igreja",
@@ -13917,6 +14014,7 @@ function ensureEarlyGame(state) {
 			foodKg: 0
 		};
 	}
+	if (founding.communityGarden && ensureCommunityGardenLocation(state.locations, state.villageProfile?.layoutSeed)) state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 }
 /** Colheita diária da horta comunitária: retribui em alimento.
 *  Produz legumes conforme a estação e o tempo, distribuídos pelos
@@ -13958,8 +14056,8 @@ function stepCommunityGarden(state, newDay) {
 	if (garden.harvests === 1 || garden.harvests % 7 === 0) addDiaryEntry(state, {
 		category: "governo",
 		title: "🥕 Colheita da horta comunitária",
-		text: `A horta junto à praça deu ${foodKg.toLocaleString("pt-PT")} kg de legumes, distribuídos pelos ${people.length} habitantes${mercado ? " e com excedente para o mercado" : ""}. Desde que foi semeada já retribuiu ${garden.foodKg.toLocaleString("pt-PT")} kg de alimento à aldeia.`,
-		locationId: "praca"
+		text: `A horta, no seu lote afastado da aldeia, deu ${foodKg.toLocaleString("pt-PT")} kg de legumes, distribuídos pelos ${people.length} habitantes${mercado ? " e com excedente para o mercado" : ""}. Desde que foi semeada já retribuiu ${garden.foodKg.toLocaleString("pt-PT")} kg de alimento à aldeia.`,
+		locationId: COMMUNITY_GARDEN_ID
 	});
 	return {
 		foodKg,
@@ -14035,13 +14133,13 @@ var EARLY_CHOICES = [
 	},
 	{
 		id: "horta_comunitaria",
-		title: "Horta comunitária na praça",
-		body: (v) => `Há um talhão livre junto à praça de ${v}. Comprar sementes e ferramentas, ou cada família cultiva o seu quintal?`,
+		title: "Horta comunitária fora da aldeia",
+		body: (v) => `Há um talhão livre afastado de ${v}, fora do casario. Comprar sementes e ferramentas para a horta comum, ou cada família cultiva o seu quintal?`,
 		optionA: "A — Semear a horta comum",
 		optionB: "B — Cada um no seu quintal",
 		costA: 50,
 		costB: 0,
-		consequenceA: "Nasce a horta junto à praça (visível no mapa) e passa a dar legumes todos os dias: a fome alivia e a praça ganha vida.",
+		consequenceA: "Nasce a horta no seu lote afastado da aldeia (visível no mapa, com caminho até lá) e passa a dar legumes todos os dias: a fome alivia.",
 		consequenceB: "Sem custo; cada casa desenrasca-se, com menos partilha.",
 		apply: (state, a) => {
 			for (const r of living(state)) clampNeed(r, "fome", a ? 8 : 3);
@@ -14053,7 +14151,8 @@ var EARLY_CHOICES = [
 					harvests: 0,
 					foodKg: 0
 				};
-				return "A horta comunitária nasceu junto à praça — vê-se no mapa e dá legumes todos os dias aos habitantes.";
+				if (ensureCommunityGardenLocation(state.locations, state.villageProfile?.layoutSeed)) state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+				return "A horta comunitária nasceu num lote próprio afastado da aldeia — vê-se no mapa, com caminho até lá, e dá legumes todos os dias aos habitantes.";
 			}
 			return "Cada família tratou do seu quintal.";
 		}

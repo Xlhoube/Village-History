@@ -36,7 +36,10 @@ const FULL: MapGrowth = {
 }
 
 export function mapGrowth(world: WorldState): MapGrowth {
-  if (!world.villageProfile?.founding) return FULL
+  if (!world.villageProfile?.founding) {
+    // Visita/clássica: a horta existe se o lote estiver no snapshot.
+    return { ...FULL, communityGarden: world.locations.some((l) => l.type === 'horta') }
+  }
   const pop = world.residents.filter((r) => r.alive && !r.emigrated).length
   const services = world.services.filter((s) => !s.permanentlyClosed)
   const hasGrafica = services.some((s) => s.id === 'srv_grafica')
@@ -45,7 +48,8 @@ export function mapGrowth(world: WorldState): MapGrowth {
   const health = services.some((s) => s.id === 'srv_saude')
   // Horta comunitária: só existe se foi semeada (opção A) — saves
   // antigos recuperam-na do diário. Não nasce por fase de crescimento.
-  const communityGarden = Boolean(world.villageProfile.founding.communityGarden)
+  const communityGarden = world.locations.some((l) => l.type === 'horta')
+    || Boolean(world.villageProfile.founding.communityGarden)
     || world.diary.some((d) => d.text.includes('horta comunitária nasceu')
       || (d.title.includes('Horta comunitária') && d.title.includes('opção A')))
   const phase: MapGrowth['phase'] =
