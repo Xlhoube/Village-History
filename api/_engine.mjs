@@ -204,6 +204,9 @@ var TAX_SERVICE_CAP = 90;
 var TAX_RESIDENT_FLOOR = 350;
 var TAX_SERVICE_FLOOR = 400;
 var BUDGET_CAP = 5e3;
+function legislativeSubsidyMonthly(population) {
+	return 100 + Math.max(0, population) * 2;
+}
 var EXEMPT_SERVICE_TYPES = /* @__PURE__ */ new Set([
 	"escola",
 	"centro_saude",
@@ -355,6 +358,11 @@ function ensureGovernment(state) {
 	gov.proposalCooldowns ??= {};
 	gov.ledger ??= [];
 	gov.loans ??= [];
+	gov.legislativeSubsidy ??= {
+		foundingGrant: state.villageProfile?.founding ? 900 : 0,
+		totalReceived: state.villageProfile?.founding ? 900 : 0,
+		lastMonthKey: `${state.clock.year}-${state.clock.month}`
+	};
 	gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`;
 	if (!gov.requests) gov.requests = (gov.history ?? []).map((h, i) => ({
 		id: `req_old_${h.tick}_${i}`,
@@ -376,7 +384,29 @@ function ensureGovernment(state) {
 	juntaPresident(state);
 	return state.government;
 }
-/** Dotação mensal da Junta (impostos/feiras), com tecto para não acumular sem fim. */
+/** Entrada de subsídio legislativo: respeita o teto do orçamento,
+*  regista no livro de caixa e acumula no total recebido. */
+function payLegislativeSubsidy(state, amount, label) {
+	const gov = ensureGovernment(state);
+	const paid = round2$1(Math.min(amount, Math.max(0, BUDGET_CAP - gov.budget)));
+	if (paid <= 0) return 0;
+	gov.budget = round2$1(gov.budget + paid);
+	gov.legislativeSubsidy.totalReceived = round2$1(gov.legislativeSubsidy.totalReceived + paid);
+	recordLedger(state, label, paid);
+	return paid;
+}
+/** Instalação da fundação: os 900€ já estão dentro dos 2.400€ do
+*  orçamento inicial — aqui só ficam registados no livro de caixa. */
+function recordFoundingLegislativeSubsidy(state) {
+	const gov = ensureGovernment(state);
+	const label = "Subsídio legislativo de instalação (fundação)";
+	if ((gov.ledger ?? []).some((l) => l.label === label)) return;
+	gov.legislativeSubsidy.foundingGrant = 900;
+	if (gov.legislativeSubsidy.totalReceived < 900) gov.legislativeSubsidy.totalReceived = 900;
+	recordLedger(state, label, 900);
+}
+/** Dotação mensal da Junta + subsídio legislativo do Governo,
+*  com teto para não acumular sem fim. Devolve o total que entrou. */
 function stepGovernmentBudget(state) {
 	const gov = ensureGovernment(state);
 	const key = `${state.clock.year}-${state.clock.month}`;
@@ -387,7 +417,9 @@ function stepGovernmentBudget(state) {
 	const before = gov.budget;
 	gov.budget = Math.min(BUDGET_CAP, gov.budget + grant);
 	recordLedger(state, "Dotação mensal", gov.budget - before);
-	return gov.budget - before;
+	gov.legislativeSubsidy.lastMonthKey = key;
+	payLegislativeSubsidy(state, legislativeSubsidyMonthly(pop), "Subsídio legislativo do Governo");
+	return round2$1(gov.budget - before);
 }
 /** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */
 function recordLedger(state, label, amount) {
@@ -10526,10 +10558,10 @@ var MIN_STAFF = {
 var MAX_STAFF = 8;
 /** Dias seguidos de excesso antes de despedir. */
 var EXCESS_DAYS_TO_FIRE = 7;
-var living = (r) => r.alive && !r.emigrated;
+var living$1 = (r) => r.alive && !r.emigrated;
 /** Equipa total registada (dono + funcionários vivos na aldeia). */
 function serviceStaffCount(state, service) {
-	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).filter((id) => state.residents.some((r) => r.id === id && living(r))).length;
+	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).filter((id) => state.residents.some((r) => r.id === id && living$1(r))).length;
 }
 /** Capacidade de produção/atendimento por dia da equipa atual. */
 function serviceProductionCapacity(state, service) {
@@ -10545,7 +10577,7 @@ function hourlyThroughput(service, staff) {
 	return Math.max(1, staff) * perWorker;
 }
 function structuralDemand(state, service) {
-	const residents = state.residents.filter(living);
+	const residents = state.residents.filter(living$1);
 	switch (service.type) {
 		case "escola": return residents.filter((r) => r.age >= 6 && r.age <= 18).length;
 		case "centro_saude": return residents.filter((r) => r.isSick).length * 2 + residents.filter((r) => r.age >= 65).length * .25;
@@ -10557,7 +10589,7 @@ function structuralDemand(state, service) {
 }
 function queueAt(state, service) {
 	const staffIds = new Set([service.ownerId, ...service.employeeIds].filter(Boolean));
-	return state.residents.filter((r) => living(r) && r.locationId === service.locationId && !staffIds.has(r.id)).length + state.visitors.filter((v) => v.locationId === service.locationId).length;
+	return state.residents.filter((r) => living$1(r) && r.locationId === service.locationId && !staffIds.has(r.id)).length + state.visitors.filter((v) => v.locationId === service.locationId).length;
 }
 /** Demanda atual vs capacidade de produção de um serviço. */
 function serviceDemand(state, service) {
@@ -10594,7 +10626,7 @@ function requiresQualification(service) {
 }
 function findCandidate(state, service) {
 	const owners = new Set(state.services.map((s) => s.ownerId).filter(Boolean));
-	const candidates = state.residents.filter((r) => living(r) && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !r.workplaceServiceId && !owners.has(r.id) && !(r.isSick && r.sicknessSeverity >= 2) && !/reformad/i.test(r.profession) && (!requiresQualification(service) || qualifiedForStaffing(r, service)));
+	const candidates = state.residents.filter((r) => living$1(r) && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !r.workplaceServiceId && !owners.has(r.id) && !(r.isSick && r.sicknessSeverity >= 2) && !/reformad/i.test(r.profession) && (!requiresQualification(service) || qualifiedForStaffing(r, service)));
 	candidates.sort((a, b) => {
 		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
 		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
@@ -10658,7 +10690,7 @@ function hire(state, service, info, reason) {
 	};
 }
 function fireExcess(state, service, info) {
-	const employees = service.employeeIds.map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && living(r)));
+	const employees = service.employeeIds.map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && living$1(r)));
 	if (!employees.length) return null;
 	employees.sort((a, b) => {
 		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
@@ -13859,6 +13891,249 @@ function stepLoanRepayments(state) {
 	}
 	return report;
 }
+/** Inicializa (ou migra) o arranque guiado. Aldeias de colonos
+*  antigas, ainda sem serviços mínimos, ganham o objetivo a partir
+*  da atualização — sem prémio retroativo se já estiver completo. */
+function ensureEarlyGame(state) {
+	const founding = state.villageProfile?.founding;
+	if (!founding) return;
+	if (founding.startedTick === void 0) {
+		founding.startedTick = state.clock.totalTicks;
+		founding.objectiveDeadlineTick = state.clock.totalTicks + 168;
+		founding.earlyChoiceIndex ??= 0;
+		if (!foundingInfrastructure(state).missing.length) {
+			founding.objectiveCompletedTick = state.clock.totalTicks;
+			founding.objectiveBonusPaid = true;
+		}
+	}
+	founding.objectiveDeadlineTick ??= founding.startedTick + 168;
+	founding.earlyChoiceIndex ??= 0;
+}
+function earlyAgeDays(state) {
+	const founding = state.villageProfile?.founding;
+	if (!founding) return 1e400;
+	ensureEarlyGame(state);
+	return Math.max(0, Math.floor((state.clock.totalTicks - (founding.startedTick ?? state.clock.totalTicks)) / 24));
+}
+/** Janela do arranque guiado: primeiros 14 dias da fundação. */
+function isEarlyGame(state) {
+	return isFoundingVillage(state) && earlyAgeDays(state) < 14;
+}
+/** Verifica a conclusão do objetivo; paga o prémio legislativo uma
+*  única vez, só se os três serviços nascerem dentro dos 7 dias. */
+function checkEarlyObjective(state) {
+	if (!isFoundingVillage(state)) return false;
+	ensureEarlyGame(state);
+	const founding = state.villageProfile.founding;
+	if (founding.objectiveCompletedTick !== void 0) return false;
+	if (foundingInfrastructure(state).missing.length) return false;
+	founding.objectiveCompletedTick = state.clock.totalTicks;
+	const onTime = state.clock.totalTicks <= (founding.objectiveDeadlineTick ?? 1e400);
+	let bonusText = "";
+	if (onTime && !founding.objectiveBonusPaid) {
+		founding.objectiveBonusPaid = true;
+		const paid = payLegislativeSubsidy(state, 300, "Subsídio legislativo — prémio serviços mínimos em 7 dias");
+		ensureGovernment(state).legislativeSubsidy.objectiveBonus = paid;
+		bonusText = paid > 0 ? ` O Governo pagou o prémio do subsídio legislativo: +${eur(paid)} no orçamento da Junta.` : "";
+	}
+	for (const r of state.residents) if (r.alive && !r.emigrated) shiftMood(r, 6);
+	addDiaryEntry(state, {
+		category: "governo",
+		title: onTime ? "🎯 Objetivo cumprido: serviços mínimos em 7 dias" : "Serviços mínimos completos",
+		text: `Água a correr na fonte, luz nos candeeiros e posto de saúde aberto em ${state.villageName}.${bonusText} A aldeia já tem o essencial — agora é crescer.`,
+		locationId: "praca",
+		isMilestone: true
+	});
+	return true;
+}
+var living = (state) => state.residents.filter((r) => r.alive && !r.emigrated);
+var clampNeed = (r, key, delta) => {
+	r.needs[key] = Math.max(0, Math.min(100, r.needs[key] + delta));
+};
+var allMood = (state, delta) => {
+	for (const r of living(state)) shiftMood(r, delta);
+};
+var EARLY_CHOICES = [
+	{
+		id: "inspecao_tecnica",
+		title: "Visita do técnico da câmara",
+		body: (v) => `Um técnico da câmara pode inspecionar o terreno e as ligações futuras de ${v}, ou os colonos tratam disso em mutirão.`,
+		optionA: "A — Pagar a inspeção",
+		optionB: "B — Mutirão dos colonos",
+		costA: 60,
+		costB: 0,
+		consequenceA: "Relatório técnico na mão: ânimo e propósito sobem, e o próximo serviço nasce sem surpresas.",
+		consequenceB: "Grátis e com espírito de equipa, mas cansa: energia desce um pouco.",
+		apply: (state, a) => {
+			if (a) {
+				allMood(state, 4);
+				for (const r of living(state)) clampNeed(r, "proposito", 5);
+				return "A inspeção correu bem e o relatório ficou na Junta.";
+			}
+			allMood(state, 2);
+			for (const r of living(state)) clampNeed(r, "energia", -4);
+			return "Os colonos fizeram a inspeção em mutirão, entre risos e cansaço.";
+		}
+	},
+	{
+		id: "horta_comunitaria",
+		title: "Horta comunitária na praça",
+		body: (v) => `Há um talhão livre junto à praça de ${v}. Comprar sementes e ferramentas, ou cada família cultiva o seu quintal?`,
+		optionA: "A — Semear a horta comum",
+		optionB: "B — Cada um no seu quintal",
+		costA: 50,
+		costB: 0,
+		consequenceA: "Comida fresca para todos: a fome alivia e a praça ganha vida.",
+		consequenceB: "Sem custo; cada casa desenrasca-se, com menos partilha.",
+		apply: (state, a) => {
+			for (const r of living(state)) clampNeed(r, "fome", a ? 8 : 3);
+			allMood(state, a ? 4 : 1);
+			return a ? "A horta comunitária nasceu junto à praça." : "Cada família tratou do seu quintal.";
+		}
+	},
+	{
+		id: "caminho_terra",
+		title: "Caminho de terra esburacado",
+		body: (v) => `O caminho de entrada de ${v} está esburacado e atrasa quem chega. Reparar já ou abrir um desvio provisório?`,
+		optionA: "A — Reparar o caminho",
+		optionB: "B — Desvio provisório",
+		costA: 90,
+		costB: 0,
+		consequenceA: "Entrada digna para colonos e visitantes; ânimo sobe.",
+		consequenceB: "Grátis, mas o desvio cansa e a aldeia resmunga.",
+		apply: (state, a) => {
+			if (a) {
+				allMood(state, 4);
+				return "O caminho de entrada foi reparado e alisado.";
+			}
+			allMood(state, -1);
+			for (const r of living(state)) clampNeed(r, "energia", -3);
+			return "Abriu-se um desvio provisório, aos solavancos.";
+		}
+	},
+	{
+		id: "acolher_colonos",
+		title: "Mais uma família quer vir",
+		body: (v) => `Uma família de fora ouviu falar de ${v} e quer juntar-se aos colonos. Apoiar a chegada ou esperar por mais casas?`,
+		optionA: "A — Apoiar a chegada",
+		optionB: "B — Esperar por casas",
+		costA: 70,
+		costB: 0,
+		consequenceA: "A próxima família chega já amanhã, se houver casa com lugar.",
+		consequenceB: "Sem custo; a família espera e a aldeia cresce ao ritmo das casas.",
+		apply: (state, a) => {
+			const founding = state.villageProfile?.founding;
+			if (a && founding) {
+				founding.nextArrivalTick = Math.min(founding.nextArrivalTick, state.clock.totalTicks + 24);
+				allMood(state, 3);
+				return "A Junta apoiou a chegada: a família vem a caminho.";
+			}
+			allMood(state, -1);
+			return "A família ficou a aguardar que haja mais casas.";
+		}
+	},
+	{
+		id: "festa_praca",
+		title: "Primeira festa na praça",
+		body: (v) => `Os colonos querem marcar o arranque de ${v} com uma festa na praça. Apoio da Junta ou serão simples, cada um traz o seu?`,
+		optionA: "A — Festa apoiada pela Junta",
+		optionB: "B — Serão simples",
+		costA: 100,
+		costB: 0,
+		consequenceA: "Música, bancas e ânimo em alta para toda a aldeia.",
+		consequenceB: "Convívio na mesma, sem gastar orçamento.",
+		apply: (state, a) => {
+			allMood(state, a ? 8 : 4);
+			for (const r of living(state)) clampNeed(r, "socializacao", a ? 8 : 5);
+			return a ? "A praça encheu-se para a primeira festa da aldeia." : "Houve serão na praça, cada um com o seu farnel.";
+		}
+	},
+	{
+		id: "biblioteca_movel",
+		title: "Biblioteca móvel à porta",
+		body: (v) => `A biblioteca móvel do concelho pode passar por ${v} esta semana, mediante uma comparticipação. Ou contam-se histórias na praça?`,
+		optionA: "A — Trazer a biblioteca móvel",
+		optionB: "B — Histórias na praça",
+		costA: 40,
+		costB: 0,
+		consequenceA: "Livros novos e propósito renovado, sobretudo para os mais novos.",
+		consequenceB: "Grátis: os mais velhos contam como era dantes.",
+		apply: (state, a) => {
+			for (const r of living(state)) clampNeed(r, "proposito", a ? 6 : 3);
+			allMood(state, a ? 4 : 2);
+			return a ? "A biblioteca móvel estacionou na praça e houve fila." : "A noite foi de histórias contadas na praça.";
+		}
+	},
+	{
+		id: "banca_semanal",
+		title: "Banca semanal de um feirante",
+		body: (v) => `Um feirante quer montar banca semanal em ${v} enquanto não há mercado. Licenciar com apoio ou deixar as trocas entre vizinhos?`,
+		optionA: "A — Licenciar a banca",
+		optionB: "B — Trocas entre vizinhos",
+		costA: 60,
+		costB: 0,
+		consequenceA: "Mantimentos sem sair da aldeia e algum dinheiro a circular.",
+		consequenceB: "Sem custo; trocas informais entre casas.",
+		apply: (state, a) => {
+			for (const r of living(state)) {
+				if (r.age >= 18) r.money = Math.round((r.money + (a ? 10 : 4)) * 100) / 100;
+				clampNeed(r, "fome", a ? 4 : 2);
+			}
+			allMood(state, a ? 3 : 1);
+			return a ? "A banca semanal do feirante abriu na praça." : "As trocas entre vizinhos trataram do essencial.";
+		}
+	},
+	{
+		id: "mutirao_limpeza",
+		title: "Mutirão de limpeza e flores",
+		body: (v) => `A praça de ${v} pede uma limpeza e canteiros novos. Comprar plantas e material, ou só limpar com o que há?`,
+		optionA: "A — Canteiros novos",
+		optionB: "B — Só limpar",
+		costA: 45,
+		costB: 0,
+		consequenceA: "Praça florida: a aldeia parece logo outra.",
+		consequenceB: "Grátis e arrumado, sem flores novas.",
+		apply: (state, a) => {
+			allMood(state, a ? 5 : 2);
+			for (const r of living(state)) clampNeed(r, "proposito", a ? 4 : 2);
+			return a ? "A praça ganhou canteiros floridos e bancos limpos." : "A praça ficou limpa e arrumada.";
+		}
+	}
+];
+/** Próximo evento A/B do arranque, ou null fora da janela/sem eventos. */
+function nextEarlyChoiceCard(state, requester) {
+	if (!isEarlyGame(state)) return null;
+	const founding = state.villageProfile.founding;
+	const def = EARLY_CHOICES[founding.earlyChoiceIndex ?? 0];
+	if (!def) return null;
+	const gov = ensureGovernment(state);
+	if ((gov.requests ?? []).some((r) => r.kind === "evento_inicial" && (r.status === "aguardar" || r.status === "por_aprovar"))) return null;
+	founding.lastEarlyChoiceTick = state.clock.totalTicks;
+	return {
+		id: `early_${def.id}_${state.clock.totalTicks}`,
+		tick: state.clock.totalTicks,
+		expiresTick: state.clock.totalTicks + 48,
+		kind: "evento_inicial",
+		earlyEventId: def.id,
+		targetId: requester.id,
+		requesterId: requester.id,
+		requesterName: requester.name,
+		budgetCost: def.costA,
+		rejectBudgetCost: def.costB,
+		cost: 1,
+		title: def.title,
+		body: `${def.body(state.villageName)} Escolhe A ou B — as duas opções são válidas, com consequências diferentes.`,
+		approveLabel: def.optionA,
+		rejectLabel: def.optionB,
+		consequence: def.consequenceA,
+		rejectConsequence: def.consequenceB,
+		facts: [
+			`Opção A custa ${eur(def.costA)} do orçamento da Junta (saldo: ${eur(gov.budget)}).`,
+			`Opção B custa ${eur(def.costB)}.`,
+			`Arranque guiado: dia ${earlyAgeDays(state) + 1} de 14 — uma decisão por dia.`
+		]
+	};
+}
 // src/engine/decisions.ts
 var PROPOSAL_COOLDOWN_TICKS = 168;
 var PROPOSAL_DEADLINE_TICKS = 120;
@@ -13907,7 +14182,7 @@ function presentProposal(state, card) {
 	addDiaryEntry(state, {
 		category: "governo",
 		title: `Pedido à Junta: ${card.title}`,
-		text: `${card.requesterName ?? "Um habitante"} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ""}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
+		text: card.kind === "evento_inicial" ? `${card.requesterName ?? "Um habitante"} trouxe um assunto do arranque${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ""}. Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)} do orçamento. Prazo de resposta: 2 dias.` : `${card.requesterName ?? "Um habitante"} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ""}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
 		residentIds: card.requesterId ? [card.requesterId] : [],
 		locationId: "praca"
 	});
@@ -13956,13 +14231,15 @@ function subsidyDiagnosis(state, s) {
 }
 function stepDecisions(state, newDay) {
 	ensureGovernment(state);
+	ensureEarlyGame(state);
+	checkEarlyObjective(state);
 	stepGovernmentSuccession(state, newDay);
 	if (newDay) {
 		const grant = stepGovernmentBudget(state);
 		if (grant > 0) addDiaryEntry(state, {
 			category: "governo",
-			title: "Dotação mensal da Junta",
-			text: `Entraram ${eur(grant)} de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${eur(ensureGovernment(state).budget)}).`,
+			title: "Dotação e subsídio legislativo da Junta",
+			text: `Entraram ${eur(grant)} no orçamento da Junta de ${state.villageName}: dotação mensal e subsídio legislativo do Governo (base + por habitante), registados em separado no livro de caixa (saldo: ${eur(ensureGovernment(state).budget)}).`,
 			locationId: "praca"
 		});
 		const tax = collectLocalTaxes(state);
@@ -14003,7 +14280,7 @@ function stepDecisions(state, newDay) {
 		}
 		const requester = state.residents.find((r) => r.id === card.requesterId);
 		if (requester) {
-			shiftMood(requester, -8);
+			shiftMood(requester, card.kind === "evento_inicial" ? -2 : -8);
 			addMemory(state, requester, {
 				type: "evento",
 				summary: `O meu pedido à Junta («${card.title}») ficou sem resposta.`,
@@ -14038,7 +14315,7 @@ function stepDecisions(state, newDay) {
 	const fNeed = foundingNeed(state);
 	const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId);
 	if (!newDay && !fNeed) return;
-	const cooldown = essential ? 24 : fNeed ? 48 : PROPOSAL_COOLDOWN_TICKS;
+	const cooldown = essential || isEarlyGame(state) ? 24 : fNeed ? 48 : PROPOSAL_COOLDOWN_TICKS;
 	if (state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return;
 	const living = state.residents.filter((r) => r.alive && !r.emigrated);
 	const adults = living.filter((r) => r.age >= 18);
@@ -14310,6 +14587,10 @@ function stepDecisions(state, newDay) {
 			rejectConsequence: "Sem festa apoiada desta vez; os serviços perdem um dia de movimento extra, sem dano permanente."
 		};
 	}
+	if (!card && newDay && isEarlyGame(state)) {
+		const requester = pickOne(state, adults);
+		if (requester) card = nextEarlyChoiceCard(state, requester);
+	}
 	if (card) presentProposal(state, card);
 }
 /** Cartão respondível de um pedido da lista: o guardado, ou
@@ -14361,7 +14642,7 @@ function representWaitingRequest(state) {
 	for (const req of waiting) {
 		const card = cardForGovernmentRequest(state, req);
 		if (!card) continue;
-		if (gov.budget < (card.budgetCost ?? 0)) continue;
+		if (gov.budget < Math.min(card.budgetCost ?? 0, card.rejectBudgetCost ?? card.budgetCost ?? 0)) continue;
 		presentProposal(state, card);
 		return true;
 	}
@@ -14910,7 +15191,10 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 			...setup ? { founding: {
 				nextArrivalTick: clock.totalTicks + 48,
 				arrivals: 0,
-				earlyEvents: 0
+				earlyEvents: 0,
+				startedTick: clock.totalTicks,
+				objectiveDeadlineTick: clock.totalTicks + 168,
+				earlyChoiceIndex: 0
 			} } : {}
 		}
 	};
@@ -14933,7 +15217,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Início da crónica de ${villageName}`,
-		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Primeira tarefa: água, luz e saúde, com pedidos à Junta em dias seguidos; novos colonos chegam já nos primeiros dias.` : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
+		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Objetivo dos primeiros 7 dias: água, luz e saúde — um pedido à Junta por dia e prémio do subsídio legislativo se cumprir a tempo. O orçamento inicial da Junta inclui 900€ desse subsídio; novos colonos chegam já nos primeiros dias.` : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
 		locationId: "praca",
 		isMilestone: true
 	});
@@ -14943,7 +15227,10 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	ensureReflections(state, 168);
 	ensureWallPosts(state);
 	ensureGovernment(state);
-	if (setup && state.government) state.government.budget = 2400;
+	if (setup && state.government) {
+		state.government.budget = 2400;
+		recordFoundingLegislativeSubsidy(state);
+	}
 	ensureEducation(state);
 	ensureBillboards(state, false);
 	backfillAchievements(state);

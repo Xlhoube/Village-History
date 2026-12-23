@@ -18,6 +18,7 @@ import { detectVillageProblems } from './problems'
 import { foundingNeed } from './founding'
 import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, recordSubsidyOutcome, subsidyEligibility, transferServiceSale, PUBLIC_SERVICES, SUBSIDY_MAX_IN_WINDOW } from './subsidy'
 import { activeLoanFor, createJuntaLoan, isEssentialBusiness, loanMonthlyPayment, loanTermsText, settleLoanOnSale, stepLoanRepayments, LOAN_MONTHS } from './loans'
+import { applyEarlyChoice, checkEarlyObjective, ensureEarlyGame, isEarlyGame, nextEarlyChoiceCard } from './earlyGame'
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
 const PROPOSAL_DEADLINE_TICKS = 24 * 5 // 5 dias para responder
@@ -76,7 +77,9 @@ function presentProposal(state: WorldState, card: DecisionCard): void {
   addDiaryEntry(state, {
     category: 'governo',
     title: `Pedido à Junta: ${card.title}`,
-    text: `${card.requesterName ?? 'Um habitante'} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ''}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
+    text: card.kind === 'evento_inicial'
+      ? `${card.requesterName ?? 'Um habitante'} trouxe um assunto do arranque${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ''}. Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)} do orçamento. Prazo de resposta: 2 dias.`
+      : `${card.requesterName ?? 'Um habitante'} apresentou o pedido${president ? ` a ${president.name}, ${presidentLabelOf(state).toLowerCase()}` : ''}. Custo estimado: ${eur(card.budgetCost ?? 0)} do orçamento. Prazo de resposta: 5 dias.`,
     residentIds: card.requesterId ? [card.requesterId] : [],
     locationId: 'praca',
   })
@@ -127,14 +130,16 @@ export function subsidyDiagnosis(state: WorldState, s: import('../types/simulati
 
 export function stepDecisions(state: WorldState, newDay: boolean): void {
   ensureGovernment(state)
+  ensureEarlyGame(state)
+  checkEarlyObjective(state)
   stepGovernmentSuccession(state, newDay) // sucessão diária do presidente
   if (newDay) {
     const grant = stepGovernmentBudget(state)
     if (grant > 0) {
       addDiaryEntry(state, {
         category: 'governo',
-        title: 'Dotação mensal da Junta',
-        text: `Entraram ${eur(grant)} de dotação base no orçamento da Junta de ${state.villageName} (saldo: ${eur(ensureGovernment(state).budget)}).`,
+        title: 'Dotação e subsídio legislativo da Junta',
+        text: `Entraram ${eur(grant)} no orçamento da Junta de ${state.villageName}: dotação mensal e subsídio legislativo do Governo (base + por habitante), registados em separado no livro de caixa (saldo: ${eur(ensureGovernment(state).budget)}).`,
         locationId: 'praca',
       })
     }
@@ -185,7 +190,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     }
     const requester = state.residents.find((r) => r.id === card.requesterId)
     if (requester) {
-      shiftMood(requester, -8)
+      shiftMood(requester, card.kind === 'evento_inicial' ? -2 : -8)
       addMemory(state, requester, { type: 'evento', summary: `O meu pedido à Junta («${card.title}») ficou sem resposta.`, importance: 6, valence: -5, locationId: 'praca' })
       postToWall(state, requester, `O meu pedido à Junta ficou sem resposta… «${card.title}» fica a aguardar na lista da Junta.`)
     }
@@ -228,7 +233,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   const fNeed = foundingNeed(state)
   const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId)
   if (!newDay && !fNeed) return
-  const cooldown = essential ? 24 : fNeed ? 24 * 2 : PROPOSAL_COOLDOWN_TICKS
+  // Arranque guiado (primeiros 14 dias): uma decisão por dia, para o
+  // jogador ter sempre algo a deliberar sem acelerar o relógio.
+  const cooldown = essential || isEarlyGame(state) ? 24 : fNeed ? 24 * 2 : PROPOSAL_COOLDOWN_TICKS
   if (state.clock.totalTicks - (state.lastDecisionTick ?? -9999) < cooldown) return
 
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
@@ -472,6 +479,12 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       }
     }
   }
+  // Arranque guiado: dia sem pedido de construção/serviço não é dia
+  // vazio — nasce um evento pequeno de escolha A/B.
+  if (!card && newDay && isEarlyGame(state)) {
+    const requester = pickOne(state, adults)
+    if (requester) card = nextEarlyChoiceCard(state, requester)
+  }
   if (card) presentProposal(state, card)
 }
 
@@ -521,7 +534,8 @@ export function representWaitingRequest(state: WorldState): boolean {
   for (const req of waiting) {
     const card = cardForGovernmentRequest(state, req)
     if (!card) continue
-    if (gov.budget < (card.budgetCost ?? 0)) continue // sem verba: fica na lista
+    // A/B pode responder-se pela opção barata mesmo sem verba para a outra.
+    if (gov.budget < Math.min(card.budgetCost ?? 0, card.rejectBudgetCost ?? card.budgetCost ?? 0)) continue
     presentProposal(state, card)
     return true
   }
@@ -557,6 +571,35 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
 
   if (approve && gov.budget < cost) {
     return { ok: false, message: `Orçamento insuficiente: a Junta tem ${eur(gov.budget)} e o pedido custa ${eur(cost)}. O pedido continua à espera.` }
+  }
+
+  // Evento inicial A/B: aprovar = opção A, recusar = opção B.
+  // Nenhuma é «recusa» — as duas deliberam, custam o seu preço e
+  // têm consequência real registada no diário e na lista da Junta.
+  if (card.kind === 'evento_inicial') {
+    const chosenCost = approve ? cost : (card.rejectBudgetCost ?? 0)
+    if (gov.budget < chosenCost) {
+      return { ok: false, message: `Orçamento insuficiente para a opção ${approve ? 'A' : 'B'}: a Junta tem ${eur(gov.budget)} e custa ${eur(chosenCost)}. Escolhe a outra opção.` }
+    }
+    state.pendingDecision = null
+    state.lastDecisionTick = state.clock.totalTicks
+    gov.budget = Math.round((gov.budget - chosenCost) * 100) / 100
+    if (chosenCost > 0) recordLedger(state, `${card.title} — opção ${approve ? 'A' : 'B'}`, -chosenCost)
+    recordGovernmentOutcome(state, `${card.title} (opção ${approve ? 'A' : 'B'})`, 'aprovada', chosenCost, card)
+    const result = applyEarlyChoice(state, card, approve)
+    if (requester) {
+      shiftMood(requester, 4)
+      addMemory(state, requester, { type: 'evento', summary: `A Junta escolheu a opção ${approve ? 'A' : 'B'} em «${card.title}».`, importance: 5, valence: 4, locationId: 'praca' })
+      postToWall(state, requester, `A Junta deliberou «${card.title}»: opção ${approve ? 'A' : 'B'}. ${result}`)
+    }
+    addDiaryEntry(state, {
+      category: 'governo',
+      title: `Arranque: ${card.title} — opção ${approve ? 'A' : 'B'}`,
+      text: `${result} Custo: ${eur(chosenCost)} do orçamento (saldo: ${eur(gov.budget)}).`,
+      residentIds: card.requesterId ? [card.requesterId] : [],
+      locationId: 'praca',
+    })
+    return { ok: true, message: result }
   }
 
   state.pendingDecision = null
@@ -677,5 +720,7 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     locationId: 'praca',
     isMilestone: true,
   })
+  // Terceiro serviço mínimo aprovado: objetivo e prémio legislativo já.
+  checkEarlyObjective(state)
   return { ok: true, message: msg }
 }

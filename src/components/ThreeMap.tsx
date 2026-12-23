@@ -16,6 +16,7 @@ import { biomeById } from '../engine/biomes'
 import { juntaPresidentIdOf } from '../engine/government'
 import { CanvasMap } from './CanvasMap'
 import { bubbleVisibilityForZoom, mapBubbles, type MapBubble } from '../world/renderer/bubbles'
+import { mapGrowth } from '../world/renderer/growth'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 
 interface Props {
@@ -1051,25 +1052,28 @@ function buildScene(
         const floor = new T.Mesh(new T.CircleGeometry(Math.max(loc.w, loc.h) * 0.62, 28), texMat('pedra', '#d8cdb6', 7, 7, 1))
         floor.rotation.x = -Math.PI / 2; floor.position.y = 0.03; floor.receiveShadow = true
         g.add(floor)
-        // fonte com água animada
+        // fonte: seca até a Junta aprovar a rede de água — depois corre
+        // (recompensa visível no mapa pelo objetivo dos 7 dias)
         const basin = new T.Mesh(new T.CylinderGeometry(1.5, 1.7, 0.55, 18), texMat('pedra', '#aab4bc', 6, 1))
         basin.position.y = 0.28; basin.castShadow = true; g.add(basin)
-        const fwater = new T.Mesh(new T.CircleGeometry(1.35, 18),
-          new T.MeshStandardMaterial({ map: tex('agua', 1, 1), roughness: 0.25, transparent: true, opacity: 0.92 }))
-        fwater.rotation.x = -Math.PI / 2; fwater.position.y = 0.52; g.add(fwater)
         const pillar = new T.Mesh(new T.CylinderGeometry(0.16, 0.24, 1.1, 10), texMat('pedra', '#98a3ab', 3, 1))
         pillar.position.y = 0.9; g.add(pillar)
-        fountainJet = new T.Mesh(new T.ConeGeometry(0.55, 1.15, 12, 1, true),
-          new T.MeshStandardMaterial({ color: '#bfe6f7', transparent: true, opacity: 0.55, roughness: 0.2, side: T.DoubleSide }))
-        fountainJet.position.y = 1.85
-        g.add(fountainJet)
-        const dropGeo = new T.BufferGeometry()
-        const dp = new Float32Array(90 * 3)
-        dropGeo.setAttribute('position', new T.BufferAttribute(dp, 3))
-        fountainDrops = new T.Points(dropGeo,
-          new T.PointsMaterial({ color: '#dff3fc', size: 0.13, transparent: true, opacity: 0.9 }))
-        fountainDrops.position.copy(g.position)
-        scene.add(fountainDrops)
+        if (mapGrowth(world).fountain) {
+          const fwater = new T.Mesh(new T.CircleGeometry(1.35, 18),
+            new T.MeshStandardMaterial({ map: tex('agua', 1, 1), roughness: 0.25, transparent: true, opacity: 0.92 }))
+          fwater.rotation.x = -Math.PI / 2; fwater.position.y = 0.52; g.add(fwater)
+          fountainJet = new T.Mesh(new T.ConeGeometry(0.55, 1.15, 12, 1, true),
+            new T.MeshStandardMaterial({ color: '#bfe6f7', transparent: true, opacity: 0.55, roughness: 0.2, side: T.DoubleSide }))
+          fountainJet.position.y = 1.85
+          g.add(fountainJet)
+          const dropGeo = new T.BufferGeometry()
+          const dp = new Float32Array(90 * 3)
+          dropGeo.setAttribute('position', new T.BufferAttribute(dp, 3))
+          fountainDrops = new T.Points(dropGeo,
+            new T.PointsMaterial({ color: '#dff3fc', size: 0.13, transparent: true, opacity: 0.9 }))
+          fountainDrops.position.copy(g.position)
+          scene.add(fountainDrops)
+        }
         // bancos + candeeiros
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2 + 0.4
@@ -2619,7 +2623,9 @@ function buildScene(
     sun.intensity = 0.12 + light * 1.7
     const sunA = Math.PI * (0.15 + (world.clock.sunProgress ?? 0.5) * 0.7)
     sun.position.set(Math.cos(sunA) * 60, 26 + light * 42, 34)
-    const nightGlow = clampN(1 - light * 1.6, 0, 1)
+    // Sem rede elétrica, noites às escuras: candeeiros e janelas só
+    // acendem depois de a Junta aprovar a luz (recompensa no mapa).
+    const nightGlow = clampN(1 - light * 1.6, 0, 1) * (mapGrowth(world).power ? 1 : 0)
     for (const m of windowMats) m.emissiveIntensity = nightGlow * 1.15
     for (const bulb of lampLights) {
       const m = bulb.material as THREE.MeshStandardMaterial

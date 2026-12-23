@@ -28,6 +28,7 @@ import { notificationPermission, readNotificationPrefs, specialEventsFrom, Speci
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
 import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from './engine/government'
+import { earlyObjectiveView } from './engine/earlyGame'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
@@ -907,15 +908,60 @@ export function App() {
         onOpenLanding={() => setShowLanding(true)}
       />
 
+      {(() => {
+        const objective = earlyObjectiveView(world)
+        if (!objective?.active) return null
+        const item = (done: boolean, label: string) => (
+          <span key={label} style={{ opacity: done ? 1 : 0.65 }}>{done ? '✅' : '⬜'} {label}</span>
+        )
+        return (
+          <section className="card" aria-label="Objetivo dos primeiros 7 dias" style={{ borderColor: 'var(--accent,#2f6f4e)', margin: '10px 0' }}>
+            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+              🎯 Arranque guiado · dia {objective.ageDays + 1}
+            </div>
+            <h2 className="panel-title">
+              {objective.completed
+                ? 'Serviços mínimos completos!'
+                : `Serviços mínimos em 7 dias (${objective.done}/${objective.total})`}
+            </h2>
+            <div
+              role="progressbar"
+              aria-valuenow={objective.done}
+              aria-valuemin={0}
+              aria-valuemax={objective.total}
+              aria-label="Progresso dos serviços mínimos"
+              style={{ height: 10, borderRadius: 5, background: 'var(--border,#e2e8f0)', overflow: 'hidden', margin: '6px 0' }}
+            >
+              <div style={{ height: '100%', width: `${(objective.done / objective.total) * 100}%`, background: 'var(--accent,#2f6f4e)', transition: 'width 0.4s' }} />
+            </div>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: '0.88rem' }}>
+              {item(objective.water, '💧 Água')}
+              {item(objective.power, '⚡ Luz')}
+              {item(objective.health, '✚ Saúde')}
+            </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '6px 0 0' }}>
+              {objective.completed
+                ? objective.bonusPaid && objective.onTime
+                  ? `Objetivo cumprido a tempo — prémio do subsídio legislativo de ${eur(objective.bonus)} já entrou na Junta.`
+                  : 'A aldeia já tem o essencial. Agora é crescer, um pedido por dia.'
+                : objective.daysLeft > 0
+                  ? `Faltam ${objective.daysLeft} dia(s) para o prémio de ${eur(objective.bonus)} do subsídio legislativo. ${objective.nextStep}`
+                  : `O prazo dos 7 dias passou, mas o objetivo continua: ${objective.nextStep}`}
+            </p>
+          </section>
+        )
+      })()}
+
       {world.pendingDecision && (
         <section className="card junta-request" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
           <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
           <h2 className="panel-title">{world.pendingDecision.title}</h2>
           <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>
-          {world.pendingDecision.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Se aprovares: {world.pendingDecision.consequence}</p>}
+          {world.pendingDecision.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>{world.pendingDecision.kind === 'evento_inicial' ? 'Opção A' : 'Se aprovares'}: {world.pendingDecision.consequence}</p>}
+          {world.pendingDecision.kind === 'evento_inicial' && world.pendingDecision.rejectConsequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Opção B: {world.pendingDecision.rejectConsequence}</p>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
             <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(world.pendingDecision.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−{eur(world.pendingDecision.budgetCost ?? 0)})</button>
-            <button type="button" className="btn" onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}</button>
+            <button type="button" className="btn" disabled={world.pendingDecision.kind === 'evento_inicial' && (world.government?.budget ?? 0)<(world.pendingDecision.rejectBudgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}{world.pendingDecision.kind === 'evento_inicial' ? ` (−${eur(world.pendingDecision.rejectBudgetCost ?? 0)})` : ''}</button>
           </div>
         </section>
       )}

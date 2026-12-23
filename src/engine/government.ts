@@ -21,6 +21,18 @@ const TAX_SERVICE_CAP = 90
 const TAX_RESIDENT_FLOOR = 350
 const TAX_SERVICE_FLOOR = 400
 export const BUDGET_CAP = 5000
+/** Subsídio do Governo (legislativo) para a Junta de Freguesia:
+ *  transferência de instalação na fundação (incluída no orçamento
+ *  inicial de 2.400€ das aldeias de colonos), transferência mensal
+ *  por habitante e prémio por cumprir o objetivo inicial em 7 dias.
+ *  Tudo registado no livro de caixa — nunca é dinheiro mágico. */
+export const LEGISLATIVE_SUBSIDY_FOUNDING_GRANT = 900
+export const LEGISLATIVE_SUBSIDY_MONTHLY_BASE = 100
+export const LEGISLATIVE_SUBSIDY_PER_RESIDENT = 2
+export const LEGISLATIVE_OBJECTIVE_BONUS = 300
+export function legislativeSubsidyMonthly(population: number): number {
+  return LEGISLATIVE_SUBSIDY_MONTHLY_BASE + Math.max(0, population) * LEGISLATIVE_SUBSIDY_PER_RESIDENT
+}
 const EXEMPT_SERVICE_TYPES = new Set(['escola', 'centro_saude', 'igreja', 'agua', 'luz'])
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -199,6 +211,14 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   gov.proposalCooldowns ??= {}
   gov.ledger ??= []
   gov.loans ??= []
+  // Subsídio legislativo: saves antigos não recebem instalação
+  // retroativa (o orçamento inicial já a incluía nas aldeias de
+  // colonos); a transferência mensal começa no mês seguinte.
+  gov.legislativeSubsidy ??= {
+    foundingGrant: state.villageProfile?.founding ? LEGISLATIVE_SUBSIDY_FOUNDING_GRANT : 0,
+    totalReceived: state.villageProfile?.founding ? LEGISLATIVE_SUBSIDY_FOUNDING_GRANT : 0,
+    lastMonthKey: `${state.clock.year}-${state.clock.month}`,
+  }
   gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`
   // Lista de pedidos: saves antigos reconstroem-na do histórico —
   // expirado sem resposta fica «a aguardar», nunca se perde.
@@ -223,7 +243,33 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   return state.government
 }
 
-/** Dotação mensal da Junta (impostos/feiras), com tecto para não acumular sem fim. */
+/** Entrada de subsídio legislativo: respeita o teto do orçamento,
+ *  regista no livro de caixa e acumula no total recebido. */
+export function payLegislativeSubsidy(state: WorldState, amount: number, label: string): number {
+  const gov = ensureGovernment(state)
+  const paid = round2(Math.min(amount, Math.max(0, BUDGET_CAP - gov.budget)))
+  if (paid <= 0) return 0
+  gov.budget = round2(gov.budget + paid)
+  gov.legislativeSubsidy!.totalReceived = round2(gov.legislativeSubsidy!.totalReceived + paid)
+  recordLedger(state, label, paid)
+  return paid
+}
+
+/** Instalação da fundação: os 900€ já estão dentro dos 2.400€ do
+ *  orçamento inicial — aqui só ficam registados no livro de caixa. */
+export function recordFoundingLegislativeSubsidy(state: WorldState): void {
+  const gov = ensureGovernment(state)
+  const label = 'Subsídio legislativo de instalação (fundação)'
+  if ((gov.ledger ?? []).some((l) => l.label === label)) return
+  gov.legislativeSubsidy!.foundingGrant = LEGISLATIVE_SUBSIDY_FOUNDING_GRANT
+  if (gov.legislativeSubsidy!.totalReceived < LEGISLATIVE_SUBSIDY_FOUNDING_GRANT) {
+    gov.legislativeSubsidy!.totalReceived = LEGISLATIVE_SUBSIDY_FOUNDING_GRANT
+  }
+  recordLedger(state, label, LEGISLATIVE_SUBSIDY_FOUNDING_GRANT)
+}
+
+/** Dotação mensal da Junta + subsídio legislativo do Governo,
+ *  com teto para não acumular sem fim. Devolve o total que entrou. */
 export function stepGovernmentBudget(state: WorldState): number {
   const gov = ensureGovernment(state)
   const key = `${state.clock.year}-${state.clock.month}`
@@ -234,7 +280,12 @@ export function stepGovernmentBudget(state: WorldState): number {
   const before = gov.budget
   gov.budget = Math.min(BUDGET_CAP, gov.budget + grant)
   recordLedger(state, 'Dotação mensal', gov.budget - before)
-  return gov.budget - before
+  // Subsídio legislativo mensal: base + por habitante, registado à parte.
+  gov.legislativeSubsidy!.lastMonthKey = key
+  payLegislativeSubsidy(
+    state, legislativeSubsidyMonthly(pop), 'Subsídio legislativo do Governo',
+  )
+  return round2(gov.budget - before)
 }
 
 /** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */

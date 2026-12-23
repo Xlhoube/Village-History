@@ -1,0 +1,328 @@
+// Arranque guiado da fundação: o início não pode ser só esperar.
+// Objetivo visível «serviços mínimos em 7 dias» (água, luz, saúde)
+// com barra de progresso, decisão da Junta todos os dias nos
+// primeiros 14 dias e eventos pequenos de escolha A/B quando não há
+// pedido de construção — cada escolha tem consequência real e fica
+// no diário. Cumprir o objetivo a tempo rende o prémio do subsídio
+// legislativo; a recompensa no mapa já existe (fonte corre com água,
+// candeeiros/janelas acendem com luz, posto de saúde nasce).
+import type { DecisionCard, Resident, WorldState } from '../types/simulation'
+import { addDiaryEntry } from './diary'
+import { foundingInfrastructure, isFoundingVillage } from './founding'
+import {
+  ensureGovernment, LEGISLATIVE_OBJECTIVE_BONUS, payLegislativeSubsidy,
+} from './government'
+import { shiftMood } from '../agents/personality'
+import { eur } from '../format'
+
+export const EARLY_OBJECTIVE_DAYS = 7
+export const EARLY_WINDOW_DAYS = 14
+
+export interface EarlyObjectiveView {
+  active: boolean
+  completed: boolean
+  onTime: boolean
+  done: number
+  total: 3
+  water: boolean
+  power: boolean
+  health: boolean
+  missing: string[]
+  daysLeft: number
+  ageDays: number
+  bonus: number
+  bonusPaid: boolean
+  nextStep: string
+}
+
+/** Inicializa (ou migra) o arranque guiado. Aldeias de colonos
+ *  antigas, ainda sem serviços mínimos, ganham o objetivo a partir
+ *  da atualização — sem prémio retroativo se já estiver completo. */
+export function ensureEarlyGame(state: WorldState): void {
+  const founding = state.villageProfile?.founding
+  if (!founding) return
+  if (founding.startedTick === undefined) {
+    founding.startedTick = state.clock.totalTicks
+    founding.objectiveDeadlineTick = state.clock.totalTicks + EARLY_OBJECTIVE_DAYS * 24
+    founding.earlyChoiceIndex ??= 0
+    const infra = foundingInfrastructure(state)
+    if (!infra.missing.length) {
+      founding.objectiveCompletedTick = state.clock.totalTicks
+      founding.objectiveBonusPaid = true // já estava feito: sem prémio retroativo
+    }
+  }
+  founding.objectiveDeadlineTick ??= founding.startedTick + EARLY_OBJECTIVE_DAYS * 24
+  founding.earlyChoiceIndex ??= 0
+}
+
+export function earlyAgeDays(state: WorldState): number {
+  const founding = state.villageProfile?.founding
+  if (!founding) return Infinity
+  ensureEarlyGame(state)
+  return Math.max(0, Math.floor((state.clock.totalTicks - (founding.startedTick ?? state.clock.totalTicks)) / 24))
+}
+
+/** Janela do arranque guiado: primeiros 14 dias da fundação. */
+export function isEarlyGame(state: WorldState): boolean {
+  return isFoundingVillage(state) && earlyAgeDays(state) < EARLY_WINDOW_DAYS
+}
+
+export function earlyObjectiveView(state: WorldState): EarlyObjectiveView | null {
+  if (!isFoundingVillage(state)) return null
+  ensureEarlyGame(state)
+  const founding = state.villageProfile!.founding!
+  const infra = foundingInfrastructure(state)
+  const done = [infra.water, infra.power, infra.health].filter(Boolean).length
+  const completed = done === 3
+  const deadline = founding.objectiveDeadlineTick ?? state.clock.totalTicks
+  const daysLeft = Math.ceil((deadline - state.clock.totalTicks) / 24)
+  const ageDays = earlyAgeDays(state)
+  const nextMissing = !infra.water ? 'Rede de Água' : !infra.power ? 'Rede de Eletricidade' : !infra.health ? 'Posto de Saúde' : null
+  return {
+    // Cartão visível durante a janela inicial, ou enquanto o objetivo
+    // estiver por cumprir (mesmo atrasado, continua a prender).
+    active: ageDays < EARLY_WINDOW_DAYS || !completed,
+    completed,
+    onTime: completed && (founding.objectiveCompletedTick ?? state.clock.totalTicks) <= deadline,
+    done, total: 3,
+    water: infra.water, power: infra.power, health: infra.health,
+    missing: infra.missing,
+    daysLeft, ageDays,
+    bonus: LEGISLATIVE_OBJECTIVE_BONUS,
+    bonusPaid: Boolean(founding.objectiveBonusPaid),
+    nextStep: completed
+      ? 'Serviços mínimos completos — agora mercado, padaria e casas novas, um pedido por dia.'
+      : state.pendingDecision
+        ? `Decide o pedido à Junta: «${state.pendingDecision.title}».`
+        : `Próximo passo: aprovar ${nextMissing} quando o pedido chegar à Junta (um por dia).`,
+  }
+}
+
+/** Verifica a conclusão do objetivo; paga o prémio legislativo uma
+ *  única vez, só se os três serviços nascerem dentro dos 7 dias. */
+export function checkEarlyObjective(state: WorldState): boolean {
+  if (!isFoundingVillage(state)) return false
+  ensureEarlyGame(state)
+  const founding = state.villageProfile!.founding!
+  if (founding.objectiveCompletedTick !== undefined) return false
+  const infra = foundingInfrastructure(state)
+  if (infra.missing.length) return false
+  founding.objectiveCompletedTick = state.clock.totalTicks
+  const onTime = state.clock.totalTicks <= (founding.objectiveDeadlineTick ?? Infinity)
+  let bonusText = ''
+  if (onTime && !founding.objectiveBonusPaid) {
+    founding.objectiveBonusPaid = true
+    const paid = payLegislativeSubsidy(
+      state, LEGISLATIVE_OBJECTIVE_BONUS,
+      'Subsídio legislativo — prémio serviços mínimos em 7 dias',
+    )
+    ensureGovernment(state).legislativeSubsidy!.objectiveBonus = paid
+    bonusText = paid > 0
+      ? ` O Governo pagou o prémio do subsídio legislativo: +${eur(paid)} no orçamento da Junta.`
+      : ''
+  }
+  for (const r of state.residents) if (r.alive && !r.emigrated) shiftMood(r, 6)
+  addDiaryEntry(state, {
+    category: 'governo',
+    title: onTime ? '🎯 Objetivo cumprido: serviços mínimos em 7 dias' : 'Serviços mínimos completos',
+    text: `Água a correr na fonte, luz nos candeeiros e posto de saúde aberto em ${state.villageName}.${bonusText} A aldeia já tem o essencial — agora é crescer.`,
+    locationId: 'praca',
+    isMilestone: true,
+  })
+  return true
+}
+
+interface EarlyChoiceDef {
+  id: string
+  title: string
+  body: (village: string) => string
+  optionA: string
+  optionB: string
+  costA: number
+  costB: number
+  consequenceA: string
+  consequenceB: string
+  apply: (state: WorldState, choseA: boolean) => string
+}
+
+const living = (state: WorldState) => state.residents.filter((r) => r.alive && !r.emigrated)
+const clampNeed = (r: Resident, key: keyof Resident['needs'], delta: number) => {
+  r.needs[key] = Math.max(0, Math.min(100, r.needs[key] + delta))
+}
+const allMood = (state: WorldState, delta: number) => {
+  for (const r of living(state)) shiftMood(r, delta)
+}
+
+export const EARLY_CHOICES: EarlyChoiceDef[] = [
+  {
+    id: 'inspecao_tecnica',
+    title: 'Visita do técnico da câmara',
+    body: (v) => `Um técnico da câmara pode inspecionar o terreno e as ligações futuras de ${v}, ou os colonos tratam disso em mutirão.`,
+    optionA: 'A — Pagar a inspeção', optionB: 'B — Mutirão dos colonos',
+    costA: 60, costB: 0,
+    consequenceA: 'Relatório técnico na mão: ânimo e propósito sobem, e o próximo serviço nasce sem surpresas.',
+    consequenceB: 'Grátis e com espírito de equipa, mas cansa: energia desce um pouco.',
+    apply: (state, a) => {
+      if (a) { allMood(state, 4); for (const r of living(state)) clampNeed(r, 'proposito', 5); return 'A inspeção correu bem e o relatório ficou na Junta.' }
+      allMood(state, 2); for (const r of living(state)) clampNeed(r, 'energia', -4)
+      return 'Os colonos fizeram a inspeção em mutirão, entre risos e cansaço.'
+    },
+  },
+  {
+    id: 'horta_comunitaria',
+    title: 'Horta comunitária na praça',
+    body: (v) => `Há um talhão livre junto à praça de ${v}. Comprar sementes e ferramentas, ou cada família cultiva o seu quintal?`,
+    optionA: 'A — Semear a horta comum', optionB: 'B — Cada um no seu quintal',
+    costA: 50, costB: 0,
+    consequenceA: 'Comida fresca para todos: a fome alivia e a praça ganha vida.',
+    consequenceB: 'Sem custo; cada casa desenrasca-se, com menos partilha.',
+    apply: (state, a) => {
+      for (const r of living(state)) clampNeed(r, 'fome', a ? 8 : 3)
+      allMood(state, a ? 4 : 1)
+      return a ? 'A horta comunitária nasceu junto à praça.' : 'Cada família tratou do seu quintal.'
+    },
+  },
+  {
+    id: 'caminho_terra',
+    title: 'Caminho de terra esburacado',
+    body: (v) => `O caminho de entrada de ${v} está esburacado e atrasa quem chega. Reparar já ou abrir um desvio provisório?`,
+    optionA: 'A — Reparar o caminho', optionB: 'B — Desvio provisório',
+    costA: 90, costB: 0,
+    consequenceA: 'Entrada digna para colonos e visitantes; ânimo sobe.',
+    consequenceB: 'Grátis, mas o desvio cansa e a aldeia resmunga.',
+    apply: (state, a) => {
+      if (a) { allMood(state, 4); return 'O caminho de entrada foi reparado e alisado.' }
+      allMood(state, -1); for (const r of living(state)) clampNeed(r, 'energia', -3)
+      return 'Abriu-se um desvio provisório, aos solavancos.'
+    },
+  },
+  {
+    id: 'acolher_colonos',
+    title: 'Mais uma família quer vir',
+    body: (v) => `Uma família de fora ouviu falar de ${v} e quer juntar-se aos colonos. Apoiar a chegada ou esperar por mais casas?`,
+    optionA: 'A — Apoiar a chegada', optionB: 'B — Esperar por casas',
+    costA: 70, costB: 0,
+    consequenceA: 'A próxima família chega já amanhã, se houver casa com lugar.',
+    consequenceB: 'Sem custo; a família espera e a aldeia cresce ao ritmo das casas.',
+    apply: (state, a) => {
+      const founding = state.villageProfile?.founding
+      if (a && founding) {
+        founding.nextArrivalTick = Math.min(founding.nextArrivalTick, state.clock.totalTicks + 24)
+        allMood(state, 3)
+        return 'A Junta apoiou a chegada: a família vem a caminho.'
+      }
+      allMood(state, -1)
+      return 'A família ficou a aguardar que haja mais casas.'
+    },
+  },
+  {
+    id: 'festa_praca',
+    title: 'Primeira festa na praça',
+    body: (v) => `Os colonos querem marcar o arranque de ${v} com uma festa na praça. Apoio da Junta ou serão simples, cada um traz o seu?`,
+    optionA: 'A — Festa apoiada pela Junta', optionB: 'B — Serão simples',
+    costA: 100, costB: 0,
+    consequenceA: 'Música, bancas e ânimo em alta para toda a aldeia.',
+    consequenceB: 'Convívio na mesma, sem gastar orçamento.',
+    apply: (state, a) => {
+      allMood(state, a ? 8 : 4)
+      for (const r of living(state)) clampNeed(r, 'socializacao', a ? 8 : 5)
+      return a ? 'A praça encheu-se para a primeira festa da aldeia.' : 'Houve serão na praça, cada um com o seu farnel.'
+    },
+  },
+  {
+    id: 'biblioteca_movel',
+    title: 'Biblioteca móvel à porta',
+    body: (v) => `A biblioteca móvel do concelho pode passar por ${v} esta semana, mediante uma comparticipação. Ou contam-se histórias na praça?`,
+    optionA: 'A — Trazer a biblioteca móvel', optionB: 'B — Histórias na praça',
+    costA: 40, costB: 0,
+    consequenceA: 'Livros novos e propósito renovado, sobretudo para os mais novos.',
+    consequenceB: 'Grátis: os mais velhos contam como era dantes.',
+    apply: (state, a) => {
+      for (const r of living(state)) clampNeed(r, 'proposito', a ? 6 : 3)
+      allMood(state, a ? 4 : 2)
+      return a ? 'A biblioteca móvel estacionou na praça e houve fila.' : 'A noite foi de histórias contadas na praça.'
+    },
+  },
+  {
+    id: 'banca_semanal',
+    title: 'Banca semanal de um feirante',
+    body: (v) => `Um feirante quer montar banca semanal em ${v} enquanto não há mercado. Licenciar com apoio ou deixar as trocas entre vizinhos?`,
+    optionA: 'A — Licenciar a banca', optionB: 'B — Trocas entre vizinhos',
+    costA: 60, costB: 0,
+    consequenceA: 'Mantimentos sem sair da aldeia e algum dinheiro a circular.',
+    consequenceB: 'Sem custo; trocas informais entre casas.',
+    apply: (state, a) => {
+      for (const r of living(state)) {
+        if (r.age >= 18) r.money = Math.round((r.money + (a ? 10 : 4)) * 100) / 100
+        clampNeed(r, 'fome', a ? 4 : 2)
+      }
+      allMood(state, a ? 3 : 1)
+      return a ? 'A banca semanal do feirante abriu na praça.' : 'As trocas entre vizinhos trataram do essencial.'
+    },
+  },
+  {
+    id: 'mutirao_limpeza',
+    title: 'Mutirão de limpeza e flores',
+    body: (v) => `A praça de ${v} pede uma limpeza e canteiros novos. Comprar plantas e material, ou só limpar com o que há?`,
+    optionA: 'A — Canteiros novos', optionB: 'B — Só limpar',
+    costA: 45, costB: 0,
+    consequenceA: 'Praça florida: a aldeia parece logo outra.',
+    consequenceB: 'Grátis e arrumado, sem flores novas.',
+    apply: (state, a) => {
+      allMood(state, a ? 5 : 2)
+      for (const r of living(state)) clampNeed(r, 'proposito', a ? 4 : 2)
+      return a ? 'A praça ganhou canteiros floridos e bancos limpos.' : 'A praça ficou limpa e arrumada.'
+    },
+  },
+]
+
+/** Próximo evento A/B do arranque, ou null fora da janela/sem eventos. */
+export function nextEarlyChoiceCard(state: WorldState, requester: Resident): DecisionCard | null {
+  if (!isEarlyGame(state)) return null
+  const founding = state.villageProfile!.founding!
+  const idx = founding.earlyChoiceIndex ?? 0
+  const def = EARLY_CHOICES[idx]
+  if (!def) return null
+  // Um evento A/B a aguardar não se duplica com outro igual.
+  const gov = ensureGovernment(state)
+  if ((gov.requests ?? []).some((r) => r.kind === 'evento_inicial'
+    && (r.status === 'aguardar' || r.status === 'por_aprovar'))) return null
+  founding.lastEarlyChoiceTick = state.clock.totalTicks
+  return {
+    id: `early_${def.id}_${state.clock.totalTicks}`,
+    tick: state.clock.totalTicks,
+    expiresTick: state.clock.totalTicks + 24 * 2,
+    kind: 'evento_inicial',
+    earlyEventId: def.id,
+    targetId: requester.id,
+    requesterId: requester.id,
+    requesterName: requester.name,
+    budgetCost: def.costA,
+    rejectBudgetCost: def.costB,
+    cost: 1,
+    title: def.title,
+    body: `${def.body(state.villageName)} Escolhe A ou B — as duas opções são válidas, com consequências diferentes.`,
+    approveLabel: def.optionA,
+    rejectLabel: def.optionB,
+    consequence: def.consequenceA,
+    rejectConsequence: def.consequenceB,
+    facts: [
+      `Opção A custa ${eur(def.costA)} do orçamento da Junta (saldo: ${eur(gov.budget)}).`,
+      `Opção B custa ${eur(def.costB)}.`,
+      `Arranque guiado: dia ${earlyAgeDays(state) + 1} de ${EARLY_WINDOW_DAYS} — uma decisão por dia.`,
+    ],
+  }
+}
+
+/** Aplica a escolha A/B e avança para o próximo evento. Devolve a
+ *  frase do resultado para o diário/mensagem. */
+export function applyEarlyChoice(state: WorldState, card: DecisionCard, choseA: boolean): string {
+  const def = EARLY_CHOICES.find((d) => d.id === card.earlyEventId)
+  const founding = state.villageProfile?.founding
+  if (founding && def) {
+    const idx = EARLY_CHOICES.indexOf(def)
+    founding.earlyChoiceIndex = Math.max(founding.earlyChoiceIndex ?? 0, idx + 1)
+  }
+  if (!def) return 'A Junta deliberou o assunto do arranque.'
+  return def.apply(state, choseA)
+}

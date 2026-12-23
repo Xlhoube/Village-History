@@ -587,11 +587,13 @@ export interface Visitor {
 
 /** Legado da Mão do Destino: pontos antigos convertem em orçamento da Junta */
 export interface WallPost { id:string; tick:number; residentId:string; residentName:string; text:string; mood:number; likes:number; comments:{residentName:string;text:string}[] }
-export type ProposalKind = 'nova_casa'|'apartamentos'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'|'compra_servico'
+export type ProposalKind = 'nova_casa'|'apartamentos'|'novo_servico'|'obras'|'subsidio_servico'|'ajuda_residente'|'festa'|'alojamento'|'compra_servico'|'evento_inicial'
 /** Consulta pública antes da deliberação (apoio/oposição com razões). */
 export interface PublicOpinion { support:number; oppose:number; undecided:number; supportPct:number; reasons:{residentName:string;stance:'apoia'|'opoe-se';text:string}[] }
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
-export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion }
+export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion;
+  /** Evento inicial A/B: aprovar = opção A, recusar = opção B (ambas válidas). */
+  earlyEventId?:string; rejectBudgetCost?:number }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
 export type GovernmentRequestStatus = 'por_aprovar'|'aprovado'|'aguardar'|'recusado'
@@ -615,6 +617,10 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   requests?: GovernmentRequest[];
   /** Empréstimos da Junta a negócios (reembolso mensal; essenciais são a fundo perdido). */
   loans?: JuntaLoan[];
+  /** Subsídio do Governo (legislativo) para a Junta: instalação na
+   *  fundação + transferência mensal + prémio do objetivo inicial.
+   *  Cada entrada fica também no livro de caixa. */
+  legislativeSubsidy?: { foundingGrant:number; totalReceived:number; lastMonthKey?:string; objectiveBonus?:number };
 }
 /** Empréstimo da Junta a um negócio: sem juros, prestação mensal da caixa. */
 export interface JuntaLoan { id:string; serviceId:string; serviceName:string; borrowerName:string; principal:number; outstanding:number; monthlyPayment:number; startTick:number; lastPaymentMonthKey:string; missedPayments:number; status:'ativo'|'liquidado'|'incumprimento' }
@@ -682,8 +688,18 @@ export interface VillageProfile {
   layoutFingerprint?: string
   /** Gentílico dos habitantes, no plural (ex.: valadarenses). */
   demonym?: string
-  /** Fundação por colonos: chegadas programadas (só aldeias novas). */
-  founding?: { nextArrivalTick: number; arrivals: number; earlyEvents?: number }
+  /** Fundação por colonos: chegadas programadas (só aldeias novas).
+   *  Arranque guiado: objetivo «serviços mínimos em 7 dias» e eventos
+   *  de escolha A/B nos primeiros 14 dias. */
+  founding?: {
+    nextArrivalTick: number; arrivals: number; earlyEvents?: number
+    startedTick?: number
+    objectiveDeadlineTick?: number
+    objectiveCompletedTick?: number
+    objectiveBonusPaid?: boolean
+    earlyChoiceIndex?: number
+    lastEarlyChoiceTick?: number
+  }
 }
 
 export interface ResidentSetupOverride {

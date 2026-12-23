@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
+import { ensureGovernment, estimateLocalTaxes, juntaPresident, legislativeSubsidyMonthly, presidentLabelOf, serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
@@ -156,21 +156,23 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
                     aria-label={`Aprovar pedido: ${r.title}`}
                     onClick={() => onResolve(true, r.id)}
                   >
-                    Aprovar{r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
+                    {r.kind === 'evento_inicial' && r.card ? r.card.approveLabel : 'Aprovar'}{r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
                   </button>
                   <button
                     type="button"
                     className="btn"
-                    disabled={blockedByOther}
+                    disabled={blockedByOther || (r.kind === 'evento_inicial' && gov.budget < (r.card?.rejectBudgetCost ?? 0))}
                     aria-label={`Recusar pedido: ${r.title}`}
                     onClick={() => onResolve(false, r.id)}
                   >
-                    Recusar
+                    {r.kind === 'evento_inicial' && r.card
+                      ? `${r.card.rejectLabel} (−${eur(r.card.rejectBudgetCost ?? 0)})`
+                      : 'Recusar'}
                   </button>
                   {blockedByOther ? (
                     <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Responde primeiro ao pedido atual, abaixo.</span>
                   ) : noBudget ? (
-                    <span style={{ fontSize: '0.76rem', color: 'var(--terracota)' }}>Saldo insuficiente para aprovar agora — podes recusar ou esperar.</span>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--terracota)' }}>Saldo insuficiente para {r.kind === 'evento_inicial' ? 'a opção A' : 'aprovar'} agora — podes {r.kind === 'evento_inicial' ? 'escolher a opção B' : 'recusar'} ou esperar.</span>
                   ) : null}
                 </div>
               )}
@@ -190,9 +192,20 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             <span style={{ color: '#c53030' }}>▼ Saídas {eur(saidas)}</span>
           </span>
         </div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+          🏛️ Subsídio legislativo do Governo: {eur(legislativeSubsidyMonthly(world.residents.filter((r) => r.alive && !r.emigrated).length))}/mês
+          {' '}(base + por habitante)
+          {(gov.legislativeSubsidy?.foundingGrant ?? 0) > 0
+            ? ` · instalação da fundação: ${eur(gov.legislativeSubsidy!.foundingGrant)}`
+            : ''}
+          {' '}· total recebido: {eur(gov.legislativeSubsidy?.totalReceived ?? 0)}
+          {(gov.legislativeSubsidy?.objectiveBonus ?? 0) > 0
+            ? ` (inclui prémio do objetivo inicial: ${eur(gov.legislativeSubsidy!.objectiveBonus!)})`
+            : ''}
+        </div>
         {ledger.length === 0 ? (
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Ainda sem movimentos. A dotação e o imposto entram todos os meses; os pedidos aprovados saem daqui.
+            Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os meses; os pedidos aprovados saem daqui.
           </div>
         ) : (
           <div>
@@ -259,7 +272,9 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           <div>
             <strong>🏛️ {card.title}</strong>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Pedido de {card.requesterName ?? 'um habitante'} · Custo: {eur(card.budgetCost ?? 0)} · Prazo: {daysLeft} dia(s)
+              Pedido de {card.requesterName ?? 'um habitante'} · {card.kind === 'evento_inicial'
+                ? `Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)}`
+                : `Custo: ${eur(card.budgetCost ?? 0)}`} · Prazo: {daysLeft} dia(s)
             </div>
             <p style={{ fontSize: '0.84rem', margin: '6px 0' }}>{card.body}</p>
             {card.facts && card.facts.length > 0 && (
@@ -292,8 +307,13 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             >
               {card.approveLabel}{(card.budgetCost ?? 0) > 0 ? ` (−${eur(card.budgetCost ?? 0)})` : ''}
             </button>
-            <button type="button" className="btn" onClick={() => { onResolve(false); onClose() }}>
-              {card.rejectLabel}
+            <button
+              type="button"
+              className="btn"
+              disabled={card.kind === 'evento_inicial' && gov.budget < (card.rejectBudgetCost ?? 0)}
+              onClick={() => { onResolve(false); onClose() }}
+            >
+              {card.rejectLabel}{card.kind === 'evento_inicial' ? ` (−${eur(card.rejectBudgetCost ?? 0)})` : ''}
             </button>
           </div>
         </div>
