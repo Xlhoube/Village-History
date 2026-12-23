@@ -452,11 +452,25 @@ export interface PublicServicesReport {
 /** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
  *  para o apuramento do lucro no fecho do mês. */
 export function recordUtilityExpense(state: WorldState, service: Service, amount: number): void {
-  if ((service.type !== 'agua' && service.type !== 'luz') || amount <= 0) return
+  const isUtility = service.type === 'agua' || service.type === 'luz'
+  const isPublic = service.id in PUBLIC_MONTHLY_FUNDING
+  if ((!isUtility && !isPublic) || amount <= 0) return
   const gov = ensureGovernment(state)
   const key = gov.lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`
   service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
+  // Saúde/educação não têm fecho de ciclo: mês novo, conta corrente nova.
+  if (isPublic && service.utilityAccounts.monthKey !== key) {
+    service.utilityAccounts = { monthKey: key, revenue: 0, expenses: 0 }
+  }
   service.utilityAccounts.expenses = round2(service.utilityAccounts.expenses + amount)
+}
+
+/** Conta corrente do mês de um serviço essencial (água/luz/saúde/educação):
+ *  entradas, despesas e resultado — é o que os cartões mostram. */
+export function serviceMonthlyAccount(service: Service): { revenue: number; expenses: number; result: number } {
+  const revenue = service.utilityAccounts?.revenue ?? 0
+  const expenses = service.utilityAccounts?.expenses ?? 0
+  return { revenue, expenses, result: round2(revenue - expenses) }
 }
 
 /** Fecha o ciclo mensal anterior de uma rede: apura o lucro e transfere
@@ -530,6 +544,11 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
     gov.budget = round2(gov.budget - paid)
     service.cash = round2(service.cash + paid)
     recordLedger(state, label, -paid)
+    // Entrada na conta corrente do serviço (despesas vão-se registando).
+    if (!service.utilityAccounts || service.utilityAccounts.monthKey !== key) {
+      service.utilityAccounts = { monthKey: key, revenue: 0, expenses: 0 }
+    }
+    service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + paid)
     if (service.id === 'srv_saude') report.healthFunded = paid
     else report.educationFunded = paid
   }
@@ -547,10 +566,13 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
   report.households = payerByHome.size
   report.buildings = state.services.filter((x) => !x.permanentlyClosed).length
 
-  for (const service of state.services) {
-    const tariff = UTILITY_MONTHLY_TARIFF[service.type]
-    if (!tariff || service.permanentlyClosed) continue
-    if (service.utilityBilledMonthKey === key) continue
+  // Redes a faturar este mês. Fecha-se primeiro o ciclo anterior das
+  // duas (lucro e parte da Junta) e só depois se fatura: a fatura
+  // cruzada (água paga luz, luz paga água) é despesa do mês novo e
+  // não pode cair no ciclo que está a fechar.
+  const dueUtilities = state.services.filter((service) => {
+    if (!UTILITY_MONTHLY_TARIFF[service.type] || service.permanentlyClosed) return false
+    if (service.utilityBilledMonthKey === key) return false
     // Save antigo já faturado este mês (receita registada): não duplicar.
     // Sem receita registada, fatura já — é o caso da rede que abriu a
     // meio do mês e ainda não tinha visto um euro entrar.
@@ -558,15 +580,20 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
       && service.utilityAccounts?.monthKey === key
       && service.utilityAccounts.revenue > 0) {
       service.utilityBilledMonthKey = key
-      continue
+      return false
     }
-    service.utilityBilledMonthKey = key
-    didSomething = true
-    // Fecho do ciclo anterior: lucro da rede e parte da Junta, antes
-    // de faturar o novo mês (a receita nova abre o ciclo seguinte).
+    return true
+  })
+  for (const service of dueUtilities) {
     const settled = settleUtilityProfitShare(state, service, key)
     if (service.type === 'agua') { report.waterProfit = settled.profit; report.waterProfitShare = settled.share }
     else { report.powerProfit = settled.profit; report.powerProfitShare = settled.share }
+  }
+
+  for (const service of dueUtilities) {
+    const tariff = UTILITY_MONTHLY_TARIFF[service.type]
+    service.utilityBilledMonthKey = key
+    didSomething = true
 
     service.serviceFee = tariff
     let billed = 0
@@ -586,6 +613,7 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
       if (paid <= 0) continue
       building.cash = round2(building.cash - paid)
       building.dailyExpenses = round2(building.dailyExpenses + paid)
+      recordUtilityExpense(state, building, paid)
       billed = round2(billed + paid)
       fromBuildings = round2(fromBuildings + paid)
       connectionsPaid += 1

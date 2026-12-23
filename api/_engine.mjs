@@ -608,9 +608,16 @@ var UTILITY_PROFIT_SHARE_RATE = .25;
 /** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
 *  para o apuramento do lucro no fecho do mês. */
 function recordUtilityExpense(state, service, amount) {
-	if (service.type !== "agua" && service.type !== "luz" || amount <= 0) return;
+	const isUtility = service.type === "agua" || service.type === "luz";
+	const isPublic = service.id in PUBLIC_MONTHLY_FUNDING;
+	if (!isUtility && !isPublic || amount <= 0) return;
 	const key = ensureGovernment(state).lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`;
 	service.utilityAccounts ??= {
+		monthKey: key,
+		revenue: 0,
+		expenses: 0
+	};
+	if (isPublic && service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
 		monthKey: key,
 		revenue: 0,
 		expenses: 0
@@ -689,6 +696,12 @@ function stepPublicServicesEconomy(state) {
 		gov.budget = round2$1(gov.budget - paid);
 		service.cash = round2$1(service.cash + paid);
 		recordLedger(state, label, -paid);
+		if (!service.utilityAccounts || service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
+			monthKey: key,
+			revenue: 0,
+			expenses: 0
+		};
+		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + paid);
 		if (service.id === "srv_saude") report.healthFunded = paid;
 		else report.educationFunded = paid;
 	}
@@ -700,16 +713,16 @@ function stepPublicServicesEconomy(state) {
 	}
 	report.households = payerByHome.size;
 	report.buildings = state.services.filter((x) => !x.permanentlyClosed).length;
-	for (const service of state.services) {
-		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
-		if (!tariff || service.permanentlyClosed) continue;
-		if (service.utilityBilledMonthKey === key) continue;
+	const dueUtilities = state.services.filter((service) => {
+		if (!UTILITY_MONTHLY_TARIFF[service.type] || service.permanentlyClosed) return false;
+		if (service.utilityBilledMonthKey === key) return false;
 		if (!service.utilityBilledMonthKey && service.utilityAccounts?.monthKey === key && service.utilityAccounts.revenue > 0) {
 			service.utilityBilledMonthKey = key;
-			continue;
+			return false;
 		}
-		service.utilityBilledMonthKey = key;
-		didSomething = true;
+		return true;
+	});
+	for (const service of dueUtilities) {
 		const settled = settleUtilityProfitShare(state, service, key);
 		if (service.type === "agua") {
 			report.waterProfit = settled.profit;
@@ -718,6 +731,11 @@ function stepPublicServicesEconomy(state) {
 			report.powerProfit = settled.profit;
 			report.powerProfitShare = settled.share;
 		}
+	}
+	for (const service of dueUtilities) {
+		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
+		service.utilityBilledMonthKey = key;
+		didSomething = true;
 		service.serviceFee = tariff;
 		let billed = 0;
 		let fromBuildings = 0;
@@ -736,6 +754,7 @@ function stepPublicServicesEconomy(state) {
 			if (paid <= 0) continue;
 			building.cash = round2$1(building.cash - paid);
 			building.dailyExpenses = round2$1(building.dailyExpenses + paid);
+			recordUtilityExpense(state, building, paid);
 			billed = round2$1(billed + paid);
 			fromBuildings = round2$1(fromBuildings + paid);
 			connectionsPaid += 1;
@@ -7179,6 +7198,7 @@ function stepEconomy(state, newDay) {
 			saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
 			saude.cash -= 40;
 			saude.dailyExpenses += 40;
+			recordUtilityExpense(state, saude, 40);
 		}
 		const igreja = byId.get("srv_igreja");
 		if (igreja && clock.weekday === 0) igreja.cash += 65;

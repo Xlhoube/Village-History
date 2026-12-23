@@ -290,6 +290,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity)
       saude.cash -= 40
       saude.dailyExpenses += 40
+      recordUtilityExpense(state, saude, 40)
     }
     const igreja = byId.get('srv_igreja')
     if (igreja && clock.weekday === 0) igreja.cash += 65 // donativos de domingo

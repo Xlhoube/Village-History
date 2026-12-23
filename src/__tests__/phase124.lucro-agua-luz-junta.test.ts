@@ -47,8 +47,10 @@ describe('parte da Junta no lucro da água e da luz', () => {
     // Mês 2: fecha o ciclo anterior e fatura o novo mês.
     s.clock.month += 1
     const second = stepPublicServicesEconomy(s)!
-    const waterProfit = first.waterBilled - 10
-    const powerProfit = first.powerBilled - 16
+    // Despesas do ciclo: exploração + fatura cruzada do edifício
+    // (água paga luz, luz paga água) — tudo na conta corrente.
+    const waterProfit = first.waterBilled - 10 - UTILITY_BUILDING_TARIFF.luz
+    const powerProfit = first.powerBilled - 16 - UTILITY_BUILDING_TARIFF.agua
     expect(second.waterProfit).toBe(waterProfit)
     expect(second.powerProfit).toBe(powerProfit)
     expect(second.waterProfitShare).toBe(Math.round(waterProfit * UTILITY_PROFIT_SHARE_RATE * 100) / 100)
@@ -63,9 +65,10 @@ describe('parte da Junta no lucro da água e da luz', () => {
     expect(labels).toContain('Parte da Junta no lucro da luz (25%)')
     const entries = (gov.ledger ?? []).filter((l) => l.label.startsWith('Parte da Junta'))
     expect(entries.every((l) => l.amount > 0)).toBe(true)
-    // Novo ciclo aberto com a receita nova, sem despesas ainda.
+    // Novo ciclo aberto com a receita nova; a fatura de luz do edifício
+    // já é despesa deste ciclo.
     expect(agua.utilityAccounts?.revenue).toBe(second.waterBilled)
-    expect(agua.utilityAccounts?.expenses).toBe(0)
+    expect(agua.utilityAccounts?.expenses).toBe(UTILITY_BUILDING_TARIFF.luz)
     expect(agua.utilityAccounts?.lastProfit).toBe(waterProfit)
     expect(agua.utilityAccounts?.lastShare).toBe(second.waterProfitShare)
   })
@@ -88,14 +91,15 @@ describe('parte da Junta no lucro da água e da luz', () => {
     const { s } = villageWithUtilities()
     const agua = s.services.find((x) => x.id === 'srv_agua')!
     stepPublicServicesEconomy(s)
-    expect(agua.utilityAccounts?.expenses).toBe(0)
+    // Já tem a fatura de luz do seu edifício como despesa do mês.
+    expect(agua.utilityAccounts?.expenses).toBe(UTILITY_BUILDING_TARIFF.luz)
     stepEconomy(s, true)
-    expect(agua.utilityAccounts?.expenses).toBeGreaterThan(0)
+    expect(agua.utilityAccounts?.expenses).toBeGreaterThan(UTILITY_BUILDING_TARIFF.luz)
   })
 
   it('Governo explica a percentagem do lucro', () => {
     const src = readFileSync('src/components/GovernmentModal.tsx', 'utf8')
-    expect(src).toContain('do lucro mensal de cada uma')
+    expect(src).toContain('do lucro mensal reverte para a Junta')
     expect(src).toContain('reverte para a Junta')
   })
 })

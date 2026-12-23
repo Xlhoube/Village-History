@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
+import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
@@ -48,10 +48,43 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
     aprovado: { label: '🟢 Aprovado', color: '#2f855a' },
     recusado: { label: '🔴 Recusado', color: '#c53030' },
   } as const
+  const findService = (type: string) => world.services.find((x) => x.type === type && !x.permanentlyClosed)
   const managerName = (type: string) => {
-    const svc = world.services.find((x) => x.type === type && !x.permanentlyClosed)
+    const svc = findService(type)
     const owner = svc?.ownerId ? world.residents.find((r) => r.id === svc.ownerId) : null
     return svc ? (owner ? `gere ${owner.firstName}` : 'sem gestor') : 'ainda não existe'
+  }
+  // Cartão curto de um serviço essencial: quem paga + conta corrente do mês.
+  const essentialCard = (icon: string, title: string, type: string, payerLine: string, footer: string) => {
+    const svc = findService(type)
+    const acc = svc ? serviceMonthlyAccount(svc) : null
+    const conn = svc && (type === 'agua' || type === 'luz') ? utilityConnections(world, svc) : null
+    const row = (label: string, value: number, color?: string) => (
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
+        <strong style={{ color, whiteSpace: 'nowrap' }}>{value > 0 ? '+' : value < 0 ? '−' : ''}{eur(Math.abs(value))}</strong>
+      </div>
+    )
+    return (
+      <div key={type} style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 10, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <strong>{icon} {title}</strong>
+        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{payerLine}</span>
+        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+          {managerName(type)}{conn ? ` · ${conn.households + conn.buildings} clientes ligados` : ''}
+        </span>
+        {svc && acc ? (
+          <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Conta corrente — este mês</span>
+            {row('Entradas', acc.revenue, '#2f855a')}
+            {row('Despesas', -acc.expenses, '#c53030')}
+            {row('Resultado', acc.result, acc.result >= 0 ? '#2f855a' : '#c53030')}
+          </div>
+        ) : (
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>Ainda não existe na aldeia.</span>
+        )}
+        <span style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginTop: 2 }}>{footer}</span>
+      </div>
+    )
   }
 
   return (
@@ -150,7 +183,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
       {/* Saldo + entradas/saídas */}
       <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
-          <strong style={{ fontSize: '1.05rem' }}>Saldo da Junta: {eur(gov.budget)}</strong>
+          <strong style={{ fontSize: '1.05rem' }}>Conta corrente da Junta · Saldo da Junta: {eur(gov.budget)}</strong>
           <span style={{ fontSize: '0.82rem' }}>
             <span style={{ color: '#2f855a' }}>▲ Entradas {eur(entradas)}</span>
             {' · '}
@@ -200,15 +233,23 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         )}
       </div>
 
-      {/* Quem paga o quê: água/luz cobradas, saúde/educação grátis */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
+      {/* Serviços essenciais: um cartão curto por serviço, com a conta corrente do mês */}
+      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginBottom: 10, fontSize: '0.84rem' }}>
         <strong>💧⚡ Água e luz: pagas por casa e por edifício</strong>
-        <span style={{ color: 'var(--text-secondary)' }}>
-          Água {eur(UTILITY_MONTHLY_TARIFF.agua)}/mês por casa e {eur(UTILITY_BUILDING_TARIFF.agua)} por edifício ({managerName('agua')}) · Luz {eur(UTILITY_MONTHLY_TARIFF.luz)}/mês por casa e {eur(UTILITY_BUILDING_TARIFF.luz)} por edifício ({managerName('luz')}) — os edifícios também consomem e pagam da sua caixa; quem gere cada rede fica com o dinheiro, mas como as redes nasceram com subsídio da Junta, {Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal de cada uma (faturas menos despesas) reverte para a Junta e aparece nas entradas acima.
-        </span>
         <strong>✚🎒 Saúde e educação: grátis</strong>
-        <span style={{ color: 'var(--text-secondary)' }}>
-          Pagas pelos impostos: saúde {eur(PUBLIC_MONTHLY_FUNDING.srv_saude)}/mês e educação {eur(PUBLIC_MONTHLY_FUNDING.srv_escola)}/mês saem do saldo da Junta.
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+          {essentialCard('💧', 'Água', 'agua',
+            `Casa ${eur(UTILITY_MONTHLY_TARIFF.agua)}/mês · edifício ${eur(UTILITY_BUILDING_TARIFF.agua)}/mês`,
+            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal reverte para a Junta.`)}
+          {essentialCard('⚡', 'Luz', 'luz',
+            `Casa ${eur(UTILITY_MONTHLY_TARIFF.luz)}/mês · edifício ${eur(UTILITY_BUILDING_TARIFF.luz)}/mês`,
+            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal reverte para a Junta.`)}
+          {essentialCard('✚', 'Saúde', 'centro_saude',
+            `Grátis para os habitantes · Junta paga ${eur(PUBLIC_MONTHLY_FUNDING.srv_saude)}/mês`,
+            'Sai da conta corrente da Junta (impostos), nas saídas acima.')}
+        </div>
+        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+          Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_MONTHLY_FUNDING.srv_escola)}/mês dos impostos.
         </span>
       </div>
 

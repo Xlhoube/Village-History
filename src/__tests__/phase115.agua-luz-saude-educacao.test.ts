@@ -72,7 +72,7 @@ describe('água/luz cobradas; saúde/educação grátis via impostos', () => {
     const src = readFileSync('src/components/GovernmentModal.tsx', 'utf8')
     expect(src).toContain('Água e luz: pagas por casa')
     expect(src).toContain('Saúde e educação: grátis')
-    expect(src).toContain('Pagas pelos impostos')
+    expect(src).toContain('Sai da conta corrente da Junta (impostos)')
     expect(src).toContain('Preocupações dos habitantes')
   })
 })

@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { serviceDemand } from '../engine/staffing'
-import { utilityConnections } from '../engine/government'
+import { serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING } from '../engine/government'
 
 interface ServiceInspectorProps {
   location: Location
@@ -65,6 +65,19 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
                   </div>
                 </div>
               </>
+            ) : service.id in PUBLIC_MONTHLY_FUNDING ? (
+              <>
+                <div className="info-box">
+                  <div className="info-label">Grátis · Junta paga/mês</div>
+                  <div className="info-value">{eur(PUBLIC_MONTHLY_FUNDING[service.id])}</div>
+                </div>
+                <div className="info-box">
+                  <div className="info-label">Entradas este mês</div>
+                  <div className="info-value" style={{ color: 'var(--pinhal)' }}>
+                    +{eur(serviceMonthlyAccount(service).revenue)}
+                  </div>
+                </div>
+              </>
             ) : (
               <>
                 <div className="info-box">
@@ -87,6 +100,23 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           </div>
 
+          {(service.type === 'agua' || service.type === 'luz' || service.id in PUBLIC_MONTHLY_FUNDING) && (() => {
+            const acc = serviceMonthlyAccount(service)
+            const row = (label: string, value: number, color: string) => (
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+                <strong style={{ color }}>{value > 0 ? '+' : value < 0 ? '−' : ''}{eur(Math.abs(value))}</strong>
+              </div>
+            )
+            return (
+              <div style={{ fontSize: '0.8rem', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong>Conta corrente — este mês</strong>
+                {row('Entradas', acc.revenue, 'var(--pinhal)')}
+                {row('Despesas', -acc.expenses, 'var(--terracota)')}
+                {row('Resultado', acc.result, acc.result >= 0 ? 'var(--pinhal)' : 'var(--terracota)')}
+              </div>
+            )
+          })()}
           {(service.type === 'agua' || service.type === 'luz') && (() => {
             const c = utilityConnections(world, service)
             return (
