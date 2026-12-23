@@ -139,6 +139,7 @@ export function createInitialWorld(
     residents,
     visitors: [],
     activeDialogues: [],
+    dialogueMemory: { recentFragments: [], recentTopics: [] },
     rumors: [],
     activeEvents: [],
     diary: [],

@@ -1,13 +1,20 @@
-// Motor de diálogos contextuais ricos (v2)
+// Motor de diálogos contextuais ricos.
 // Nunca diz "belo dia de sol" à noite nem conversa com quem está a dormir.
-// Inclui memória longa (anos anteriores), promessas cumpridas/falhadas, ciúmes, rumores distorcidos e templates por hora/local/tempo real.
+// Inclui memória longa (anos anteriores), promessas cumpridas/falhadas,
+// ciúmes e rumores distorcidos. As falas vêm da biblioteca extensa de
+// templates pt-PT (dialogueLibrary), que é também o modo sem API de IA:
+// centenas de cenas por contexto/personalidade com anti-repetição.
 
 import type { ActiveDialogue, Resident, Rumor, Visitor, WorldState } from '../types/simulation'
 import { addDiaryEntry } from '../engine/diary'
 import { chance, pickOne, weightedPick } from '../engine/prng'
-import { WEATHER_LABELS } from '../engine/weather'
-import { demonymOf } from '../engine/biomes'
 import { addMemory, recallMemories } from './memory'
+import {
+  pickContextualDialogue,
+  pickDialogueFromCategory,
+  pickVisitorDialogue,
+  pickWeatherLine,
+} from './dialogueLibrary'
 import { driftPersonality, shiftMood } from './personality'
 import {
   adjustRelationship,
@@ -19,21 +26,22 @@ import {
 
 const DISTORTION_SUFFIXES = [
   '— mas ouvi dizer que ainda é maior do que contam!',
-  '— e parece que metade de Gaia já comenta isto.',
+  '— e parece que metade da vizinhança já comenta isto.',
   '— segundo consta, tudo começou por causa de uma aposta antiga.',
   '— dizem até que vai mudar a rotina da aldeia esta semana.',
+  '— e há quem jure que viu tudo com os próprios olhos.',
+  '— pelo menos é o que se sussurra de porta em porta.',
+  '— mas cada pessoa acrescenta um bocadinho, já se sabe.',
+  '— dizem que nem a Junta sabe ao certo o que se passou.',
+  '— e parece que isto ainda vai dar que falar.',
+  '— segundo uma fonte muito bem informada, claro.',
+  '— há quem diga que foi tudo planeado ao pormenor.',
+  '— e o melhor é que ninguém confirma nem desmente.',
+  '— contam que até houve quem ficasse de boca aberta.',
+  '— dizem que a história já chegou às aldeias vizinhas.',
+  '— mas isto sou eu a ouvir, não a inventar.',
+  '— e há versões para todos os gostos, imagina.',
 ]
-
-const LOCATION_FLAVOR: Record<string, string[]> = {
-  cafe: ['no balcão do café', 'nesta esplanada', 'entre um café e um pastel de nata'],
-  praia: ['junto à rebentação', 'aqui no passeio marítimo', 'com este cheiro a maresia'],
-  padaria: ['com o cheiro a pão quente', 'logo pela fresca na padaria'],
-  mercado: ['entre as bancas de fruta fresca', 'aqui no mercado'],
-  praca: ['à sombra dos bancos da praça', 'aqui no centro da aldeia'],
-  igreja: ['no adro tranquilo da igreja', 'antes de tocar o sino'],
-  pesca: ['ao lado das redes de pesca', 'a olhar o horizonte no cais'],
-  oficina_grafica: ['entre o barulho das máquinas de impressão'],
-}
 
 export function createRumor(
   state: WorldState,
@@ -110,49 +118,9 @@ function checkPendingPromises(state: WorldState): void {
   }
 }
 
-/** Constrói comentário meteorológico 100% coerente com a hora do dia */
+/** Comentário meteorológico coerente com a hora, do repertório extenso. */
 export function buildTimeAndWeatherLine(state: WorldState, otherName: string): string {
-  const { weather, clock } = state
-  const temp = Math.round(weather.temperature)
-  const isNight = clock.hour >= 20 || clock.hour < 6
-  const isMorning = clock.hour >= 6 && clock.hour < 12
-  const isAfternoon = clock.hour >= 12 && clock.hour < 18
-  const label = WEATHER_LABELS[weather.condition].toLowerCase()
-
-  if (isNight) {
-    if (weather.condition === 'chuva' || weather.condition === 'temporal') {
-      return `Boa noite, ${otherName}. Com esta ${label} lá fora (${temp}°C), só apetece ficar quentinho em casa.`
-    }
-    if (weather.condition === 'nevoeiro') {
-      return `Que noite cerrada de nevoeiro, ${otherName}. Nem se veem as luzes do mar (${temp}°C).`
-    }
-    if (weather.condition === 'onda_frio') {
-      return `Está um frio de rachar esta noite (${temp}°C), ${otherName}!`
-    }
-    return `Boa noite, ${otherName}. O céu está sereno e a rondar os ${temp}°C.`
-  }
-
-  const greeting = isMorning ? 'Bom dia' : isAfternoon ? 'Boa tarde' : 'Fim de tarde tranquilo'
-  switch (weather.condition) {
-    case 'sol':
-      return isMorning
-        ? `${greeting}, ${otherName}! Que manhã luminosa (${temp}°C) em ${state.villageName}.`
-        : isAfternoon
-          ? `${greeting}, ${otherName}! Belo sol com ${temp}°C para dar um passeio.`
-          : `${greeting}, ${otherName}! Um pôr do sol dourado com ${temp}°C.`
-    case 'nublado':
-      return `${greeting}, ${otherName}. O céu está nublado hoje, por volta dos ${temp}°C.`
-    case 'chuva':
-      return `${greeting}, ${otherName}. Que chuva hoje (${temp}°C)! Não há praia para ninguém.`
-    case 'temporal':
-      return `${greeting}, ${otherName}! Este temporal (${Math.round(weather.windKmh)} km/h) mete mesmo respeito no mar.`
-    case 'nevoeiro':
-      return `${greeting}, ${otherName}. Baixou o nevoeiro da costa outra vez (${temp}°C).`
-    case 'onda_calor':
-      return `${greeting}, ${otherName}! Que calor abafado (${temp}°C), quase não se aguenta sem sombra.`
-    case 'onda_frio':
-      return `${greeting}, ${otherName}! Que friaca (${temp}°C), até gela os dedos!`
-  }
+  return pickWeatherLine(state, otherName)
 }
 
 /** Cooldown mínimo entre conversas do mesmo par (ticks = horas simuladas) */
@@ -218,18 +186,14 @@ function residentPairWeight(state: WorldState, a: Resident, b: Resident, locId: 
   return w
 }
 
-/** Diálogo curto e coerente entre um residente e um visitante presente */
+/** Diálogo entre residente e visitante, do repertório por tipo de visita. */
 function generateVisitorDialogue(state: WorldState, a: Resident, v: Visitor, locId: string): ActiveDialogue {
   const host = v.hostResidentId === a.id
-  const lines = host
-    ? [
-        { speakerId: a.id, text: `Então, ${v.firstName}, estás a gostar de ${state.villageName}? ${v.reason}` },
-        { speakerId: v.id, text: `Estou a adorar, ${a.firstName}! Vim de ${v.origin} e já me sinto em casa.` },
-      ]
-    : [
-        { speakerId: a.id, text: `Olá! É a primeira vez em ${state.villageName}? Sou ${a.firstName}, ${a.profession.toLowerCase()}.` },
-        { speakerId: v.id, text: `Olá, ${a.firstName}! Sou ${v.firstName}, vim de ${v.origin}. ${v.reason}` },
-      ]
+  const picked = pickVisitorDialogue(state, a, v, locId)
+  const lines = [
+    { speakerId: a.id, text: picked.lines[0] },
+    { speakerId: v.id, text: picked.lines[1] },
+  ]
   a.needs.socializacao = Math.min(100, a.needs.socializacao + 10)
   addMemory(state, a, {
     type: 'social',
@@ -251,7 +215,7 @@ function generateVisitorDialogue(state: WorldState, a: Resident, v: Visitor, loc
     listenerId: v.id,
     listenerName: v.firstName,
     lines,
-    topic: 'Visita',
+    topic: picked.topic,
     consequence: host ? 'Anfitrião e visitante conversaram' : 'Conheceram-se na aldeia',
   }
 }
@@ -356,7 +320,7 @@ export function stepDialogues(state: WorldState): void {
   }
 }
 
-/** Gera um diálogo rico adaptado à hora, tempo real, local, relação, memórias longas e personalidade */
+/** Gera um diálogo adaptado ao momento, às pessoas e à relação entre elas. */
 export function generateContextualDialogue(
   state: WorldState,
   a: Resident,
@@ -373,26 +337,29 @@ export function generateContextualDialogue(
   )
 
   let topic = 'Conversa'
+  let category = 'quotidiano'
   let consequence: string | undefined
   let lines: { speakerId: string; text: string }[] = []
+  const applyPicked = (picked: { topic: string; category: string; lines: [string, string] }) => {
+    topic = picked.topic
+    category = picked.category
+    lines = [
+      { speakerId: a.id, text: picked.lines[0] },
+      { speakerId: b.id, text: picked.lines[1] },
+    ]
+  }
 
   // 1. Pedido de casamento (nunca permite clero)
   if (canStartRomance(a, b) && rel.romance >= 78 && !a.isMarried && !b.isMarried) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_casamento', a, b, locId))
     topic = 'Pedido de casamento'
-    lines = [
-      { speakerId: a.id, text: `${b.firstName}, já não imagino os meus dias em ${state.villageName} sem ti. Queres casar comigo?` },
-      { speakerId: b.id, text: `Oh, ${a.firstName}! Claro que sim! Vamos preparar tudo na Igreja Matriz.` },
-    ]
     celebrateMarriage(state, a, b)
     consequence = `${a.firstName} e ${b.firstName} casaram-se!`
   }
   // 2. Reconciliação
   else if (rel.rivalry >= 28 && a.personality.amabilidade + b.personality.amabilidade >= 132 && chance(state, 0.45)) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_reconciliacao', a, b, locId))
     topic = 'Reconciliação'
-    lines = [
-      { speakerId: a.id, text: `Olha ${b.firstName}, desculpa lá o outro dia. Não vale a pena estarmos de costas voltadas.` },
-      { speakerId: b.id, text: `Também me exaltei, ${a.firstName}. Ficamos de bem — vamos beber um café?` },
-    ]
     adjustRelationship(a, b, clock.totalTicks, { rivalry: -26, friendship: 16 })
     shiftMood(a, 10)
     shiftMood(b, 10)
@@ -415,11 +382,8 @@ export function generateContextualDialogue(
   }
   // 3. Zanga / discussão
   else if ((rel.rivalry >= 20 || (a.mood < -20 && b.mood < -10)) && chance(state, 0.36)) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_zanga', a, b, locId))
     topic = 'Zanga'
-    lines = [
-      { speakerId: a.id, text: `Outra vez essa teimosia, ${b.firstName}? Nem sempre tens razão!` },
-      { speakerId: b.id, text: `Olha que bem falas, ${a.firstName}! Vai mas é tratar da tua vida.` },
-    ]
     adjustRelationship(a, b, clock.totalTicks, { rivalry: 16, friendship: -12, romance: -8 })
     shiftMood(a, -9)
     shiftMood(b, -9)
@@ -444,7 +408,6 @@ export function generateContextualDialogue(
   }
   // 4. Rumor (com distorção possível)
   else if (rumorToShare && chance(state, 0.55)) {
-    topic = 'Rumor da aldeia'
     let sharedText = rumorToShare.currentText
     let distorted = false
     if (chance(state, state.config.rumorDistortionChance)) {
@@ -457,34 +420,26 @@ export function generateContextualDialogue(
     }
     rumorToShare.knownByIds.push(b.id)
     b.knownRumorIds.push(rumorToShare.id)
-    lines = [
-      { speakerId: a.id, text: `Já soubeste, ${b.firstName}? ${sharedText}` },
-      {
-        speakerId: b.id,
-        text: distorted ? `A sério?! Aqui na aldeia cada vez se conta uma história maior...` : `Não me digas! Vou estar atento.`,
-      },
-    ]
+    const picked = pickDialogueFromCategory(state, 'especial_rumor_resposta', a, b, locId)
+    applyPicked(picked)
+    topic = 'Rumor da aldeia'
+    lines[0] = {
+      speakerId: a.id,
+      text: `${picked.lines[0].replace(/\s+$/, '')} ${sharedText}`.replace(/\s{2,}/g, ' '),
+    }
     adjustRelationship(a, b, clock.totalTicks, { friendship: 4 })
     consequence = distorted ? 'Rumor espalhado e distorcido' : 'Rumor espalhado'
   }
   // 5. Romance / apaixonamento + verificação de ciúmes!
   else if (canStartRomance(a, b) && rel.friendship >= 28 && chance(state, 0.30)) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_romance', a, b, locId))
     topic = 'Romance'
-    lines = [
-      {
-        speakerId: a.id,
-        text: `Sabes, ${b.firstName}, cada vez gosto mais de dar dois dedos de conversa contigo ${pickOne(state, LOCATION_FLAVOR[locId] ?? ['por aqui'])}.`,
-      },
-      {
-        speakerId: b.id,
-        text: `Também sinto o mesmo, ${a.firstName}. Amanhã passamos pelo Café Atlântico?`,
-      },
-    ]
+    const meetingPlace = state.locations.some((l) => l.id === 'praca') ? 'praca' : locId
     adjustRelationship(a, b, clock.totalTicks, {
       romance: 6,
       friendship: 6,
-      promise: 'Encontro no Café Atlântico',
-      promiseLocationId: 'cafe',
+      promise: 'Encontro combinado na aldeia',
+      promiseLocationId: meetingPlace,
     })
     shiftMood(a, 12)
     shiftMood(b, 12)
@@ -502,95 +457,54 @@ export function generateContextualDialogue(
   }
   // 6. Memória longa (acontecimentos de há anos simulados!)
   else if (oldMem && chance(state, 0.35)) {
-    topic = 'Memória antiga'
     const yearsAgo = clock.year - oldMem.year
-    lines = [
-      {
-        speakerId: a.id,
-        text: `Ainda te lembras, há ${yearsAgo} ${yearsAgo === 1 ? 'ano' : 'anos'} (${oldMem.year})? "${oldMem.summary}"`,
-      },
-      {
-        speakerId: b.id,
-        text: `Como passa o tempo, ${a.firstName}! Nós, ${demonymOf(state)}, nunca esquecemos essas histórias.`,
-      },
-    ]
+    applyPicked(pickDialogueFromCategory(state, 'especial_memoria_antiga', a, b, locId, {
+      memoria: oldMem.summary.replace(/\.$/, ''),
+      anos: `${yearsAgo}`,
+    }))
+    topic = 'Memória antiga'
     adjustRelationship(a, b, clock.totalTicks, { friendship: 5 })
     shiftMood(a, oldMem.valence >= 0 ? 4 : -2)
     consequence = `Recordaram acontecimentos de ${oldMem.year}`
   }
   // 7. Serviço fechado
   else if (closedSrv && chance(state, 0.45)) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_servico_fechado', a, b, locId, {
+      servico: closedSrv.name,
+      noticia: closedSrv.closedReason ?? 'está fechado',
+    }))
     topic = 'Serviço fechado'
-    lines = [
-      {
-        speakerId: a.id,
-        text: `Reparaste que ${closedSrv.name} está fechado (${closedSrv.closedReason})? Faz falta à rotina.`,
-      },
-      {
-        speakerId: b.id,
-        text: `Pois faz, ${a.firstName}. Oxalá volte tudo ao normal depressa.`,
-      },
-    ]
     adjustRelationship(a, b, clock.totalTicks, { friendship: 3 })
     consequence = 'Comentaram o fecho do serviço'
   }
   // 8. Memória partilhada recente
   else if (sharedMem && chance(state, 0.38)) {
+    applyPicked(pickDialogueFromCategory(state, 'especial_memoria', a, b, locId, {
+      memoria: sharedMem.summary.replace(/\.$/, ''),
+    }))
     topic = 'Memória partilhada'
-    lines = [
-      { speakerId: a.id, text: `Lembro-me bem disto, ${b.firstName}: "${sharedMem.summary}"` },
-      { speakerId: b.id, text: `É verdade, ${a.firstName}! São momentos que nos ligam.` },
-    ]
     adjustRelationship(a, b, clock.totalTicks, { friendship: sharedMem.valence >= 0 ? 5 : 2 })
   }
-  // 9. Festa / Feriado real português
-  else if (clock.activeHoliday) {
+  // 9. Festa / feriado (adiada pelo temporal vira conversa de evento)
+  else if (clock.activeHoliday && (state.counters.dialogue + clock.totalTicks) % 3 !== 0) {
+    if (clock.holidayPostponed) {
+      applyPicked(pickDialogueFromCategory(state, 'evento', a, b, locId, {
+        evento: `${clock.activeHoliday} adiado pelo temporal`,
+      }))
+    } else {
+      applyPicked(pickDialogueFromCategory(state, 'festa', a, b, locId, {
+        festa: clock.activeHoliday.replace(/\s*\([^)]*\)\s*$/, ''),
+      }))
+    }
     topic = clock.activeHoliday
-    lines = [
-      {
-        speakerId: a.id,
-        text: clock.holidayPostponed
-          ? `Que pena o temporal ter adiado ${clock.activeHoliday}...`
-          : `Olá ${b.firstName}, feliz ${clock.activeHoliday}! Já sentes o ambiente na aldeia?`,
-      },
-      {
-        speakerId: b.id,
-        text: clock.holidayPostponed
-          ? `O mar não perdoa, ${a.firstName}. Quando abonar fazemos a festa!`
-          : `Está lindo! Nós, ${demonymOf(state)}, sabemos festejar como ninguém.`,
-      },
-    ]
     adjustRelationship(a, b, clock.totalTicks, { friendship: 5 })
     shiftMood(a, clock.holidayPostponed ? -2 : 7)
     shiftMood(b, clock.holidayPostponed ? -2 : 7)
   }
-  // 10. Contexto de trabalho ou tempo real + hora exata
-  else if (a.workplaceServiceId && clock.hour >= 8 && clock.hour <= 18 && chance(state, 0.38)) {
-    topic = 'Trabalho e quotidiano'
-    const flavor = pickOne(state, LOCATION_FLAVOR[locId] ?? ['por aqui'])
-    lines = [
-      {
-        speakerId: a.id,
-        text: `Aqui ${flavor}, ${b.firstName}, hoje o trabalho como ${a.profession.toLowerCase()} está puxado.`,
-      },
-      {
-        speakerId: b.id,
-        text: `Força nisso, ${a.firstName}! Cada um faz a sua parte em ${state.villageName}.`,
-      },
-    ]
-    adjustRelationship(a, b, clock.totalTicks, { friendship: 3 })
-  } else {
-    topic = 'Tempo e quotidiano'
-    const opening = buildTimeAndWeatherLine(state, b.firstName)
-    const reply =
-      state.recentNews[0] && chance(state, 0.5)
-        ? `Verdade, ${a.firstName}. E soubeste da última? ${state.recentNews[0]}.`
-        : `É bem verdade, ${a.firstName}! Vai-se vivendo um dia de cada vez.`
-
-    lines = [
-      { speakerId: a.id, text: opening },
-      { speakerId: b.id, text: reply },
-    ]
+  // 10. Tudo o resto: biblioteca contextual completa (local, hora, tempo,
+  // bioma, estação, trabalho, personalidade, relação, necessidades…).
+  else {
+    applyPicked(pickContextualDialogue(state, a, b, locId))
     adjustRelationship(a, b, clock.totalTicks, { friendship: 3 })
   }
 
@@ -600,7 +514,8 @@ export function generateContextualDialogue(
   ensureRelationship(a, b).lastInteractionTick = clock.totalTicks
   ensureRelationship(b, a).lastInteractionTick = clock.totalTicks
 
-  if (!consequence && topic !== 'Tempo e quotidiano' && chance(state, 0.2)) {
+  const diaryWorthy = !category.startsWith('tempo_') && !category.startsWith('hora_')
+  if (!consequence && diaryWorthy && chance(state, 0.1)) {
     addDiaryEntry(state, {
       category: 'conversa',
       title: `${a.firstName} e ${b.firstName} conversaram (${topic})`,

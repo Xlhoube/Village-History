@@ -323,6 +323,14 @@ export function migrateWorldState(raw: WorldState): WorldState {
     photos: Array.isArray(raw.photos) ? raw.photos.filter((p) => !isLikelyBlankPhotoDataUrl(p?.dataUrl)) : [],
     wallPosts: Array.isArray(raw.wallPosts) ? raw.wallPosts : [],
     pendingDecision: raw.pendingDecision ?? null,
+    dialogueMemory: {
+      recentFragments: Array.isArray(raw.dialogueMemory?.recentFragments)
+        ? raw.dialogueMemory.recentFragments.filter((x): x is string => typeof x === 'string').slice(-360)
+        : [],
+      recentTopics: Array.isArray(raw.dialogueMemory?.recentTopics)
+        ? raw.dialogueMemory.recentTopics.filter((x): x is string => typeof x === 'string').slice(-48)
+        : [],
+    },
     government: raw.government ?? undefined,
     lastDecisionTick: raw.lastDecisionTick ?? -9999,
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],

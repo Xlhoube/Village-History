@@ -53,7 +53,7 @@ export function ApisModal({ onClose }: { onClose: () => void }) {
       const result = await testBrainConnection()
       setTestMsg(result.ok
         ? `✅ Ligação a funcionar — respondeu ${result.source === 'gemini' ? 'o Gemini' : 'o OpenRouter'}: «${result.text}»`
-        : '⚠️ Sem resposta de IA — ou ainda não há chaves na Vercel, ou o orçamento diário acabou. A aldeia continua com templates.')
+        : '⚠️ Sem resposta de IA — ou ainda não há chaves na Vercel, ou o orçamento diário acabou. A aldeia continua com a biblioteca extensa de diálogos.')
       void refresh()
     } finally {
       setTesting(false)
@@ -65,7 +65,7 @@ export function ApisModal({ onClose }: { onClose: () => void }) {
       <div className="panel-header">
         <div>
           <h2 className="panel-title">🧠 Cérebro da aldeia — APIs</h2>
-          <div className="panel-subtitle">Gemini principal, OpenRouter reserva, templates por último</div>
+          <div className="panel-subtitle">Gemini principal, OpenRouter reserva, biblioteca de diálogos por último</div>
         </div>
         <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
           <X size={15} />
@@ -120,7 +120,8 @@ export function ApisModal({ onClose }: { onClose: () => void }) {
             🔒 <strong>Nunca coles as chaves aqui nem no chat.</strong> Vão diretas do
             fornecedor para as Environment Variables da Vercel; a aldeia só vê se
             estão configuradas, nunca os valores. Sem chaves, nada parte: os
-            habitantes falam por templates.
+            habitantes falam pela biblioteca extensa de diálogos da aldeia,
+            com temas por contexto e personalidade e memória anti-repetição.
           </span>
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" className="btn primary" onClick={() => void runTest()} disabled={testing}>

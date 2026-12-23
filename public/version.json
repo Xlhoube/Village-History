@@ -1,6 +1,1 @@
-{
-  "version": "2026.12.23.86",
-  "notes": [
-    "Balões no mapa só com zoom aproximado: com a aldeia inteira à vista não se vê nenhum; ao aproximar de uma personagem (pinça ou duplo toque) aparecem balões de conversa — linha a linha, quem fala de cada vez — e balões de pensamento lilás de quem está por perto."
-  ]
-}
+{"notes":["Sem API de IA, os habitantes já não repetem meia dúzia de frases: há uma biblioteca extensa de diálogos em português europeu — 166 cenas e 2.428 falas por contexto, local, hora, tempo, trabalho, personalidade, relação, necessidades e tipo de visita, com memória anti-repetição guardada na aldeia."],"version":"2026.12.23.87"}

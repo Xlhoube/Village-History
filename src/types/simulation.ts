@@ -762,6 +762,8 @@ export interface WorldState {
   residents: Resident[]
   visitors: Visitor[]
   activeDialogues: ActiveDialogue[]
+  /** Memória anti-repetição dos diálogos-template (fragmentos e temas recentes). */
+  dialogueMemory?: { recentFragments: string[]; recentTopics: string[] }
   rumors: Rumor[]
   activeEvents: VillageEvent[]
   diary: DiaryEntry[]

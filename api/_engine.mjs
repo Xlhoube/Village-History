@@ -4340,308 +4340,4162 @@ INITIAL_SEEDS.slice(0, 8).map((s) => ({
 	gender: s.gender,
 	personality: { ...s.personality }
 }));
-// src/engine/weather.ts
-var WEATHER_LABELS = {
-	sol: "Sol",
-	nublado: "Nublado",
-	chuva: "Chuva",
-	temporal: "Temporal",
-	nevoeiro: "Nevoeiro marítimo",
-	onda_calor: "Onda de calor",
-	onda_frio: "Onda de frio"
+// src/agents/dialogueLibraryA.ts
+var DIALOGUE_SCENES_A = {
+	quotidiano: [
+		{
+			id: "quotidiano-recados",
+			topic: "Recados do dia",
+			openers: [
+				"Olá, {b}. Já despachaste os recados de hoje?",
+				"Tenho uma lista de recados que não para de crescer.",
+				"Passei a manhã de um lado para o outro aqui em {aldeia}.",
+				"Preciso de tratar de duas ou três coisas antes do almoço.",
+				"Hoje organizei os recados por ordem, para não andar às voltas.",
+				"Esqueci-me outra vez de uma coisa que tinha mesmo de fazer.",
+				"Se despachar isto depressa, ainda fico com a tarde livre.",
+				"Ando a adiar um recado chato há dias, confesso."
+			],
+			replies: [
+				"Pois, há dias em que a lista parece não ter fim.",
+				"Boa ideia, assim poupas voltas e tempo.",
+				"Se precisares de ajuda com alguma coisa, diz.",
+				"Eu também tenho sempre um recado esquecido algures.",
+				"Com calma despacha-se tudo, um de cada vez.",
+				"Depois disso mereces um descanso, {a}.",
+				"O pior é quando fecham tudo mais cedo do que esperávamos."
+			]
+		},
+		{
+			id: "quotidiano-compras-semana",
+			topic: "Compras da semana",
+			openers: [
+				"Fiz a lista das compras e mesmo assim sei que me vou esquecer de algo.",
+				"Esta semana vou tentar comprar só o essencial.",
+				"Reparaste como algumas coisas estão mais caras?",
+				"{b}, costumas fazer as compras todas de uma vez?",
+				"Prefiro ir comprando aos poucos, conforme faz falta.",
+				"Hoje trago o saco bem cheio, nem sei como coube tudo.",
+				"Ando a comparar preços antes de encher o carrinho.",
+				"Há produtos daqui de {aldeia} que valem bem a pena."
+			],
+			replies: [
+				"A lista ajuda, mas há sempre qualquer coisa que escapa.",
+				"Comprar com cabeça faz diferença no fim do mês.",
+				"Também notei isso, está tudo a subir um bocadinho.",
+				"Aos poucos é mais leve, sem dúvida.",
+				"Se for produto local, ainda melhor.",
+				"Eu guardo sempre um saco extra, dá jeito.",
+				"No fim, o importante é não desperdiçar comida."
+			]
+		},
+		{
+			id: "quotidiano-vizinhanca",
+			topic: "Vizinhança",
+			openers: [
+				"É bom conhecer quem mora aqui ao lado, dá outra confiança.",
+				"Ontem houve barulho até tarde na rua, ouviste?",
+				"A nossa rua está mais arranjada ultimamente.",
+				"Gosto de cumprimentar toda a gente quando saio de casa.",
+				"{b}, já reparaste nas flores novas junto à porta do prédio vizinho?",
+				"Quando alguém precisa de uma mão, aparece sempre quem ajude.",
+				"Há vizinhos que são quase família, não achas?",
+				"Hoje cruzei-me com meio mundo só no caminho até à esquina."
+			],
+			replies: [
+				"É verdade, uma boa vizinhança vale ouro.",
+				"Ouvi qualquer coisa, sim, mas não liguei muito.",
+				"Pequenos arranjos mudam logo o aspeto da rua.",
+				"Um cumprimento custa pouco e sabe bem.",
+				"Isso é o melhor de viver numa terra pequena.",
+				"Concordo, há laços que se criam sem dar por isso.",
+				"Aqui em {aldeia} ninguém passa despercebido muito tempo."
+			]
+		},
+		{
+			id: "quotidiano-tempo-livre",
+			topic: "Tempo livre",
+			openers: [
+				"Quando tenho um bocadinho livre, gosto de {gosto}.",
+				"Ultimamente não tenho tido tempo para nada, só trabalho.",
+				"O que fazes para desligar ao fim do dia, {b}?",
+				"Um passeio sem destino faz-me sempre bem à cabeça.",
+				"Ando a tentar reservar uma hora só para mim.",
+				"Há dias em que só me apetece ficar no sofá, sem fazer nada.",
+				"Descobri um passatempo novo e estou a gostar bastante.",
+				"O tempo livre sabe melhor quando não há pressas."
+			],
+			replies: [
+				"Faz todo o sentido, cada um recarrega à sua maneira.",
+				"Também ando a precisar de abrandar um pouco.",
+				"Uma hora só nossa muda logo o dia.",
+				"Descansar também é fazer alguma coisa, {a}.",
+				"Que bom, aprender algo novo mantém a cabeça fresca.",
+				"Sem pressas é que se aproveita bem.",
+				"Eu cá também não dispenso o meu momento de calma."
+			]
+		},
+		{
+			id: "quotidiano-pequenas-reparacoes",
+			topic: "Pequenas reparações",
+			openers: [
+				"Tenho uma torneira a pingar que me está a tirar do sério.",
+				"Hoje vou finalmente arranjar aquela prateleira torta.",
+				"Pequenas reparações em casa nunca acabam, pois não?",
+				"{b}, percebes alguma coisa de bricolage?",
+				"Comprei as ferramentas que faltavam, agora é mãos à obra.",
+				"A porta range sempre que a abro, tenho de tratar disso.",
+				"Às vezes um arranjo de dez minutos poupa uma dor de cabeça enorme.",
+				"Adiei tanto esta reparação que já nem me lembro quando começou."
+			],
+			replies: [
+				"Essas coisinhas, se não se tratam, só pioram.",
+				"Boa, depois de arranjado dá uma satisfação enorme.",
+				"Eu percebo pouco, mas tento sempre primeiro.",
+				"Com as ferramentas certas fica tudo mais fácil.",
+				"Se precisares de uma segunda opinião, chama.",
+				"Dez minutos hoje evitam horas amanhã.",
+				"Também tenho uma lista dessas à espera, {a}."
+			]
+		},
+		{
+			id: "quotidiano-refeicoes",
+			topic: "Refeições simples",
+			openers: [
+				"Hoje apetece-me uma refeição simples, sem grandes complicações.",
+				"O que vais fazer para o jantar, {b}?",
+				"Sobrou comida de ontem, já tenho o almoço resolvido.",
+				"Uma sopa bem feita resolve metade da semana.",
+				"Ando a tentar variar mais nas refeições.",
+				"Cozinhar para várias pessoas tem outro encanto.",
+				"Há receitas da família que nunca falham.",
+				"Com ingredientes frescos, qualquer prato fica melhor."
+			],
+			replies: [
+				"Simples e bem feito, é o que interessa.",
+				"Aproveitar sobras é meio caminho andado.",
+				"Sopa em casa nunca é demais, concordo.",
+				"Variar um bocadinho também faz bem ao apetite.",
+				"Partilhar a mesa sabe sempre melhor.",
+				"Essas receitas antigas têm um sabor especial.",
+				"Se sobrar, já sabes onde me encontrar, {a}."
+			]
+		}
+	],
+	planos: [
+		{
+			id: "planos-fim-de-semana",
+			topic: "Planos para o fim de semana",
+			openers: [
+				"Já tens planos para o fim de semana, {b}?",
+				"Este fim de semana quero mesmo descansar, sem horários.",
+				"Estava a pensar fazer um passeio aqui perto de {aldeia}.",
+				"Se o tempo ajudar, aproveito para estar ao ar livre.",
+				"Tenho um almoço combinado e o resto do dia livre.",
+				"Nada de planos grandes, só coisas simples e boas.",
+				"Ando a adiar uma visita que quero fazer há semanas.",
+				"O fim de semana passa sempre a correr, não passa?"
+			],
+			replies: [
+				"Descansar sem horários é um plano perfeito.",
+				"Um passeio perto de casa sabe tão bem como uma viagem.",
+				"Com bom tempo, tudo se aproveita melhor.",
+				"Planos simples costumam ser os melhores.",
+				"Aproveita, que segunda-feira chega num instante.",
+				"Se fores passear e quiseres companhia, diz qualquer coisa.",
+				"Eu também quero um fim de semana calmo desta vez."
+			]
+		},
+		{
+			id: "planos-poupanca-objetivo",
+			topic: "Poupar para um objetivo",
+			openers: [
+				"Ando a juntar uns trocos para {objetivo}.",
+				"Poupar um bocadinho todos os meses custa, mas compensa.",
+				"Defini um objetivo e agora quero cumpri-lo sem falhar.",
+				"{b}, também tens algum plano de poupança?",
+				"Cortei umas despesas pequenas e já se nota a diferença.",
+				"O valor de {valor} parece muito, mas aos poucos chega-se lá.",
+				"Prefiro ir devagar e bem do que gastar sem pensar.",
+				"Ter uma meta ajuda-me a não desistir a meio."
+			],
+			replies: [
+				"Aos poucos chega-se longe, é bem verdade.",
+				"Um objetivo claro ajuda imenso a manter o rumo.",
+				"Esses cortes pequenos somam mais do que parece.",
+				"Boa sorte com isso, {a}, vais conseguir.",
+				"Eu também ando a tentar pôr algum de parte.",
+				"Devagar e com cabeça é a melhor maneira.",
+				"Quando lá chegares, vai saber ainda melhor."
+			]
+		},
+		{
+			id: "planos-aprender-novo",
+			topic: "Aprender algo novo",
+			openers: [
+				"Quero aprender algo novo este ano, ainda estou a decidir o quê.",
+				"Comecei a praticar {gosto} e estou a adorar.",
+				"Nunca é tarde para aprender, pois não, {b}?",
+				"Ando a ver uns vídeos para perceber melhor o assunto.",
+				"No início custa, mas depois começa a fluir.",
+				"Gostava de fazer um curso curto aqui em {aldeia}.",
+				"Aprender com outras pessoas motiva muito mais.",
+				"Tenho um objetivo: {objetivo}."
+			],
+			replies: [
+				"Nunca é tarde, isso é certinho.",
+				"O início é sempre a parte mais difícil.",
+				"Com prática regular, nota-se logo a evolução.",
+				"Aprender em grupo tem outra energia, sim.",
+				"Boa, {a}, fico a torcer por ti.",
+				"Um curso curto é uma ótima forma de começar.",
+				"Quem sabe, um dia ainda me juntas a essa aventura."
+			]
+		}
+	],
+	tempo_sol: [{
+		id: "tempo-sol-dia-luminoso",
+		topic: "Dia de sol",
+		openers: [
+			"Que dia bonito, {b}! Com {temperatura} e este sol, apetece sair.",
+			"O sol de hoje levanta logo o ânimo a toda a gente.",
+			"Aproveitei para estender a roupa, seca num instante.",
+			"Com este tempo, {aldeia} fica ainda mais bonita.",
+			"O vento está {vento}, mas o sol compensa tudo.",
+			"Dias assim pedem um passeio sem pressa nenhuma.",
+			"A luz de hoje está perfeita para fotografar a terra.",
+			"Nem apetece ficar dentro de casa com um dia destes."
+		],
+		replies: [
+			"É verdade, o sol muda logo o humor.",
+			"A roupa ao sol fica com outro cheiro, adoro.",
+			"Aproveitar enquanto dura é o lema.",
+			"Um passeio hoje sabe mesmo bem.",
+			"A luz está linda, tens toda a razão.",
+			"Eu também saí mais cedo só para aproveitar.",
+			"Que venham mais dias assim, {a}."
+		]
+	}],
+	tempo_nublado: [{
+		id: "tempo-nublado-ceu-cinzento",
+		topic: "Céu nublado",
+		openers: [
+			"O céu está todo cinzento hoje, nem um raio de sol.",
+			"Com {temperatura} e este nublado, o dia parece mais curto.",
+			"Não sei se levo guarda-chuva ou não, {b}.",
+			"Dias nublados dão-me vontade de ficar por casa.",
+			"O vento {vento} traz um ar fresco que até sabe bem.",
+			"A luz está baça, parece que já é fim de tarde.",
+			"Talvez abra um bocadinho mais logo, quem sabe.",
+			"Este tempo incerto complica qualquer plano ao ar livre."
+		],
+		replies: [
+			"Pois, está um daqueles dias sem graça nenhuma.",
+			"Leva o guarda-chuva, mais vale prevenir.",
+			"Em casa, com calma, também se está bem.",
+			"O ar fresco até ajuda a pensar melhor.",
+			"Se abrir, ainda aproveitamos o resto do dia.",
+			"Planos flexíveis são a solução nestes dias.",
+			"Amanhã logo se vê, {a}, o tempo muda depressa."
+		]
+	}],
+	tempo_chuva: [{
+		id: "tempo-chuva-dia-molhado",
+		topic: "Dia de chuva",
+		openers: [
+			"Está a chover que se farta, {b}. Trouxeste guarda-chuva?",
+			"Com {temperatura} e esta chuva, só apetece ficar em casa.",
+			"As ruas de {aldeia} ficam a brilhar com a chuva.",
+			"Ouvir a chuva na janela tem o seu encanto.",
+			"Hoje o trânsito vai andar mais devagar, de certeza.",
+			"Espero que a chuva pare antes de eu sair outra vez.",
+			"A terra agradece esta água toda, fazia falta.",
+			"O vento {vento} faz a chuva cair de lado, que chatice."
+		],
+		replies: [
+			"Trouxe, felizmente, senão chegava feito num oito.",
+			"Em casa, com uma bebida quente, está-se muito bem.",
+			"O brilho das ruas molhadas é bonito, sim.",
+			"Esse som da chuva acalma qualquer um.",
+			"Com chuva, mais vale sair com tempo de sobra.",
+			"A terra agradece, sem dúvida nenhuma.",
+			"Guarda-chuva com este vento serve de pouco, {a}."
+		]
+	}],
+	tempo_temporal: [{
+		id: "tempo-temporal-trovoada",
+		topic: "Temporal",
+		openers: [
+			"Que temporal, {b}! Ouviste os trovões durante a noite?",
+			"O vento {vento} está a abanar tudo lá fora.",
+			"Com {temperatura} e esta trovoada, nem pensar em sair.",
+			"Espero que não falte a luz com este temporal.",
+			"A chuva bate nas janelas com uma força impressionante.",
+			"Dias assim pedem cuidado redobrado na rua.",
+			"O céu está escuro como se fosse noite cerrada.",
+			"Vou fechar bem as portadas antes que piore."
+		],
+		replies: [
+			"Ouvi, sim, acordei com um trovão enorme.",
+			"Mais vale ficar em casa até isto passar.",
+			"Se faltar a luz, temos velas e paciência.",
+			"Cuidado na rua, há sempre ramos caídos.",
+			"Este escuro a meio do dia impressiona mesmo.",
+			"Boa ideia fechar tudo bem fechado.",
+			"Temporal assim passa, {a}, é só esperar."
+		]
+	}],
+	tempo_nevoeiro: [{
+		id: "tempo-nevoeiro-manha",
+		topic: "Nevoeiro",
+		openers: [
+			"Está um nevoeiro cerrado, mal se vê a rua em frente.",
+			"Com {temperatura} e esta humidade, o frio entranha-se.",
+			"{b}, conduz com cuidado hoje, a visibilidade está péssima.",
+			"O nevoeiro dá a {aldeia} um ar de mistério.",
+			"Os sons chegam abafados, como se viessem de longe.",
+			"Espero que levante antes do meio-dia.",
+			"As luzes da rua fazem halos no nevoeiro, já reparaste?",
+			"Dias de nevoeiro pedem calma e passos lentos."
+		],
+		replies: [
+			"Mal se vê um palmo à frente, é verdade.",
+			"Vou com calma, não te preocupes.",
+			"Esse ar de mistério até tem beleza.",
+			"O silêncio do nevoeiro é muito próprio.",
+			"Quando levantar, o dia fica logo outro.",
+			"Reparei, sim, parece um cenário de filme.",
+			"Devagar e com atenção, {a}, é o segredo."
+		]
+	}],
+	tempo_onda_calor: [{
+		id: "tempo-onda-calor-abafado",
+		topic: "Onda de calor",
+		openers: [
+			"Que calor insuportável, {b}. Estão {temperatura}!",
+			"Com esta onda de calor, só apetece sombra e água fresca.",
+			"Nem à noite arrefece, dormir assim custa imenso.",
+			"O vento {vento} não traz frescura nenhuma, só ar quente.",
+			"Tenho de beber água a toda a hora para aguentar.",
+			"As ruas de {aldeia} estão desertas a esta hora.",
+			"Evito sair nas horas de maior calor, é o melhor.",
+			"Este calor pede refeições leves e muita fruta."
+		],
+		replies: [
+			"Está mesmo de fugir, este calor.",
+			"Sombra e água fresca são o plano perfeito.",
+			"Dormir com este abafado é um desafio.",
+			"Hidratar bem é essencial nestes dias.",
+			"Quem pode, fica em casa nas horas piores.",
+			"Refeições leves ajudam imenso, concordo.",
+			"Há de passar, {a}, mais uns dias e alivia."
+		]
+	}],
+	tempo_onda_frio: [{
+		id: "tempo-onda-frio-gelado",
+		topic: "Onda de frio",
+		openers: [
+			"Que frio de rachar, {b}! Estão só {temperatura}.",
+			"Com esta onda de frio, nem as luvas chegam.",
+			"O vento {vento} corta a cara quando se sai à rua.",
+			"Apetece ficar junto ao aquecedor o dia todo.",
+			"De manhã havia geada nos telhados de {aldeia}.",
+			"Uma bebida bem quente sabe a céu nestes dias.",
+			"Vesti camadas e camadas e mesmo assim tenho frio.",
+			"Este frio pede sopa quente e cobertor no sofá."
+		],
+		replies: [
+			"Está gelado, sim, custa sair de casa.",
+			"Camadas de roupa são a única solução.",
+			"Junto ao aquecedor é onde se está bem.",
+			"A geada deixa tudo branquinho e bonito.",
+			"Uma bebida quente resolve metade do problema.",
+			"Sopa e cobertor, plano perfeito, {a}.",
+			"Há de aquecer outra vez, é ter paciência."
+		]
+	}],
+	hora_manha: [{
+		id: "hora-manha-comeco-dia",
+		topic: "Manhã cedo",
+		openers: [
+			"Bom dia, {b}! Dormiste bem?",
+			"A manhã está fresquinha, sabe bem começar assim.",
+			"Já tomei o pequeno-almoço e sinto-me com energia.",
+			"Cedo assim, {aldeia} ainda está a acordar.",
+			"Gosto desta calma antes de o dia arrancar a sério.",
+			"Hoje acordei antes do despertador, imagina.",
+			"O primeiro café do dia é sagrado para mim.",
+			"Tenho o dia todo pela frente, quero aproveitá-lo bem."
+		],
+		replies: [
+			"Bom dia! Dormi bem, agradeço a pergunta. E tu?",
+			"Esta frescura da manhã é do melhor que há.",
+			"Com energia logo cedo, o dia corre melhor.",
+			"A terra a acordar tem um encanto especial.",
+			"Acordar sem despertador é uma sorte rara.",
+			"Esse primeiro café sabe sempre a recomeço.",
+			"Bom dia para ti também, {a}."
+		]
+	}],
+	hora_tarde: [{
+		id: "hora-tarde-meio-dia",
+		topic: "Durante a tarde",
+		openers: [
+			"A tarde está a passar depressa hoje, {b}.",
+			"Depois do almoço custa sempre retomar o ritmo.",
+			"Ainda tenho umas coisas para despachar esta tarde.",
+			"A luz da tarde em {aldeia} é muito bonita.",
+			"Um café a meio da tarde dá-me outro ânimo.",
+			"O dia já vai a meio e ainda há tanto para fazer.",
+			"Gosto de aproveitar a tarde para tratar do que falta.",
+			"Esta hora pede um bocadinho de calma, não achas?"
+		],
+		replies: [
+			"Passa a correr, é bem verdade.",
+			"Depois do almoço o corpo pede descanso.",
+			"Com calma despacha-se o que falta.",
+			"A luz desta hora é mesmo especial.",
+			"Esse café da tarde é quase obrigatório.",
+			"Um bocadinho de calma faz maravilhas.",
+			"Força aí, {a}, o dia já vai a meio."
+		]
+	}],
+	hora_entardecer: [{
+		id: "hora-entardecer-fim-dia",
+		topic: "Entardecer",
+		openers: [
+			"O entardecer de hoje está qualquer coisa de bonito, {b}.",
+			"A luz dourada desta hora muda tudo.",
+			"É a minha hora preferida do dia, sem dúvida.",
+			"O céu sobre {aldeia} está pintado de cores quentes.",
+			"Depois de um dia cheio, este sossego sabe a prémio.",
+			"Gosto de ver o dia a fechar-se devagarinho.",
+			"As sombras compridas dão outra vida às ruas.",
+			"Um passeio ao entardecer é o melhor remédio."
+		],
+		replies: [
+			"Está lindo, sim, vale a pena parar para ver.",
+			"Essa luz dourada é mágica.",
+			"Também é a minha hora preferida.",
+			"O céu assim parece uma pintura.",
+			"Este sossego fecha o dia em beleza.",
+			"Ver o dia acabar devagar acalma a cabeça.",
+			"Um passeio agora sabe mesmo bem, {a}."
+		]
+	}],
+	hora_noite: [{
+		id: "hora-noite-descanso",
+		topic: "À noite",
+		openers: [
+			"Boa noite, {b}. O dia já vai longo, não vai?",
+			"A noite em {aldeia} é tão calma que se ouve tudo.",
+			"Estava a pensar no dia de hoje antes de dormir.",
+			"As estrelas estão bem visíveis esta noite.",
+			"Depois do jantar, gosto de um bocadinho de sossego.",
+			"Amanhã é outro dia, convém descansar bem.",
+			"A rua está deserta e silenciosa a esta hora.",
+			"Um chá quente antes de dormir sabe-me sempre bem."
+		],
+		replies: [
+			"Boa noite! Longo, mas correu bem.",
+			"Esse silêncio da noite é um descanso.",
+			"Pensar no dia ajuda a arrumar a cabeça.",
+			"Noite estrelada é sempre um espetáculo.",
+			"Sossego depois do jantar é sagrado.",
+			"Descansar bem é meio caminho para amanhã.",
+			"Dorme bem, {a}, até amanhã."
+		]
+	}],
+	local_cafe: [{
+		id: "local-cafe-balcao",
+		topic: "No café",
+		openers: [
+			"Este café sabe sempre bem, {b}. O costume?",
+			"O café aqui de {local} tem o melhor ambiente da terra.",
+			"Vim só beber um café rápido e já estou há meia hora à conversa.",
+			"O cheiro a café acabado de fazer é irresistível.",
+			"Gosto de me sentar junto à janela e ver quem passa.",
+			"Aqui põe-se a conversa em dia com toda a gente.",
+			"Um café e um bocadinho de conversa, não peço mais nada.",
+			"Este é o meu cantinho preferido em {aldeia}."
+		],
+		replies: [
+			"O costume, sim, já nem preciso de pedir.",
+			"O ambiente aqui é mesmo acolhedor.",
+			"Café rápido aqui nunca é rápido, pois não?",
+			"Esse cheiro abre logo o apetite.",
+			"Junto à janela vê-se a terra inteira a passar.",
+			"Pôr a conversa em dia faz parte do ritual.",
+			"Concordo, {a}, este cantinho é especial."
+		]
+	}],
+	local_padaria: [{
+		id: "local-padaria-pao-quente",
+		topic: "Na padaria",
+		openers: [
+			"O pão acabado de sair do forno é outra coisa, {b}.",
+			"Vim buscar pão para o pequeno-almoço, ainda está quente.",
+			"O cheiro desta padaria sente-se da rua.",
+			"Os bolos daqui de {local} são uma tentação diária.",
+			"Hoje levo também um docinho, só porque sim.",
+			"Pão fresco de manhã muda logo o dia.",
+			"A fila aqui anda depressa, o atendimento é ótimo.",
+			"Guardo sempre um pãozinho extra para o lanche."
+		],
+		replies: [
+			"Pão quente com manteiga é um clássico imbatível.",
+			"Esse cheiro chama qualquer um da rua.",
+			"Os bolos daqui são mesmo difíceis de resistir.",
+			"Um docinho de vez em quando sabe bem.",
+			"Começar o dia com pão fresco é meio caminho andado.",
+			"Atendimento rápido e simpático, concordo.",
+			"Boa ideia, {a}, pão extra nunca é demais."
+		]
+	}],
+	local_mercado: [{
+		id: "local-mercado-bancas",
+		topic: "No mercado",
+		openers: [
+			"O mercado está cheio de vida hoje, {b}.",
+			"A fruta aqui de {local} tem outro sabor.",
+			"Gosto de escolher os legumes um a um, com calma.",
+			"Os produtos locais são os melhores, sem comparação.",
+			"Hoje encontrei umas pechinchas ótimas nas bancas.",
+			"O ambiente do mercado anima logo a manhã.",
+			"Trago sempre a lista, mas acabo a comprar extras.",
+			"Falar com quem vende faz parte do prazer de vir aqui."
+		],
+		replies: [
+			"Está animado, sim, é dia de mercado a sério.",
+			"Fruta da terra sabe sempre melhor.",
+			"Escolher com calma evita desperdício.",
+			"Produto local é qualidade garantida.",
+			"Uma boa pechincha alegra qualquer um.",
+			"Extras na lista acontecem a toda a gente.",
+			"Essa conversa nas bancas é meio mercado, {a}."
+		]
+	}],
+	local_praca: [{
+		id: "local-praca-banco",
+		topic: "Na praça",
+		openers: [
+			"A praça é o coração de {aldeia}, não achas, {b}?",
+			"Sentei-me aqui um bocadinho só a ver o movimento.",
+			"À sombra destas árvores está-se mesmo bem.",
+			"É aqui que toda a gente se encontra, mais cedo ou mais tarde.",
+			"A praça ao fim da tarde enche-se de vida.",
+			"Gosto do som da fonte, acalma qualquer um.",
+			"Este banco já ouviu conversas sem fim.",
+			"Quando há festa, é aqui que tudo acontece."
+		],
+		replies: [
+			"É mesmo o coração da terra, concordo.",
+			"Ver o movimento daqui é um passatempo perfeito.",
+			"À sombra sabe ainda melhor.",
+			"Quem quer encontrar alguém vem à praça.",
+			"Ao fim da tarde a praça ganha outra vida.",
+			"O som da água é muito repousante.",
+			"Este banco guarda histórias de {anos} anos, {a}."
+		]
+	}],
+	local_praia: [{
+		id: "local-praia-areia",
+		topic: "Na praia",
+		openers: [
+			"Que bem se está aqui na praia, {b}.",
+			"O som das ondas é a melhor banda sonora que há.",
+			"A areia está quentinha, apetece ficar até tarde.",
+			"Um mergulho agora sabia mesmo bem.",
+			"A brisa do mar refresca sem arrefecer.",
+			"Gosto de caminhar junto à água, com os pés na espuma.",
+			"O horizonte aqui parece não ter fim.",
+			"Dias de praia recarregam as baterias como nenhuns outros."
+		],
+		replies: [
+			"Está-se mesmo bem, não apetece sair daqui.",
+			"O som do mar acalma tudo.",
+			"Areia quente e sol, combinação perfeita.",
+			"Um mergulho era mesmo o que faltava.",
+			"Esta brisa é uma delícia.",
+			"Caminhar na espuma é um prazer simples.",
+			"Baterias recarregadas, {a}, garantido."
+		]
+	}],
+	local_igreja: [{
+		id: "local-igreja-sino",
+		topic: "Junto à igreja",
+		openers: [
+			"O sino da igreja marca as horas de {aldeia} inteira.",
+			"Este largo junto à igreja é tão sossegado, {b}.",
+			"A igreja é dos edifícios mais antigos da terra.",
+			"Gosto da pedra antiga e dos detalhes da fachada.",
+			"Em dias de festa, este largo enche-se de gente.",
+			"O silêncio aqui dentro tem um peso especial.",
+			"As flores junto à porta estão sempre bem tratadas.",
+			"Passar por aqui faz parte do meu caminho diário."
+		],
+		replies: [
+			"O sino ouve-se em toda a terra, é verdade.",
+			"Este sossego sabe muito bem.",
+			"Edifícios antigos guardam a memória do lugar.",
+			"A fachada tem detalhes lindíssimos.",
+			"Em festa, o largo ganha outra alegria.",
+			"Há silêncios que dizem muito.",
+			"Quem trata das flores faz um belo trabalho, {a}."
+		]
+	}],
+	local_pesca: [{
+		id: "local-pesca-cana",
+		topic: "Na pesca",
+		openers: [
+			"Hoje o peixe está a picar bem, {b}?",
+			"Pescar pede paciência, mas a espera compensa.",
+			"O silêncio aqui junto à água é metade do prazer.",
+			"Trouxe a cana e um lanche, estou com tudo para esperar.",
+			"Cada pescador tem os seus truques e segredos.",
+			"O nascer do sol visto daqui é um espetáculo.",
+			"Mesmo sem apanhar nada, o tempo aqui sabe bem.",
+			"A água está calma, perfeita para pescar."
+		],
+		replies: [
+			"Está a picar, sim, hoje promete.",
+			"Paciência é a alma da pesca.",
+			"Esse silêncio vale tanto como o peixe.",
+			"Com lanche e calma, espera-se bem.",
+			"Segredos de pescador não se contam, pois não?",
+			"O nascer do sol aqui é inesquecível.",
+			"O importante é o tempo bem passado, {a}."
+		]
+	}],
+	local_escola: [{
+		id: "local-escola-recreio",
+		topic: "Junto à escola",
+		openers: [
+			"O recreio está cheio de algazarra hoje, {b}.",
+			"Ouvir a criançada a brincar traz boas memórias.",
+			"A escola é onde {aldeia} guarda o seu futuro.",
+			"À hora da saída, esta rua enche-se de vida.",
+			"Aprender aqui, perto de casa, tem outro valor.",
+			"Os trabalhos expostos nas janelas estão giríssimos.",
+			"Quem ensina tem um papel enorme na terra.",
+			"Lembro-me dos meus tempos de escola sempre que passo aqui."
+		],
+		replies: [
+			"Algazarra de recreio é sinal de saúde.",
+			"Essas memórias acompanham-nos a vida toda.",
+			"O futuro da terra passa mesmo por aqui.",
+			"À saída é uma festa, todos os dias.",
+			"Perto de casa aprende-se com mais gosto.",
+			"Os trabalhos das crianças têm uma graça única.",
+			"Ensinar é uma missão bonita, {a}."
+		]
+	}],
+	local_centro_saude: [{
+		id: "local-centro-saude-consulta",
+		topic: "No centro de saúde",
+		openers: [
+			"Vim a uma consulta de rotina, {b}, nada de grave.",
+			"A sala de espera está cheia hoje.",
+			"Ter {servico} aqui perto de casa dá outra tranquilidade.",
+			"É importante fazer os rastreios a tempo e horas.",
+			"O atendimento aqui costuma ser muito atencioso.",
+			"Esperar pela vez pede paciência, mas faz parte.",
+			"Cuidar da saúde é o melhor investimento que há.",
+			"Trouxe os exames todos organizados numa pastinha."
+		],
+		replies: [
+			"Rotina é bom sinal, ainda bem.",
+			"Sala cheia é sinal de que o serviço é procurado.",
+			"Perto de casa faz toda a diferença.",
+			"Rastreios a tempo evitam problemas maiores.",
+			"Atendimento atencioso acalma qualquer um.",
+			"Saúde em primeiro lugar, sempre.",
+			"Organização assim facilita tudo, {a}."
+		]
+	}],
+	local_oficina_grafica: [{
+		id: "local-oficina-grafica-impressao",
+		topic: "Na oficina gráfica",
+		openers: [
+			"O cheiro a tinta e papel desta oficina é inconfundível, {b}.",
+			"Ver uma impressão a sair da máquina é hipnotizante.",
+			"Aqui fazem-se trabalhos com um rigor enorme.",
+			"As cores têm de sair certinhas, nem um tom ao lado.",
+			"Um cartaz bem impresso chama logo a atenção na rua.",
+			"O trabalho de {profissao} pede olho e paciência.",
+			"Cada folha conta, o desperdício aqui é levado a sério.",
+			"Gosto de ver o antes e o depois de cada trabalho."
+		],
+		replies: [
+			"Esse cheiro é a alma da oficina.",
+			"A máquina a trabalhar prende o olhar, sim.",
+			"Rigor aqui é palavra de ordem.",
+			"Cores certas fazem toda a diferença.",
+			"Um bom cartaz vê-se ao longe.",
+			"Olho e paciência, bem dito, {a}.",
+			"Aproveitar cada folha é sinal de bom ofício."
+		]
+	}],
+	local_paragem_autocarro: [{
+		id: "local-paragem-autocarro-espera",
+		topic: "Na paragem do autocarro",
+		openers: [
+			"O autocarro está atrasado outra vez, {b}?",
+			"Esperar aqui dá tempo para pôr a conversa em dia.",
+			"Tenho o passe pronto, é só entrar quando ele chegar.",
+			"Esta paragem serve {aldeia} inteira, é essencial.",
+			"De manhã a fila aqui é sempre grande.",
+			"Prefiro ir de autocarro a conduzir, vou muito mais à vontade.",
+			"O horário novo até está bem pensado.",
+			"Quando chove, esta cobertura sabe a pouco."
+		],
+		replies: [
+			"Um bocadinho atrasado, mas já deve vir a caminho.",
+			"A espera partilhada passa mais depressa.",
+			"Com passe pronto é só entrar e sentar.",
+			"Sem esta paragem, muita gente ficava apeada.",
+			"De manhã é sempre uma animação aqui.",
+			"Ir sem conduzir sabe mesmo bem.",
+			"Uma cobertura maior fazia falta, {a}."
+		]
+	}],
+	local_estacao_comboio: [{
+		id: "local-estacao-comboio-plataforma",
+		topic: "Na estação de comboio",
+		openers: [
+			"O comboio está quase a chegar, {b}, ouve-se ao longe.",
+			"As estações têm um encanto próprio, de partidas e chegadas.",
+			"Viajar de comboio é ver a paisagem a passar sem pressas.",
+			"Esta estação liga {aldeia} ao resto do país.",
+			"Gosto do som dos carris e do apito ao longe.",
+			"Na plataforma há sempre abraços de despedida e de chegada.",
+			"O bilhete já está comprado, é só esperar.",
+			"Antigamente a estação era o centro de tudo por aqui."
+		],
+		replies: [
+			"Já se ouve, sim, está a aproximar-se.",
+			"Partidas e chegadas mexem sempre connosco.",
+			"A paisagem da janela é meio viagem.",
+			"Esta ligação é vital para a terra.",
+			"O apito ao longe traz boas memórias.",
+			"Abraços na plataforma dizem tudo sem palavras.",
+			"Esperar com bilhete na mão é outra calma, {a}."
+		]
+	}],
+	local_cais: [{
+		id: "local-cais-barcos",
+		topic: "No cais",
+		openers: [
+			"Os barcos aqui no cais balançam com uma calma bonita, {b}.",
+			"O cheiro a maresia sente-se logo ao chegar.",
+			"Ver os barcos a entrar e sair nunca cansa.",
+			"O cais é onde {aldeia} se encontra com o mar.",
+			"As redes estendidas a secar fazem parte da paisagem.",
+			"Ao fim do dia, a luz sobre a água é um espetáculo.",
+			"Quem trabalha no mar conhece cada maré de cor.",
+			"Gosto de me sentar aqui só a ouvir a água nas pedras."
+		],
+		replies: [
+			"Esse balanço dos barcos acalma qualquer um.",
+			"Maresia é o perfume deste lugar.",
+			"O movimento do cais nunca aborrece.",
+			"Terra e mar encontram-se mesmo aqui.",
+			"As redes a secar contam histórias de trabalho.",
+			"A luz ao fim do dia é inesquecível.",
+			"Ouvir a água nas pedras é terapia pura, {a}."
+		]
+	}],
+	local_cemiterio: [{
+		id: "local-cemiterio-memoria",
+		topic: "No cemitério",
+		openers: [
+			"Vim deixar umas flores e ficar um bocadinho em silêncio.",
+			"Este lugar guarda a memória de {aldeia}, {b}.",
+			"Há nomes aqui que contam a história da terra inteira.",
+			"O sossego daqui faz pensar no que realmente importa.",
+			"Trazer flores é uma forma simples de não esquecer.",
+			"Os ciprestes dão a este lugar uma solenidade própria.",
+			"De vez em quando faz bem vir cá, sem pressas.",
+			"Recordar quem cá esteve mantém as raízes vivas."
+		],
+		replies: [
+			"Um momento de silêncio faz bem à alma.",
+			"A memória da terra vive mesmo aqui.",
+			"Cada nome tem uma história para contar.",
+			"Pensar no essencial nunca é tempo perdido.",
+			"Flores simples dizem muito.",
+			"Este sossego tem uma dignidade própria.",
+			"Raízes vivas mantêm a terra de pé, {a}."
+		]
+	}],
+	local_casa: [{
+		id: "local-casa-lar",
+		topic: "Em casa",
+		openers: [
+			"Não há sítio como a nossa casa, {b}.",
+			"Hoje apetece-me ficar por casa, sem sair para nada.",
+			"Uma casa arranjada dá logo outra paz de espírito.",
+			"O meu cantinho preferido é junto à janela.",
+			"Receber visitas em casa sabe sempre bem.",
+			"Pequenos toques mudam o ambiente de uma divisão.",
+			"Em casa, o tempo passa de outra maneira.",
+			"Gosto do silêncio bom das manhãs em casa."
+		],
+		replies: [
+			"Casa é casa, não há comparação.",
+			"Ficar por casa também é um plano ótimo.",
+			"Arrumação traz mesmo outra paz.",
+			"Um cantinho junto à janela é um tesouro.",
+			"Receber bem é uma arte bonita.",
+			"Pequenos toques, grande diferença.",
+			"Esse silêncio da manhã é precioso, {a}."
+		]
+	}],
+	local_agua: [{
+		id: "local-agua-fonte",
+		topic: "Junto à água",
+		openers: [
+			"A água daqui está fresquíssima, {b}.",
+			"Ouvir a água a correr acalma logo a cabeça.",
+			"Este ponto de água serve {aldeia} há muitos anos.",
+			"Em dias de calor, parar aqui sabe a prémio.",
+			"A água é um bem precioso, convém não desperdiçar.",
+			"Gosto de encher a garrafa aqui antes de seguir caminho.",
+			"O reflexo na água ao fim do dia é lindíssimo.",
+			"Quem cuida deste sítio faz um trabalho importante."
+		],
+		replies: [
+			"Água fresca assim sabe mesmo bem.",
+			"O som da água é um calmante natural.",
+			"Há lugares que servem a terra há gerações.",
+			"Parar aqui refresca corpo e cabeça.",
+			"Não desperdiçar água é dever de todos.",
+			"Garrafa cheia e caminho feito.",
+			"Esse reflexo merece uma fotografia, {a}."
+		]
+	}],
+	local_luz: [{
+		id: "local-luz-poste",
+		topic: "Junto à luz da rua",
+		openers: [
+			"Esta luz nova ilumina a rua toda, {b}.",
+			"Com boa iluminação, andar à noite é outra segurança.",
+			"A luz amarelada dos postes antigos tinha o seu encanto.",
+			"Reparaste como {aldeia} fica bonita iluminada à noite?",
+			"Quando falta a luz, percebe-se logo a falta que faz.",
+			"Luzes eficientes poupam energia e dinheiro.",
+			"Este candeeiro marca o ponto de encontro da malta.",
+			"A claridade aqui ajuda quem volta tarde para casa."
+		],
+		replies: [
+			"Ilumina mesmo bem, nota-se a diferença.",
+			"Segurança à noite é fundamental.",
+			"A luz antiga tinha um charme próprio.",
+			"A terra iluminada fica mesmo bonita.",
+			"Sem luz, tudo fica mais difícil.",
+			"Poupar energia é bom para todos.",
+			"Pontos de encontro assim criam memórias, {a}."
+		]
+	}],
+	bioma_costa: [{
+		id: "bioma-costa-maresia",
+		topic: "Vida na costa",
+		openers: [
+			"Viver junto ao mar muda a maneira de ver os dias, {b}.",
+			"A maresia faz parte do ar que respiramos aqui.",
+			"O ritmo das marés manda em muita coisa por cá.",
+			"Quem nasce na costa nunca se afasta do mar por muito tempo.",
+			"O horizonte aberto dá uma sensação de liberdade enorme.",
+			"Em {aldeia}, o mar é vizinho, trabalho e paisagem.",
+			"Os dias de vento forte lembram a força do oceano.",
+			"Não trocava esta costa por nada deste mundo."
+		],
+		replies: [
+			"O mar molda mesmo quem vive junto dele.",
+			"Maresia no ar é sinal de casa.",
+			"As marés mandam e nós obedecemos.",
+			"Quem é da costa volta sempre.",
+			"Horizonte aberto liberta a cabeça.",
+			"Mar como vizinho é um privilégio raro.",
+			"Esta costa é um tesouro, {a}."
+		]
+	}],
+	bioma_montanha: [{
+		id: "bioma-montanha-altura",
+		topic: "Vida na montanha",
+		openers: [
+			"Daqui de cima, {aldeia} vê-se inteirinha, {b}.",
+			"O ar da montanha é mais puro e mais fresco.",
+			"Subir estas encostas mantém qualquer um em forma.",
+			"As vistas daqui compensam cada passo da subida.",
+			"Na montanha, o tempo muda num instante.",
+			"O silêncio das alturas é difícil de encontrar noutro sítio.",
+			"Quem vive cá em cima conhece cada trilho de cor.",
+			"A pedra e o verde dominam esta paisagem."
+		],
+		replies: [
+			"A vista daqui de cima é de cortar a respiração.",
+			"Ar puro assim não tem preço.",
+			"Encostas destas são um ginásio natural.",
+			"Cada subida tem a sua recompensa.",
+			"Na montanha convém estar sempre com atenção ao céu.",
+			"Esse silêncio das alturas é único.",
+			"Conhecer os trilhos é conhecer a terra, {a}."
+		]
+	}],
+	bioma_planicie: [{
+		id: "bioma-planicie-campos",
+		topic: "Vida na planície",
+		openers: [
+			"Estes campos a perder de vista dão uma calma enorme, {b}.",
+			"Na planície, o céu parece maior do que em qualquer sítio.",
+			"A terra plana é generosa para quem a trabalha.",
+			"Ver o sol nascer sobre os campos é um ritual bonito.",
+			"Aqui em {aldeia}, o horizonte nunca se fecha.",
+			"Os caminhos direitos entre campos convidam a passear.",
+			"Cada estação pinta a planície de uma cor nova.",
+			"O vento corre livre por estes campos abertos."
+		],
+		replies: [
+			"Campos assim acalmam só de olhar.",
+			"Céu grande, cabeça leve.",
+			"Terra generosa recompensa quem a cuida.",
+			"Nascer do sol nos campos é inesquecível.",
+			"Horizonte aberto é liberdade pura.",
+			"Passear por estes caminhos sabe muito bem.",
+			"A planície muda de cor e nunca cansa, {a}."
+		]
+	}],
+	bioma_floresta: [{
+		id: "bioma-floresta-arvoredo",
+		topic: "Vida na floresta",
+		openers: [
+			"Entrar neste arvoredo é entrar noutro mundo, {b}.",
+			"O cheiro a terra e folhas é inconfundível.",
+			"À sombra das árvores, o calor nunca aperta tanto.",
+			"Ouvir os pássaros aqui dentro é um concerto diário.",
+			"A floresta protege {aldeia} e dá-lhe vida.",
+			"Cada trilho entre as árvores guarda uma surpresa.",
+			"Cuidar da floresta é cuidar do futuro de todos.",
+			"A luz filtrada pelas copas faz desenhos no chão."
+		],
+		replies: [
+			"É mesmo outro mundo, mais calmo.",
+			"Esse cheiro a floresta é único.",
+			"Sombra de árvore é o melhor ar condicionado.",
+			"Concerto de pássaros não tem preço.",
+			"Floresta viva, terra viva.",
+			"Trilhos assim convidam a explorar.",
+			"Proteger a floresta é proteger-nos, {a}."
+		]
+	}],
+	estacao_primavera: [{
+		id: "estacao-primavera-flores",
+		topic: "Primavera",
+		openers: [
+			"A primavera chegou e {aldeia} encheu-se de flores, {b}.",
+			"Os dias estão a crescer, nota-se bem a diferença.",
+			"Este cheiro a flores novas anima qualquer um.",
+			"É tempo de semear e de cuidar das hortas.",
+			"As andorinhas já voltaram, reparaste?",
+			"Com {temperatura}, apetece estar na rua o dia todo.",
+			"A luz da primavera tem uma leveza especial.",
+			"Tudo renasce nesta altura do ano."
+		],
+		replies: [
+			"Flores por todo o lado, está lindo.",
+			"Dias maiores sabem mesmo bem.",
+			"Esse perfume de primavera é inconfundível.",
+			"Semear agora é colher mais tarde.",
+			"Andorinhas de volta são sinal de bom tempo.",
+			"Rua e sol, combinação perfeita.",
+			"Renascimento é a palavra certa, {a}."
+		]
+	}],
+	estacao_verao: [{
+		id: "estacao-verao-dias-longos",
+		topic: "Verão",
+		openers: [
+			"O verão traz dias longos e noites amenas, {b}.",
+			"Com {temperatura}, só apetece sombra e bebidas frescas.",
+			"As festas de verão animam {aldeia} inteira.",
+			"É a estação de estar na rua até tarde.",
+			"A fruta de verão é a mais saborosa do ano.",
+			"Noites de verão pedem conversa ao fresco.",
+			"O sol põe-se tarde e o dia rende o dobro.",
+			"Verão é sinónimo de liberdade, não achas?"
+		],
+		replies: [
+			"Dias longos são o melhor do verão.",
+			"Sombra e frescura, é o plano.",
+			"Festas de verão juntam a terra toda.",
+			"Estar na rua até tarde sabe a férias.",
+			"Fruta de verão não tem rival.",
+			"Conversa ao fresco fecha o dia em beleza.",
+			"Liberdade é mesmo a palavra, {a}."
+		]
+	}],
+	estacao_outono: [{
+		id: "estacao-outono-folhas",
+		topic: "Outono",
+		openers: [
+			"As folhas a cair anunciam o outono em {aldeia}, {b}.",
+			"As cores desta estação são as mais bonitas do ano.",
+			"É tempo de castanhas e de serões mais caseiros.",
+			"Os dias encurtam e a luz fica mais dourada.",
+			"Com {temperatura}, já apetece um casaco leve.",
+			"O cheiro a terra molhada é típico desta altura.",
+			"A vindima e as colheitas marcam o ritmo do outono.",
+			"Há uma melancolia boa nesta estação, não achas?"
+		],
+		replies: [
+			"Folhas no chão, outono confirmado.",
+			"Dourados e vermelhos por todo o lado, lindo.",
+			"Castanhas e serão caseiro, combinação perfeita.",
+			"Luz dourada de outono é especial.",
+			"Casaco leve já faz falta, sim.",
+			"Terra molhada cheira a recomeço.",
+			"Essa melancolia boa faz parte, {a}."
+		]
+	}],
+	estacao_inverno: [{
+		id: "estacao-inverno-seroes",
+		topic: "Inverno",
+		openers: [
+			"O inverno pede serões em casa e bebidas quentes, {b}.",
+			"Com {temperatura}, sair à rua custa um bocadinho.",
+			"Os dias curtos fazem a noite chegar cedo a {aldeia}.",
+			"Uma lareira acesa muda logo o ambiente.",
+			"É a estação das sopas bem apuradas.",
+			"O frio lá fora faz a casa parecer ainda mais acolhedora.",
+			"Gosto do sossego próprio desta altura do ano.",
+			"Cobertor, livro e chá: o meu inverno ideal."
+		],
+		replies: [
+			"Serões caseiros são o melhor do inverno.",
+			"Com este frio, rua só por necessidade.",
+			"Noite cedo convida ao descanso.",
+			"Lareira acesa é meio abraço.",
+			"Sopa apurada aquece corpo e alma.",
+			"Casa acolhedora sabe ainda melhor no inverno.",
+			"Esse trio é perfeito, {a}."
+		]
+	}]
 };
-var SEASON_TEMP_RANGE = {
-	primavera: {
-		min: 11,
-		max: 21
-	},
-	verao: {
-		min: 16,
-		max: 28
-	},
-	outono: {
-		min: 12,
-		max: 21
-	},
-	inverno: {
-		min: 7,
-		max: 14
+// src/agents/dialogueLibraryB.ts
+var DIALOGUE_SCENES_B = {
+	trabalho: [
+		{
+			id: "trabalho-dia-cheio",
+			topic: "Dia de trabalho",
+			openers: [
+				"Hoje o trabalho não deu descanso, {b}.",
+				"Tive um dia cheio, mas consegui despachar quase tudo.",
+				"A lista de tarefas parecia não ter fim esta manhã.",
+				"Há dias em que mal levanto a cabeça e já é hora de sair.",
+				"O ritmo hoje foi puxado do princípio ao fim.",
+				"Ainda tenho duas coisas pendentes para amanhã.",
+				"Quando o dia corre bem, até o cansaço sabe a pouco."
+			],
+			replies: [
+				"Amanhã tenta começar pelo mais difícil, costuma aliviar.",
+				"Isso merece uma pausa a sério ao fim do dia.",
+				"Pelo menos ficou o essencial tratado.",
+				"Há semanas assim, depois acalma.",
+				"Não deixes que o trabalho te coma o resto do dia.",
+				"Se precisares de ajuda com alguma tarefa, diz.",
+				"Um dia de cada vez, {a}."
+			]
+		},
+		{
+			id: "trabalho-orgulho",
+			topic: "Orgulho no trabalho",
+			openers: [
+				"Hoje correu tudo como eu queria no trabalho.",
+				"Recebi um elogio que me soube mesmo bem.",
+				"Finalmente terminei aquela tarefa que andava a arrastar-se.",
+				"Gosto de ver o resultado do meu esforço no fim do dia.",
+				"Houve um problema complicado e consegui resolvê-lo.",
+				"Sinto que estou a ficar melhor naquilo que faço.",
+				"Trabalhar com gosto faz toda a diferença."
+			],
+			replies: [
+				"Mereces esse reconhecimento, tens-te esforçado.",
+				"É bom ver-te com esse ânimo.",
+				"Conta lá como resolveste isso.",
+				"Quem faz bem feito não precisa de apregoar.",
+				"Isso também inspira quem trabalha contigo.",
+				"Guarda esse dia na memória para os dias maus.",
+				"Continua assim, {a}."
+			]
+		},
+		{
+			id: "trabalho-dificuldades",
+			topic: "Dificuldades no trabalho",
+			openers: [
+				"No trabalho anda tudo atrasado e ninguém sabe porquê.",
+				"Falta material outra vez, assim não há quem avance.",
+				"Tive uma conversa difícil com um colega hoje.",
+				"Às vezes sinto que faço o dobro e ninguém repara.",
+				"As instruções mudam a toda a hora, é uma confusão.",
+				"Hoje quase desisti a meio de uma tarefa.",
+				"Há dias em que o trabalho pesa mais do que devia."
+			],
+			replies: [
+				"Respira, isso resolve-se passo a passo.",
+				"Falar com calma costuma desbloquear metade dos problemas.",
+				"Não carregues sem ajuda o que é de todos.",
+				"Amanhã pode ser bem diferente, vais ver.",
+				"Se a carga é injusta, vale a pena dizê-lo.",
+				"Pede ajuda antes de chegares ao limite.",
+				"Estou aqui se precisares de desabafar, {a}."
+			]
+		},
+		{
+			id: "trabalho-planos",
+			topic: "Planos de trabalho",
+			openers: [
+				"Quero organizar melhor a semana que vem.",
+				"Ando a pensar em aprender uma tarefa nova.",
+				"Se pudesse, mudava a ordem das minhas tarefas.",
+				"Tenho uma ideia para pouparmos tempo no trabalho.",
+				"O meu objetivo é {objetivo}, nem que demore.",
+				"Preciso de pôr as prioridades no papel.",
+				"Amanhã começo cedo para adiantar serviço."
+			],
+			replies: [
+				"Boa, um plano simples já ajuda imenso.",
+				"Aprender coisas novas mantém a cabeça fresca.",
+				"Partilha a ideia, pode resultar.",
+				"Com calma chegas lá.",
+				"Não tentes fazer tudo no mesmo dia.",
+				"Se começares cedo, avisa-me e faço-te companhia no caminho.",
+				"Gosto de te ver com planos, {a}."
+			]
+		},
+		{
+			id: "trabalho-colegas",
+			topic: "Colegas de trabalho",
+			openers: [
+				"Os colegas hoje estavam bem-dispostos.",
+				"Trabalhar em equipa corre melhor do que eu esperava.",
+				"Há um colega novo que ainda está a ambientar-se.",
+				"Às vezes uma boa conversa resolve mais que uma reunião.",
+				"Aprendi um truque novo com um colega mais experiente.",
+				"Quando todos puxam para o mesmo lado, nota-se.",
+				"Gosto do ambiente onde trabalho, na maior parte dos dias."
+			],
+			replies: [
+				"Um bom ambiente vale ouro.",
+				"Ajuda o colega novo, todos já passámos por isso.",
+				"Esses truques aprendem-se é com quem sabe.",
+				"Equipa que se entende faz o dobro.",
+				"Isso também é mérito teu.",
+				"Que continue assim por muito tempo.",
+				"Conta-me mais, {a}."
+			]
+		}
+	],
+	profissao_pesca: [{
+		id: "pesca-mar-madrugada",
+		topic: "Pesca e mar",
+		openers: [
+			"Saí ainda de noite, o mar estava calmo como um espelho.",
+			"Hoje a pesca rendeu pouco, mas o nascer do sol compensou.",
+			"O vento virou a meio da manhã e tivemos de voltar.",
+			"As redes precisam de remendo antes da próxima saída.",
+			"Há dias em que o peixe simplesmente não aparece.",
+			"O cheiro a maré fica na roupa o dia inteiro.",
+			"Quem vive da pesca aprende a ler o céu."
+		],
+		replies: [
+			"O mar dá e o mar tira, já se sabe.",
+			"Tem cuidado lá fora, o tempo muda depressa.",
+			"Um dia fraco hoje, amanhã pode ser farto.",
+			"Remendar redes também é trabalho de paciência.",
+			"Deve ser bonito ver o dia nascer da água.",
+			"{aldeia} deve muito a quem sai para o mar.",
+			"Descansa agora, mereces."
+		]
+	}],
+	profissao_padaria: [{
+		id: "padaria-forno-madrugada",
+		topic: "Padaria e forno",
+		openers: [
+			"O forno acende-se ainda a aldeia dorme.",
+			"Hoje a massa levedou mesmo no ponto.",
+			"O cheiro a pão quente atrai gente de longe.",
+			"Farinha nas mãos e farinha no ar, é o meu dia a dia.",
+			"Há quem venha só pelo pão ainda morno.",
+			"Se o forno falha, falha o pequeno-almoço de muita gente.",
+			"Cada fornada tem o seu feitio, por mais igual que pareça."
+		],
+		replies: [
+			"Acordar com cheiro a pão é meio caminho andado.",
+			"Nota-se o cuidado em cada fornada.",
+			"A madrugada deve custar, mas o resultado vê-se.",
+			"Pão morno não espera por ninguém.",
+			"É um ofício antigo e bonito.",
+			"Guarda-me um pão bem cozido um dia destes.",
+			"{aldeia} agradece esse esforço diário."
+		]
+	}],
+	profissao_cafe: [{
+		id: "cafe-balcao-conversas",
+		topic: "Café e balcão",
+		openers: [
+			"Ao balcão ouve-se de tudo um pouco.",
+			"Há clientes que vêm mais pela conversa do que pelo café.",
+			"A máquina hoje portou-se bem, sem birras.",
+			"O movimento da manhã é sempre o mais apressado.",
+			"Sei de cor o pedido de metade da aldeia.",
+			"Um café bem tirado tem o seu segredo.",
+			"Entre um pedido e outro, vou sabendo as novidades."
+		],
+		replies: [
+			"Quem está ao balcão conhece a aldeia toda.",
+			"Uma boa conversa também se serve à chávena.",
+			"Isso é memória de quem gosta do que faz.",
+			"A pressa da manhã deve ser um corrupio.",
+			"Um dia destes passo por lá com calma.",
+			"És meio anfitrião, meio ouvinte.",
+			"Que nunca falte clientela bem-disposta."
+		]
+	}],
+	profissao_mercado: [{
+		id: "mercado-banca-frescos",
+		topic: "Mercado e banca",
+		openers: [
+			"Montei a banca cedo para apanhar os primeiros clientes.",
+			"Hoje os produtos frescos voaram num instante.",
+			"Quem regateia com um sorriso costuma levar vantagem.",
+			"Arrumar a banca com gosto atrai o olhar de quem passa.",
+			"Há dias de muito movimento e dias de olhar para o relógio.",
+			"Conheço os gostos de quem cá vem todas as semanas.",
+			"O mercado é onde a aldeia se encontra sem combinar."
+		],
+		replies: [
+			"Uma banca bonita vende metade sozinha.",
+			"Isso de conhecer os clientes faz a diferença.",
+			"Regatear faz parte do ritual.",
+			"Nos dias fracos, aproveita para conversar.",
+			"Produtos frescos sabem a outro nível.",
+			"O mercado dá vida a {aldeia}.",
+			"Boas vendas para amanhã também."
+		]
+	}],
+	profissao_saude: [{
+		id: "saude-cuidar-pessoas",
+		topic: "Saúde e cuidar",
+		openers: [
+			"Hoje foi um dia de muito cuidar e pouca pausa.",
+			"Às vezes uma palavra calma ajuda tanto como o remédio.",
+			"Há casos que ficam na cabeça depois de sair.",
+			"Prevenir continua a ser o melhor tratamento.",
+			"Quem procura ajuda merece ser ouvido sem pressa.",
+			"O corpo avisa, é preciso aprender a escutá-lo.",
+			"Cuidar dos outros também exige cuidar de nós."
+		],
+		replies: [
+			"É um trabalho de enorme responsabilidade.",
+			"A tua calma transmite confiança.",
+			"Não esqueças de descansar também.",
+			"Quem é bem atendido não esquece.",
+			"{aldeia} tem sorte em contar contigo.",
+			"Ouvir sem pressa já é meio tratamento.",
+			"Agradeço-te por cuidares de todos nós."
+		]
+	}],
+	profissao_ensino: [{
+		id: "ensino-sala-aula",
+		topic: "Ensino e alunos",
+		openers: [
+			"Hoje a turma estava cheia de perguntas boas.",
+			"Ver um aluno perceber finalmente a matéria não tem preço.",
+			"Preparei uma atividade nova, vamos ver como corre.",
+			"Há dias em que ensinar é mais ouvir do que falar.",
+			"Cada criança aprende ao seu ritmo.",
+			"A paciência é a minha ferramenta principal.",
+			"No fim do dia, a cabeça vem cheia de vozes."
+		],
+		replies: [
+			"Ensinar é semear para o futuro.",
+			"Esses momentos devem saber muito bem.",
+			"A tua paciência nota-se de longe.",
+			"Os alunos têm sorte contigo.",
+			"Uma boa pergunta vale meia aula.",
+			"Descansa a voz e a cabeça hoje.",
+			"{aldeia} cresce com o teu trabalho."
+		]
+	}],
+	profissao_grafica: [{
+		id: "grafica-tinta-papel",
+		topic: "Gráfica e impressão",
+		openers: [
+			"Hoje acertei as cores à primeira, coisa rara.",
+			"O cheiro a tinta fresca já faz parte de mim.",
+			"Um milímetro fora do sítio estraga o trabalho todo.",
+			"Há encomendas que pedem um cuidado redobrado.",
+			"Ver a folha sair impressa continua a dar-me gosto.",
+			"A máquina hoje trabalhou sem um queixume.",
+			"Papel, tinta e paciência: é a receita do ofício."
+		],
+		replies: [
+			"Esse rigor nota-se no resultado final.",
+			"Acertar cores é arte e técnica.",
+			"Deve ser satisfatório ver o trabalho pronto.",
+			"Um milímetro faz mesmo a diferença.",
+			"É um ofício de olhos atentos.",
+			"Que as encomendas nunca faltem.",
+			"Mostra-me um dia um trabalho teu."
+		]
+	}],
+	profissao_construcao: [{
+		id: "construcao-obra-parede",
+		topic: "Construção e obra",
+		openers: [
+			"Hoje levantámos mais uma parede, está a ganhar forma.",
+			"O trabalho na obra começa com o sol e acaba com ele.",
+			"Medir duas vezes para cortar uma, é a regra.",
+			"O pó da obra acompanha-me até casa.",
+			"Ver uma casa nascer do chão é uma coisa bonita.",
+			"Há dias em que o corpo pede descanso à força.",
+			"Cada tijolo no sítio certo conta."
+		],
+		replies: [
+			"É trabalho duro e essencial.",
+			"A obra a crescer dá gosto de ver.",
+			"Tem cuidado com as costas e com as alturas.",
+			"Essa regra evita muitos dissabores.",
+			"Quem constrói deixa marca em {aldeia}.",
+			"Descansa bem logo à noite.",
+			"Um dia mostras-me o resultado final."
+		]
+	}],
+	profissao_agricultura: [{
+		id: "agricultura-terra-estacoes",
+		topic: "Agricultura e terra",
+		openers: [
+			"A terra pede água, o céu é que decide.",
+			"Hoje semeei a pensar na colheita daqui a meses.",
+			"Quem trabalha a terra vive ao ritmo das estações.",
+			"As mãos na terra acalmam a cabeça.",
+			"Há pragas que aparecem sem avisar e dão cabo de tudo.",
+			"O que colho sabe melhor por ser fruto do meu esforço.",
+			"Madrugar para o campo já é hábito antigo."
+		],
+		replies: [
+			"A paciência de quem semeia é uma lição.",
+			"Que o tempo ajude este ano.",
+			"Comer do que se cultiva não tem comparação.",
+			"A terra retribui a quem a trata bem.",
+			"Deve ser duro quando a colheita falha.",
+			"{aldeia} vive também do teu trabalho.",
+			"Descansa à sombra quando o sol apertar."
+		]
+	}],
+	profissao_transportes: [{
+		id: "transportes-estrada-horarios",
+		topic: "Transportes e estrada",
+		openers: [
+			"Hoje fiz o percurso todo sem um atraso.",
+			"A estrada ensina a ter paciência.",
+			"Há passageiros que já conheço pelo nome.",
+			"O trânsito à saída da aldeia anda cada vez pior.",
+			"Cumprir horários com mau tempo é um desafio.",
+			"Gosto de ver a paisagem mudar ao longo do caminho.",
+			"Um veículo bem tratado raramente deixa ficar mal."
+		],
+		replies: [
+			"Quem depende de ti agradece a pontualidade.",
+			"Conduzir com calma é meio caminho.",
+			"Essas caras conhecidas fazem companhia.",
+			"Tem cuidado nos dias de chuva.",
+			"A estrada também cansa, descansa quando puderes.",
+			"Ligas a {aldeia} ao resto do mundo.",
+			"Boa viagem na próxima saída."
+		]
+	}],
+	profissao_agua_luz: [{
+		id: "agua-luz-reparacoes",
+		topic: "Água, luz e reparações",
+		openers: [
+			"Hoje reparei uma fuga que andava a dar dores de cabeça.",
+			"Quando falta a luz, o telefone não pára de tocar.",
+			"Trabalhar com eletricidade pede respeito e atenção.",
+			"Há avarias que se resolvem em minutos, outras levam o dia.",
+			"A água e a luz são coisas que só se notam quando faltam.",
+			"Levo sempre ferramentas a mais, nunca se sabe.",
+			"Deixar tudo a funcionar dá uma satisfação enorme."
+		],
+		replies: [
+			"És a pessoa a quem todos recorrem na aflição.",
+			"Segurança primeiro, sempre.",
+			"Uma fuga resolvida poupa muita água.",
+			"Deve ser ingrato só ser lembrado nas avarias.",
+			"{aldeia} funciona melhor contigo por perto.",
+			"Agradeço-te a rapidez de sempre.",
+			"Que hoje não haja emergências."
+		]
+	}],
+	profissao_comercio: [{
+		id: "comercio-loja-clientes",
+		topic: "Comércio e loja",
+		openers: [
+			"Hoje a loja teve um movimento acima do habitual.",
+			"Arrumar as prateleiras com gosto faz vender melhor.",
+			"Há clientes que vêm só para conversar um bocadinho.",
+			"As contas do fim do mês pedem sempre atenção.",
+			"Conhecer quem entra pelo nome muda tudo.",
+			"Uma montra bonita chama quem passa na rua.",
+			"Vender bem é também saber aconselhar."
+		],
+		replies: [
+			"Um bom atendimento faz voltar.",
+			"A montra é o cartão de visita da loja.",
+			"Essas conversas também fazem parte do negócio.",
+			"Que o movimento continue assim.",
+			"Aconselhar bem cria confiança.",
+			"O comércio dá vida às ruas de {aldeia}.",
+			"Boas contas no fim do mês."
+		]
+	}],
+	profissao_estudante: [{
+		id: "estudante-estudo-exames",
+		topic: "Estudo e exames",
+		openers: [
+			"Tenho um exame a aproximar-se e a matéria é muita.",
+			"Estudar em grupo rende mais do que estudar sem companhia.",
+			"Há matérias que me prendem e outras que custam a entrar.",
+			"Organizei os apontamentos, já me sinto com mais descanso.",
+			"O futuro ainda está em aberto, e isso tanto assusta como anima.",
+			"Hoje aprendi uma coisa que me deixou a pensar.",
+			"Entre aulas e estudo, sobra pouco tempo livre."
+		],
+		replies: [
+			"Estuda com calma, um tema de cada vez.",
+			"Vais sair-te bem, tens-te aplicado.",
+			"O futuro constrói-se aos poucos.",
+			"Aprender coisas novas é um privilégio.",
+			"Não esqueças de descansar a cabeça.",
+			"Se precisares de silêncio para estudar, diz.",
+			"{aldeia} orgulha-se de quem estuda."
+		]
+	}],
+	profissao_reformado: [{
+		id: "reformado-ritmo-calmo",
+		topic: "Reforma e ritmo calmo",
+		openers: [
+			"Agora o relógio já não manda em mim.",
+			"Trabalhei muitos anos, agora colho o descanso.",
+			"As manhãs sem pressa sabem a liberdade.",
+			"Tenho tempo para o que antes ficava sempre para depois.",
+			"A reforma não é parar, é mudar de ritmo.",
+			"Gosto de ver a aldeia acordar sem ter de correr.",
+			"Há dias em que sinto falta do bulício do trabalho."
+		],
+		replies: [
+			"Mereces esse descanso, foram muitos anos.",
+			"Um ritmo calmo faz bem à saúde.",
+			"Aproveita o tempo para o que te dá gosto.",
+			"A tua experiência continua a valer muito.",
+			"Essa liberdade soube a conquista.",
+			"Conta-me histórias desses tempos um dia.",
+			"{aldeia} gosta de te ver por aí sem pressas."
+		]
+	}],
+	profissao_sem_trabalho: [{
+		id: "sem-trabalho-procura",
+		topic: "À procura de trabalho",
+		openers: [
+			"Continuo à procura de trabalho, sem baixar os braços.",
+			"Enviei mais uma candidatura hoje de manhã.",
+			"Os dias sem rotina custam a passar.",
+			"Quero muito voltar a sentir-me útil.",
+			"Há momentos de desânimo, mas não desisto.",
+			"Ando a aprender coisas novas enquanto espero.",
+			"Uma oportunidade pequena já mudava muita coisa."
+		],
+		replies: [
+			"Não desistas, a tua vez há de chegar.",
+			"Se souber de alguma vaga, aviso-te logo.",
+			"Aprender enquanto esperas é uma boa aposta.",
+			"O teu valor não depende de um emprego.",
+			"Conta comigo para o que precisares.",
+			"Dias melhores virão, {a}.",
+			"{aldeia} está do teu lado."
+		]
+	}],
+	temperamento_calmo: [{
+		id: "calmo-sem-pressas",
+		topic: "Calma e paciência",
+		openers: [
+			"Prefiro fazer as coisas sem pressas, sai melhor.",
+			"Quando há confusão, respiro fundo e espero.",
+			"A pressa raramente ajuda em alguma coisa.",
+			"Gosto de ouvir até ao fim antes de responder.",
+			"Um passo de cada vez e chega-se lá.",
+			"O silêncio também faz parte da conversa.",
+			"Não vale a pena perder a cabeça por pouco."
+		],
+		replies: [
+			"A tua calma contagia quem está perto.",
+			"Tens razão, a pressa só atrapalha.",
+			"Ouvir até ao fim é raro e valioso.",
+			"Contigo as conversas correm melhor.",
+			"Vou tentar seguir esse exemplo.",
+			"Essa paciência resolve metade dos problemas.",
+			"É bom estar na tua companhia, {a}."
+		]
+	}],
+	temperamento_impulsivo: [{
+		id: "impulsivo-agir-ja",
+		topic: "Agir sem pensar",
+		openers: [
+			"Quando me dá na cabeça, faço logo.",
+			"Pensar demais só me trava, prefiro avançar.",
+			"Ontem falei sem pensar e arrependi-me logo a seguir.",
+			"A paciência não é o meu forte, confesso.",
+			"Se é para fazer, que seja já.",
+			"Às vezes a minha impulsividade mete-me em sarilhos.",
+			"Esperar custa-me mais do que errar."
+		],
+		replies: [
+			"Um bocadinho de pausa não te fazia mal.",
+			"Pelo menos reconheces quando exageras.",
+			"A tua energia também empurra os outros.",
+			"Respira antes de responder, ajuda.",
+			"Errar depressa também ensina.",
+			"Conta até dez da próxima vez.",
+			"Gosto da tua franqueza, {a}."
+		]
+	}],
+	temperamento_melancolico: [{
+		id: "melancolico-dias-cinzentos",
+		topic: "Dias cinzentos",
+		openers: [
+			"Há dias em que acordo com um peso no peito.",
+			"Penso muito no que já passou e não volta.",
+			"A saudade aperta sem avisar.",
+			"Nem sempre consigo explicar esta tristeza mansa.",
+			"Olho para a paisagem e fico a divagar.",
+			"Há memórias que me visitam sem serem chamadas.",
+			"Às vezes só preciso de um pouco de silêncio."
+		],
+		replies: [
+			"Estou aqui, sem pressa de te animar à força.",
+			"A saudade também é uma forma de amor.",
+			"Falar ajuda, quando quiseres.",
+			"Esses dias também fazem parte da vida.",
+			"Queres dar uma volta comigo para arejar?",
+			"Não tens de carregar isso em silêncio.",
+			"A tua sensibilidade é uma qualidade, {a}."
+		]
+	}],
+	temperamento_alegre: [{
+		id: "alegre-boa-disposicao",
+		topic: "Boa disposição",
+		openers: [
+			"Hoje acordei com vontade de rir de tudo.",
+			"Uma boa gargalhada resolve meio dia.",
+			"Gosto de espalhar boa disposição por onde passo.",
+			"Até nos dias maus procuro um motivo para sorrir.",
+			"A vida é curta para andar sempre de cara fechada.",
+			"Contar uma piada e ver os outros rir sabe-me bem.",
+			"O sol a nascer já me põe de bom humor."
+		],
+		replies: [
+			"O teu riso é contagiante.",
+			"Contigo o dia fica mais leve.",
+			"Essa alegria faz falta a muita gente.",
+			"Conta lá essa piada outra vez.",
+			"É bom ver-te assim.",
+			"{aldeia} fica mais alegre contigo.",
+			"Nunca percas esse brilho, {a}."
+		]
+	}],
+	temperamento_reservado: [{
+		id: "reservado-poucas-palavras",
+		topic: "Poucas palavras",
+		openers: [
+			"Não sou de grandes conversas, prefiro ouvir.",
+			"Guardo muito para mim, é o meu feitio.",
+			"Falo pouco, mas quando falo é a sério.",
+			"Multidões cansam-me, prefiro grupos pequenos.",
+			"O meu silêncio não é distância, é só o meu jeito.",
+			"Demoro a confiar, mas depois é para valer.",
+			"Gosto da minha companhia e do meu canto."
+		],
+		replies: [
+			"Respeito o teu ritmo, sem forçar.",
+			"Quem te conhece sabe o teu valor.",
+			"Ouvir bem também é uma virtude.",
+			"Não precisas de falar muito para seres boa companhia.",
+			"A confiança constrói-se devagar.",
+			"Estou aqui quando quiseres conversar.",
+			"Gosto de ti assim mesmo, {a}."
+		]
+	}],
+	temperamento_sociavel: [{
+		id: "sociavel-gente-nova",
+		topic: "Gostar de gente",
+		openers: [
+			"Adoro conhecer gente nova e ouvir histórias.",
+			"Uma mesa cheia de amigos é o meu programa ideal.",
+			"Não consigo passar por alguém sem cumprimentar.",
+			"Conversar dá-me energia para o resto do dia.",
+			"Gosto de juntar pessoas que ainda não se conhecem.",
+			"Sem companhia em casa fico logo com tédio.",
+			"Cada pessoa tem uma história que vale a pena ouvir."
+		],
+		replies: [
+			"Contigo ninguém fica de fora.",
+			"Essa facilidade com pessoas é um dom.",
+			"{aldeia} junta-se à tua volta.",
+			"És o elo que liga muita gente.",
+			"As tuas mesas são sempre as mais animadas.",
+			"Um cumprimento teu alegra o dia de qualquer um.",
+			"Continua a juntar-nos, {a}."
+		]
+	}],
+	relacao_nova: [{
+		id: "nova-conhecer-melhor",
+		topic: "Conhecer alguém",
+		openers: [
+			"Ainda nos estamos a conhecer, {b}, conta-me de ti.",
+			"O que te trouxe até {aldeia}?",
+			"Gosto de {gosto}, e tu, do que gostas?",
+			"É bom cruzar-me contigo por aqui.",
+			"Há quanto tempo vives por estas bandas?",
+			"O que fazes nos teus tempos livres?",
+			"Espero que sintas boa receção por cá."
+		],
+		replies: [
+			"Também quero conhecer-te melhor.",
+			"Vim por {motivo} e acabei por ficar.",
+			"Partilhamos esse gosto, pelos vistos.",
+			"A aldeia tem-me acolhido bem.",
+			"Ainda estou a descobrir os cantos todos.",
+			"Nos tempos livres dedico-me a {gostoB}.",
+			"Agradeço a simpatia, {a}."
+		]
+	}, {
+		id: "nova-primeiras-impressoes",
+		topic: "Primeiras impressões",
+		openers: [
+			"Confesso que me causaste boa impressão.",
+			"Ainda não sei bem o que pensar de ti, no bom sentido.",
+			"Tens um jeito calmo que me agrada.",
+			"Pareces conhecer bem toda a gente por aqui.",
+			"Gostava de conversar contigo mais vezes.",
+			"O que achas de {aldeia} até agora?",
+			"Se precisares de alguma coisa, já sabes onde me encontrar."
+		],
+		replies: [
+			"A impressão foi mútua.",
+			"Com o tempo vais conhecendo-me.",
+			"A calma ajuda a pensar melhor.",
+			"Conheço alguns, outros ainda vou conhecendo.",
+			"Combinamos uma conversa com calma um dia destes.",
+			"Estou a gostar mais do que esperava.",
+			"Agradeço a disponibilidade."
+		]
+	}],
+	relacao_amizade: [{
+		id: "amizade-confianca-antiga",
+		topic: "Amizade de confiança",
+		openers: [
+			"Contigo posso falar de tudo, {b}.",
+			"Já passámos por tanta coisa juntos.",
+			"A tua amizade é das melhores coisas que tenho.",
+			"Quando preciso, sei que posso contar contigo.",
+			"Lembraste daquela vez em que nos rimos até doer a barriga?",
+			"Um amigo a sério aparece nos dias maus.",
+			"Agradeço-te estares sempre por perto."
+		],
+		replies: [
+			"A confiança é recíproca.",
+			"Essas memórias guardam-se para sempre.",
+			"Amigos assim são raros.",
+			"Podes contar comigo, sempre.",
+			"Como esquecer? Foi um dia e tanto.",
+			"Nos dias maus e nos bons, cá estou.",
+			"Não tens de agradecer, {a}."
+		]
+	}, {
+		id: "amizade-planos-juntos",
+		topic: "Planos entre amigos",
+		openers: [
+			"Temos de combinar qualquer coisa este fim de semana.",
+			"Que tal um passeio sem destino marcado?",
+			"Há muito que não fazemos nada juntos.",
+			"Podíamos juntar mais gente e fazer um piquenique.",
+			"Apetece-me uma tarde de conversa e boa disposição.",
+			"Se o tempo ajudar, saímos logo de manhã.",
+			"Escolhe tu o programa desta vez."
+		],
+		replies: [
+			"Combinado, conta comigo.",
+			"Um passeio sem pressas sabe sempre bem.",
+			"Já tinha saudades desses programas.",
+			"Eu trato de avisar o resto do pessoal.",
+			"Conversa boa é o melhor programa.",
+			"Vemos o tempo e decidimos.",
+			"Então fica por minha conta desta vez."
+		]
+	}],
+	relacao_familia: [{
+		id: "familia-lacos-sangue",
+		topic: "Laços de família",
+		openers: [
+			"A família é o nosso primeiro porto seguro.",
+			"Em casa aprendemos quase tudo o que importa.",
+			"Há discussões em família, mas o amor fica.",
+			"Gosto de reunir todos à volta da mesa.",
+			"Os mais velhos guardam histórias que não estão nos livros.",
+			"Cuidar uns dos outros é o que nos mantém unidos.",
+			"Mesmo longe, a família está sempre presente."
+		],
+		replies: [
+			"É verdade, a família sustenta-nos.",
+			"Essas reuniões à mesa são preciosas.",
+			"Ouvir os mais velhos é uma riqueza.",
+			"Discussões passam, os laços ficam.",
+			"Quem tem família unida tem muito.",
+			"Cuidar uns dos outros é o essencial.",
+			"A distância não apaga o que nos liga."
+		]
+	}, {
+		id: "familia-preocupacoes",
+		topic: "Preocupações de família",
+		openers: [
+			"Ando com preocupação por um familiar que não anda bem.",
+			"Às vezes é difícil ajudar quem mais amamos.",
+			"A saúde dos nossos tira-nos o sono.",
+			"Queria ter mais tempo para estar com a família.",
+			"Há decisões em família que custam a tomar.",
+			"Quando um sofre, sofremos todos um pouco.",
+			"Preciso de ligar para casa mais vezes."
+		],
+		replies: [
+			"Espero que corra tudo pelo melhor.",
+			"Estar presente já é uma grande ajuda.",
+			"Não carregues essa preocupação sem partilhar.",
+			"Um telefonema pode fazer muita diferença.",
+			"Decisões difíceis pedem calma e conversa.",
+			"A família apoia-se nestes momentos.",
+			"Conta comigo se precisares de alguma coisa."
+		]
+	}],
+	relacao_casal: [{
+		id: "casal-carinho-diario",
+		topic: "Carinho a dois",
+		openers: [
+			"Gosto de acordar ao teu lado, {b}.",
+			"Os pequenos gestos são os que mais contam.",
+			"Hoje apetece-me um passeio de mão dada.",
+			"Contigo até os dias cinzentos têm cor.",
+			"Agradeço-te cuidares de mim como cuidas.",
+			"A nossa cumplicidade cresce com o tempo.",
+			"És a minha pessoa preferida, sem dúvida."
+		],
+		replies: [
+			"Também gosto de te ter por perto.",
+			"Os gestos pequenos dizem tudo.",
+			"Vamos a esse passeio, então.",
+			"Contigo tudo fica mais leve.",
+			"Cuidar de ti é um gosto, não um dever.",
+			"Que continue a crescer, ano após ano.",
+			"E tu és a minha, {a}."
+		]
+	}, {
+		id: "casal-conversa-seria",
+		topic: "Conversa a dois",
+		openers: [
+			"Precisamos de falar sobre os nossos planos.",
+			"Há uma coisa que me tem andado na cabeça.",
+			"Quero que decidamos isto em conjunto.",
+			"Às vezes discordamos, mas acabamos por nos entender.",
+			"O futuro constrói-se a dois, passo a passo.",
+			"Diz-me com sinceridade o que pensas.",
+			"Ouvir-te é tão importante como falar."
+		],
+		replies: [
+			"Vamos falar com calma, sem pressas.",
+			"Conta-me o que te preocupa.",
+			"Decidir em conjunto é o caminho.",
+			"Discordar faz parte, respeitar também.",
+			"Passo a passo chegamos lá.",
+			"Sinceridade sempre, prometido.",
+			"Agradeço que me ouças assim."
+		]
+	}],
+	relacao_rivalidade: [{
+		id: "rivalidade-picardia",
+		topic: "Picardia e rivalidade",
+		openers: [
+			"Da próxima vez ganho eu, vais ver.",
+			"Andas sempre a tentar passar-me a perna.",
+			"Não penses que me intimidas com isso.",
+			"A nossa rivalidade já é conhecida na aldeia.",
+			"Hoje levaste a melhor, mas não te habitues.",
+			"Competir contigo obriga-me a dar o meu melhor.",
+			"Um dia destes acertamos contas, a brincar."
+		],
+		replies: [
+			"Sonha, que sonhar é grátis.",
+			"Quem anda distraído perde, é a lei.",
+			"Não intimido ninguém, só sou melhor nisto.",
+			"A aldeia até se diverte connosco.",
+			"Habituar-me? Já é hábito.",
+			"No fundo, puxamos um pelo outro.",
+			"Fico à espera desse dia."
+		]
+	}, {
+		id: "rivalidade-tensao",
+		topic: "Tensão entre vizinhos",
+		openers: [
+			"Não gostei nada da forma como falaste comigo.",
+			"Há coisas entre nós que precisam de ser esclarecidas.",
+			"Evito-te para não haver confusão.",
+			"O respeito tem de ser dos dois lados.",
+			"Não quero guerra, mas também não baixo a cabeça.",
+			"As tuas atitudes têm-me magoado.",
+			"Talvez devêssemos conversar como pessoas adultas."
+		],
+		replies: [
+			"Se exagerei, reconheço-o.",
+			"Esclarecer é melhor do que guardar rancor.",
+			"Evitar não resolve nada.",
+			"Respeito mútuo, concordo contigo nisso.",
+			"Ninguém aqui quer guerra.",
+			"Não foi minha intenção magoar-te.",
+			"Vamos conversar com calma, então."
+		]
+	}],
+	idade_crianca: [{
+		id: "crianca-brincadeiras",
+		topic: "Brincadeiras de criança",
+		openers: [
+			"Quero brincar lá fora até ao jantar!",
+			"Olha o que eu consigo fazer, sem mãos!",
+			"O meu brinquedo preferido é o que faz mais barulho.",
+			"Posso ir brincar com os meus amigos?",
+			"Quando for grande quero ser muita coisa ao mesmo tempo.",
+			"Esconde-esconde é o melhor jogo de todos.",
+			"Conta-me uma história antes de dormir?"
+		],
+		replies: [
+			"Brinca, mas volta quando te chamarem.",
+			"Muito bem, que habilidade!",
+			"Esse barulho ouve-se na rua toda.",
+			"Podes, mas fica por perto.",
+			"Tens tempo para seres tudo isso.",
+			"Esconde-te bem, que eu conto até dez.",
+			"Conto, escolhe tu a história."
+		]
+	}],
+	idade_adolescente: [{
+		id: "adolescente-descobertas",
+		topic: "Descobertas da adolescência",
+		openers: [
+			"Ninguém percebe o que eu sinto, às vezes.",
+			"Quero decidir mais coisas por mim.",
+			"Os meus amigos são tudo para mim agora.",
+			"Ando a pensar no que quero fazer da vida.",
+			"Há dias em que só quero estar no meu canto.",
+			"A música ajuda-me a pensar melhor.",
+			"Sinto que estou a mudar depressa demais."
+		],
+		replies: [
+			"Essa fase é mesmo assim, intensa.",
+			"Autonomia conquista-se aos poucos.",
+			"Amizades dessa idade marcam para sempre.",
+			"Tens tempo para descobrir o teu caminho.",
+			"Respeito o teu espaço, estou por perto.",
+			"A música é boa companhia.",
+			"Mudar faz parte de crescer."
+		]
+	}],
+	idade_jovem: [{
+		id: "jovem-primeiros-passos",
+		topic: "Primeiros passos de adulto",
+		openers: [
+			"Estou a começar a minha vida a sério.",
+			"Quero sair, ver mundo e depois voltar.",
+			"As primeiras responsabilidades assustam um bocadinho.",
+			"Tenho planos grandes e pouca paciência para esperar.",
+			"Ganhar o meu próprio dinheiro sabe a liberdade.",
+			"Ainda estou a descobrir quem sou.",
+			"O futuro parece enorme e cheio de portas."
+		],
+		replies: [
+			"Aproveita essa energia toda.",
+			"Viajar abre a cabeça como poucas coisas.",
+			"As responsabilidades aprendem-se a lidar.",
+			"Planos grandes pedem passos firmes.",
+			"Essa liberdade conquista-se com esforço.",
+			"Descobrir-se leva a vida inteira.",
+			"Escolhe as portas com calma, {a}."
+		]
+	}],
+	idade_adulto: [{
+		id: "adulto-responsabilidades",
+		topic: "Vida adulta",
+		openers: [
+			"Entre trabalho e casa, o tempo voa.",
+			"As contas não esperam, é preciso organizar.",
+			"Aprendi a valorizar as coisas simples.",
+			"Há decisões que só a experiência ensina.",
+			"Quero dar aos meus o que eu não tive.",
+			"O equilíbrio entre tudo é o maior desafio.",
+			"Já não corro atrás de tudo, escolho melhor."
+		],
+		replies: [
+			"O tempo passa depressa nesta fase.",
+			"Organização é meio caminho andado.",
+			"As coisas simples são as que ficam.",
+			"A experiência é uma grande mestra.",
+			"Esse desejo diz muito de ti.",
+			"Equilíbrio procura-se todos os dias.",
+			"Escolher melhor é sinal de maturidade."
+		]
+	}],
+	idade_idoso: [{
+		id: "idoso-memorias-longas",
+		topic: "Memórias de uma vida",
+		openers: [
+			"Já vi esta aldeia mudar muitas vezes.",
+			"No meu tempo, as coisas faziam-se de outra maneira.",
+			"A memória guarda o que o corpo já não acompanha.",
+			"Gosto de contar como era antigamente.",
+			"Os anos ensinam o que os livros não dizem.",
+			"Valorizo cada dia com saúde e companhia.",
+			"A saudade dos que partiram acompanha-me sempre."
+		],
+		replies: [
+			"As tuas histórias são um tesouro.",
+			"Conta mais, gosto de ouvir.",
+			"A experiência vale ouro.",
+			"Quem ouve os mais velhos aprende o dobro.",
+			"Saúde e companhia são o essencial.",
+			"A saudade guarda quem amámos.",
+			"{aldeia} deve muito à tua geração."
+		]
+	}],
+	idade_intergeracional: [{
+		id: "intergeracional-aprender-juntos",
+		topic: "Aprender entre gerações",
+		openers: [
+			"Os mais novos ensinam-me coisas que eu nem imaginava.",
+			"Gosto de ouvir histórias de outros tempos.",
+			"Cada geração vê o mundo à sua maneira.",
+			"Aprender não tem idade, disso tenho a certeza.",
+			"Quando juntamos idades diferentes, a conversa enriquece.",
+			"O respeito entre gerações faz a aldeia mais forte.",
+			"Há sabedoria tanto na juventude como na velhice."
+		],
+		replies: [
+			"Trocar experiências enriquece todos.",
+			"Ouvir outras gerações abre horizontes.",
+			"Ver o mundo de várias maneiras é uma riqueza.",
+			"Aprender sempre, sem exceção.",
+			"Conversas assim deviam ser mais frequentes.",
+			"Respeito mútuo é a base de tudo.",
+			"Cada idade tem o seu saber."
+		]
+	}],
+	familia: [
+		{
+			id: "familia-mesa-reunida",
+			topic: "Família à mesa",
+			openers: [
+				"Nada como a família reunida à volta da mesa.",
+				"A comida sabe melhor com a casa cheia.",
+				"Há receitas que passam de geração em geração.",
+				"Nas refeições contam-se as novidades do dia.",
+				"Um almoço em família pode durar a tarde toda.",
+				"Gosto do barulho bom de uma casa cheia.",
+				"À mesa, as diferenças ficam mais pequenas."
+			],
+			replies: [
+				"Casa cheia é casa feliz.",
+				"Essas receitas guardam memórias.",
+				"Contar o dia à mesa aproxima todos.",
+				"Almoços longos são os melhores.",
+				"Esse barulho bom sabe a lar.",
+				"À mesa resolve-se quase tudo.",
+				"Que nunca faltem esses momentos."
+			]
+		},
+		{
+			id: "familia-criar-filhos",
+			topic: "Criar filhos",
+			openers: [
+				"Criar filhos é a tarefa mais exigente e mais bonita.",
+				"Cada criança tem o seu feitio, não há receitas.",
+				"Ver os filhos crescer enche-me o coração.",
+				"Há noites sem dormir que valem por tudo.",
+				"Educar é dar raízes e também asas.",
+				"Preocupo-me com o futuro deles todos os dias.",
+				"Um abraço dos filhos cura quase tudo."
+			],
+			replies: [
+				"É um amor que não se explica.",
+				"Cada criança é um mundo.",
+				"Crescem depressa demais, não é?",
+				"Essas noites ficam na memória.",
+				"Raízes e asas, disseste tudo.",
+				"Preocupar-se faz parte de amar.",
+				"Abraços assim não têm preço."
+			]
+		},
+		{
+			id: "familia-tradicoes-casa",
+			topic: "Tradições de família",
+			openers: [
+				"Em nossa casa há tradições que não se quebram.",
+				"Guardamos fotografias de família como um tesouro.",
+				"As histórias dos avós contam-se vezes sem conta.",
+				"Cada família tem as suas manias e os seus rituais.",
+				"Celebrar juntos mantém os laços vivos.",
+				"Há objetos em casa que contam a nossa história.",
+				"Passar tradições aos mais novos é uma responsabilidade bonita."
+			],
+			replies: [
+				"Tradições dão identidade à família.",
+				"Fotografias guardam o tempo.",
+				"Histórias repetidas tornam-se lenda.",
+				"Manias de família são das melhores.",
+				"Celebrar juntos fortalece tudo.",
+				"Objetos com história valem mais que ouro.",
+				"Os mais novos vão agradecer um dia."
+			]
+		}
+	],
+	necessidade_fome: [{
+		id: "fome-barriga-vazia",
+		topic: "Fome e comida",
+		openers: [
+			"Estou com uma fome que nem te conto.",
+			"A barriga já está a dar horas.",
+			"Preciso de comer qualquer coisa antes de continuar.",
+			"O cheiro a comida está a deixar-me com água na boca.",
+			"Saltei uma refeição e agora pago a fatura.",
+			"Um prato quente era mesmo o que me apetecia.",
+			"Com fome não consigo pensar direito."
+		],
+		replies: [
+			"Vamos tratar disso já.",
+			"Comer a horas faz toda a diferença.",
+			"Um prato quente resolve metade dos problemas.",
+			"Não saltes refeições, faz-te mal.",
+			"Partilho contigo o que tiver.",
+			"Primeiro come-se, depois conversa-se.",
+			"A fome torna tudo mais difícil."
+		]
+	}],
+	necessidade_sono: [{
+		id: "sono-noite-mal-dormida",
+		topic: "Sono e descanso",
+		openers: [
+			"Dormi mal e hoje arrasto-me.",
+			"Preciso de uma sesta, nem que seja curta.",
+			"Os olhos pesam-me desde que acordei.",
+			"Uma noite bem dormida muda tudo.",
+			"Ando a deitar-me tarde demais.",
+			"O sono acumulado cobra-se sempre.",
+			"Hoje só penso em chegar a casa e descansar."
+		],
+		replies: [
+			"Descansa, o corpo pede.",
+			"Uma sesta curta renova as energias.",
+			"Deitar cedo hoje é boa ideia.",
+			"Dormir bem é meio remédio.",
+			"Não forces o corpo sem necessidade.",
+			"Amanhã acordas com outra disposição.",
+			"Cuida do teu descanso, {a}."
+		]
+	}],
+	necessidade_energia: [{
+		id: "energia-sem-baterias",
+		topic: "Falta de energia",
+		openers: [
+			"Sinto as baterias completamente vazias.",
+			"Hoje tudo me custa o dobro.",
+			"Preciso de recarregar, seja como for.",
+			"A energia não chega para tudo o que tenho de fazer.",
+			"Um passeio ao ar livre costuma ajudar-me.",
+			"Há dias em que o corpo simplesmente não responde.",
+			"Quero voltar a sentir-me com força."
+		],
+		replies: [
+			"Pára um pouco, sem culpas.",
+			"Ar livre e sol fazem milagres.",
+			"Prioriza o essencial hoje.",
+			"O corpo avisa quando precisa de pausa.",
+			"Recarregar também é produtivo.",
+			"Amanhã a energia volta.",
+			"Cuida de ti primeiro, {a}."
+		]
+	}],
+	necessidade_saude: [{
+		id: "saude-cuidar-corpo",
+		topic: "Cuidar da saúde",
+		openers: [
+			"Preciso de cuidar melhor da minha saúde.",
+			"Ando a adiar uma ida ao médico há demasiado tempo.",
+			"O corpo dá sinais que não devo ignorar.",
+			"Quero mexer-me mais e comer melhor.",
+			"A saúde é o bem mais precioso que temos.",
+			"Há hábitos meus que sei que me fazem mal.",
+			"Prevenir é sempre melhor do que remediar."
+		],
+		replies: [
+			"Marca essa consulta sem adiar mais.",
+			"Ouvir o corpo é sabedoria.",
+			"Pequenas mudanças fazem grande diferença.",
+			"Sem saúde, o resto pouco vale.",
+			"Um hábito de cada vez.",
+			"Cuida de ti como cuidas dos outros.",
+			"Estou aqui para te apoiar nisso."
+		]
+	}],
+	necessidade_dinheiro: [{
+		id: "dinheiro-contas-apertadas",
+		topic: "Contas apertadas",
+		openers: [
+			"Este mês as contas estão apertadas.",
+			"Preciso de poupar mais e gastar menos.",
+			"O dinheiro não estica, por mais que tente.",
+			"Há despesas que aparecem sempre na pior altura.",
+			"Quero juntar um pé-de-meia para imprevistos.",
+			"Fazer contas ao fim do mês tira-me o sono.",
+			"Um rendimento extra fazia-me muita falta."
+		],
+		replies: [
+			"Organizar as contas ajuda a respirar.",
+			"Poupar pouco a pouco também conta.",
+			"Imprevistos acontecem a todos.",
+			"Não tenhas vergonha de pedir conselhos.",
+			"Um pé-de-meia dá muita tranquilidade.",
+			"Corta no supérfluo primeiro.",
+			"Vais dar a volta a isso, {a}."
+		]
+	}],
+	necessidade_socializacao: [{
+		id: "socializacao-preciso-gente",
+		topic: "Precisar de companhia",
+		openers: [
+			"Preciso de estar com gente, ando muito só.",
+			"Uma boa conversa fazia-me falta hoje.",
+			"Sinto falta de rir com amigos.",
+			"A solidão pesa mais ao fim do dia.",
+			"Quero juntar-me a alguma atividade com outras pessoas.",
+			"Falar com alguém renova-me as energias.",
+			"Estar sem companhia demasiado tempo não me faz bem."
+		],
+		replies: [
+			"Então fiquemos a conversar um bocado.",
+			"Companhia boa é um remédio.",
+			"Junta-te a nós quando quiseres.",
+			"Ninguém devia sentir-se só por muito tempo.",
+			"Há sempre lugar para mais um.",
+			"Rir em conjunto sabe melhor.",
+			"Conta comigo para companhia, {a}."
+		]
+	}],
+	necessidade_diversao: [{
+		id: "diversao-preciso-descontrair",
+		topic: "Precisar de diversão",
+		openers: [
+			"Preciso de me divertir, ando com demasiada seriedade.",
+			"Um programa leve era mesmo o que me apetecia.",
+			"Rir faz-me falta, confesso.",
+			"Quero um dia sem obrigações nem horários.",
+			"A diversão também faz parte da saúde.",
+			"Há muito que não faço nada só por prazer.",
+			"Apetece-me música, conversa e boa disposição."
+		],
+		replies: [
+			"Então tratemos de arranjar um programa.",
+			"Diversão não é luxo, é necessidade.",
+			"Rir é o melhor remédio, dizem.",
+			"Um dia livre renova qualquer pessoa.",
+			"Prazer sem culpa, de vez em quando.",
+			"Junto-me a esse plano com gosto.",
+			"Mereces descontrair, {a}."
+		]
+	}],
+	necessidade_proposito: [{
+		id: "proposito-sentido-vida",
+		topic: "Procurar sentido",
+		openers: [
+			"Às vezes pergunto-me qual é o meu propósito.",
+			"Quero sentir que o que faço tem sentido.",
+			"Preciso de um objetivo que me puxe para a frente.",
+			"Ajudar os outros dá-me um sentido especial.",
+			"Há dias em que tudo parece vazio.",
+			"Quero deixar algo de bom nesta aldeia.",
+			"O meu objetivo é {objetivo}, e isso orienta-me."
+		],
+		replies: [
+			"Procurar sentido já é meio caminho.",
+			"O que fazes importa, mesmo que nem sempre se veja.",
+			"Um objetivo claro muda os dias.",
+			"Ajudar os outros enriquece quem ajuda.",
+			"Dias vazios também passam.",
+			"{aldeia} já guarda muito de ti.",
+			"Segue esse objetivo com calma."
+		]
+	}],
+	estado_bem: [{
+		id: "bem-dia-bom",
+		topic: "Sentir-se bem",
+		openers: [
+			"Hoje sinto-me mesmo bem, com energia de sobra.",
+			"Acordei com o pé direito, está visto.",
+			"Há dias em que tudo parece no sítio.",
+			"Sinto-me leve, como há muito não sentia.",
+			"O corpo e a cabeça estão em sintonia hoje.",
+			"É bom sentir-me assim, sem dores nem preocupações.",
+			"Que este bem-estar dure muito tempo."
+		],
+		replies: [
+			"Ver-te com esse ânimo alegra-me o dia.",
+			"Aproveita bem esse dia.",
+			"Bem-estar contagia quem está perto.",
+			"Que dure, sim senhor.",
+			"Dias assim guardam-se na memória.",
+			"A tua energia nota-se de longe.",
+			"Continua a cuidar de ti, {a}."
+		]
+	}],
+	estado_cansado: [{
+		id: "cansado-corpo-pesado",
+		topic: "Cansaço",
+		openers: [
+			"Estou com um cansaço que não passa.",
+			"O corpo pesa-me como se fosse de chumbo.",
+			"Preciso de parar antes de cair para o lado.",
+			"O cansaço acumula-se semana após semana.",
+			"Hoje mal consigo manter os olhos abertos.",
+			"Descansar deixou de ser luxo, é necessidade.",
+			"A cabeça também cansa, não é só o corpo."
+		],
+		replies: [
+			"Pára e descansa, sem desculpas.",
+			"O corpo está a pedir-te pausa.",
+			"Uma boa noite de sono ajuda imenso.",
+			"Não tentes fazer tudo hoje.",
+			"Cansaço ignorado cobra-se depois.",
+			"Senta-te um bocado aqui comigo.",
+			"Cuida de ti, {a}."
+		]
+	}],
+	estado_doente: [{
+		id: "doente-recuperacao",
+		topic: "Doença e recuperação",
+		openers: [
+			"Não me sinto nada bem hoje.",
+			"Apanhei uma constipação que me deitou abaixo.",
+			"Preciso de repouso e de muitos líquidos.",
+			"Estar doente obriga-me a abrandar à força.",
+			"A febre não me deixa descansar como deve ser.",
+			"Quero recuperar depressa e voltar à rotina.",
+			"Agradeço quem me tem trazido sopa e companhia."
+		],
+		replies: [
+			"As melhoras, descansa bem.",
+			"Repouso é o melhor remédio agora.",
+			"Se precisares de alguma coisa, chama.",
+			"Não forces a recuperação.",
+			"Bebe água e dorme o que puderes.",
+			"Vais recuperar em breve, vais ver.",
+			"{aldeia} está a torcer por ti."
+		]
+	}],
+	estado_triste: [{
+		id: "triste-dia-pesado",
+		topic: "Tristeza",
+		openers: [
+			"Hoje a tristeza apertou sem razão aparente.",
+			"Há dias em que tudo parece mais pesado.",
+			"Preciso de chorar um bocadinho, talvez ajude.",
+			"Não me apetece falar muito, só ter companhia.",
+			"A tristeza também faz parte da vida.",
+			"Sinto um vazio difícil de explicar.",
+			"Amanhã pode ser melhor, agarro-me a isso."
+		],
+		replies: [
+			"Estou aqui, sem pressa nem julgamentos.",
+			"Chorar também alivia.",
+			"Não precisas de explicar nada.",
+			"A companhia silenciosa também ajuda.",
+			"Dias pesados passam, mesmo que demorem.",
+			"Agarra-te a essa esperança.",
+			"Conta comigo, {a}."
+		]
+	}],
+	estado_luto: [{
+		id: "luto-perda-recente",
+		topic: "Luto e perda",
+		openers: [
+			"A perda ainda está muito presente em mim.",
+			"Há um lugar vazio que ninguém consegue preencher.",
+			"A saudade de quem partiu acompanha-me todos os dias.",
+			"O luto tem o seu tempo, não se apressa.",
+			"Guardo as memórias boas como um tesouro.",
+			"Há dias em que a dor volta com força.",
+			"Falar de quem partiu ajuda-me a sentir essa presença perto."
+		],
+		replies: [
+			"Os meus sentimentos, de coração.",
+			"O luto não tem prazo, respeita o teu tempo.",
+			"As memórias boas ficam para sempre.",
+			"Estou aqui para ouvir quando quiseres.",
+			"Quem amámos nunca parte de todo.",
+			"Não tens de ser forte o tempo todo.",
+			"{aldeia} está contigo neste momento."
+		]
+	}],
+	estado_gravidez: [{
+		id: "gravidez-bebe-caminho",
+		topic: "Bebé a caminho",
+		openers: [
+			"Há um bebé a caminho e a alegria é enorme.",
+			"A gravidez muda tudo, para melhor.",
+			"Ando a preparar o cantinho do bebé com tanto gosto.",
+			"Sinto os primeiros movimentos, é uma emoção única.",
+			"O corpo muda e a cabeça acompanha.",
+			"Imagino como será o primeiro encontro.",
+			"Cada semana traz uma novidade diferente."
+		],
+		replies: [
+			"Que notícia maravilhosa, parabéns!",
+			"Um bebé traz uma alegria nova à casa.",
+			"Preparar esse cantinho deve ser especial.",
+			"Esses primeiros movimentos são inesquecíveis.",
+			"Cuida bem de ti nesta fase.",
+			"{aldeia} vai ganhar mais um habitante.",
+			"Se precisares de apoio nisso, estou por perto."
+		]
+	}]
+};
+// src/agents/dialogueLibraryC.ts
+var DIALOGUE_SCENES_C = {
+	aldeia: [
+		{
+			id: "aldeia-encanto-inicial",
+			topic: "O encanto da aldeia",
+			openers: [
+				"{b}, há dias em que {aldeia} parece feita à medida de quem cá vive.",
+				"Sabes o que mais me prende a {aldeia}? A maneira como tudo fica perto.",
+				"Às vezes paro um instante e penso: que sorte viver em {aldeia}.",
+				"Não trocava esta calma de {aldeia} por grande agitação nenhuma.",
+				"{b}, já reparaste como {aldeia} muda de cor ao longo do dia?",
+				"Há qualquer coisa em {aldeia} que faz as pessoas ficarem.",
+				"Quem chega a {aldeia} percebe depressa porque é que cá ficamos.",
+				"Gosto de como {aldeia} é pequena sem nunca parecer vazia."
+			],
+			replies: [
+				"É verdade, {a}. Aqui o tempo anda a outro ritmo, e sabe bem.",
+				"Também sinto isso. Há um conforto raro nesta terra.",
+				"E o melhor é conhecer quase toda a gente pelo nome.",
+				"Concordo. Pequena no tamanho, grande no que oferece.",
+				"Sim, e cada rua guarda uma história diferente.",
+				"Quem cá vive acaba por criar raízes sem dar por isso.",
+				"É esse equilíbrio que me faz gostar tanto daqui."
+			]
+		},
+		{
+			id: "aldeia-ritmo-dos-dias",
+			topic: "O ritmo dos dias",
+			openers: [
+				"{b}, o teu dia também começa sempre da mesma maneira?",
+				"Aqui em {aldeia} os dias têm um ritmo próprio, não achas?",
+				"Há uma hora certa para tudo nesta aldeia, até para conversar.",
+				"Gosto de ver {aldeia} a acordar aos poucos, sem pressas.",
+				"Quando o dia abranda, {aldeia} fica ainda mais agradável.",
+				"{b}, também notas que aqui ninguém anda sempre a correr?",
+				"O quotidiano em {aldeia} tem uma cadência que me acalma.",
+				"Entre o trabalho e os recados, o dia passa sem se dar conta."
+			],
+			replies: [
+				"Sim, {a}, e essa rotina dá-me uma sensação de ordem.",
+				"É verdade. Há pressa quando é preciso, mas sem exageros.",
+				"Gosto disso: sabe-se sempre onde encontrar cada pessoa.",
+				"Também prefiro assim, sem o relógio sempre a mandar.",
+				"E ao fim do dia ainda sobra tempo para uma conversa.",
+				"Concordo. O ritmo daqui ajuda a cabeça a descansar.",
+				"É um ritmo simples, mas nunca aborrecido."
+			]
+		},
+		{
+			id: "aldeia-cantos-preferidos",
+			topic: "Cantos preferidos",
+			openers: [
+				"{b}, se tivesses de escolher um canto de {aldeia}, qual era?",
+				"Para mim, {local} é dos sítios mais agradáveis da aldeia.",
+				"Há sempre um recanto em {aldeia} que nos chama de volta.",
+				"Quando quero pensar, vou até {local} e fico por lá um bocado.",
+				"Cada pessoa tem o seu lugar especial em {aldeia}, não é?",
+				"{b}, já descobriste algum canto novo por aqui ultimamente?",
+				"Gosto de passar por {local} nem que seja só por uns minutos.",
+				"Os melhores sítios de {aldeia} nem sempre são os mais conhecidos."
+			],
+			replies: [
+				"O meu é {local}, {a}. Nunca me canso de lá estar.",
+				"Também tenho um cantinho desses, guarda-se para os dias maus.",
+				"É verdade, cada recanto tem o seu encanto próprio.",
+				"Gosto de sítios calmos, onde se ouve a aldeia ao longe.",
+				"Sim, e às vezes basta mudar de rua para ver tudo de outra maneira.",
+				"Concordo. {local} tem qualquer coisa de especial.",
+				"Há lugares que parecem guardar as nossas memórias."
+			]
+		},
+		{
+			id: "aldeia-mudancas-e-tempo",
+			topic: "Mudanças na aldeia",
+			openers: [
+				"{b}, tens notado como {aldeia} tem mudado nos últimos tempos?",
+				"Cada ano que passa, {aldeia} ganha uma cara um bocadinho nova.",
+				"Há mudanças boas e outras que custam a aceitar, não achas?",
+				"Quem esteve fora algum tempo estranha {aldeia} quando regressa.",
+				"Gosto de ver {aldeia} a crescer sem perder a sua alma.",
+				"{b}, o que é que mais mudou por aqui, na tua opinião?",
+				"Às vezes dou por mim a comparar {aldeia} de agora com a de antes.",
+				"O tempo passa, mas há coisas em {aldeia} que ficam iguais."
+			],
+			replies: [
+				"Sim, {a}. Mudou bastante, mas continua a ser a nossa terra.",
+				"É o equilíbrio difícil: crescer sem deixar de ser aldeia.",
+				"Algumas mudanças custam, outras trazem vida nova.",
+				"Também reparo nisso quando passo por ruas antigas.",
+				"O essencial mantém-se, e isso é o mais importante.",
+				"Concordo. Há novidades que vieram mesmo a calhar.",
+				"E ainda bem que há quem queira ficar e construir cá."
+			]
+		}
+	],
+	governo: [
+		{
+			id: "governo-contas-da-junta",
+			topic: "Contas da Junta",
+			openers: [
+				"{b}, já viste como andam as contas da Junta este ano?",
+				"Gosto quando a Junta mostra as contas sem rodeios.",
+				"O dinheiro da aldeia tem de ser bem gerido, não achas?",
+				"Entre impostos e despesas, a Junta tem muito com que se preocupar.",
+				"{b}, achas que o orçamento chega para tudo o que é preciso?",
+				"Transparência nas contas devia ser regra cá em {aldeia}.",
+				"Quando há boa gestão, nota-se nas ruas e nos serviços.",
+				"Preocupa-me quando as despesas crescem mais depressa que as receitas."
+			],
+			replies: [
+				"Sim, {a}, e fico com mais descanso quando os números são claros.",
+				"Concordo. Quem paga impostos tem direito a saber onde vão parar.",
+				"É um equilíbrio apertado, mas tem de se fazer o melhor possível.",
+				"Também acho. Sem contas certas, nada do resto funciona.",
+				"Há prioridades que não podem esperar, mesmo com pouco dinheiro.",
+				"E quando sobra algum, devia investir-se no que falta à aldeia.",
+				"A boa gestão vê-se nos pormenores do dia a dia."
+			]
+		},
+		{
+			id: "governo-pedidos-dos-moradores",
+			topic: "Pedidos à Junta",
+			openers: [
+				"{b}, já alguma vez levaste um pedido à Junta?",
+				"Quando os moradores falam, a Junta devia ouvir com atenção.",
+				"Há pedidos simples que fazem uma diferença enorme cá na aldeia.",
+				"Gosto de ver a Junta a responder depressa a quem cá vive.",
+				"{b}, achas que as nossas preocupações chegam a quem decide?",
+				"Uma aldeia funciona melhor quando toda a gente pode dar opinião.",
+				"Às vezes basta uma conversa franca para resolver um problema antigo.",
+				"Os pedidos dos moradores dizem muito sobre o que {aldeia} precisa."
+			],
+			replies: [
+				"Já, {a}, e correu melhor do que eu esperava.",
+				"Concordo. Ouvir primeiro poupa muitos mal-entendidos.",
+				"É verdade, há coisas pequenas que mudam o dia a dia.",
+				"E quando respondem depressa, ganha-se confiança.",
+				"Nem sempre, mas vale a pena insistir com calma.",
+				"Sim, quem cá vive conhece os problemas de perto.",
+				"Uma boa conversa resolve mais do que muita papelada."
+			]
+		},
+		{
+			id: "governo-prioridades-e-votos",
+			topic: "Prioridades da aldeia",
+			openers: [
+				"{b}, se pudesses escolher uma prioridade para {aldeia}, qual era?",
+				"Quando há votação, gosto de pensar bem antes de decidir.",
+				"As prioridades da Junta deviam nascer das necessidades reais.",
+				"Há sempre mais ideias do que dinheiro, esse é o problema.",
+				"{b}, achas que se ouve toda a gente antes das decisões grandes?",
+				"Decidir em conjunto demora mais, mas costuma correr melhor.",
+				"O que {aldeia} mais precisa nem sempre é o mais vistoso.",
+				"Gosto quando as decisões são explicadas a toda a gente."
+			],
+			replies: [
+				"Eu começava pelo essencial, {a}, o resto vem depois.",
+				"Também penso antes de votar, é uma responsabilidade.",
+				"Concordo. Primeiro o que faz falta, depois o que enfeita.",
+				"É verdade, escolher é também saber dizer não.",
+				"Devia ouvir-se mais, sobretudo quem cá vive o ano todo.",
+				"Sim, decisões partilhadas têm outra força.",
+				"E explicar as escolhas evita muita desconfiança."
+			]
+		}
+	],
+	economia: [
+		{
+			id: "economia-precos-do-dia-a-dia",
+			topic: "Preços e compras",
+			openers: [
+				"{b}, também tens notado os preços a subir cá na aldeia?",
+				"Fazer compras exige cada vez mais contas de cabeça.",
+				"Há coisas que valem a pena comprar cá, outras nem por isso.",
+				"Gosto de comparar preços antes de decidir onde compro.",
+				"{b}, onde é que costumas encontrar melhores preços?",
+				"O cabaz do dia a dia pesa mais na carteira do que pesava.",
+				"Quando há promoções boas, toda a aldeia fica a saber.",
+				"Comprar com calma poupa mais do que comprar com pressa."
+			],
+			replies: [
+				"Sim, {a}, nota-se bem no fim do mês.",
+				"É verdade. Agora penso duas vezes antes de encher o saco.",
+				"Concordo, há produtos em que a diferença é grande.",
+				"Também comparo. Um euro aqui, outro ali, faz diferença.",
+				"Depende do produto, mas cá na aldeia há boas surpresas.",
+				"E ainda bem que há quem venda a preços justos.",
+				"Comprar o essencial primeiro ajuda a não gastar demais."
+			]
+		},
+		{
+			id: "economia-trabalho-e-rendimento",
+			topic: "Trabalho e rendimento",
+			openers: [
+				"{b}, como tem corrido o trabalho por estes lados?",
+				"Trabalhar como {profissao} dá-me gosto, mesmo nos dias difíceis.",
+				"Há semanas em que o rendimento não chega para tudo.",
+				"Quem trabalha cá em {aldeia} sabe o valor de cada euro.",
+				"{b}, achas que há trabalho suficiente para quem cá quer ficar?",
+				"Um rendimento estável muda logo a tranquilidade de uma casa.",
+				"Gosto de ver gente nova a encontrar trabalho na aldeia.",
+				"Entre {profissao} e {profissaoB}, há muito saber cá na terra."
+			],
+			replies: [
+				"Vai correndo, {a}, com dias melhores e dias piores.",
+				"Nota-se que gostas do que fazes, e isso conta muito.",
+				"É verdade. Há meses em que é preciso apertar o cinto.",
+				"Concordo. Quem cá trabalha sustenta a aldeia inteira.",
+				"Podia haver mais, mas já se vê algum movimento.",
+				"Sim, a estabilidade traz uma paz que não tem preço.",
+				"E cada posto de trabalho novo ajuda várias famílias."
+			]
+		},
+		{
+			id: "economia-poupar-e-planear",
+			topic: "Poupança e planos",
+			openers: [
+				"{b}, consegues pôr algum de parte todos os meses?",
+				"Poupar um bocadinho de cada vez é o meu método.",
+				"Há despesas inesperadas que estragam qualquer plano.",
+				"Gosto de ter uma reserva para os imprevistos da vida.",
+				"{b}, tens algum truque para gastar menos sem passar mal?",
+				"Planear as compras da semana ajuda-me imenso a poupar.",
+				"Um objetivo claro torna a poupança muito mais fácil.",
+				"Às vezes o mais difícil é começar a poupar, não é?"
+			],
+			replies: [
+				"Nem sempre, {a}, mas tento não falhar.",
+				"É o método certo: pouco e com regularidade.",
+				"Verdade. Basta uma avaria para baralhar tudo.",
+				"Também gosto. Dormir com descanso não tem preço.",
+				"Faço listas e evito compras por impulso.",
+				"Sim, planear evita metade dos desperdícios.",
+				"Quando se sabe para quê, custa menos guardar."
+			]
+		},
+		{
+			id: "economia-negocios-da-terra",
+			topic: "Negócios locais",
+			openers: [
+				"{b}, gosto de ver os negócios de {aldeia} com as portas abertas.",
+				"Comprar cá na terra ajuda quem cá vive, não achas?",
+				"Um negócio novo traz sempre vida às ruas da aldeia.",
+				"Há quem tenha ideias boas e só precise de uma oportunidade.",
+				"{b}, achas que os negócios locais têm futuro em {aldeia}?",
+				"Quando um negócio fecha, a aldeia inteira sente falta.",
+				"O comércio de proximidade tem um valor que vai além do preço.",
+				"Ver montras arranjadas dá logo outro ar a {aldeia}."
+			],
+			replies: [
+				"Sim, {a}, uma rua com comércio é uma rua viva.",
+				"Concordo. O dinheiro que fica cá ajuda toda a gente.",
+				"É verdade, e cria trabalho para quem cá mora.",
+				"E quando a ideia é boa, a aldeia apoia depressa.",
+				"Acredito que sim, se houver clientes e boas ideias.",
+				"Faz falta, sim. Cada porta fechada é uma perda.",
+				"E o atendimento de quem nos conhece não tem comparação."
+			]
+		}
+	],
+	servicos: [
+		{
+			id: "servicos-agua-e-energia",
+			topic: "Água e energia",
+			openers: [
+				"{b}, a água e a luz têm andado sem falhas por tua casa?",
+				"Quando falta água ou luz, percebe-se logo o valor desses serviços.",
+				"Gosto de serviços que funcionam sem darmos por eles.",
+				"As faturas da água e da energia merecem sempre uma leitura atenta.",
+				"{b}, achas que pagamos um preço justo pelo que recebemos?",
+				"Poupar água e energia faz bem à carteira e à aldeia.",
+				"Uma avaria bem resolvida evita muita dor de cabeça.",
+				"Há dias em que um serviço básico faz toda a diferença."
+			],
+			replies: [
+				"Por cá tem estado tudo normal, {a}, felizmente.",
+				"É verdade. Só damos valor quando falha.",
+				"Concordo, o melhor serviço é o que não dá nas vistas.",
+				"Também leio as faturas com calma, há sempre surpresas.",
+				"Podia ser mais barato, mas o essencial é não falhar.",
+				"Sim, pequenos gestos em casa somam muito no fim.",
+				"E quando resolvem depressa, ganha-se confiança."
+			]
+		},
+		{
+			id: "servicos-saude-e-aprendizagem",
+			topic: "Saúde e aprendizagem",
+			openers: [
+				"{b}, ter cuidados de saúde perto de casa muda tudo, não muda?",
+				"Aprender ao longo da vida devia ser possível em qualquer aldeia.",
+				"Quando há apoio para quem mais precisa, {aldeia} fica mais forte.",
+				"Gosto de saber que há quem cuide da saúde de quem cá vive.",
+				"{b}, achas que as crianças da aldeia têm boas condições para aprender?",
+				"Um bom atendimento faz metade do caminho para a recuperação.",
+				"A saúde e a educação são a base de qualquer comunidade.",
+				"Há serviços que valem mais do que aquilo que custam."
+			],
+			replies: [
+				"Muda mesmo, {a}. A proximidade traz tranquilidade.",
+				"Concordo. Nunca é tarde para aprender coisas novas.",
+				"É verdade, cuidar de quem precisa é sinal de boa terra.",
+				"E quem trata bem as pessoas merece reconhecimento.",
+				"Acredito que sim, e isso segura as famílias cá.",
+				"Sim, ser bem atendido também ajuda a sarar.",
+				"São mesmo a base. Sem isso, o resto fraqueja."
+			]
+		},
+		{
+			id: "servicos-atendimento-e-esperas",
+			topic: "Atendimento e esperas",
+			openers: [
+				"{b}, também detestas esperas longas quando precisas de um serviço?",
+				"Um atendimento simpático transforma logo a experiência.",
+				"Há filas que parecem não andar, por mais paciência que se tenha.",
+				"Gosto quando explicam as coisas sem linguagem complicada.",
+				"{b}, achas que os serviços da aldeia atendem bem quem cá vive?",
+				"Marcar hora e ser atendido a horas devia ser o normal.",
+				"Quando há organização, ninguém perde tempo à toa.",
+				"Um sorriso no atendimento vale quase tanto como a rapidez."
+			],
+			replies: [
+				"Detesto, {a}, sobretudo quando tenho o dia contado.",
+				"É verdade. A simpatia desarma qualquer aborrecimento.",
+				"Há dias assim, resta respirar fundo e esperar.",
+				"Concordo, explicar com clareza é meio caminho andado.",
+				"No geral sim, e nota-se esforço de quem atende.",
+				"Devia ser, sim. O tempo de cada pessoa conta.",
+				"E quando corre bem, até apetece elogiar."
+			]
+		}
+	],
+	noticias: [
+		{
+			id: "noticias-novidade-do-dia",
+			topic: "Notícia do dia",
+			openers: [
+				"{b}, já ouviste a notícia de hoje: {noticia}?",
+				"Chegou-me aos ouvidos isto: {noticia}. Que achas?",
+				"Toda a aldeia fala do mesmo: {noticia}.",
+				"{b}, há novidades a circular por {aldeia} outra vez.",
+				"Sabes da última? {noticia}.",
+				"Entre uma conversa e outra, lá vem a notícia: {noticia}.",
+				"Hoje o assunto do dia é um só, já reparaste?",
+				"{b}, contaram-me uma coisa que tens de ouvir."
+			],
+			replies: [
+				"Já ouvi, {a}, e ainda estou a pensar no assunto.",
+				"Isso é novidade para mim. Conta-me mais.",
+				"É verdade, não se fala de outra coisa cá na aldeia.",
+				"Há sempre alguma coisa a acontecer por aqui.",
+				"Essa não esperava. E depois, como ficou?",
+				"As notícias correm depressa numa terra pequena.",
+				"Conta, conta. Fiquei com curiosidade."
+			]
+		},
+		{
+			id: "noticias-reagir-ao-que-se-ouve",
+			topic: "Reagir às notícias",
+			openers: [
+				"{b}, quando ouves uma notícia forte, acreditas logo?",
+				"Prefiro confirmar as coisas antes de as repetir.",
+				"Há notícias que mudam logo o ambiente da aldeia.",
+				"A notícia de hoje deixou-me a pensar: {noticia}.",
+				"{b}, achas que se exagera muito no que se conta por aí?",
+				"Nem tudo o que se ouve em {aldeia} é verdade inteira.",
+				"Uma boa notícia espalha-se depressa, uma má ainda mais.",
+				"Gosto de ouvir vários lados antes de formar opinião."
+			],
+			replies: [
+				"Não logo, {a}. Prefiro esperar e confirmar.",
+				"Fazes bem. Repetir sem saber cria confusões.",
+				"É verdade, o ambiente muda de um dia para o outro.",
+				"Também fiquei a pensar nisso durante um bom bocado.",
+				"Exagera-se, sim. Cada pessoa acrescenta um bocadinho.",
+				"Concordo. A verdade costuma estar no meio.",
+				"E ouvir vários lados ajuda a perceber melhor."
+			]
+		},
+		{
+			id: "noticias-boas-e-mas",
+			topic: "Boas e más notícias",
+			openers: [
+				"{b}, hoje prefiro só ouvir boas notícias, pode ser?",
+				"Há dias em que as notícias pesam mais do que o costume.",
+				"Uma boa notícia logo de manhã muda o dia inteiro.",
+				"Ouvi isto e fiquei contente: {noticia}.",
+				"{b}, qual foi a melhor notícia que ouviste ultimamente?",
+				"Nem sempre é fácil manter o ânimo com o que se ouve.",
+				"Gosto de partilhar boas notícias, faz bem a toda a gente.",
+				"Quando a notícia é má, prefiro saber por quem confio."
+			],
+			replies: [
+				"Pode, {a}. Hoje só coisas boas, combinado.",
+				"É verdade, há dias em que tudo parece pesado.",
+				"Concordo. Começar bem ajuda a aguentar o resto.",
+				"Que bom ouvir isso. Fazia falta uma assim.",
+				"Tive uma alegria recente que ainda me faz sorrir.",
+				"Mas vamos conseguindo, um dia de cada vez.",
+				"Partilhar o bom também é uma forma de cuidar."
+			]
+		}
+	],
+	evento: [
+		{
+			id: "evento-preparativos",
+			topic: "Preparar o evento",
+			openers: [
+				"{b}, já sabes como vão os preparativos para {evento}?",
+				"Falta pouco para {evento} e há ainda tanto para fazer.",
+				"Gosto desta azáfama antes de {evento}, tem uma energia própria.",
+				"Quem organiza {evento} merece uma palavra de agradecimento.",
+				"{b}, vais ajudar em alguma coisa para {evento}?",
+				"Cada pormenor conta quando se prepara {evento}.",
+				"Há sempre uma lista de tarefas maior do que o tempo disponível.",
+				"Se {evento} correr bem, {aldeia} fica a ganhar."
+			],
+			replies: [
+				"Vai andando, {a}, com o esforço de muita gente.",
+				"É verdade, mas no fim costuma encaixar tudo.",
+				"Também gosto. A aldeia inteira parece acordar.",
+				"Merece mesmo. Organizar dá um trabalho enorme.",
+				"Vou ajudar no que puder, nem que seja um bocadinho.",
+				"Concordo, os pormenores fazem a diferença.",
+				"E mesmo assim há sempre quem arranje tempo."
+			]
+		},
+		{
+			id: "evento-expectativas",
+			topic: "Expectativas do evento",
+			openers: [
+				"{b}, estás com vontade de participar em {evento}?",
+				"Acho que {evento} vai juntar muita gente de {aldeia}.",
+				"Há eventos que ficam na memória durante anos.",
+				"Espero que o tempo ajude no dia de {evento}.",
+				"{b}, o que esperas encontrar em {evento} este ano?",
+				"Quando {aldeia} se junta, o ambiente é sempre especial.",
+				"Já estou a imaginar a animação de {evento}.",
+				"Um bom evento faz a aldeia sentir-se mais unida."
+			],
+			replies: [
+				"Estou, {a}. Não quero perder isso por nada.",
+				"Também acho. Vai ser um dia de casa cheia.",
+				"É verdade, há dias que ficam para sempre.",
+				"Com bom tempo, tudo corre ainda melhor.",
+				"Espero boa companhia e um ambiente tranquilo.",
+				"Concordo, junta-se toda a gente e sabe bem.",
+				"E depois ainda ficam as histórias para contar."
+			]
+		},
+		{
+			id: "evento-depois-da-animacao",
+			topic: "Depois do evento",
+			openers: [
+				"{b}, o que achaste de {evento}? Correu como esperavas?",
+				"Depois de {evento}, {aldeia} fica sempre com outra energia.",
+				"Ainda se fala de {evento} em todas as conversas.",
+				"Há momentos de {evento} que vou guardar com carinho.",
+				"{b}, qual foi a parte de {evento} de que mais gostaste?",
+				"Quando um evento corre bem, apetece logo repetir.",
+				"A arrumação depois de {evento} também faz parte da festa.",
+				"Gosto de ver toda a gente a ajudar no fim de {evento}."
+			],
+			replies: [
+				"Correu muito bem, {a}, melhor do que eu pensava.",
+				"É verdade, fica uma alegria no ar durante dias.",
+				"E vai falar-se durante bastante tempo, vais ver.",
+				"Também guardo alguns momentos bem bonitos.",
+				"A parte em que toda a gente se juntou, sem dúvida.",
+				"Concordo. Que venha o próximo, então.",
+				"E com ajuda de todos, arruma-se num instante."
+			]
+		}
+	],
+	festa: [
+		{
+			id: "festa-chegar-a-festa",
+			topic: "Dia de festa",
+			openers: [
+				"{b}, hoje é dia de {festa} e nota-se logo no ar.",
+				"Adoro quando {aldeia} se veste para {festa}.",
+				"{festa} traz sempre gente que já não víamos há tempos.",
+				"{b}, já tens planos para {festa}?",
+				"Há um brilho diferente nas ruas quando é {festa}.",
+				"{festa} é das melhores desculpas para juntar toda a gente.",
+				"Espero que {festa} deste ano seja das boas.",
+				"Quando chega esta época, até o tempo parece colaborar."
+			],
+			replies: [
+				"Nota-se mesmo, {a}. A aldeia acorda diferente.",
+				"Também adoro. Há uma alegria que se contagia.",
+				"É verdade, reencontram-se caras conhecidas.",
+				"Tenho, e espero aproveitar cada momento.",
+				"Sim, as ruas ganham outra vida nestes dias.",
+				"Concordo, juntar toda a gente é o melhor da festa.",
+				"Que seja uma festa tranquila e cheia de boa disposição."
+			]
+		},
+		{
+			id: "festa-comida-e-convivio",
+			topic: "Convívio da festa",
+			openers: [
+				"{b}, nesta época festiva o que não pode faltar à mesa?",
+				"O convívio de {festa} vale mais do que qualquer programa.",
+				"Há sabores que só aparecem quando é {festa}.",
+				"Gosto de ver as mesas cheias nesta época.",
+				"{b}, quem cozinha melhor cá em {aldeia} para {festa}?",
+				"Entre petiscos e conversas, {festa} passa num instante.",
+				"{festa} sabe melhor quando se partilha com vizinhos.",
+				"Cada família tem o seu prato especial para {festa}."
+			],
+			replies: [
+				"Não pode faltar boa companhia, {a}, o resto arranja-se.",
+				"É verdade. O convívio é a alma da festa.",
+				"E esses sabores trazem logo memórias boas.",
+				"Também gosto. Mesa cheia é sinal de alegria.",
+				"Há mãos de fada cá na terra, isso é certo.",
+				"Passa depressa, sim, por isso há que aproveitar.",
+				"Partilhar com vizinhos torna tudo mais saboroso."
+			]
+		},
+		{
+			id: "festa-tradicoes-e-memoria",
+			topic: "Tradições da festa",
+			openers: [
+				"{b}, {festa} faz-me sempre lembrar tempos antigos.",
+				"Há tradições de {festa} que não devíamos deixar perder.",
+				"Cada geração vive {festa} à sua maneira.",
+				"Gosto de ouvir as histórias antigas de {festa}.",
+				"{b}, qual é a tua memória mais antiga de {festa}?",
+				"{festa} liga quem cá vive a quem cá viveu antes.",
+				"Manter esta tradição viva é também cuidar da nossa história.",
+				"Há gestos de {festa} que se repetem há muitos anos."
+			],
+			replies: [
+				"A mim também, {a}. É uma viagem no tempo.",
+				"Concordo. As tradições guardam quem somos.",
+				"É verdade, e cada maneira tem o seu encanto.",
+				"Também gosto. Aprende-se muito a ouvir os mais velhos.",
+				"Lembro-me de uma festa cheia de risos e de gente.",
+				"Sim, cria uma ligação bonita entre gerações.",
+				"E enquanto houver quem participe, ela continua."
+			]
+		}
+	],
+	ajuda: [
+		{
+			id: "ajuda-mao-nas-tarefas",
+			topic: "Dar uma mão",
+			openers: [
+				"{b}, precisas de uma mão com alguma tarefa hoje?",
+				"Se precisares de ajuda cá em casa, é só dizeres.",
+				"Há trabalhos que a dois se fazem num instante.",
+				"Gosto de ajudar quando vejo alguém com as mãos cheias.",
+				"{b}, queres que te ajude a arrumar isto antes que anoiteça?",
+				"Uma mão extra nunca fez mal a ninguém, não é?",
+				"Quando a tarefa é pesada, peço ajuda sem vergonha nenhuma.",
+				"Ajudar um vizinho é das melhores coisas de viver em {aldeia}."
+			],
+			replies: [
+				"Agradeço imenso, {a}. Uma mão vinha mesmo a calhar.",
+				"Fico com isso em mente, agradeço a disponibilidade.",
+				"É verdade, a dois até o trabalho sabe melhor.",
+				"E quem ajuda também fica de coração cheio.",
+				"Quero sim, assim terminamos antes do jantar.",
+				"Nunca fez, e ainda cria boa vizinhança.",
+				"Pedir ajuda também é uma forma de confiança."
+			]
+		},
+		{
+			id: "ajuda-ferramentas-e-reparacoes",
+			topic: "Ferramentas e arranjos",
+			openers: [
+				"{b}, tens uma ferramenta que me possas emprestar por umas horas?",
+				"Há arranjos pequenos que evitam problemas grandes.",
+				"Gosto de reparar as coisas antes de pensar em comprar novas.",
+				"Quem percebe de arranjos cá em {aldeia} vale ouro.",
+				"{b}, sabes quem me pode ajudar com esta reparação?",
+				"Uma ferramenta emprestada deve voltar limpa e a horas.",
+				"Às vezes basta uma chave certa para resolver o problema.",
+				"Prefiro pedir conselho antes de mexer no que não percebo."
+			],
+			replies: [
+				"Tenho, {a}. Passa lá por casa e levas o que precisares.",
+				"É verdade, tratar cedo poupa dinheiro e paciência.",
+				"Também prefiro. Reparar é quase sempre melhor.",
+				"Vale mesmo, e ainda ensina quem quer aprender.",
+				"Sei de quem percebe disso, posso indicar-te.",
+				"Concordo, assim empresta-se outra vez sem hesitar.",
+				"E com calma, quase tudo tem arranjo."
+			]
+		},
+		{
+			id: "ajuda-cuidar-na-ausencia",
+			topic: "Cuidar na ausência",
+			openers: [
+				"{b}, quando sais por uns dias, quem fica de olho na tua casa?",
+				"Posso regar as tuas plantas enquanto estiveres fora, se quiseres.",
+				"Ter um vizinho de confiança vale mais do que qualquer fechadura.",
+				"Gosto de deixar tudo tratado antes de sair de {aldeia}.",
+				"{b}, queres que recolha a tua correspondência na tua ausência?",
+				"Cuidar da casa uns dos outros é tradição cá na terra.",
+				"Uma luz acesa de vez em quando afasta más intenções.",
+				"Quando volto, gosto de encontrar tudo como deixei."
+			],
+			replies: [
+				"Costumo pedir a quem mora perto, {a}, e corre sempre bem.",
+				"Agradeço muito, as plantas iam sentir a minha falta.",
+				"É verdade, a confiança entre vizinhos não tem preço.",
+				"Também deixo tudo arranjado, dá-me descanso.",
+				"Quero sim, assim não se acumula nada à porta.",
+				"E é uma tradição que vale a pena manter.",
+				"Pequenos cuidados fazem uma grande diferença."
+			]
+		},
+		{
+			id: "ajuda-companhia-e-tempo",
+			topic: "Companhia e tempo",
+			openers: [
+				"{b}, às vezes a melhor ajuda é só fazer companhia.",
+				"Há dias em que uma conversa vale mais do que qualquer tarefa.",
+				"Gosto de passar por casa de quem anda mais só.",
+				"Dar tempo a alguém é das ajudas mais generosas.",
+				"{b}, queres vir dar uma volta comigo sem pressas?",
+				"Ouvir com atenção também é uma forma de ajudar.",
+				"Quando alguém está em baixo, um gesto simples levanta o ânimo.",
+				"Em {aldeia} ninguém devia sentir-se sem apoio."
+			],
+			replies: [
+				"É verdade, {a}. A presença conta muito.",
+				"Concordo, conversar alivia pesos que não se veem.",
+				"E quem recebe a visita fica logo mais animado.",
+				"Sim, tempo é o que temos de mais precioso.",
+				"Quero sim, uma volta calma faz-me bem.",
+				"Ouvir sem interromper é um dom raro.",
+				"E esses gestos ficam na memória de quem os recebe."
+			]
+		}
+	],
+	humor: [
+		{
+			id: "humor-pequenas-confusoes",
+			topic: "Pequenas confusões",
+			openers: [
+				"{b}, hoje procurei as chaves com elas na mão. Outra vez.",
+				"Há dias em que a cabeça anda a passear sem mim.",
+				"Entrei numa divisão e esqueci-me logo do que ia fazer.",
+				"Gosto de rir das minhas próprias confusões, poupa-me aborrecimentos.",
+				"{b}, também falas com os objetos quando eles desaparecem?",
+				"A minha memória tem dias em que tira folga sem avisar.",
+				"Já me aconteceu cumprimentar a mesma pessoa três vezes no mesmo dia.",
+				"Se o esquecimento fosse desporto, eu já tinha medalha."
+			],
+			replies: [
+				"Isso acontece-me todas as semanas, {a}.",
+				"A minha também passeia, sobretudo de manhã cedo.",
+				"Clássico. E depois volta-se atrás e lembra-se tudo.",
+				"Rir de nós é meio caminho para o bom humor.",
+				"Falo, e o pior é quando parece que respondem.",
+				"A minha tira folga e nem deixa recado.",
+				"Três vezes é sinal de muita simpatia, vá."
+			]
+		},
+		{
+			id: "humor-palavras-trocadas",
+			topic: "Palavras trocadas",
+			openers: [
+				"{b}, ontem troquei duas palavras e saiu uma frase impossível.",
+				"Há nomes que me fogem sempre na pior altura.",
+				"Quando estou com pressa, a língua tropeça nas palavras.",
+				"Gosto de inventar alcunhas carinhosas para as coisas do dia a dia.",
+				"{b}, já disseste uma palavra a pensar noutra completamente diferente?",
+				"Os trocadilhos maus são a minha especialidade assumida.",
+				"Há expressões cá de {aldeia} que só quem cá vive percebe.",
+				"Às vezes a frase sai tão torta que até eu fico a olhar."
+			],
+			replies: [
+				"Conta lá isso, {a}, preciso de rir um bocado.",
+				"A mim fogem-me os nomes e ficam as caras.",
+				"A pressa é inimiga das frases bem ditas.",
+				"E algumas alcunhas acabam por ficar para sempre.",
+				"Já, e a cara de quem ouviu foi impagável.",
+				"Os maus são os que fazem rir mais, curiosamente.",
+				"É verdade, há um dialeto próprio cá da terra."
+			]
+		},
+		{
+			id: "humor-pequenos-desastres",
+			topic: "Pequenos desastres",
+			openers: [
+				"{b}, hoje entornei o café antes do primeiro gole. Um talento.",
+				"Há manhãs em que tudo cai, tropeça ou desaparece.",
+				"A torrada cai sempre do lado da manteiga, já reparaste?",
+				"Gosto de transformar desastres pequenos em histórias engraçadas.",
+				"{b}, qual foi o teu desastre doméstico mais ridículo?",
+				"Quando algo corre mal logo cedo, o dia fica logo marcado.",
+				"Já perdi uma meia no cesto e encontrei-a uma semana depois.",
+				"Se houver um objeto para tropeçar, os meus pés encontram-no."
+			],
+			replies: [
+				"Isso é começar o dia com estilo, {a}.",
+				"Há manhãs assim, resta rir e seguir em frente.",
+				"É uma lei da natureza, tenho a certeza.",
+				"E as histórias ficam melhores com o tempo.",
+				"Uma vez fechei a porta com a chave do lado errado.",
+				"Marcado, mas às vezes ainda se salva o dia.",
+				"As meias têm vida própria, já desisti de perceber."
+			]
+		},
+		{
+			id: "humor-horta-e-animais",
+			topic: "Horta e bicharada",
+			openers: [
+				"{b}, as minhas plantas têm mais personalidade do que muita gente.",
+				"Há quem fale com as plantas, eu já lhes peço desculpa.",
+				"Os pássaros cá de {aldeia} acordam antes de toda a gente.",
+				"Gosto de ver os gatos da vizinhança a patrulhar as ruas.",
+				"{b}, achas que os animais percebem quando estamos a rir deles?",
+				"A minha horta decide sozinha o que quer dar cada ano.",
+				"Há cães cá na aldeia que conhecem toda a gente pelo cheiro.",
+				"Quando chove, os caracóis fazem festa nos caminhos."
+			],
+			replies: [
+				"As minhas também, {a}, e algumas são teimosas.",
+				"Pedir desculpa às plantas é sinal de bom coração.",
+				"Acordam e ainda fazem questão de avisar toda a gente.",
+				"Patrulham com uma seriedade que mete respeito.",
+				"Percebem, e ainda fazem ar de ofendidos.",
+				"A horta manda e nós obedecemos, é assim.",
+				"Conhecem e ainda escolhem quem merece festa."
+			]
+		}
+	],
+	gostos: [
+		{
+			id: "gostos-descobrir-preferencias",
+			topic: "Descobrir gostos",
+			openers: [
+				"{b}, ultimamente tenho andado a pensar em «{gosto}». Também gostas?",
+				"Há qualquer coisa em «{gosto}» que me prende a atenção.",
+				"Descobri há pouco o gosto por «{gosto}» e não quero outra coisa.",
+				"{b}, entre «{gosto}» e «{gostoB}», qual preferes?",
+				"Gosto de experimentar coisas novas, como «{gosto}».",
+				"Quem me conhece sabe que «{gosto}» me faz feliz.",
+				"Às vezes um gosto simples, como «{gosto}», muda o dia inteiro.",
+				"{b}, conta-me um gosto teu que quase ninguém conhece."
+			],
+			replies: [
+				"Gosto sim, {a}, «{gostoB}» também me diz muito.",
+				"Percebo-te bem. «{gosto}» tem um encanto próprio.",
+				"Que bom descobrir um gosto novo já em adulto.",
+				"Entre os dois, fico com «{gostoB}», sem hesitar.",
+				"Experimentar coisas novas mantém a cabeça jovem.",
+				"Nota-se quando falas disso, os olhos brilham.",
+				"É verdade, os gostos simples são os que duram."
+			]
+		},
+		{
+			id: "gostos-tempo-livre",
+			topic: "Tempo livre",
+			openers: [
+				"{b}, no tempo livre dedico-me a «{gosto}» sempre que posso.",
+				"Há dias em que só me apetece «{gosto}» e mais nada.",
+				"O meu descanso ideal envolve «{gosto}» e boa companhia.",
+				"{b}, como costumas passar o teu tempo livre cá em {aldeia}?",
+				"Entre «{gosto}» e «{gostoB}», o fim de semana fica completo.",
+				"Gosto de reservar umas horas só para «{gosto}».",
+				"Quem tem um passatempo nunca está verdadeiramente sem nada para fazer.",
+				"Às vezes troco «{gosto}» por «{gostoB}» só para variar."
+			],
+			replies: [
+				"Isso soa a descanso a sério, {a}.",
+				"Também tenho dias assim, e sabem-me muito bem.",
+				"Boa companhia melhora qualquer passatempo.",
+				"Costumo aproveitar para «{gostoB}», é o meu refúgio.",
+				"Com esses dois, o fim de semana fica mesmo completo.",
+				"Reservar tempo para nós devia ser regra.",
+				"É verdade, um passatempo enche os dias vazios."
+			]
+		},
+		{
+			id: "gostos-partilhar-o-que-se-ama",
+			topic: "Partilhar gostos",
+			openers: [
+				"{b}, um dia destes tens de experimentar «{gosto}» comigo.",
+				"Partilhar «{gosto}» com quem gosto torna tudo melhor.",
+				"Gosto de ensinar «{gosto}» a quem tem curiosidade.",
+				"{b}, já tentaste «{gostoB}»? Acho que ias adorar.",
+				"Há gostos que crescem quando são partilhados.",
+				"Se um dia quiseres, mostro-te como faço «{gosto}».",
+				"Entre amigos, «{gosto}» e «{gostoB}» rendem boas tardes.",
+				"Aprendi «{gosto}» com alguém cá de {aldeia} e nunca mais larguei."
+			],
+			replies: [
+				"Aceito o convite, {a}. Marca lá o dia.",
+				"É verdade, partilhado sabe sempre melhor.",
+				"E quem ensina também aprende pelo caminho.",
+				"Ainda não tentei, mas fiquei com curiosidade.",
+				"Concordo, há alegrias que pedem companhia.",
+				"Quero sim, gosto de aprender com quem percebe.",
+				"Boas tardes e boas conversas, é o que interessa."
+			]
+		}
+	],
+	objetivos: [
+		{
+			id: "objetivos-planos-para-o-ano",
+			topic: "Planos e objetivos",
+			openers: [
+				"{b}, este ano quero mesmo conseguir «{objetivo}».",
+				"Tenho um objetivo que me anda na cabeça: «{objetivo}».",
+				"Gosto de definir metas claras, como «{objetivo}».",
+				"{b}, tens algum plano grande para os próximos tempos?",
+				"Se conseguir «{objetivo}», fico muito contente comigo.",
+				"Um passo de cada vez e chego a «{objetivo}», espero eu.",
+				"Há objetivos que pedem paciência, como «{objetivo}».",
+				"Contar o meu objetivo em voz alta ajuda-me a não desistir."
+			],
+			replies: [
+				"Acredito que consegues, {a}. Tens jeito para isso.",
+				"É um bom objetivo, daqueles que valem o esforço.",
+				"Metas claras ajudam a não perder o rumo.",
+				"Tenho um plano em mente, ainda a amadurecer.",
+				"E mereces essa alegria, pelo empenho que mostras.",
+				"Passo a passo chega-se longe, é verdade.",
+				"Paciência e constância fazem milagres."
+			]
+		},
+		{
+			id: "objetivos-superar-dificuldades",
+			topic: "Superar dificuldades",
+			openers: [
+				"{b}, «{objetivo}» tem sido mais difícil do que eu imaginava.",
+				"Há dias em que penso em desistir de «{objetivo}».",
+				"Quando as coisas emperram, lembro-me de porque comecei.",
+				"{b}, como fazes para não perder a motivação?",
+				"Cada pequeno avanço em «{objetivo}» sabe a vitória.",
+				"Aprendi que falhar faz parte do caminho para «{objetivo}».",
+				"Gosto de celebrar as etapas, mesmo as mais pequenas.",
+				"Se «{objetivo}» demorar, que demore, mas não desisto."
+			],
+			replies: [
+				"Não desistas, {a}. Já avançaste mais do que pensas.",
+				"Esses dias passam, o importante é continuar.",
+				"Lembrar o porquê ajuda a aguentar o como.",
+				"Divido tudo em passos pequenos e vou andando.",
+				"E cada vitória pequena dá força para a próxima.",
+				"Falhar ensina o que o sucesso esconde.",
+				"Celebrar as etapas mantém o ânimo vivo."
+			]
+		},
+		{
+			id: "objetivos-sonhos-de-futuro",
+			topic: "Sonhos de futuro",
+			openers: [
+				"{b}, se pudesses escolher, qual era o teu maior sonho?",
+				"Sonho um dia conseguir «{objetivo}», sem pressas mas sem parar.",
+				"Há sonhos que guardamos só para nós durante anos.",
+				"Gosto de imaginar como será a vida depois de «{objetivo}».",
+				"{b}, achas que ainda vou a tempo de «{objetivo}»?",
+				"Um sonho partilhado ganha força, não achas?",
+				"Mesmo que «{objetivo}» pareça longe, vale a pena tentar.",
+				"O futuro constrói-se com os sonhos de hoje."
+			],
+			replies: [
+				"O meu maior sonho ainda está a ganhar forma, {a}.",
+				"Sem pressas mas sem parar é a fórmula certa.",
+				"E quando finalmente se contam, ganham vida.",
+				"Imaginar o depois ajuda a aguentar o agora.",
+				"Vais a tempo, sim. Nunca é tarde para tentar.",
+				"Ganha força e também testemunhas que nos apoiam.",
+				"Vale sempre a pena tentar o que nos faz vibrar."
+			]
+		}
+	],
+	valores: [{
+		id: "valores-o-que-conta",
+		topic: "O que mais conta",
+		openers: [
+			"{b}, para mim, {valor} conta mais do que quase tudo.",
+			"Há valores que não se negoceiam, como {valor}.",
+			"Cresci a ouvir que {valor} vem sempre primeiro.",
+			"{b}, o que é que mais valorizas numa pessoa?",
+			"Quando há {valor}, as relações ficam mais sólidas.",
+			"Gosto de gente que vive aquilo em que acredita.",
+			"Em {aldeia}, {valor} ainda se vê no dia a dia.",
+			"Às vezes é preciso defender {valor} mesmo quando custa."
+		],
+		replies: [
+			"Concordo contigo, {a}. Sem isso, pouco resta.",
+			"É verdade, há coisas que não têm preço.",
+			"E essa lição fica para a vida inteira.",
+			"Valorizo a coerência entre palavras e gestos.",
+			"Sim, a confiança nasce desses alicerces.",
+			"Também gosto. A coerência nota-se ao longe.",
+			"E ainda bem que assim é cá na nossa terra."
+		]
+	}, {
+		id: "valores-viver-com-coerencia",
+		topic: "Viver com coerência",
+		openers: [
+			"{b}, tento viver de acordo com {valor}, nem sempre é fácil.",
+			"Há escolhas difíceis em que {valor} aponta o caminho.",
+			"Prefiro perder uma vantagem a faltar a {valor}.",
+			"{b}, já tiveste de escolher entre o fácil e o certo?",
+			"Quem preza {valor} dorme com mais descanso, acho eu.",
+			"Os valores mostram-se nas pequenas decisões do dia a dia.",
+			"Gosto de pensar que {valor} se aprende pelo exemplo.",
+			"Em tempos difíceis, {valor} é uma âncora importante."
+		],
+		replies: [
+			"Nem sempre é fácil, {a}, mas vale a pena.",
+			"É nessas escolhas que se vê o carácter.",
+			"Também prefiro. Há ganhos que saem caros.",
+			"Já, e escolher o certo nem sempre foi simples.",
+			"Concordo, a consciência tranquila não tem preço.",
+			"É verdade, o dia a dia revela quem somos.",
+			"O exemplo ensina mais do que mil palavras."
+		]
+	}],
+	medos: [{
+		id: "medos-receios-confessados",
+		topic: "Receios confessados",
+		openers: [
+			"{b}, posso confessar-te uma coisa? Tenho receio de «{medo}».",
+			"Há medos que guardamos calados, como «{medo}».",
+			"Às vezes «{medo}» aparece-me na cabeça sem avisar.",
+			"{b}, tens algum receio que te acompanhe há muito tempo?",
+			"Falar de «{medo}» já me ajuda a lidar melhor com isso.",
+			"Nem sempre é fácil admitir que «{medo}» me assusta.",
+			"Gosto de pensar que os medos diminuem quando são partilhados.",
+			"Há dias em que «{medo}» pesa mais do que o costume."
+		],
+		replies: [
+			"Agradeço a confiança, {a}. Todos temos receios assim.",
+			"Guardados calados, os medos crescem. Fazes bem em falar.",
+			"Isso acontece a muita gente, não estás só nisso.",
+			"Tenho um ou dois, sim, e aprendi a viver com eles.",
+			"Falar alivia mesmo, é o primeiro passo.",
+			"Admitir já é um ato de coragem, acredita.",
+			"Partilhados, os medos perdem metade da força."
+		]
+	}, {
+		id: "medos-enfrentar-com-calma",
+		topic: "Enfrentar receios",
+		openers: [
+			"{b}, estou a tentar enfrentar «{medo}» um passo de cada vez.",
+			"Respirar fundo ajuda quando «{medo}» aperta.",
+			"Há receios que se vencem com prática e paciência.",
+			"{b}, o que fazes quando um medo te visita?",
+			"Não quero que «{medo}» decida por mim.",
+			"Pedir apoio também é uma forma de enfrentar «{medo}».",
+			"Cada vez que encaro «{medo}», fico um bocadinho mais forte.",
+			"Gosto de me lembrar de que já superei coisas difíceis."
+		],
+		replies: [
+			"Um passo de cada vez é o caminho certo, {a}.",
+			"Respirar fundo parece simples, mas ajuda imenso.",
+			"É verdade, a prática transforma o medo em hábito.",
+			"Procuro companhia e falo sobre o assunto.",
+			"E não vai decidir. Tu és mais forte do que isso.",
+			"Pedir apoio é sinal de força, não de fraqueza.",
+			"E essa força acumula-se, vais ver."
+		]
+	}],
+	visitante_generico: [
+		{
+			id: "visitante-generico-primeiro-encontro",
+			topic: "Conhecer um visitante",
+			openers: [
+				"Olá, {visitante}! É a primeira vez em {aldeia}?",
+				"Que bom ver caras novas por {aldeia}, {visitante}. De onde vens?",
+				"{visitante}, já tinhas ouvido falar da nossa aldeia?",
+				"Olá! Sou {a} e vivo cá em {aldeia}. Como te chamas?",
+				"{visitante}, vieste de {origem} até cá? Que viagem!",
+				"Se precisares de alguma indicação, {visitante}, é só pedires.",
+				"O que te trouxe a {aldeia}, {visitante}?",
+				"{visitante}, espero que estejas a gostar de cá estar."
+			],
+			replies: [
+				"Olá, {a}! É a minha primeira vez cá e estou a adorar.",
+				"Vim de {origem} e a viagem correu muito bem.",
+				"Já tinha ouvido falar, mas ao vivo é ainda melhor.",
+				"Prazer em conhecer-te, {a}. {motivo}",
+				"A viagem foi longa, mas valeu bem a pena.",
+				"Agradeço a simpatia. Por agora estou a orientar-me bem.",
+				"Estou a gostar muito, a aldeia tem um encanto raro."
+			]
+		},
+		{
+			id: "visitante-generico-mostrar-a-aldeia",
+			topic: "Mostrar a aldeia",
+			openers: [
+				"{visitante}, já passaste por {local}? É dos meus sítios preferidos.",
+				"Se quiseres, mostro-te os cantos mais bonitos de {aldeia}.",
+				"{visitante}, não saias de cá sem conheceres {local}.",
+				"Há recantos em {aldeia} que só quem cá vive conhece.",
+				"{visitante}, o que já viste da aldeia até agora?",
+				"Uma volta calma por {aldeia} é o melhor programa, acredita.",
+				"{visitante}, queres que te indique onde se come bem cá?",
+				"Ao fim do dia, {local} fica especialmente agradável."
+			],
+			replies: [
+				"Ainda não passei, {a}, mas fica já na minha lista.",
+				"Aceito com gosto. Nada como quem conhece a terra.",
+				"Então tenho mesmo de lá ir antes de partir.",
+				"São esses recantos que eu mais gosto de descobrir.",
+				"Vi pouco ainda, mas tudo me tem agradado.",
+				"Uma volta calma era mesmo o que eu procurava.",
+				"Quero sim, aceito todas as boas recomendações."
+			]
+		},
+		{
+			id: "visitante-generico-despedida-e-regresso",
+			topic: "Despedida e regresso",
+			openers: [
+				"{visitante}, já estás de partida? Passou depressa.",
+				"Espero que leves boas memórias de {aldeia}, {visitante}.",
+				"{visitante}, quando voltares, a porta está aberta.",
+				"Foi um prazer conhecer-te cá na aldeia, {visitante}.",
+				"{visitante}, o que vais contar de {aldeia} quando voltares para {origem}?",
+				"Se um dia pensares em ficar mais tempo, {aldeia} recebe-te bem.",
+				"{visitante}, levas contigo alguma coisa da nossa terra?",
+				"Que a viagem de regresso corra bem, {visitante}."
+			],
+			replies: [
+				"Passou depressa demais, {a}. Fiquei com vontade de ficar.",
+				"Levo memórias ótimas e muita vontade de voltar.",
+				"Agradeço imenso a hospitalidade de toda a gente.",
+				"O prazer foi meu. Receberam-me muito bem cá.",
+				"Vou contar que {aldeia} é pequena mas cheia de alma.",
+				"Quem sabe um dia. A ideia não me sai da cabeça.",
+				"Levo boas histórias e alguns sabores na bagagem."
+			]
+		}
+	],
+	visitante_anfitriao: [{
+		id: "visitante-anfitriao-receber-em-casa",
+		topic: "Receber em casa",
+		openers: [
+			"{visitante}, entra e fica à vontade, a casa é tua.",
+			"Preparei tudo para a tua visita, {visitante}. Espero que gostes.",
+			"{visitante}, descansa um bocado da viagem de {origem} até cá.",
+			"Que bom ter-te cá em casa outra vez, {visitante}.",
+			"{visitante}, se precisares de alguma coisa, diz sem cerimónia.",
+			"A tua visita era mesmo o que faltava a esta casa, {visitante}.",
+			"{visitante}, queres que te mostre onde fica tudo?",
+			"Fica o tempo que quiseres, {visitante}, sem pressas."
+		],
+		replies: [
+			"Agradeço muito, {a}. Sinto-me logo em casa.",
+			"Está tudo ótimo, nota-se o carinho nos pormenores.",
+			"A viagem foi longa, um descanso vem mesmo a calhar.",
+			"Também tinha saudades de cá estar contigo.",
+			"Está tudo perfeito, não me falta nada.",
+			"E a mim faltava-me esta calma de {aldeia}.",
+			"Mostra-me só o essencial, o resto vou descobrindo."
+		]
+	}, {
+		id: "visitante-anfitriao-planos-da-visita",
+		topic: "Planos da visita",
+		openers: [
+			"{visitante}, o que te apetece fazer enquanto cá estiveres?",
+			"Pensei em mostrar-te {local} e mais uns cantos de {aldeia}.",
+			"{visitante}, vamos tratar do motivo da visita com calma, sem pressas.",
+			"Há tempo para tudo: descansar, passear e conversar, {visitante}.",
+			"{visitante}, queres conhecer mais gente cá da aldeia?",
+			"Se o tempo ajudar, fazemos uma volta grande por {aldeia}.",
+			"{visitante}, há algum sítio que tenhas mesmo vontade de ver?",
+			"O plano é simples, {visitante}: aproveitar sem pressas."
+		],
+		replies: [
+			"Apetece-me sobretudo descansar e conversar contigo, {a}.",
+			"Adoro a ideia. Quero conhecer a aldeia pelos teus olhos.",
+			"Com calma é como as coisas correm melhor. {motivo}",
+			"Esse plano soa-me perfeito, sem correrias.",
+			"Quero sim, toda a gente cá parece muito acolhedora.",
+			"Uma volta grande era mesmo o que me apetecia.",
+			"Tenho curiosidade por {local}, ouvi falar bem daí."
+		]
+	}],
+	visitante_turista: [{
+		id: "visitante-turista-descobrir-a-terra",
+		topic: "Visitante de passagem",
+		openers: [
+			"{visitante}, vieste conhecer {aldeia} por uns dias?",
+			"Quem vem de {origem} costuma surpreender-se com a nossa calma.",
+			"{visitante}, já tens um sítio preferido cá na aldeia?",
+			"Se procuras descanso, {visitante}, escolheste bem o destino.",
+			"{visitante}, o que te fez escolher {aldeia} para esta viagem?",
+			"Não deixes de passar por {local}, {visitante}, vale a visita.",
+			"{visitante}, quantos dias pensas ficar por cá?",
+			"Espero que leves daqui vontade de voltar, {visitante}."
+		],
+		replies: [
+			"Vim por uns dias, {a}, e já estou a pensar em prolongar.",
+			"A calma daqui é mesmo o que eu procurava.",
+			"Ainda estou a descobrir, mas {local} encantou-me.",
+			"Escolhi bem, sim. Dorme-se aqui como em poucos sítios.",
+			"Ouvi falar da aldeia e fiquei com curiosidade.",
+			"Fica prometido, vou lá ainda hoje.",
+			"Fico pouco tempo, infelizmente, mas volto de certeza."
+		]
+	}],
+	visitante_parente: [{
+		id: "visitante-parente-visita-de-familia",
+		topic: "Visita de família",
+		openers: [
+			"{visitante}, que alegria ver-te cá em {aldeia} outra vez!",
+			"A família junta é sempre motivo de festa, {visitante}.",
+			"{visitante}, a viagem desde {origem} correu bem?",
+			"Há quanto tempo não nos víamos, {visitante}? Tempo demais.",
+			"{visitante}, a casa enche-se de vida quando cá estás.",
+			"Conta-me as novidades da família, {visitante}, quero saber tudo.",
+			"{visitante}, ficas cá quantos dias desta vez?",
+			"Quando a família se junta em {aldeia}, sabe sempre a pouco."
+		],
+		replies: [
+			"A alegria é minha, {a}. Tinha muitas saudades disto.",
+			"É verdade, família junta aquece qualquer casa.",
+			"Correu bem, e a chegada a {aldeia} soube ainda melhor.",
+			"Tempo demais, sim. Temos de nos ver mais vezes.",
+			"E eu encho-me de energia quando cá venho.",
+			"Há novidades boas para contar, prepara-te.",
+			"Fico poucos dias, mas vou aproveitar cada um."
+		]
+	}],
+	visitante_circo: [{
+		id: "visitante-circo-chegada-do-espetaculo",
+		topic: "Chegada do circo",
+		openers: [
+			"{visitante}, a aldeia inteira está curiosa com o vosso espetáculo!",
+			"Há muito tempo que {aldeia} não recebia um circo, {visitante}.",
+			"{visitante}, vieste de {origem} com a companhia toda?",
+			"As crianças cá da terra não falam de outra coisa, {visitante}.",
+			"{visitante}, quanto tempo pensam ficar por {aldeia}?",
+			"Se precisarem de alguma coisa para montar tudo, é só dizer, {visitante}.",
+			"{visitante}, qual é o número de que mais te orgulhas?",
+			"Um circo em {aldeia} é um acontecimento raro, {visitante}."
+		],
+		replies: [
+			"Fico contente, {a}. Preparamos um espetáculo especial.",
+			"Então vamos dar o nosso melhor para esta terra.",
+			"Viemos de {origem} com a companhia quase toda.",
+			"As crianças são o melhor público que existe.",
+			"Ficamos poucos dias, mas intensos, prometo.",
+			"Agradeço a disponibilidade, pode vir a calhar.",
+			"Há um número novo que ainda me deixa com borboletas na barriga."
+		]
+	}],
+	visitante_feirante: [{
+		id: "visitante-feirante-dia-de-feira",
+		topic: "Dia de feira",
+		openers: [
+			"{visitante}, a tua banca já está montada para a feira?",
+			"Nos dias de feira, {aldeia} enche-se de movimento, {visitante}.",
+			"{visitante}, vieste de {origem} só para a feira cá da terra?",
+			"O que trazes de bom para vender hoje, {visitante}?",
+			"{visitante}, as vendas cá em {aldeia} costumam correr bem?",
+			"Gosto do cheiro e das cores das bancas da feira, {visitante}.",
+			"{visitante}, se precisares de ajuda a montar, conta comigo.",
+			"A feira traz vida a {aldeia}, {visitante}, toda a gente gosta."
+		],
+		replies: [
+			"Quase montada, {a}, faltam só os últimos pormenores.",
+			"É verdade, a feira muda logo o ambiente da aldeia.",
+			"Vim de {origem}, sim, esta feira vale a viagem.",
+			"Trago produtos frescos e algumas novidades para mostrar.",
+			"Costumam correr bem, o povo cá é fiel.",
+			"E eu gosto de ver a aldeia a passear entre bancas.",
+			"Agradeço, uma ajuda extra vem sempre a calhar."
+		]
+	}],
+	visitante_musico: [{
+		id: "visitante-musico-musica-na-aldeia",
+		topic: "Música na aldeia",
+		openers: [
+			"{visitante}, a tua música vai encher {aldeia} de alegria.",
+			"Há muito tempo que não tínhamos música ao vivo cá, {visitante}.",
+			"{visitante}, vieste de {origem} para tocar para nós?",
+			"Que instrumento trazes contigo, {visitante}?",
+			"{visitante}, a aldeia inteira está curiosa para te ouvir.",
+			"Se precisares de um canto para ensaiar, arranja-se, {visitante}.",
+			"{visitante}, tocas também pedidos de quem cá vive?",
+			"Uma noite de música aqui ia ser memorável, {visitante}."
+		],
+		replies: [
+			"Espero que sim, {a}. Toco com muito gosto para esta terra.",
+			"Então vou caprichar, prometo uma noite especial.",
+			"Vim de {origem}, sim, e a viagem valeu a pena.",
+			"Trago o meu instrumento de sempre, já com muitas histórias.",
+			"Essa curiosidade dá-me ainda mais vontade de tocar.",
+			"Agradeço, um canto calmo para ensaiar ajuda muito.",
+			"Toco pedidos sim, sobretudo os que trazem memórias."
+		]
+	}],
+	visitante_emigrante: [{
+		id: "visitante-emigrante-regresso-a-terra",
+		topic: "Regresso à terra",
+		openers: [
+			"{visitante}, que bom ver-te de volta a {aldeia}!",
+			"Quem partiu nunca esquece a terra, não é, {visitante}?",
+			"{visitante}, como está a vida lá por {origem}?",
+			"A aldeia mudou um bocadinho desde que partiste, {visitante}.",
+			"{visitante}, desta vez ficas mais tempo cá?",
+			"Há sempre um lugar à mesa para quem regressa, {visitante}.",
+			"{visitante}, o que é que mais te faz falta de {aldeia}?",
+			"Conta-me como têm sido os teus dias longe daqui, {visitante}."
+		],
+		replies: [
+			"Que bom estar de volta, {a}. Sinto-me logo em casa.",
+			"Nunca se esquece. A terra fica sempre cá dentro.",
+			"A vida por {origem} vai andando, com saudades à mistura.",
+			"Mudou, sim, mas o essencial continua igual.",
+			"Desta vez fico mais uns dias, quero aproveitar.",
+			"Esse lugar à mesa sabe-me melhor do que imaginas.",
+			"Faz-me falta a calma e as caras conhecidas."
+		]
+	}],
+	visitante_tecnico: [{
+		id: "visitante-tecnico-trabalho-na-aldeia",
+		topic: "Trabalho técnico",
+		openers: [
+			"{visitante}, vieste tratar de alguma reparação cá em {aldeia}?",
+			"Quando algo avaria, quem percebe do assunto vale ouro, {visitante}.",
+			"{visitante}, vieste de {origem} só para este trabalho?",
+			"Se precisares de alguma coisa durante o serviço, diz, {visitante}.",
+			"{visitante}, o problema parece-te complicado de resolver?",
+			"A aldeia agradece quem vem arranjar o que está avariado, {visitante}.",
+			"{visitante}, quanto tempo achas que demora o arranjo?",
+			"Gosto de aprender a olhar para quem sabe trabalhar, {visitante}."
+		],
+		replies: [
+			"Vim sim, {a}, e já tenho uma ideia do problema.",
+			"Faço o melhor que posso, com calma e cuidado.",
+			"Vim de {origem}, sim, o trabalho chamou-me cá.",
+			"Agradeço. Por agora tenho tudo o que preciso.",
+			"É trabalhoso, mas tem solução, sem preocupação.",
+			"E eu gosto de deixar tudo a funcionar como deve ser.",
+			"Se correr bem, fica resolvido ainda hoje."
+		]
+	}],
+	visitante_noivo: [{
+		id: "visitante-noivo-antes-do-casamento",
+		topic: "Antes do casamento",
+		openers: [
+			"{visitante}, o grande dia está quase a chegar, não está?",
+			"A aldeia inteira anda animada com o casamento, {visitante}.",
+			"{visitante}, vieste de {origem} para preparar tudo com calma?",
+			"Como andam os nervos antes do casamento, {visitante}?",
+			"{visitante}, se precisares de ajuda com os preparativos, conta comigo.",
+			"É bonito ver duas vidas a juntarem-se cá em {aldeia}, {visitante}.",
+			"{visitante}, já está tudo tratado para o grande dia?",
+			"Espero que o dia do casamento seja inesquecível, {visitante}."
+		],
+		replies: [
+			"Está quase, {a}, e a emoção cresce todos os dias.",
+			"Sinto esse carinho da aldeia e fico muito contente.",
+			"Vim de {origem} com tempo, para não deixar nada ao acaso.",
+			"Os nervos andam cá, mas são dos bons.",
+			"Agradeço imenso, toda a ajuda é bem-vinda.",
+			"É bonito mesmo, e {aldeia} torna tudo mais especial.",
+			"Quase tudo tratado, faltam só pequenos pormenores."
+		]
+	}],
+	especial_casamento: [{
+		id: "especial-casamento-pedido",
+		topic: "Pedido de casamento",
+		openers: [
+			"{b}, tenho pensado muito em nós e no futuro que quero construir contigo.",
+			"Há uma pergunta que ando a guardar há algum tempo, {b}.",
+			"{b}, contigo, até os dias comuns se tornam especiais.",
+			"Quero passar o resto dos meus dias ao teu lado, {b}.",
+			"{b}, aceitas casar comigo e partilhar a vida inteira?",
+			"Desde que te conheci, {b}, tudo ganhou outro sentido.",
+			"{b}, imagino a nossa casa, as nossas rotinas, a nossa história.",
+			"Não quero imaginar o futuro sem ti, {b}. Casas comigo?"
+		],
+		replies: [
+			"Sim, {a}! Sim, com todo o meu coração.",
+			"Estava à espera desta pergunta há tanto tempo.",
+			"Aceito, e quero construir esse futuro contigo.",
+			"Fizeste-me a pessoa mais feliz de {aldeia} hoje.",
+			"Sim! Vamos contar a toda a gente cá da terra.",
+			"Também não imagino a vida sem ti. Aceito.",
+			"Que alegria, {a}. Este é o começo de tudo."
+		]
+	}],
+	especial_reconciliacao: [{
+		id: "especial-reconciliacao-fazer-as-pazes",
+		topic: "Fazer as pazes",
+		openers: [
+			"{b}, podemos conversar com calma? Não gosto de estar assim contigo.",
+			"Pensei muito no que aconteceu e quero pedir-te desculpa, {b}.",
+			"{b}, a nossa amizade vale mais do que este mal-entendido.",
+			"Se te magoei, {b}, lamento mesmo. Não era a minha intenção.",
+			"{b}, fazemos as pazes? Sinto falta das nossas conversas.",
+			"Prefiro resolver isto a falar, {b}, do que deixar crescer o silêncio.",
+			"{b}, reconheço a minha parte no que correu mal.",
+			"Gostava que voltássemos a estar bem, {b}, como antes."
+		],
+		replies: [
+			"Também quero fazer as pazes, {a}. Senti a tua falta.",
+			"Agradeço as tuas palavras. Está desculpado o que houve.",
+			"Tens razão, a amizade vale mais do que isto.",
+			"Ouvir isso ajuda-me muito. Vamos recomeçar.",
+			"Fazemos as pazes, sim. E sem guardar mágoas.",
+			"Conversar foi a melhor decisão, agradeço teres vindo.",
+			"Reconheço também a minha parte. Estamos bem agora."
+		]
+	}],
+	especial_zanga: [{
+		id: "especial-zanga-dizer-o-que-magoa",
+		topic: "Dizer o que magoa",
+		openers: [
+			"{b}, preciso de te dizer uma coisa que me tem magoado.",
+			"Não gostei da maneira como as coisas correram, {b}.",
+			"{b}, quando falas assim comigo, fico mesmo triste.",
+			"Há limites que não quero ver ultrapassados, {b}.",
+			"{b}, esperava outra atitude da tua parte, sinceramente.",
+			"Prefiro dizer-te isto na cara, {b}, do que guardar ressentimento.",
+			"{b}, o que aconteceu não pode voltar a repetir-se.",
+			"Tenho uma zanga contigo, {b}, e preciso que percebas porquê."
+		],
+		replies: [
+			"Ouço-te, {a}. Conta-me o que te magoou.",
+			"Lamento que tenhas ficado assim. Não foi minha intenção.",
+			"Tens razão em dizer-mo. Vou ter mais cuidado.",
+			"Percebo os teus limites e vou respeitá-los.",
+			"Desculpa ter-te desiludido. Quero corrigir isto.",
+			"Prefiro também a franqueza, mesmo quando custa ouvir.",
+			"Não se vai repetir, tens a minha palavra."
+		]
+	}],
+	especial_romance: [{
+		id: "especial-romance-primeiro-passo",
+		topic: "Primeiro passo",
+		openers: [
+			"{b}, gosto muito da tua companhia, mais do que consigo disfarçar.",
+			"Há qualquer coisa entre nós que me faz sorrir, {b}.",
+			"{b}, queres encontrar-te comigo um dia destes, só nós dois?",
+			"Quando estás perto, {b}, o dia fica logo mais leve.",
+			"{b}, penso em ti mais vezes do que devia confessar.",
+			"Gostava de te conhecer melhor, {b}, sem pressas.",
+			"{b}, aceitas um passeio comigo ao fim do dia?",
+			"O teu sorriso tem um efeito estranho em mim, {b}."
+		],
+		replies: [
+			"Também gosto da tua companhia, {a}, e muito.",
+			"Sinto o mesmo. Há aqui qualquer coisa especial.",
+			"Quero sim. Marca o dia que eu apareço.",
+			"E o meu dia também fica mais leve contigo.",
+			"Confesso que também penso em ti muitas vezes.",
+			"Sem pressas é perfeito. Vamos conhecendo-nos.",
+			"Aceito o passeio e a companhia, com gosto."
+		]
+	}],
+	especial_rumor_resposta: [{
+		id: "especial-rumor-ouvir-e-responder",
+		topic: "Ouvir um rumor",
+		openers: [
+			"{b}, já ouviste o que andam a dizer por aí?",
+			"Chegou-me um rumor aos ouvidos, {b}, queres ouvir?",
+			"{b}, dizem por {aldeia} uma coisa curiosa...",
+			"Não sei se é verdade, {b}, mas contam que..."
+		],
+		replies: [
+			"Isso cheira-me a exagero, {a}. Prefiro confirmar antes de acreditar.",
+			"Já ouvi versões diferentes, por isso desconfio um bocadinho.",
+			"Se for verdade, é uma novidade e tanto cá para a aldeia.",
+			"Quem conta um conto acrescenta um ponto, já se sabe.",
+			"Não gosto de espalhar coisas sem saber se são verdade.",
+			"Isso merece ser confirmado com quem sabe do assunto.",
+			"Ouvindo-te, fico com mais curiosidade do que certeza.",
+			"Vamos esperar pelos factos antes de tirar conclusões."
+		]
+	}],
+	especial_memoria: [{
+		id: "especial-memoria-recordar-juntos",
+		topic: "Recordar juntos",
+		openers: [
+			"{b}, lembras-te disto: {memoria}?",
+			"Hoje veio-me à cabeça uma memória: {memoria}.",
+			"{b}, há momentos que nunca se esquecem, como este: {memoria}.",
+			"Estava a recordar isto: {memoria}. E sorri para mim.",
+			"{b}, há uma memória que ainda me faz rir: {memoria}.",
+			"Guardo com carinho esta memória: {memoria}.",
+			"{b}, o tempo passa, mas isto fica para sempre: {memoria}.",
+			"Se fechar os olhos, ainda vejo isto: {memoria}."
+		],
+		replies: [
+			"Lembro-me perfeitamente, {a}. Que tempos bons.",
+			"Essa memória também me aquece o coração.",
+			"Há momentos assim que valem uma vida inteira.",
+			"E eu sorrio só de te ouvir contar.",
+			"Foi mesmo engraçado, ainda hoje me rio disso.",
+			"Guardar memórias assim é um tesouro.",
+			"Fica para sempre, sim, e ainda bem."
+		]
+	}],
+	especial_memoria_antiga: [{
+		id: "especial-memoria-antiga-de-outros-tempos",
+		topic: "Memória antiga",
+		openers: [
+			"{b}, há {anos} aconteceu isto: {memoria}. Lembras-te?",
+			"Passaram {anos} desde isto: {memoria}. Custa a acreditar.",
+			"{b}, naqueles tempos, há {anos}, {memoria}.",
+			"Quem diria que isto já foi há {anos}: {memoria}?",
+			"{b}, conto esta história há {anos}: {memoria}.",
+			"Há {anos}, {aldeia} era outra. Lembro-me disto: {memoria}.",
+			"{b}, isto acompanha-me há {anos}: {memoria}.",
+			"Olho {anos} para trás e vejo isto: {memoria}."
+		],
+		replies: [
+			"Lembro-me como se fosse ontem, {a}, apesar dos anos.",
+			"O tempo voa, mas a memória fica bem viva.",
+			"Naqueles tempos tudo parecia mais simples.",
+			"Custa a acreditar, sim, passou num instante.",
+			"E é uma história que merece continuar a ser contada.",
+			"A aldeia mudou, mas essas memórias ficam.",
+			"Há memórias que o tempo não consegue apagar."
+		]
+	}],
+	especial_servico_fechado: [{
+		id: "especial-servico-fechado-porta-fechada",
+		topic: "Serviço fechado",
+		openers: [
+			"{b}, passei por {servico} e encontrei a porta fechada.",
+			"Passei por {servico} para tratar de um assunto, {b}, mas encontrei tudo fechado.",
+			"{b}, sabes a que horas abre {servico}? Encontrei a porta fechada.",
+			"Hoje {servico} não abriu, {b}, e eu precisava mesmo de lá ir.",
+			"{b}, outra vez a porta de {servico} fechada quando lá cheguei.",
+			"Tive de voltar para trás, {b}: não havia atendimento em {servico}.",
+			"{b}, achas que {servico} abre ainda hoje?",
+			"Sem {servico} a funcionar, {b}, há coisas que ficam por tratar."
+		],
+		replies: [
+			"Também já me aconteceu, {a}. É frustrante.",
+			"Talvez abra mais tarde, vale a pena tentar outra vez.",
+			"Não sei o horário certo, mas posso perguntar por aí.",
+			"Quando um serviço fecha sem aviso, complica tudo.",
+			"Acontece mais vezes do que devia, infelizmente.",
+			"Volta amanhã cedo, costuma ser mais garantido.",
+			"Espero que abra, há muita gente a precisar."
+		]
+	}]
+};
+// src/agents/dialogueLibrary.ts
+var DIALOGUE_LIBRARY = {
+	...DIALOGUE_SCENES_A,
+	...DIALOGUE_SCENES_B,
+	...DIALOGUE_SCENES_C
+};
+var MAX_RECENT_FRAGMENTS = 360;
+var MAX_RECENT_TOPICS = 48;
+function memoryOf(state) {
+	if (!state.dialogueMemory) state.dialogueMemory = {
+		recentFragments: [],
+		recentTopics: []
+	};
+	state.dialogueMemory.recentFragments ??= [];
+	state.dialogueMemory.recentTopics ??= [];
+	return state.dialogueMemory;
+}
+function hash01(state, salt) {
+	let h = 0x811c9dc5 ^ (state.seed | 0);
+	const text = `${state.counters.dialogue}|${state.clock.totalTicks}|${salt}`;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
 	}
-};
-var SEASON_WEATHER_WEIGHTS = {
-	primavera: [
-		{
-			item: "sol",
-			weight: 38
-		},
-		{
-			item: "nublado",
-			weight: 28
-		},
-		{
-			item: "chuva",
-			weight: 18
-		},
-		{
-			item: "nevoeiro",
-			weight: 12
-		},
-		{
-			item: "temporal",
-			weight: 4
-		}
+	h ^= h >>> 15;
+	h = Math.imul(h, 0x85ebca77);
+	h ^= h >>> 13;
+	return (h >>> 0) / 4294967296;
+}
+function pickLocal(state, items, salt) {
+	return items[Math.min(items.length - 1, Math.floor(hash01(state, salt) * items.length))];
+}
+function weightedLocal(state, entries, salt) {
+	const valid = entries.filter((e) => e.weight > 0);
+	if (valid.length === 0) return entries[0].item;
+	const total = valid.reduce((acc, e) => acc + e.weight, 0);
+	let roll = hash01(state, salt) * total;
+	for (const entry of valid) {
+		roll -= entry.weight;
+		if (roll <= 0) return entry.item;
+	}
+	return valid[valid.length - 1].item;
+}
+function render(template, vars) {
+	return template.replace(/\{(\w+)\}/g, (_m, key) => vars[key] ?? "").replace(/\s+([,.!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
+}
+var normalize$1 = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function rotating(items, seed, fallback) {
+	if (!items || items.length === 0) return fallback;
+	return items[Math.abs(seed) % items.length];
+}
+function baseVars(state, a, b, locId, extra = {}) {
+	const location = state.locations.find((l) => l.id === locId);
+	const seed = state.clock.totalTicks + state.counters.dialogue * 7;
+	return {
+		a: a.firstName,
+		b: b.firstName,
+		aldeia: state.villageName,
+		local: location?.name ?? state.villageName,
+		profissao: (a.profession || "habitante").toLowerCase(),
+		profissaoB: (b.profession || "habitante").toLowerCase(),
+		gosto: rotating(a.likes, seed, "um passeio sem pressas"),
+		gostoB: rotating(b.likes, seed + 3, "uma boa conversa"),
+		medo: rotating(a.fears, seed + 1, "que a aldeia perca o seu ritmo"),
+		objetivo: a.lifeGoal || "viver bem nesta aldeia",
+		valor: rotating(a.values, seed + 2, "boa vizinhança").toLowerCase(),
+		noticia: (state.recentNews[0] ?? "a vida da aldeia segue o seu ritmo").replace(/\.$/, ""),
+		temperatura: `${Math.round(state.weather.temperature)}°C`,
+		vento: `${Math.round(state.weather.windKmh)} km/h`,
+		estacao: {
+			primavera: "primavera",
+			verao: "verão",
+			outono: "outono",
+			inverno: "inverno"
+		}[state.clock.season] ?? state.clock.season,
+		servico: "o serviço",
+		origem: "longe daqui",
+		visitante: b.firstName,
+		motivo: "Vim conhecer a aldeia.",
+		gentilico: demonymOf(state),
+		festa: state.clock.activeHoliday ?? "a festa da aldeia",
+		evento: state.activeEvents[0]?.title ?? "o que se passa na aldeia",
+		memoria: "aquilo que vivemos juntos",
+		anos: "alguns",
+		...extra
+	};
+}
+/**
+* Escolhe um fragmento evitando os recentes. `pairKey` faz a mesma frase
+* tardar ainda mais a voltar ao mesmo par de pessoas.
+*/
+function pickFragment(state, scene, kind, fragments, pairKey) {
+	const mem = memoryOf(state);
+	const recent = new Set(mem.recentFragments);
+	const indexed = fragments.map((text, i) => ({
+		text,
+		id: `${scene.id}.${kind}${i}`
+	}));
+	const fresh = indexed.filter((f) => !recent.has(f.id) && !recent.has(`${pairKey}|${f.id}`));
+	if (fresh.length > 0) return pickLocal(state, fresh, `${pairKey}|${scene.id}.${kind}`);
+	const age = (id) => {
+		const at = mem.recentFragments.lastIndexOf(id);
+		return at === -1 ? -1 : at;
+	};
+	return [...indexed].sort((x, y) => age(x.id) - age(y.id))[0];
+}
+function remember(state, pairKey, topic, fragmentIds) {
+	const mem = memoryOf(state);
+	for (const id of fragmentIds) mem.recentFragments.push(id, `${pairKey}|${id}`);
+	if (mem.recentFragments.length > MAX_RECENT_FRAGMENTS) mem.recentFragments.splice(0, mem.recentFragments.length - MAX_RECENT_FRAGMENTS);
+	mem.recentTopics.push(topic);
+	if (mem.recentTopics.length > MAX_RECENT_TOPICS) mem.recentTopics.splice(0, mem.recentTopics.length - MAX_RECENT_TOPICS);
+}
+function topicWeight(state, topic) {
+	const recent = memoryOf(state).recentTopics;
+	const last6 = recent.slice(-6);
+	const last16 = recent.slice(-16);
+	if (last6.includes(topic)) return .22;
+	if (last16.includes(topic)) return .55;
+	return 1;
+}
+function sceneFreshness(state, scene) {
+	const recent = new Set(memoryOf(state).recentFragments);
+	const total = scene.openers.length + scene.replies.length;
+	if (total === 0) return .1;
+	let fresh = 0;
+	scene.openers.forEach((_t, i) => {
+		if (!recent.has(`${scene.id}.o${i}`)) fresh += 1;
+	});
+	scene.replies.forEach((_t, i) => {
+		if (!recent.has(`${scene.id}.r${i}`)) fresh += 1;
+	});
+	return .25 + fresh / total * 1.5;
+}
+var VOICE_CLOSINGS = {
+	calmo: [
+		"Vamos com calma, que tudo se compõe.",
+		"Sem pressas: a aldeia tem o seu tempo.",
+		"Respira-se melhor quando não se corre.",
+		"Passo a passo, chega-se lá.",
+		"Não vale a pena aquecer a cabeça com isto.",
+		"O importante é manter a serenidade.",
+		"Devagar também se vai ao longe.",
+		"Há dias para correr e dias para abrandar."
 	],
-	verao: [
-		{
-			item: "sol",
-			weight: 56
-		},
-		{
-			item: "nublado",
-			weight: 14
-		},
-		{
-			item: "nevoeiro",
-			weight: 14
-		},
-		{
-			item: "onda_calor",
-			weight: 10
-		},
-		{
-			item: "chuva",
-			weight: 5
-		},
-		{
-			item: "temporal",
-			weight: 1
-		}
+	impulsivo: [
+		"E não fico à espera de ninguém!",
+		"Se é para fazer, faz-se já!",
+		"Quem hesita perde a vez.",
+		"Prefiro arrepender-me de tentar.",
+		"A vida não espera por indecisos.",
+		"Vamos a isso, sem rodeios!",
+		"Parado é que não fico.",
+		"Hoje ainda trato disto, vais ver."
 	],
-	outono: [
-		{
-			item: "nublado",
-			weight: 30
-		},
-		{
-			item: "sol",
-			weight: 24
-		},
-		{
-			item: "chuva",
-			weight: 24
-		},
-		{
-			item: "nevoeiro",
-			weight: 12
-		},
-		{
-			item: "temporal",
-			weight: 10
-		}
+	melancolico: [
+		"Há dias em que tudo pesa um bocadinho mais.",
+		"Às vezes bate uma saudade sem nome.",
+		"O tempo passa e deixa marcas.",
+		"Nem sempre o coração acompanha o calendário.",
+		"Fica um silêncio cá dentro, sabes?",
+		"A aldeia também tem os seus dias cinzentos.",
+		"Recordar também é uma forma de ficar.",
+		"Há memórias que nunca largam a gente."
 	],
-	inverno: [
-		{
-			item: "chuva",
-			weight: 30
-		},
-		{
-			item: "nublado",
-			weight: 28
-		},
-		{
-			item: "sol",
-			weight: 16
-		},
-		{
-			item: "temporal",
-			weight: 12
-		},
-		{
-			item: "onda_frio",
-			weight: 9
-		},
-		{
-			item: "nevoeiro",
-			weight: 5
-		}
+	alegre: [
+		"E isso já me põe o dia a brilhar!",
+		"Há sempre um motivo para sorrir.",
+		"A boa disposição também se partilha.",
+		"Quem ri por último, ri melhor — e eu rio cedo.",
+		"Um dia assim até sabe a festa.",
+		"Vamos aproveitar enquanto dura!",
+		"Com boa companhia, tudo sabe melhor.",
+		"A alegria mora nas coisas pequenas."
+	],
+	reservado: [
+		"É só o que tinha para dizer.",
+		"Não sou de grandes discursos.",
+		"Fica entre nós.",
+		"Prefiro observar primeiro.",
+		"Poucas palavras, mas sinceras.",
+		"Não gosto de fazer alarido."
+	],
+	sociavel: [
+		"Temos de juntar mais gente a esta conversa!",
+		"Adoro quando a aldeia se encontra assim.",
+		"Conta-me tudo, sem saltar pormenores.",
+		"Uma boa conversa vale por meio dia de trabalho.",
+		"Quem tem vizinhos assim, tem tudo.",
+		"Logo à tarde continuamos, combinado?",
+		"A aldeia vive destas conversas.",
+		"Não há nada como pôr a conversa em dia."
 	]
 };
-/** Calcula os modificadores derivados da condição e temperatura */
-function computeWeatherModifiers(condition, temperature, windKmh) {
-	let beachPenalty = 0;
-	let cafeBonus = 0;
-	let fishingMultiplier = 1;
-	let illnessRiskMultiplier = 1;
-	let moodDelta = 0;
-	let isSevereStorm = false;
-	switch (condition) {
-		case "sol":
-			beachPenalty = temperature >= 20 ? -25 : -10;
-			cafeBonus = temperature >= 24 ? 10 : 5;
-			fishingMultiplier = 1.15;
-			illnessRiskMultiplier = .85;
-			moodDelta = 1.4;
-			break;
-		case "nublado":
-			beachPenalty = 10;
-			cafeBonus = 8;
-			fishingMultiplier = 1;
-			illnessRiskMultiplier = 1;
-			moodDelta = -.2;
-			break;
-		case "nevoeiro":
-			beachPenalty = 22;
-			cafeBonus = 14;
-			fishingMultiplier = .72;
-			illnessRiskMultiplier = 1.15;
-			moodDelta = -.6;
-			break;
-		case "chuva":
-			beachPenalty = 55;
-			cafeBonus = 28;
-			fishingMultiplier = .55;
-			illnessRiskMultiplier = 1.35;
-			moodDelta = -1.2;
-			break;
-		case "temporal":
-			beachPenalty = 90;
-			cafeBonus = 36;
-			fishingMultiplier = .15;
-			illnessRiskMultiplier = 1.8;
-			moodDelta = -2.6;
-			isSevereStorm = true;
-			break;
-		case "onda_calor":
-			beachPenalty = -18;
-			cafeBonus = 15;
-			fishingMultiplier = .9;
-			illnessRiskMultiplier = 1.4;
-			moodDelta = -.4;
-			break;
-		case "onda_frio":
-			beachPenalty = 65;
-			cafeBonus = 30;
-			fishingMultiplier = .65;
-			illnessRiskMultiplier = 1.75;
-			moodDelta = -1.5;
-	}
-	if (windKmh > 40) {
-		beachPenalty += 18;
-		fishingMultiplier *= .6;
-	}
+function maybeVoiceClosing(state, temperament, line, pairKey, probability) {
+	const pool = temperament ? VOICE_CLOSINGS[temperament] : void 0;
+	if (!pool || pool.length === 0) return { text: line };
+	if (!/[.!]$/.test(line.trim())) return { text: line };
+	if (hash01(state, `${pairKey}|voz-${temperament}`) >= probability) return { text: line };
+	const picked = pickFragment(state, {
+		id: `voz-${temperament}`,
+		topic: "",
+		openers: pool,
+		replies: []
+	}, "o", pool, pairKey);
 	return {
-		beachPenalty,
-		cafeBonus,
-		fishingMultiplier: clamp(fishingMultiplier, .1, 1.3),
-		illnessRiskMultiplier,
-		moodDelta,
-		isSevereStorm
+		text: `${line} ${picked.text}`,
+		id: picked.id
 	};
 }
-function computeTemperature(season, hour, condition, jitter) {
-	const range = SEASON_TEMP_RANGE[season];
-	const curve = Math.sin((hour - 9) / 24 * Math.PI * 2) * .5 + .5;
-	let temp = range.min + (range.max - range.min) * curve + jitter;
-	if (condition === "onda_calor") temp += 9;
-	if (condition === "onda_frio") temp -= 6;
-	if (condition === "chuva") temp -= 2;
-	if (condition === "temporal") temp -= 3.5;
-	if (condition === "sol") temp += 1.5;
-	if (condition === "nevoeiro") temp -= 1.5;
-	return Math.round(clamp(temp, -1, 41) * 10) / 10;
-}
-function conditionMetrics(state, condition) {
-	switch (condition) {
-		case "sol": return {
-			windKmh: nextInt(state, 5, 18),
-			rainIntensity: 0,
-			fogIntensity: 0
-		};
-		case "nublado": return {
-			windKmh: nextInt(state, 10, 26),
-			rainIntensity: 0,
-			fogIntensity: .08
-		};
-		case "nevoeiro": return {
-			windKmh: nextInt(state, 4, 14),
-			rainIntensity: .05,
-			fogIntensity: .72
-		};
-		case "chuva": return {
-			windKmh: nextInt(state, 16, 34),
-			rainIntensity: .55 + nextFloat(state) * .25,
-			fogIntensity: .2
-		};
-		case "temporal": return {
-			windKmh: nextInt(state, 42, 72),
-			rainIntensity: .9 + nextFloat(state) * .1,
-			fogIntensity: .35
-		};
-		case "onda_calor": return {
-			windKmh: nextInt(state, 3, 12),
-			rainIntensity: 0,
-			fogIntensity: 0
-		};
-		case "onda_frio": return {
-			windKmh: nextInt(state, 14, 28),
-			rainIntensity: 0,
-			fogIntensity: .12
-		};
-	}
-}
-/** Cria o estado meteorológico inicial */
-function createInitialWeather(clock) {
-	const condition = clock.season === "inverno" ? "nublado" : "sol";
-	const temperature = computeTemperature(clock.season, clock.hour, condition, .5);
-	const windKmh = 12;
+/** Escolhe uma cena de uma categoria concreta (ex.: especial_romance). */
+function pickDialogueFromCategory(state, category, a, b, locId, extra = {}) {
+	const scenes = DIALOGUE_LIBRARY[category] ?? DIALOGUE_LIBRARY.quotidiano;
+	const pairKey = [a.id, b.id].sort().join("|");
+	const scene = weightedLocal(state, scenes.map((s) => ({
+		item: s,
+		weight: sceneFreshness(state, s) * topicWeight(state, s.topic)
+	})), `${pairKey}|cena|${category}`);
+	const vars = baseVars(state, a, b, locId, extra);
+	const opener = pickFragment(state, scene, "o", scene.openers, pairKey);
+	const reply = pickFragment(state, scene, "r", scene.replies, pairKey);
+	const ids = [opener.id, reply.id];
+	let first = render(opener.text, vars);
+	let second = render(reply.text, vars);
+	const voiceA = maybeVoiceClosing(state, a.temperament, first, pairKey, .16);
+	first = voiceA.text;
+	if (voiceA.id) ids.push(voiceA.id);
+	const voiceB = maybeVoiceClosing(state, b.temperament, second, pairKey, .12);
+	second = voiceB.text;
+	if (voiceB.id) ids.push(voiceB.id);
+	remember(state, pairKey, scene.topic, ids);
 	return {
-		condition,
-		temperature,
-		windKmh,
-		rainIntensity: 0,
-		fogIntensity: condition === "nublado" ? .06 : 0,
-		durationLeft: 9,
-		source: "simulado",
-		lastFetchedMs: null,
-		realSunriseHour: null,
-		realSunsetHour: null,
-		...computeWeatherModifiers(condition, temperature, windKmh)
+		topic: scene.topic,
+		category,
+		lines: [first, second]
 	};
 }
-/** Atualiza o tempo em cada tick horário (respeitando leitura Open-Meteo recente se existir) */
-function stepWeather(state) {
-	const weather = state.weather;
-	const prevCondition = weather.condition;
-	const isFreshReal = weather.source === "open-meteo" && weather.lastFetchedMs !== null && Date.now() - weather.lastFetchedMs < 27e5;
-	weather.durationLeft -= 1;
-	let changed = false;
-	if (!isFreshReal && weather.durationLeft <= 0) {
-		weather.source = "simulado";
-		const nextCond = weightedPick(state, SEASON_WEATHER_WEIGHTS[state.clock.season]);
-		weather.condition = nextCond;
-		weather.durationLeft = nextCond === "temporal" ? nextInt(state, 4, 8) : nextCond === "onda_calor" || nextCond === "onda_frio" ? nextInt(state, 14, 30) : nextInt(state, 6, 16);
-		const metrics = conditionMetrics(state, nextCond);
-		weather.windKmh = Math.round(weather.windKmh * .4 + metrics.windKmh * .6);
-		weather.rainIntensity = metrics.rainIntensity;
-		weather.fogIntensity = metrics.fogIntensity;
-		changed = nextCond !== prevCondition;
-	} else weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 78);
-	if (!isFreshReal) {
-		const jitter = (nextFloat(state) - .5) * 1.4;
-		const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter);
-		weather.temperature = Math.round((weather.temperature * .72 + targetTemp * .28) * 10) / 10;
-	}
-	const mods = computeWeatherModifiers(weather.condition, weather.temperature, weather.windKmh);
-	weather.beachPenalty = mods.beachPenalty;
-	weather.cafeBonus = mods.cafeBonus;
-	weather.fishingMultiplier = mods.fishingMultiplier;
-	weather.illnessRiskMultiplier = mods.illnessRiskMultiplier;
-	weather.moodDelta = mods.moodDelta;
-	weather.isSevereStorm = mods.isSevereStorm;
-	return {
-		changed,
-		condition: weather.condition
+function professionCategory(a) {
+	const p = normalize$1(a.profession || "");
+	if (/pescador|pescadora|marinheiro|peixe/.test(p)) return "profissao_pesca";
+	if (/padeir|padaria/.test(p)) return "profissao_padaria";
+	if (/cafe|barista/.test(p)) return "profissao_cafe";
+	if (/merce|mercado|loja|comerciante/.test(p)) return "profissao_mercado";
+	if (/medic|enfermeir|saude|farmaceut/.test(p)) return "profissao_saude";
+	if (/professor|educador|ensino/.test(p)) return "profissao_ensino";
+	if (/tipograf|grafica|impress|design/.test(p)) return "profissao_grafica";
+	if (/pedreir|carpinteir|construc|canalizador|eletricista de obra/.test(p)) return "profissao_construcao";
+	if (/agricultor|pastor|lenhador|horta|campo/.test(p)) return "profissao_agricultura";
+	if (/motorista|autocarro|comboio|transport/.test(p)) return "profissao_transportes";
+	if (/agua|eletricidade|luz|tecnico de rede/.test(p)) return "profissao_agua_luz";
+	if (/comercial|vendedor|negocio/.test(p)) return "profissao_comercio";
+	if (/estudante|aluno/.test(p)) return "profissao_estudante";
+	if (/reformad|aposentad/.test(p)) return "profissao_reformado";
+	if (/desempregad|a procurar|colono|habitante/.test(p)) return "profissao_sem_trabalho";
+	return null;
+}
+function ageCategory(r) {
+	if (r.age < 13) return "idade_crianca";
+	if (r.age < 18) return "idade_adolescente";
+	if (r.age < 30) return "idade_jovem";
+	if (r.age >= 65) return "idade_idoso";
+	return "idade_adulto";
+}
+/**
+* Conversa contextual completa entre dois residentes: pondera dezenas de
+* categorias pelo momento (hora, tempo, local, bioma, estação), pelas
+* pessoas (temperamento, traços, idade, necessidades, estado, profissão,
+* gostos e objetivos) e pela relação entre elas.
+*/
+function pickContextualDialogue(state, a, b, locId) {
+	const rel = a.relationships[b.id];
+	const location = state.locations.find((l) => l.id === locId);
+	const biome = state.villageProfile?.biome ?? state.config.biome ?? "costa";
+	const hour = state.clock.hour;
+	const weights = /* @__PURE__ */ new Map();
+	const add = (category, weight) => {
+		if (weight <= 0 || !DIALOGUE_LIBRARY[category]?.length) return;
+		weights.set(category, (weights.get(category) ?? 0) + weight);
 	};
+	add("quotidiano", 10);
+	add("planos", 5 + a.personality.abertura * .04);
+	add("humor", 2 + a.personality.extroversao * .07);
+	add("ajuda", 3 + a.personality.amabilidade * .06);
+	add("aldeia", 5 + a.personality.extroversao * .03);
+	add("economia", 3 + a.personality.conscienciosidade * .04);
+	add("gostos", a.likes.length ? 6 : 0);
+	add("objetivos", a.lifeGoal ? 4 : 0);
+	add("valores", a.values.length ? 3 : 0);
+	add("medos", a.fears.length ? 1.5 + a.personality.neuroticismo * .04 : 0);
+	add("familia", 3);
+	add(`tempo_${state.weather.condition}`, 9);
+	add(hour < 12 ? "hora_manha" : hour < 18 ? "hora_tarde" : hour < 21 ? "hora_entardecer" : "hora_noite", 7);
+	if (location) add(`local_${location.type}`, 12);
+	add(`bioma_${biome}`, 5);
+	add(`estacao_${state.clock.season}`, 5);
+	if (state.services.some((s) => !s.permanentlyClosed)) add("servicos", 5);
+	if (state.government || state.pendingDecision) add("governo", state.pendingDecision ? 8 : 3.5);
+	if (state.recentNews.length > 0) add("noticias", 6);
+	if (state.activeEvents.length > 0) add("evento", 9);
+	if (state.clock.activeHoliday && !state.clock.holidayPostponed) add("festa", 8);
+	const profCat = professionCategory(a);
+	if (profCat) add(profCat, 10);
+	if (a.workplaceServiceId) add("trabalho", 8);
+	else if (profCat && profCat !== "profissao_sem_trabalho") add("trabalho", 4);
+	add(`temperamento_${a.temperament}`, 7);
+	add(ageCategory(a), 5);
+	if (Math.abs(a.age - b.age) >= 25) add("idade_intergeracional", 7);
+	if (a.mood > 35 || b.mood > 45) add("estado_bem", 5);
+	if (a.mood < -15) add("estado_triste", 7);
+	if (a.needs.energia < 40 || a.needs.sono < 40) add("estado_cansado", 6);
+	if (a.isSick || b.isSick) add("estado_doente", 8);
+	if (a.griefTicksLeft > 0 || b.griefTicksLeft > 0) add("estado_luto", 7);
+	if (a.pregnancy || b.pregnancy) add("estado_gravidez", 6);
+	for (const [need, category] of [
+		["fome", "necessidade_fome"],
+		["sono", "necessidade_sono"],
+		["energia", "necessidade_energia"],
+		["saude", "necessidade_saude"],
+		["dinheiro", "necessidade_dinheiro"],
+		["socializacao", "necessidade_socializacao"],
+		["diversao", "necessidade_diversao"],
+		["proposito", "necessidade_proposito"]
+	]) {
+		const lowest = Math.min(a.needs[need], b.needs[need] + 12);
+		if (lowest < 55) add(category, 2 + (55 - lowest) * .14);
+	}
+	const family = Boolean(rel?.familyRole) || a.partnerId === b.id || a.homeId === b.homeId || a.parentIds.includes(b.id) || a.childIds.includes(b.id);
+	if (a.partnerId === b.id || rel?.familyRole === "conjuge") add("relacao_casal", 10);
+	else if (family) add("relacao_familia", 9);
+	if (rel && rel.friendship >= 35) add("relacao_amizade", 8);
+	else if (!rel || rel.friendship < 12 && rel.romance < 10 && rel.rivalry < 10) add("relacao_nova", 7);
+	if (rel && rel.rivalry >= 12) add("relacao_rivalidade", 6);
+	if (family || a.childIds.length > 0 || b.childIds.length > 0) add("familia", 5);
+	return pickDialogueFromCategory(state, weightedLocal(state, [...weights.entries()].map(([category, weight]) => {
+		const scenes = DIALOGUE_LIBRARY[category];
+		return {
+			item: category,
+			weight: weight * Math.max(...scenes.map((s) => topicWeight(state, s.topic)))
+		};
+	}), `${a.id}|${b.id}|categoria`), a, b, locId);
+}
+/** Conversa residente ↔ visitante, por tipo de visita e anfitrião ou não. */
+function pickVisitorDialogue(state, a, v, locId) {
+	const host = v.hostResidentId === a.id;
+	return pickDialogueFromCategory(state, weightedLocal(state, [
+		{
+			item: "visitante_generico",
+			weight: 6
+		},
+		{
+			item: `visitante_${v.kind}`,
+			weight: 11
+		},
+		...host ? [{
+			item: "visitante_anfitriao",
+			weight: 9
+		}] : []
+	].filter((e) => DIALOGUE_LIBRARY[e.item]?.length), `${a.id}|${v.id}|visitante`), a, {
+		id: v.id,
+		firstName: v.firstName,
+		temperament: v.temperament
+	}, locId, {
+		visitante: v.firstName,
+		b: v.firstName,
+		origem: v.origin,
+		motivo: v.reason
+	});
 }
 // src/agents/relationships.ts
 /** Obtém ou inicializa a relação entre dois residentes */
@@ -4836,28 +8690,22 @@ function canStartRomance(a, b) {
 // src/agents/dialogue.ts
 var DISTORTION_SUFFIXES = [
 	"— mas ouvi dizer que ainda é maior do que contam!",
-	"— e parece que metade de Gaia já comenta isto.",
+	"— e parece que metade da vizinhança já comenta isto.",
 	"— segundo consta, tudo começou por causa de uma aposta antiga.",
-	"— dizem até que vai mudar a rotina da aldeia esta semana."
+	"— dizem até que vai mudar a rotina da aldeia esta semana.",
+	"— e há quem jure que viu tudo com os próprios olhos.",
+	"— pelo menos é o que se sussurra de porta em porta.",
+	"— mas cada pessoa acrescenta um bocadinho, já se sabe.",
+	"— dizem que nem a Junta sabe ao certo o que se passou.",
+	"— e parece que isto ainda vai dar que falar.",
+	"— segundo uma fonte muito bem informada, claro.",
+	"— há quem diga que foi tudo planeado ao pormenor.",
+	"— e o melhor é que ninguém confirma nem desmente.",
+	"— contam que até houve quem ficasse de boca aberta.",
+	"— dizem que a história já chegou às aldeias vizinhas.",
+	"— mas isto sou eu a ouvir, não a inventar.",
+	"— e há versões para todos os gostos, imagina."
 ];
-var LOCATION_FLAVOR = {
-	cafe: [
-		"no balcão do café",
-		"nesta esplanada",
-		"entre um café e um pastel de nata"
-	],
-	praia: [
-		"junto à rebentação",
-		"aqui no passeio marítimo",
-		"com este cheiro a maresia"
-	],
-	padaria: ["com o cheiro a pão quente", "logo pela fresca na padaria"],
-	mercado: ["entre as bancas de fruta fresca", "aqui no mercado"],
-	praca: ["à sombra dos bancos da praça", "aqui no centro da aldeia"],
-	igreja: ["no adro tranquilo da igreja", "antes de tocar o sino"],
-	pesca: ["ao lado das redes de pesca", "a olhar o horizonte no cais"],
-	oficina_grafica: ["entre o barulho das máquinas de impressão"]
-};
 function createRumor(state, text, knowerId, subjectResidentId, importance = 4) {
 	state.counters.rumor += 1;
 	const rumor = {
@@ -4928,31 +8776,6 @@ function checkPendingPromises(state) {
 		}
 	}
 }
-/** Constrói comentário meteorológico 100% coerente com a hora do dia */
-function buildTimeAndWeatherLine(state, otherName) {
-	const { weather, clock } = state;
-	const temp = Math.round(weather.temperature);
-	const isNight = clock.hour >= 20 || clock.hour < 6;
-	const isMorning = clock.hour >= 6 && clock.hour < 12;
-	const isAfternoon = clock.hour >= 12 && clock.hour < 18;
-	const label = WEATHER_LABELS[weather.condition].toLowerCase();
-	if (isNight) {
-		if (weather.condition === "chuva" || weather.condition === "temporal") return `Boa noite, ${otherName}. Com esta ${label} lá fora (${temp}°C), só apetece ficar quentinho em casa.`;
-		if (weather.condition === "nevoeiro") return `Que noite cerrada de nevoeiro, ${otherName}. Nem se veem as luzes do mar (${temp}°C).`;
-		if (weather.condition === "onda_frio") return `Está um frio de rachar esta noite (${temp}°C), ${otherName}!`;
-		return `Boa noite, ${otherName}. O céu está sereno e a rondar os ${temp}°C.`;
-	}
-	const greeting = isMorning ? "Bom dia" : isAfternoon ? "Boa tarde" : "Fim de tarde tranquilo";
-	switch (weather.condition) {
-		case "sol": return isMorning ? `${greeting}, ${otherName}! Que manhã luminosa (${temp}°C) em ${state.villageName}.` : isAfternoon ? `${greeting}, ${otherName}! Belo sol com ${temp}°C para dar um passeio.` : `${greeting}, ${otherName}! Um pôr do sol dourado com ${temp}°C.`;
-		case "nublado": return `${greeting}, ${otherName}. O céu está nublado hoje, por volta dos ${temp}°C.`;
-		case "chuva": return `${greeting}, ${otherName}. Que chuva hoje (${temp}°C)! Não há praia para ninguém.`;
-		case "temporal": return `${greeting}, ${otherName}! Este temporal (${Math.round(weather.windKmh)} km/h) mete mesmo respeito no mar.`;
-		case "nevoeiro": return `${greeting}, ${otherName}. Baixou o nevoeiro da costa outra vez (${temp}°C).`;
-		case "onda_calor": return `${greeting}, ${otherName}! Que calor abafado (${temp}°C), quase não se aguenta sem sombra.`;
-		case "onda_frio": return `${greeting}, ${otherName}! Que friaca (${temp}°C), até gela os dedos!`;
-	}
-}
 /** Última conversa de um residente (pares e visitantes, via relações/memórias sociais) */
 function lastTalkTick(r) {
 	return Math.max(0, ...Object.values(r.relationships).map((x) => x.lastInteractionTick), ...r.memories.filter((m) => m.type === "social").map((m) => m.tick));
@@ -4988,21 +8811,16 @@ function residentPairWeight(state, a, b, locId) {
 	else if (locId === "praia") w *= 1.3;
 	return w;
 }
-/** Diálogo curto e coerente entre um residente e um visitante presente */
+/** Diálogo entre residente e visitante, do repertório por tipo de visita. */
 function generateVisitorDialogue(state, a, v, locId) {
 	const host = v.hostResidentId === a.id;
-	const lines = host ? [{
+	const picked = pickVisitorDialogue(state, a, v, locId);
+	const lines = [{
 		speakerId: a.id,
-		text: `Então, ${v.firstName}, estás a gostar de ${state.villageName}? ${v.reason}`
+		text: picked.lines[0]
 	}, {
 		speakerId: v.id,
-		text: `Estou a adorar, ${a.firstName}! Vim de ${v.origin} e já me sinto em casa.`
-	}] : [{
-		speakerId: a.id,
-		text: `Olá! É a primeira vez em ${state.villageName}? Sou ${a.firstName}, ${a.profession.toLowerCase()}.`
-	}, {
-		speakerId: v.id,
-		text: `Olá, ${a.firstName}! Sou ${v.firstName}, vim de ${v.origin}. ${v.reason}`
+		text: picked.lines[1]
 	}];
 	a.needs.socializacao = Math.min(100, a.needs.socializacao + 10);
 	addMemory(state, a, {
@@ -5025,7 +8843,7 @@ function generateVisitorDialogue(state, a, v, locId) {
 		listenerId: v.id,
 		listenerName: v.firstName,
 		lines,
-		topic: "Visita",
+		topic: picked.topic,
 		consequence: host ? "Anfitrião e visitante conversaram" : "Conheceram-se na aldeia"
 	};
 }
@@ -5104,7 +8922,7 @@ function stepDialogues(state) {
 		usedLocations.add(chosen.locId);
 	}
 }
-/** Gera um diálogo rico adaptado à hora, tempo real, local, relação, memórias longas e personalidade */
+/** Gera um diálogo adaptado ao momento, às pessoas e à relação entre elas. */
 function generateContextualDialogue(state, a, b, locId) {
 	const { clock, services } = state;
 	const rel = ensureRelationship(a, b);
@@ -5116,28 +8934,28 @@ function generateContextualDialogue(state, a, b, locId) {
 	const oldMem = a.memories.find((m) => m.year < clock.year && m.importance >= 6);
 	const rumorToShare = state.rumors.find((rum) => a.knownRumorIds.includes(rum.id) && !b.knownRumorIds.includes(rum.id));
 	let topic = "Conversa";
+	let category = "quotidiano";
 	let consequence;
 	let lines = [];
-	if (canStartRomance(a, b) && rel.romance >= 78 && !a.isMarried && !b.isMarried) {
-		topic = "Pedido de casamento";
+	const applyPicked = (picked) => {
+		topic = picked.topic;
+		category = picked.category;
 		lines = [{
 			speakerId: a.id,
-			text: `${b.firstName}, já não imagino os meus dias em ${state.villageName} sem ti. Queres casar comigo?`
+			text: picked.lines[0]
 		}, {
 			speakerId: b.id,
-			text: `Oh, ${a.firstName}! Claro que sim! Vamos preparar tudo na Igreja Matriz.`
+			text: picked.lines[1]
 		}];
+	};
+	if (canStartRomance(a, b) && rel.romance >= 78 && !a.isMarried && !b.isMarried) {
+		applyPicked(pickDialogueFromCategory(state, "especial_casamento", a, b, locId));
+		topic = "Pedido de casamento";
 		celebrateMarriage(state, a, b);
 		consequence = `${a.firstName} e ${b.firstName} casaram-se!`;
 	} else if (rel.rivalry >= 28 && a.personality.amabilidade + b.personality.amabilidade >= 132 && chance(state, .45)) {
+		applyPicked(pickDialogueFromCategory(state, "especial_reconciliacao", a, b, locId));
 		topic = "Reconciliação";
-		lines = [{
-			speakerId: a.id,
-			text: `Olha ${b.firstName}, desculpa lá o outro dia. Não vale a pena estarmos de costas voltadas.`
-		}, {
-			speakerId: b.id,
-			text: `Também me exaltei, ${a.firstName}. Ficamos de bem — vamos beber um café?`
-		}];
 		adjustRelationship(a, b, clock.totalTicks, {
 			rivalry: -26,
 			friendship: 16
@@ -5161,14 +8979,8 @@ function generateContextualDialogue(state, a, b, locId) {
 		});
 		consequence = "Fizeram as pazes (-rivalidade, +amizade)";
 	} else if ((rel.rivalry >= 20 || a.mood < -20 && b.mood < -10) && chance(state, .36)) {
+		applyPicked(pickDialogueFromCategory(state, "especial_zanga", a, b, locId));
 		topic = "Zanga";
-		lines = [{
-			speakerId: a.id,
-			text: `Outra vez essa teimosia, ${b.firstName}? Nem sempre tens razão!`
-		}, {
-			speakerId: b.id,
-			text: `Olha que bem falas, ${a.firstName}! Vai mas é tratar da tua vida.`
-		}];
 		adjustRelationship(a, b, clock.totalTicks, {
 			rivalry: 16,
 			friendship: -12,
@@ -5195,7 +9007,6 @@ function generateContextualDialogue(state, a, b, locId) {
 		});
 		consequence = "Rivalidade aumentou e nasceu um rumor";
 	} else if (rumorToShare && chance(state, .55)) {
-		topic = "Rumor da aldeia";
 		let sharedText = rumorToShare.currentText;
 		let distorted = false;
 		if (chance(state, state.config.rumorDistortionChance)) {
@@ -5208,29 +9019,24 @@ function generateContextualDialogue(state, a, b, locId) {
 		}
 		rumorToShare.knownByIds.push(b.id);
 		b.knownRumorIds.push(rumorToShare.id);
-		lines = [{
+		const picked = pickDialogueFromCategory(state, "especial_rumor_resposta", a, b, locId);
+		applyPicked(picked);
+		topic = "Rumor da aldeia";
+		lines[0] = {
 			speakerId: a.id,
-			text: `Já soubeste, ${b.firstName}? ${sharedText}`
-		}, {
-			speakerId: b.id,
-			text: distorted ? `A sério?! Aqui na aldeia cada vez se conta uma história maior...` : `Não me digas! Vou estar atento.`
-		}];
+			text: `${picked.lines[0].replace(/\s+$/, "")} ${sharedText}`.replace(/\s{2,}/g, " ")
+		};
 		adjustRelationship(a, b, clock.totalTicks, { friendship: 4 });
 		consequence = distorted ? "Rumor espalhado e distorcido" : "Rumor espalhado";
 	} else if (canStartRomance(a, b) && rel.friendship >= 28 && chance(state, .3)) {
+		applyPicked(pickDialogueFromCategory(state, "especial_romance", a, b, locId));
 		topic = "Romance";
-		lines = [{
-			speakerId: a.id,
-			text: `Sabes, ${b.firstName}, cada vez gosto mais de dar dois dedos de conversa contigo ${pickOne(state, LOCATION_FLAVOR[locId] ?? ["por aqui"])}.`
-		}, {
-			speakerId: b.id,
-			text: `Também sinto o mesmo, ${a.firstName}. Amanhã passamos pelo Café Atlântico?`
-		}];
+		const meetingPlace = state.locations.some((l) => l.id === "praca") ? "praca" : locId;
 		adjustRelationship(a, b, clock.totalTicks, {
 			romance: 6,
 			friendship: 6,
-			promise: "Encontro no Café Atlântico",
-			promiseLocationId: "cafe"
+			promise: "Encontro combinado na aldeia",
+			promiseLocationId: meetingPlace
 		});
 		shiftMood(a, 12);
 		shiftMood(b, 12);
@@ -5244,80 +9050,44 @@ function generateContextualDialogue(state, a, b, locId) {
 		});
 		consequence = jealousy ? "Romance +6 (despertou ciúmes!)" : "Romance +6 e promessa de encontro";
 	} else if (oldMem && chance(state, .35)) {
-		topic = "Memória antiga";
 		const yearsAgo = clock.year - oldMem.year;
-		lines = [{
-			speakerId: a.id,
-			text: `Ainda te lembras, há ${yearsAgo} ${yearsAgo === 1 ? "ano" : "anos"} (${oldMem.year})? "${oldMem.summary}"`
-		}, {
-			speakerId: b.id,
-			text: `Como passa o tempo, ${a.firstName}! Nós, ${demonymOf(state)}, nunca esquecemos essas histórias.`
-		}];
+		applyPicked(pickDialogueFromCategory(state, "especial_memoria_antiga", a, b, locId, {
+			memoria: oldMem.summary.replace(/\.$/, ""),
+			anos: `${yearsAgo}`
+		}));
+		topic = "Memória antiga";
 		adjustRelationship(a, b, clock.totalTicks, { friendship: 5 });
 		shiftMood(a, oldMem.valence >= 0 ? 4 : -2);
 		consequence = `Recordaram acontecimentos de ${oldMem.year}`;
 	} else if (closedSrv && chance(state, .45)) {
+		applyPicked(pickDialogueFromCategory(state, "especial_servico_fechado", a, b, locId, {
+			servico: closedSrv.name,
+			noticia: closedSrv.closedReason ?? "está fechado"
+		}));
 		topic = "Serviço fechado";
-		lines = [{
-			speakerId: a.id,
-			text: `Reparaste que ${closedSrv.name} está fechado (${closedSrv.closedReason})? Faz falta à rotina.`
-		}, {
-			speakerId: b.id,
-			text: `Pois faz, ${a.firstName}. Oxalá volte tudo ao normal depressa.`
-		}];
 		adjustRelationship(a, b, clock.totalTicks, { friendship: 3 });
 		consequence = "Comentaram o fecho do serviço";
 	} else if (sharedMem && chance(state, .38)) {
+		applyPicked(pickDialogueFromCategory(state, "especial_memoria", a, b, locId, { memoria: sharedMem.summary.replace(/\.$/, "") }));
 		topic = "Memória partilhada";
-		lines = [{
-			speakerId: a.id,
-			text: `Lembro-me bem disto, ${b.firstName}: "${sharedMem.summary}"`
-		}, {
-			speakerId: b.id,
-			text: `É verdade, ${a.firstName}! São momentos que nos ligam.`
-		}];
 		adjustRelationship(a, b, clock.totalTicks, { friendship: sharedMem.valence >= 0 ? 5 : 2 });
-	} else if (clock.activeHoliday) {
+	} else if (clock.activeHoliday && (state.counters.dialogue + clock.totalTicks) % 3 !== 0) {
+		if (clock.holidayPostponed) applyPicked(pickDialogueFromCategory(state, "evento", a, b, locId, { evento: `${clock.activeHoliday} adiado pelo temporal` }));
+		else applyPicked(pickDialogueFromCategory(state, "festa", a, b, locId, { festa: clock.activeHoliday.replace(/\s*\([^)]*\)\s*$/, "") }));
 		topic = clock.activeHoliday;
-		lines = [{
-			speakerId: a.id,
-			text: clock.holidayPostponed ? `Que pena o temporal ter adiado ${clock.activeHoliday}...` : `Olá ${b.firstName}, feliz ${clock.activeHoliday}! Já sentes o ambiente na aldeia?`
-		}, {
-			speakerId: b.id,
-			text: clock.holidayPostponed ? `O mar não perdoa, ${a.firstName}. Quando abonar fazemos a festa!` : `Está lindo! Nós, ${demonymOf(state)}, sabemos festejar como ninguém.`
-		}];
 		adjustRelationship(a, b, clock.totalTicks, { friendship: 5 });
 		shiftMood(a, clock.holidayPostponed ? -2 : 7);
 		shiftMood(b, clock.holidayPostponed ? -2 : 7);
-	} else if (a.workplaceServiceId && clock.hour >= 8 && clock.hour <= 18 && chance(state, .38)) {
-		topic = "Trabalho e quotidiano";
-		const flavor = pickOne(state, LOCATION_FLAVOR[locId] ?? ["por aqui"]);
-		lines = [{
-			speakerId: a.id,
-			text: `Aqui ${flavor}, ${b.firstName}, hoje o trabalho como ${a.profession.toLowerCase()} está puxado.`
-		}, {
-			speakerId: b.id,
-			text: `Força nisso, ${a.firstName}! Cada um faz a sua parte em ${state.villageName}.`
-		}];
-		adjustRelationship(a, b, clock.totalTicks, { friendship: 3 });
 	} else {
-		topic = "Tempo e quotidiano";
-		const opening = buildTimeAndWeatherLine(state, b.firstName);
-		const reply = state.recentNews[0] && chance(state, .5) ? `Verdade, ${a.firstName}. E soubeste da última? ${state.recentNews[0]}.` : `É bem verdade, ${a.firstName}! Vai-se vivendo um dia de cada vez.`;
-		lines = [{
-			speakerId: a.id,
-			text: opening
-		}, {
-			speakerId: b.id,
-			text: reply
-		}];
+		applyPicked(pickContextualDialogue(state, a, b, locId));
 		adjustRelationship(a, b, clock.totalTicks, { friendship: 3 });
 	}
 	a.needs.socializacao = Math.min(100, a.needs.socializacao + 12);
 	b.needs.socializacao = Math.min(100, b.needs.socializacao + 12);
 	ensureRelationship(a, b).lastInteractionTick = clock.totalTicks;
 	ensureRelationship(b, a).lastInteractionTick = clock.totalTicks;
-	if (!consequence && topic !== "Tempo e quotidiano" && chance(state, .2)) addDiaryEntry(state, {
+	const diaryWorthy = !category.startsWith("tempo_") && !category.startsWith("hora_");
+	if (!consequence && diaryWorthy && chance(state, .1)) addDiaryEntry(state, {
 		category: "conversa",
 		title: `${a.firstName} e ${b.firstName} conversaram (${topic})`,
 		text: `${a.firstName}: "${lines[0].text}" ${b.firstName}: "${lines[1].text}"`,
@@ -8538,6 +12308,309 @@ function handleDeath(state, r, cause) {
 		isMilestone: true
 	});
 }
+// src/engine/weather.ts
+var WEATHER_LABELS = {
+	sol: "Sol",
+	nublado: "Nublado",
+	chuva: "Chuva",
+	temporal: "Temporal",
+	nevoeiro: "Nevoeiro marítimo",
+	onda_calor: "Onda de calor",
+	onda_frio: "Onda de frio"
+};
+var SEASON_TEMP_RANGE = {
+	primavera: {
+		min: 11,
+		max: 21
+	},
+	verao: {
+		min: 16,
+		max: 28
+	},
+	outono: {
+		min: 12,
+		max: 21
+	},
+	inverno: {
+		min: 7,
+		max: 14
+	}
+};
+var SEASON_WEATHER_WEIGHTS = {
+	primavera: [
+		{
+			item: "sol",
+			weight: 38
+		},
+		{
+			item: "nublado",
+			weight: 28
+		},
+		{
+			item: "chuva",
+			weight: 18
+		},
+		{
+			item: "nevoeiro",
+			weight: 12
+		},
+		{
+			item: "temporal",
+			weight: 4
+		}
+	],
+	verao: [
+		{
+			item: "sol",
+			weight: 56
+		},
+		{
+			item: "nublado",
+			weight: 14
+		},
+		{
+			item: "nevoeiro",
+			weight: 14
+		},
+		{
+			item: "onda_calor",
+			weight: 10
+		},
+		{
+			item: "chuva",
+			weight: 5
+		},
+		{
+			item: "temporal",
+			weight: 1
+		}
+	],
+	outono: [
+		{
+			item: "nublado",
+			weight: 30
+		},
+		{
+			item: "sol",
+			weight: 24
+		},
+		{
+			item: "chuva",
+			weight: 24
+		},
+		{
+			item: "nevoeiro",
+			weight: 12
+		},
+		{
+			item: "temporal",
+			weight: 10
+		}
+	],
+	inverno: [
+		{
+			item: "chuva",
+			weight: 30
+		},
+		{
+			item: "nublado",
+			weight: 28
+		},
+		{
+			item: "sol",
+			weight: 16
+		},
+		{
+			item: "temporal",
+			weight: 12
+		},
+		{
+			item: "onda_frio",
+			weight: 9
+		},
+		{
+			item: "nevoeiro",
+			weight: 5
+		}
+	]
+};
+/** Calcula os modificadores derivados da condição e temperatura */
+function computeWeatherModifiers(condition, temperature, windKmh) {
+	let beachPenalty = 0;
+	let cafeBonus = 0;
+	let fishingMultiplier = 1;
+	let illnessRiskMultiplier = 1;
+	let moodDelta = 0;
+	let isSevereStorm = false;
+	switch (condition) {
+		case "sol":
+			beachPenalty = temperature >= 20 ? -25 : -10;
+			cafeBonus = temperature >= 24 ? 10 : 5;
+			fishingMultiplier = 1.15;
+			illnessRiskMultiplier = .85;
+			moodDelta = 1.4;
+			break;
+		case "nublado":
+			beachPenalty = 10;
+			cafeBonus = 8;
+			fishingMultiplier = 1;
+			illnessRiskMultiplier = 1;
+			moodDelta = -.2;
+			break;
+		case "nevoeiro":
+			beachPenalty = 22;
+			cafeBonus = 14;
+			fishingMultiplier = .72;
+			illnessRiskMultiplier = 1.15;
+			moodDelta = -.6;
+			break;
+		case "chuva":
+			beachPenalty = 55;
+			cafeBonus = 28;
+			fishingMultiplier = .55;
+			illnessRiskMultiplier = 1.35;
+			moodDelta = -1.2;
+			break;
+		case "temporal":
+			beachPenalty = 90;
+			cafeBonus = 36;
+			fishingMultiplier = .15;
+			illnessRiskMultiplier = 1.8;
+			moodDelta = -2.6;
+			isSevereStorm = true;
+			break;
+		case "onda_calor":
+			beachPenalty = -18;
+			cafeBonus = 15;
+			fishingMultiplier = .9;
+			illnessRiskMultiplier = 1.4;
+			moodDelta = -.4;
+			break;
+		case "onda_frio":
+			beachPenalty = 65;
+			cafeBonus = 30;
+			fishingMultiplier = .65;
+			illnessRiskMultiplier = 1.75;
+			moodDelta = -1.5;
+	}
+	if (windKmh > 40) {
+		beachPenalty += 18;
+		fishingMultiplier *= .6;
+	}
+	return {
+		beachPenalty,
+		cafeBonus,
+		fishingMultiplier: clamp(fishingMultiplier, .1, 1.3),
+		illnessRiskMultiplier,
+		moodDelta,
+		isSevereStorm
+	};
+}
+function computeTemperature(season, hour, condition, jitter) {
+	const range = SEASON_TEMP_RANGE[season];
+	const curve = Math.sin((hour - 9) / 24 * Math.PI * 2) * .5 + .5;
+	let temp = range.min + (range.max - range.min) * curve + jitter;
+	if (condition === "onda_calor") temp += 9;
+	if (condition === "onda_frio") temp -= 6;
+	if (condition === "chuva") temp -= 2;
+	if (condition === "temporal") temp -= 3.5;
+	if (condition === "sol") temp += 1.5;
+	if (condition === "nevoeiro") temp -= 1.5;
+	return Math.round(clamp(temp, -1, 41) * 10) / 10;
+}
+function conditionMetrics(state, condition) {
+	switch (condition) {
+		case "sol": return {
+			windKmh: nextInt(state, 5, 18),
+			rainIntensity: 0,
+			fogIntensity: 0
+		};
+		case "nublado": return {
+			windKmh: nextInt(state, 10, 26),
+			rainIntensity: 0,
+			fogIntensity: .08
+		};
+		case "nevoeiro": return {
+			windKmh: nextInt(state, 4, 14),
+			rainIntensity: .05,
+			fogIntensity: .72
+		};
+		case "chuva": return {
+			windKmh: nextInt(state, 16, 34),
+			rainIntensity: .55 + nextFloat(state) * .25,
+			fogIntensity: .2
+		};
+		case "temporal": return {
+			windKmh: nextInt(state, 42, 72),
+			rainIntensity: .9 + nextFloat(state) * .1,
+			fogIntensity: .35
+		};
+		case "onda_calor": return {
+			windKmh: nextInt(state, 3, 12),
+			rainIntensity: 0,
+			fogIntensity: 0
+		};
+		case "onda_frio": return {
+			windKmh: nextInt(state, 14, 28),
+			rainIntensity: 0,
+			fogIntensity: .12
+		};
+	}
+}
+/** Cria o estado meteorológico inicial */
+function createInitialWeather(clock) {
+	const condition = clock.season === "inverno" ? "nublado" : "sol";
+	const temperature = computeTemperature(clock.season, clock.hour, condition, .5);
+	const windKmh = 12;
+	return {
+		condition,
+		temperature,
+		windKmh,
+		rainIntensity: 0,
+		fogIntensity: condition === "nublado" ? .06 : 0,
+		durationLeft: 9,
+		source: "simulado",
+		lastFetchedMs: null,
+		realSunriseHour: null,
+		realSunsetHour: null,
+		...computeWeatherModifiers(condition, temperature, windKmh)
+	};
+}
+/** Atualiza o tempo em cada tick horário (respeitando leitura Open-Meteo recente se existir) */
+function stepWeather(state) {
+	const weather = state.weather;
+	const prevCondition = weather.condition;
+	const isFreshReal = weather.source === "open-meteo" && weather.lastFetchedMs !== null && Date.now() - weather.lastFetchedMs < 27e5;
+	weather.durationLeft -= 1;
+	let changed = false;
+	if (!isFreshReal && weather.durationLeft <= 0) {
+		weather.source = "simulado";
+		const nextCond = weightedPick(state, SEASON_WEATHER_WEIGHTS[state.clock.season]);
+		weather.condition = nextCond;
+		weather.durationLeft = nextCond === "temporal" ? nextInt(state, 4, 8) : nextCond === "onda_calor" || nextCond === "onda_frio" ? nextInt(state, 14, 30) : nextInt(state, 6, 16);
+		const metrics = conditionMetrics(state, nextCond);
+		weather.windKmh = Math.round(weather.windKmh * .4 + metrics.windKmh * .6);
+		weather.rainIntensity = metrics.rainIntensity;
+		weather.fogIntensity = metrics.fogIntensity;
+		changed = nextCond !== prevCondition;
+	} else weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 78);
+	if (!isFreshReal) {
+		const jitter = (nextFloat(state) - .5) * 1.4;
+		const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter);
+		weather.temperature = Math.round((weather.temperature * .72 + targetTemp * .28) * 10) / 10;
+	}
+	const mods = computeWeatherModifiers(weather.condition, weather.temperature, weather.windKmh);
+	weather.beachPenalty = mods.beachPenalty;
+	weather.cafeBonus = mods.cafeBonus;
+	weather.fishingMultiplier = mods.fishingMultiplier;
+	weather.illnessRiskMultiplier = mods.illnessRiskMultiplier;
+	weather.moodDelta = mods.moodDelta;
+	weather.isSevereStorm = mods.isSevereStorm;
+	return {
+		changed,
+		condition: weather.condition
+	};
+}
 // src/engine/summaries.ts
 /** Gera o resumo automático para o dia que acabou de terminar */
 function generateDailySummary(state, year, month, day) {
@@ -10784,6 +14857,10 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		residents,
 		visitors: [],
 		activeDialogues: [],
+		dialogueMemory: {
+			recentFragments: [],
+			recentTopics: []
+		},
 		rumors: [],
 		activeEvents: [],
 		diary: [],
