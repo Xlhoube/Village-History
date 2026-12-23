@@ -3,10 +3,12 @@ import type { WorldState } from '../types/simulation'
 import { addDiaryEntry } from './diary'
 export interface AchievementDef{id:string;title:string;description:string;test:(w:WorldState)=>boolean;progress:(w:WorldState)=>[number,number]}
 const alive=(w:WorldState)=>w.residents.filter(r=>r.alive&&!r.emigrated).length
+/** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
+export const hasRealBirth=(w:WorldState)=>w.diary.some(d=>d.category==='nascimento'&&d.title.startsWith('Nascimento de'))
 export const ACHIEVEMENT_DEFS:AchievementDef[]=[
  {id:'pop20',title:'Aldeia a crescer',description:'20 residentes vivos',test:w=>alive(w)>=20,progress:w=>[alive(w),20]},
  {id:'pop30',title:'Quase uma vila',description:'30 residentes vivos',test:w=>alive(w)>=30,progress:w=>[alive(w),30]},
- {id:'primeiro_bebe',title:'Primeiro bebé',description:'Nasceu uma criança na aldeia',test:w=>w.diary.some(d=>d.category==='nascimento'),progress:w=>[w.diary.some(d=>d.category==='nascimento')?1:0,1]},
+ {id:'primeiro_bebe',title:'Primeiro bebé',description:'Nasceu uma criança na aldeia',test:w=>hasRealBirth(w),progress:w=>[hasRealBirth(w)?1:0,1]},
  {id:'primeiro_casamento',title:'Primeiro casamento',description:'Celebrou-se um casamento',test:w=>w.diary.some(d=>d.category==='casamento'),progress:w=>[w.diary.some(d=>d.category==='casamento')?1:0,1]},
  {id:'ano1',title:'Um ano de história',description:'A crónica fez um ano',test:w=>w.clock.totalTicks>=24*365,progress:w=>[Math.min(365,Math.floor(w.clock.totalTicks/24)),365]},
  {id:'jornal10',title:'Gazeta consolidada',description:'10 edições da Gazeta',test:w=>w.newspapers.length>=10,progress:w=>[w.newspapers.length,10]},
@@ -25,5 +27,9 @@ export function stepAchievements(state:WorldState,newDay:boolean,silent=false):n
   return n
 }
 /** Saves antigos: desbloquear já o que a história passada já cumpriu, sem spam no diário. */
-export function backfillAchievements(state:WorldState):number{return stepAchievements(state,true,true)}
+export function backfillAchievements(state:WorldState):number{
+  // Saves antigos desbloquearam «Primeiro bebé» só com a gravidez: retirar até nascer mesmo.
+  if(!hasRealBirth(state)) state.achievements=(state.achievements??[]).filter(a=>a.id!=='primeiro_bebe')
+  return stepAchievements(state,true,true)
+}
 export const ACHIEVEMENT_TOTAL=ACHIEVEMENT_DEFS.length

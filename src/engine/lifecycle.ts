@@ -321,9 +321,9 @@ function handlePregnanciesAndBirths(state: WorldState): void {
         conceivedTick: state.clock.totalTicks,
       }
       addDiaryEntry(state, {
-        category: 'nascimento',
+        category: 'gravidez',
         title: `${r.firstName} e ${partner.firstName} esperam um bebé`,
-        text: `Boas notícias em ${state.villageName}: ${r.name} está grávida!`,
+        text: `Boas notícias em ${state.villageName}: ${r.name} está grávida! O bebé ainda está a caminho e deve nascer daqui a cerca de 9 meses (tempo da aldeia); até lá aparece na árvore genealógica como «bebé a caminho».`,
         residentIds: [r.id, partner.id],
         locationId: r.homeId,
         isMilestone: true,
@@ -421,10 +421,10 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   state.residents.push(baby)
   if (home) {
     if (!home.residentIds) home.residentIds = []
-    home.residentIds.push(baby.id)
+    if (!home.residentIds.includes(baby.id)) home.residentIds.push(baby.id)
   }
 
-  mother.childIds.push(baby.id)
+  if (!mother.childIds.includes(baby.id)) mother.childIds.push(baby.id)
   adjustRelationship(mother, baby, state.clock.totalTicks, { friendship: 92 })
   mother.relationships[baby.id].familyRole = gender === 'F' ? 'filha' : 'filho'
   baby.relationships[mother.id].familyRole = 'mae'
@@ -439,7 +439,7 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
   })
 
   if (father) {
-    father.childIds.push(baby.id)
+    if (!father.childIds.includes(baby.id)) father.childIds.push(baby.id)
     adjustRelationship(father, baby, state.clock.totalTicks, { friendship: 92 })
     father.relationships[baby.id].familyRole = gender === 'F' ? 'filha' : 'filho'
     baby.relationships[father.id].familyRole = 'pai'

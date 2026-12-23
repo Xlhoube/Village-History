@@ -18,6 +18,7 @@ const CATEGORY_LABELS: Record<DiaryCategory, string> = {
   economia: 'Economia',
   relacao: 'Relação',
   nascimento: 'Nascimento',
+  gravidez: 'Gravidez',
   morte: 'Falecimento',
   casamento: 'Casamento',
   saude: 'Saúde',

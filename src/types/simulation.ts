@@ -481,6 +481,7 @@ export type DiaryCategory =
   | 'economia'
   | 'relacao'
   | 'nascimento'
+  | 'gravidez'
   | 'morte'
   | 'casamento'
   | 'saude'

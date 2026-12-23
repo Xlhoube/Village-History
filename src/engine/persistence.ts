@@ -173,6 +173,41 @@ export function repairDuplicateResidentIds(state: WorldState): number {
   return renamed.length
 }
 
+
+/**
+ * Gravidez não é nascimento + ligações de família coerentes nos dois sentidos.
+ * Saves antigos registavam «esperam um bebé» na categoria nascimento (e o
+ * marco «Primeiro bebé» disparava), mas o bebé só nasce 9 meses depois —
+ * por isso o diário parecia anunciar um bebé que não estava na árvore.
+ * Também repara parentIds/childIds desencontrados, para nenhum filho
+ * nascido ficar fora da árvore genealógica da sua família.
+ */
+export function repairPregnancyAndFamilyLinks(state: WorldState): void {
+  for (const d of state.diary ?? []) {
+    if (d.category === 'nascimento' && /esperam um bebé/.test(d.title)) {
+      d.category = 'gravidez'
+      if (!/a caminho/.test(d.text)) {
+        d.text += ' O bebé ainda está a caminho e deve nascer daqui a cerca de 9 meses (tempo da aldeia); até lá aparece na árvore genealógica como «bebé a caminho».'
+      }
+    }
+  }
+  const byId = new Map(state.residents.map((r) => [r.id, r]))
+  for (const r of state.residents) {
+    r.parentIds = [...new Set((r.parentIds ?? []).filter((id) => id !== r.id && byId.has(id)))]
+    r.childIds = [...new Set((r.childIds ?? []).filter((id) => id !== r.id && byId.has(id)))]
+  }
+  for (const r of state.residents) {
+    for (const pid of r.parentIds) {
+      const parent = byId.get(pid)!
+      if (!parent.childIds.includes(r.id)) parent.childIds.push(r.id)
+    }
+    for (const cid of r.childIds) {
+      const child = byId.get(cid)!
+      if (!child.parentIds.includes(r.id)) child.parentIds.push(r.id)
+    }
+  }
+}
+
 /** Migra saves v1 para o esquema v2 sem perder nenhum dado existente */
 export function migrateWorldState(raw: WorldState): WorldState {
   const now = Date.now()
@@ -327,6 +362,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
   ensureEducation(migrated) // percurso académico: jovens em curso, adultos qualificados
   ensureResidentArrivals(migrated) // quem/quando/de onde/como chegou cada habitante
+  repairPregnancyAndFamilyLinks(migrated) // gravidez != nascimento; filhos sempre na árvore
   backfillAchievements(migrated)
   return migrated
 }

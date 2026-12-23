@@ -3212,6 +3212,8 @@ function stepWall(state, newDay) {
 }
 // src/engine/achievements.ts
 var alive = (w) => w.residents.filter((r) => r.alive && !r.emigrated).length;
+/** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
+var hasRealBirth = (w) => w.diary.some((d) => d.category === "nascimento" && d.title.startsWith("Nascimento de"));
 var ACHIEVEMENT_DEFS = [
 	{
 		id: "pop20",
@@ -3231,8 +3233,8 @@ var ACHIEVEMENT_DEFS = [
 		id: "primeiro_bebe",
 		title: "Primeiro bebé",
 		description: "Nasceu uma criança na aldeia",
-		test: (w) => w.diary.some((d) => d.category === "nascimento"),
-		progress: (w) => [w.diary.some((d) => d.category === "nascimento") ? 1 : 0, 1]
+		test: (w) => hasRealBirth(w),
+		progress: (w) => [hasRealBirth(w) ? 1 : 0, 1]
 	},
 	{
 		id: "primeiro_casamento",
@@ -3308,6 +3310,7 @@ function stepAchievements(state, newDay, silent = false) {
 }
 /** Saves antigos: desbloquear já o que a história passada já cumpriu, sem spam no diário. */
 function backfillAchievements(state) {
+	if (!hasRealBirth(state)) state.achievements = (state.achievements ?? []).filter((a) => a.id !== "primeiro_bebe");
 	return stepAchievements(state, true, true);
 }
 ACHIEVEMENT_DEFS.length;
@@ -7839,9 +7842,9 @@ function handlePregnanciesAndBirths(state) {
 				conceivedTick: state.clock.totalTicks
 			};
 			addDiaryEntry(state, {
-				category: "nascimento",
+				category: "gravidez",
 				title: `${r.firstName} e ${partner.firstName} esperam um bebé`,
-				text: `Boas notícias em ${state.villageName}: ${r.name} está grávida!`,
+				text: `Boas notícias em ${state.villageName}: ${r.name} está grávida! O bebé ainda está a caminho e deve nascer daqui a cerca de 9 meses (tempo da aldeia); até lá aparece na árvore genealógica como «bebé a caminho».`,
 				residentIds: [r.id, partner.id],
 				locationId: r.homeId,
 				isMilestone: true
@@ -7938,9 +7941,9 @@ function spawnBaby(state, mother, father) {
 	state.residents.push(baby);
 	if (home) {
 		if (!home.residentIds) home.residentIds = [];
-		home.residentIds.push(baby.id);
+		if (!home.residentIds.includes(baby.id)) home.residentIds.push(baby.id);
 	}
-	mother.childIds.push(baby.id);
+	if (!mother.childIds.includes(baby.id)) mother.childIds.push(baby.id);
 	adjustRelationship(mother, baby, state.clock.totalTicks, { friendship: 92 });
 	mother.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
 	baby.relationships[mother.id].familyRole = "mae";
@@ -7954,7 +7957,7 @@ function spawnBaby(state, mother, father) {
 		locationId: mother.homeId
 	});
 	if (father) {
-		father.childIds.push(baby.id);
+		if (!father.childIds.includes(baby.id)) father.childIds.push(baby.id);
 		adjustRelationship(father, baby, state.clock.totalTicks, { friendship: 92 });
 		father.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
 		baby.relationships[father.id].familyRole = "pai";

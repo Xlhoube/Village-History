@@ -51,18 +51,46 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
   }, [world.residents])
 
   const shownResidents = useMemo(() => {
-    if (familyFilter === 'todas') return world.residents
-    const seed = new Set(world.residents.filter((r) => r.lastName === familyFilter).map((r) => r.id))
-    // Incluir cônjuges e pais/filhos diretos da família selecionada
-    for (const r of world.residents) {
-      if (seed.has(r.id)) {
-        if (r.partnerId) seed.add(r.partnerId)
-        r.parentIds.forEach((pid) => seed.add(pid))
-        r.childIds.forEach((cid) => seed.add(cid))
+    let base = world.residents
+    if (familyFilter !== 'todas') {
+      const seed = new Set(world.residents.filter((r) => r.lastName === familyFilter).map((r) => r.id))
+      // Incluir cônjuges e pais/filhos diretos da família selecionada
+      for (const r of world.residents) {
+        if (seed.has(r.id)) {
+          if (r.partnerId) seed.add(r.partnerId)
+          r.parentIds.forEach((pid) => seed.add(pid))
+          r.childIds.forEach((cid) => seed.add(cid))
+        }
       }
+      base = world.residents.filter((r) => seed.has(r.id))
     }
-    return world.residents.filter((r) => seed.has(r.id))
+    // Bebé ainda por nascer também está na árvore: nó «bebé a caminho»
+    // ligado aos pais durante a gravidez (o diário anuncia a gravidez
+    // 9 meses antes do nascimento — sem isto parecia um bebé desaparecido).
+    const expected: Resident[] = base
+      .filter((r) => r.alive && r.pregnancy)
+      .map((mother) => ({
+        ...mother,
+        id: `esperado_${mother.id}`,
+        name: 'Bebé a caminho',
+        firstName: '👶 Bebé',
+        lastName: 'a caminho',
+        age: 0,
+        lifeStage: 'bebe' as const,
+        profession: 'A caminho',
+        pregnancy: null,
+        parentIds: [mother.id, ...(mother.pregnancy!.partnerId && mother.pregnancy!.partnerId !== mother.id ? [mother.pregnancy!.partnerId] : [])],
+        partnerId: null,
+        isMarried: false,
+        childIds: [],
+        relationships: {},
+      }))
+    return [...base, ...expected]
   }, [world.residents, familyFilter])
+
+  const expectedMonths = new Map(
+    world.residents.filter((r) => r.pregnancy).map((r) => [`esperado_${r.id}`, r.pregnancy!.monthsRemaining]),
+  )
 
   const gens = computeGenerations(shownResidents)
   const layers = new Map<number, Resident[]>()
@@ -97,8 +125,8 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
   const padX = 28
   const padY = 24
 
-  const couplesAndFamilies = orderedRoots.filter((r) => r.partnerId || r.childIds.length > 0)
-  const singles = orderedRoots.filter((r) => !r.partnerId && r.childIds.length === 0)
+  const couplesAndFamilies = orderedRoots.filter((r) => r.partnerId || r.childIds.length > 0 || r.pregnancy)
+  const singles = orderedRoots.filter((r) => !r.partnerId && r.childIds.length === 0 && !r.pregnancy)
 
   const maxChildCount = Math.max(
     couplesAndFamilies.length,
@@ -323,12 +351,12 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`Abrir ficha de ${r.name}`}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectResident(r.id) } }}
+                  aria-label={r.id.startsWith('esperado_') ? 'Bebé a caminho — abrir ficha da mãe' : `Abrir ficha de ${r.name}`}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectResident(r.id.startsWith('esperado_') ? r.id.slice('esperado_'.length) : r.id) } }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (!dragRef.current.moved) onSelectResident(r.id)
+                    if (!dragRef.current.moved) onSelectResident(r.id.startsWith('esperado_') ? r.id.slice('esperado_'.length) : r.id)
                   }}
                 >
                   <rect
@@ -343,7 +371,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                     {r.firstName} {!r.alive ? '†' : ''}
                   </text>
                   <text x={10} y={39} fontSize={10.5} fill="#52606d">
-                    {r.lastName} · {r.alive ? `${r.age} anos` : `${r.birthYear}–${r.deathYear}`}
+                    {r.id.startsWith('esperado_') ? `a caminho · faltam ${expectedMonths.get(r.id) ?? '?'}m` : `${r.lastName} · ${r.alive ? `${r.age} anos` : `${r.birthYear}–${r.deathYear}`}`}
                   </text>
                 </g>
               )
