@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.23.79",
+  "version": "2026.12.23.80",
   "notes": [
-    "Pedidos à Junta em lista: o Governo Local mostra agora todos os pedidos com estado — 🟡 Por aprovar, ⏳ A aguardar, 🟢 Aprovado, 🔴 Recusado. Um pedido sem resposta (como o da nova casa) já não se perde: fica a aguardar e volta a ser apresentado. Saves antigos recuperam a lista do histórico."
+    "Negócios já não recebem subsídio a fundo perdido: construir ou salvar um negócio é empréstimo da Junta, sem juros, reembolsável em 10 prestações mensais pagas da caixa do negócio. Subsídio a fundo perdido fica só para serviços essenciais (água, luz, saúde, educação). Com 3 prestações em falta, o negócio encerra e é posto à venda; o Governo Local mostra os empréstimos por liquidar."
   ]
 }

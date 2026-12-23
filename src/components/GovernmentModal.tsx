@@ -144,6 +144,28 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         )}
       </div>
 
+      {/* Empréstimos a negócios: reembolso mensal, essenciais a fundo perdido */}
+      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
+        <strong>🏦 Empréstimos a negócios</strong>
+        <span style={{ color: 'var(--text-secondary)' }}>
+          Construir ou salvar um negócio já não é subsídio: a Junta empresta sem juros e o negócio reembolsa todos os meses. Subsídio a fundo perdido é só para serviços essenciais (água, luz, saúde, educação).
+        </span>
+        {(gov.loans ?? []).filter((l) => l.status !== 'liquidado').length === 0 ? (
+          <span style={{ color: 'var(--text-secondary)' }}>Sem empréstimos por liquidar.</span>
+        ) : (
+          (gov.loans ?? []).filter((l) => l.status !== 'liquidado').slice(0, 8).map((l) => (
+            <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+              <span>
+                <strong>{l.serviceName}</strong>
+                <span style={{ color: 'var(--text-secondary)' }}> · prestação {eur(l.monthlyPayment)}/mês</span>
+                {l.missedPayments > 0 ? <span style={{ color: '#c53030' }}> · {l.missedPayments} em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}</span> : null}
+              </span>
+              <strong style={{ whiteSpace: 'nowrap' }}>deve {eur(l.outstanding)}</strong>
+            </div>
+          ))
+        )}
+      </div>
+
       {/* Quem paga o quê: água/luz cobradas, saúde/educação grátis */}
       <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
         <strong>💧⚡ Água e luz: pagas por casa</strong>

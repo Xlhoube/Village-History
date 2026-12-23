@@ -211,7 +211,7 @@ var EXEMPT_SERVICE_TYPES = /* @__PURE__ */ new Set([
 	"agua",
 	"luz"
 ]);
-var round2 = (n) => Math.round(n * 100) / 100;
+var round2$1 = (n) => Math.round(n * 100) / 100;
 function clampTaxRate(rate) {
 	if (!Number.isFinite(rate)) return TAX_RATE_DEFAULT;
 	return Math.min(TAX_RATE_MAX, Math.max(TAX_RATE_MIN, Math.round(rate * 100) / 100));
@@ -354,6 +354,7 @@ function ensureGovernment(state) {
 	gov.nextElectionYear ??= nextOctoberElectionYear(state.clock);
 	gov.proposalCooldowns ??= {};
 	gov.ledger ??= [];
+	gov.loans ??= [];
 	gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`;
 	if (!gov.requests) gov.requests = (gov.history ?? []).map((h, i) => ({
 		id: `req_old_${h.tick}_${i}`,
@@ -388,7 +389,7 @@ function recordLedger(state, label, amount) {
 	gov.ledger = [{
 		tick: state.clock.totalTicks,
 		label,
-		amount: round2(amount)
+		amount: round2$1(amount)
 	}, ...gov.ledger ?? []].slice(0, 40);
 }
 function trimRequests(gov) {
@@ -470,12 +471,12 @@ function taxLines(state, rateOverride) {
 			exempt += 1;
 			continue;
 		}
-		const amount = round2(Math.min(TAX_RESIDENT_CAP, (r.money - 900) * rate, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
+		const amount = round2$1(Math.min(TAX_RESIDENT_CAP, (r.money - 900) * rate, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
 		if (amount > 0) residents.push({
 			amount,
 			apply: (f) => {
-				const paid = round2(amount * f);
-				r.money = round2(r.money - paid);
+				const paid = round2$1(amount * f);
+				r.money = round2$1(r.money - paid);
 				return paid;
 			}
 		});
@@ -484,13 +485,13 @@ function taxLines(state, rateOverride) {
 	const services = [];
 	for (const sv of state.services) {
 		if (sv.permanentlyClosed || EXEMPT_SERVICE_TYPES.has(sv.type) || sv.cash <= 900) continue;
-		const amount = round2(Math.min(TAX_SERVICE_CAP, (sv.cash - 900) * rate, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
+		const amount = round2$1(Math.min(TAX_SERVICE_CAP, (sv.cash - 900) * rate, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
 		if (amount > 0) services.push({
 			amount,
 			apply: (f) => {
-				const paid = round2(amount * f);
-				sv.cash = round2(sv.cash - paid);
-				sv.dailyExpenses = round2(sv.dailyExpenses + paid);
+				const paid = round2$1(amount * f);
+				sv.cash = round2$1(sv.cash - paid);
+				sv.dailyExpenses = round2$1(sv.dailyExpenses + paid);
 				return paid;
 			}
 		});
@@ -512,11 +513,11 @@ function collectLocalTaxes(state) {
 	const gross = residents.reduce((a, l) => a + l.amount, 0) + services.reduce((a, l) => a + l.amount, 0);
 	const headroom = Math.max(0, BUDGET_CAP - gov.budget);
 	const factor = gross > 0 ? Math.min(1, headroom / gross) : 0;
-	const residentTax = round2(residents.reduce((a, l) => a + l.apply(factor), 0));
-	const serviceTax = round2(services.reduce((a, l) => a + l.apply(factor), 0));
-	const total = round2(residentTax + serviceTax);
-	gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + total));
-	gov.totalTaxCollected = round2((gov.totalTaxCollected ?? 0) + total);
+	const residentTax = round2$1(residents.reduce((a, l) => a + l.apply(factor), 0));
+	const serviceTax = round2$1(services.reduce((a, l) => a + l.apply(factor), 0));
+	const total = round2$1(residentTax + serviceTax);
+	gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + total));
+	gov.totalTaxCollected = round2$1((gov.totalTaxCollected ?? 0) + total);
 	const target = taxSatisfactionTarget(rate);
 	gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * .65 + target * .35)));
 	const moodDelta = rate <= .08 ? 1 : rate <= .1 ? 0 : rate <= .12 ? -2 : -4;
@@ -578,13 +579,13 @@ function stepPublicServicesEconomy(state) {
 		service.serviceFee = tariff;
 		let billed = 0;
 		for (const payer of payerByHome.values()) {
-			const paid = round2(Math.min(tariff, Math.max(0, payer.money - 40)));
+			const paid = round2$1(Math.min(tariff, Math.max(0, payer.money - 40)));
 			if (paid <= 0) continue;
-			payer.money = round2(payer.money - paid);
-			billed = round2(billed + paid);
+			payer.money = round2$1(payer.money - paid);
+			billed = round2$1(billed + paid);
 		}
-		service.cash = round2(service.cash + billed);
-		service.dailyRevenue = round2(service.dailyRevenue + billed);
+		service.cash = round2$1(service.cash + billed);
+		service.dailyRevenue = round2$1(service.dailyRevenue + billed);
 		if (service.type === "agua") report.waterBilled = billed;
 		else report.powerBilled = billed;
 	}
@@ -592,10 +593,10 @@ function stepPublicServicesEconomy(state) {
 		const funding = PUBLIC_MONTHLY_FUNDING[service.id];
 		if (!funding || service.permanentlyClosed) continue;
 		service.serviceFee = 0;
-		const paid = round2(Math.min(funding, Math.max(0, gov.budget)));
+		const paid = round2$1(Math.min(funding, Math.max(0, gov.budget)));
 		if (paid <= 0) continue;
-		gov.budget = round2(gov.budget - paid);
-		service.cash = round2(service.cash + paid);
+		gov.budget = round2$1(gov.budget - paid);
+		service.cash = round2$1(service.cash + paid);
 		recordLedger(state, service.id === "srv_saude" ? "Saúde gratuita (impostos)" : "Educação gratuita (impostos)", -paid);
 		if (service.id === "srv_saude") report.healthFunded = paid;
 		else report.educationFunded = paid;
@@ -1830,7 +1831,7 @@ function subsidyEligibility(state, s) {
 	if (approved >= 2) return {
 		eligible: false,
 		approvedInWindow: approved,
-		reason: `Já recebeu ${approved} subsídios nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.`
+		reason: `Já recebeu ${approved} apoios (empréstimos) nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.`
 	};
 	const last = [...subsidyHistory(s)].sort((a, b) => b.tick - a.tick)[0];
 	if (last) {
@@ -1839,13 +1840,13 @@ function subsidyEligibility(state, s) {
 		if (wait > 0) return {
 			eligible: false,
 			approvedInWindow: approved,
-			reason: `Cooldown de subsídios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).`
+			reason: `Cooldown de apoios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).`
 		};
 	}
 	return {
 		eligible: true,
 		approvedInWindow: approved,
-		reason: approved === 0 ? "Primeiro pedido de subsídio — sem histórico." : `Já teve ${approved} subsídio(s) aprovado(s) nos últimos 180 dias (limite 2).`
+		reason: approved === 0 ? "Primeiro pedido de empréstimo — sem histórico." : `Já teve ${approved} empréstimo(s) aprovado(s) nos últimos 180 dias (limite 2).`
 	};
 }
 function recordSubsidyOutcome(state, s, outcome, amount = 0) {
@@ -1912,7 +1913,7 @@ function publicOpinionOnSubsidy(state, s) {
 		}
 		if (approved >= 1) {
 			score -= approved >= 2 ? 3 : 1;
-			con.push(`já foi subsidiado ${approved}x em 180 dias — não pode ser recorrente`);
+			con.push(`já teve ${approved} empréstimo(s) da Junta em 180 dias — não pode ser recorrente`);
 		}
 		if ([
 			"padaria",
@@ -9504,6 +9505,102 @@ function foundingNeed(state) {
 	};
 	return null;
 }
+// src/engine/loans.ts
+/** Negócios que NÃO são empréstimo: serviços essenciais a fundo perdido. */
+var ESSENTIAL_BUSINESS_IDS = /* @__PURE__ */ new Set([
+	"srv_agua",
+	"srv_luz",
+	"srv_saude",
+	"srv_escola",
+	"srv_igreja"
+]);
+function isEssentialBusiness(businessId) {
+	return !!businessId && ESSENTIAL_BUSINESS_IDS.has(businessId);
+}
+/** Caixa mínima que o negócio guarda para operar ao pagar a prestação. */
+var LOAN_CASH_FLOOR = 40;
+var round2 = (n) => Math.round(n * 100) / 100;
+var monthKey = (state) => `${state.clock.year}-${state.clock.month}`;
+function loanMonthlyPayment(principal) {
+	return Math.ceil(principal / 10);
+}
+function loanTermsText(principal) {
+	return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em 10 prestações mensais de ${eur(loanMonthlyPayment(principal))} pagas da caixa do negócio`;
+}
+function activeLoanFor(state, serviceId) {
+	return (ensureGovernment(state).loans ?? []).find((l) => l.serviceId === serviceId && (l.status === "ativo" || l.status === "incumprimento")) ?? null;
+}
+/** Cobrança mensal das prestações. Corre no virar do mês (newDay). */
+function stepLoanRepayments(state) {
+	const report = {
+		paid: 0,
+		missed: [],
+		settled: [],
+		defaulted: []
+	};
+	const gov = ensureGovernment(state);
+	const key = monthKey(state);
+	for (const loan of gov.loans ?? []) {
+		if (loan.status !== "ativo" || loan.outstanding <= 0) continue;
+		if (loan.lastPaymentMonthKey === key) continue;
+		loan.lastPaymentMonthKey = key;
+		const service = state.services.find((s) => s.id === loan.serviceId);
+		const due = Math.min(loan.monthlyPayment, loan.outstanding);
+		const available = service && !service.permanentlyClosed ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR)) : 0;
+		const paid = round2(Math.min(due, available));
+		if (paid > 0 && service) {
+			service.cash = round2(service.cash - paid);
+			service.dailyExpenses = round2(service.dailyExpenses + paid);
+			loan.outstanding = round2(loan.outstanding - paid);
+			const before = gov.budget;
+			gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + paid));
+			recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, gov.budget - before);
+			report.paid = round2(report.paid + paid);
+		}
+		if (loan.outstanding <= 0) {
+			loan.status = "liquidado";
+			loan.outstanding = 0;
+			report.settled.push(loan);
+			addDiaryEntry(state, {
+				category: "governo",
+				title: `Empréstimo liquidado: ${loan.serviceName}`,
+				text: `${loan.serviceName} terminou de reembolsar à Junta o empréstimo de ${eur(loan.principal)} — dívida a zero, negócio de pé pelos próprios meios.`,
+				locationId: service?.locationId ?? "praca"
+			});
+			continue;
+		}
+		if (paid < due) {
+			loan.missedPayments += 1;
+			const owner = service?.ownerId ? state.residents.find((r) => r.id === service.ownerId) : void 0;
+			if (owner) shiftMood(owner, -5);
+			if (loan.missedPayments >= 3) {
+				loan.status = "incumprimento";
+				report.defaulted.push(loan);
+				addDiaryEntry(state, {
+					category: "governo",
+					title: `Incumprimento grave: ${loan.serviceName}`,
+					text: `${loan.serviceName} falhou ${loan.missedPayments} prestações do empréstimo da Junta e ainda deve ${eur(loan.outstanding)} de ${eur(loan.principal)}. A Junta declara incumprimento grave: o negócio encerra e é posto à venda, e a dívida abate no preço da venda.`,
+					locationId: service?.locationId ?? "praca",
+					isMilestone: true
+				});
+			} else {
+				report.missed.push(loan);
+				addDiaryEntry(state, {
+					category: "governo",
+					title: `Prestação em falta: ${loan.serviceName}`,
+					text: `${loan.serviceName} não conseguiu pagar a prestação de ${eur(due)} do empréstimo da Junta (pagou ${eur(paid)}; em dívida ${eur(loan.outstanding)}). É a ${loan.missedPayments}.ª prestação em falta — com 3, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
+					locationId: service?.locationId ?? "praca"
+				});
+			}
+		} else if (paid > 0) addDiaryEntry(state, {
+			category: "governo",
+			title: `Prestação paga: ${loan.serviceName}`,
+			text: `${loan.serviceName} pagou ${eur(paid)} à Junta. Em dívida: ${eur(loan.outstanding)} de ${eur(loan.principal)}.`,
+			locationId: service?.locationId ?? "praca"
+		});
+	}
+	return report;
+}
 // src/engine/decisions.ts
 var PROPOSAL_COOLDOWN_TICKS = 168;
 var PROPOSAL_DEADLINE_TICKS = 120;
@@ -9617,6 +9714,11 @@ function stepDecisions(state, newDay) {
 			text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
 			locationId: "praca"
 		});
+		const loans = stepLoanRepayments(state);
+		for (const loan of loans.defaulted) {
+			const svc = state.services.find((x) => x.id === loan.serviceId);
+			if (svc && !svc.permanentlyClosed) closeAndListForSale(state, svc, `Incumprimento grave do empréstimo da Junta: ${loan.missedPayments} prestações em falta e ${eur(loan.outstanding)} ainda em dívida.`);
+		}
 		const pub = stepPublicServicesEconomy(state);
 		if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0)) addDiaryEntry(state, {
 			category: "governo",
@@ -9635,7 +9737,7 @@ function stepDecisions(state, newDay) {
 			const s = state.services.find((x) => x.id === card.targetId);
 			if (s && !s.permanentlyClosed) {
 				recordSubsidyOutcome(state, s, "expirado");
-				if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) closeAndListForSale(state, s, `O pedido de subsídio expirou e a consulta pública era maioritariamente contra (${card.publicOpinion.oppose} contra, ${card.publicOpinion.support} a favor).`);
+				if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) closeAndListForSale(state, s, `O pedido de empréstimo expirou e a consulta pública era maioritariamente contra (${card.publicOpinion.oppose} contra, ${card.publicOpinion.support} a favor).`);
 			}
 		}
 		const requester = state.residents.find((r) => r.id === card.requesterId);
@@ -9694,6 +9796,7 @@ function stepDecisions(state, newDay) {
 		const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy);
 		const b = NEW_BUSINESSES.find((x) => x.id === need.businessId);
 		if (!founder || !b) return null;
+		const essential = isEssentialBusiness(b.id);
 		return {
 			...base,
 			kind: "novo_servico",
@@ -9703,15 +9806,16 @@ function stepDecisions(state, newDay) {
 			budgetCost: 400,
 			businessId: b.id,
 			title: `Construir ${b.name}`,
-			body: `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É o próximo marco da fundação de ${state.villageName}.`,
-			approveLabel: "Autorizar a construção",
+			body: essential ? `${founder.name} pede à Junta licença e apoio para construir ${b.name}: ${need.reason}. É serviço essencial, por isso o apoio é a fundo perdido, pago pelos impostos. É o próximo marco da fundação de ${state.villageName}.` : `${founder.name} pede à Junta licença e um ${loanTermsText(400)} para construir ${b.name}: ${need.reason}. Negócio não recebe subsídio a fundo perdido — reembolsa a Junta todos os meses. É o próximo marco da fundação de ${state.villageName}.`,
+			approveLabel: essential ? "Autorizar a construção" : "Autorizar e emprestar",
 			rejectLabel: "Adiar",
 			facts: [
 				`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
 				`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`,
+				essential ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 10 prestações mensais de ${eur(loanMonthlyPayment(400))}; 3 prestações em falta encerram o negócio e põem-no à venda.`,
 				`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 			],
-			consequence: `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento.`,
+			consequence: essential ? `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento, a fundo perdido.` : `${b.name} nasce no mapa com ${founder.firstName} ao leme e uma dívida de ${eur(400)} à Junta, paga em prestações mensais de ${eur(loanMonthlyPayment(400))}.`,
 			rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta após o período de espera.`
 		};
 	};
@@ -9817,9 +9921,9 @@ function stepDecisions(state, newDay) {
 				budgetCost: cost,
 				title: existing ? `Ampliar o alojamento: ${existing.name}` : "Construir alojamento para visitantes (Pensão Maré Alta)",
 				body: `${requester.name} traz à Junta um problema que os números mostram: ${problem.detail} Sem camas, os turistas reclamam no mural, gastam menos e partem mais cedo.`,
-				approveLabel: existing ? "Autorizar a ampliação" : "Autorizar a construção",
+				approveLabel: existing ? "Autorizar e emprestar" : "Autorizar e emprestar",
 				rejectLabel: "Recusar por agora",
-				consequence: existing ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. Custa ${eur(cost)} do orçamento.` : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. Custa ${eur(cost)} do orçamento.`,
+				consequence: existing ? `${existing.name} ganha +4 quartos (${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados hoje) e os visitantes passam a pagar dormida na aldeia. É um ${loanTermsText(cost)} — alojamento é negócio, não subsídio.` : `Abre a Pensão Maré Alta com 6 quartos, gerida por ${requester.firstName} (ofício de turismo/hotelaria): visitantes pagam dormida e ficam mais tempo. É um ${loanTermsText(cost)} — alojamento é negócio, não subsídio.`,
 				facts: [
 					`Visitantes agora: ${state.visitors?.length ?? 0}; quartos: ${lodgingOccupied(state)}/${lodgingCapacity(state)} ocupados.`,
 					problem.detail,
@@ -9836,6 +9940,7 @@ function stepDecisions(state, newDay) {
 		const biz = founder ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ?? nextBusinessAvailable(state) : null;
 		if (biz && founder && canPropose(`novo_servico:${biz.id}`, 700) && living.length >= (qualified ? 12 : 16)) {
 			const formed = (founder.education?.completedAreas ?? []).includes(biz.area);
+			const essentialBiz = isEssentialBusiness(biz.id);
 			card = {
 				...base,
 				kind: "novo_servico",
@@ -9845,21 +9950,22 @@ function stepDecisions(state, newDay) {
 				budgetCost: 700,
 				businessId: biz.id,
 				title: `Autorização para abrir: ${biz.name}`,
-				body: formed ? `${founder.name} concluiu a formação na área e quer abrir ${biz.name} — um ofício novo para a aldeia. Pede licença e um apoio inicial da Junta para construir/abrir o serviço.` : `${founder.name} quer abrir ${biz.name} e pede licença e um apoio inicial da Junta. Um serviço novo traz emprego e vida à aldeia.`,
-				approveLabel: "Autorizar a abertura",
+				body: essentialBiz ? `${founder.name} quer abrir ${biz.name} — serviço essencial (saúde/educação), por isso pede licença e apoio a fundo perdido da Junta, pago pelos impostos.` : formed ? `${founder.name} concluiu a formação na área e quer abrir ${biz.name} — um ofício novo para a aldeia. Pede licença e um ${loanTermsText(700)} para construir/abrir o negócio: subsídio a fundo perdido é só para serviços essenciais.` : `${founder.name} quer abrir ${biz.name} e pede licença e um ${loanTermsText(700)}. Um negócio novo traz emprego e vida à aldeia, mas reembolsa a Junta todos os meses.`,
+				approveLabel: essentialBiz ? "Autorizar a abertura" : "Autorizar e emprestar",
 				rejectLabel: "Recusar por agora",
 				facts: [
 					`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios${formed ? " e formação concluída na área" : ""}.`,
 					`População atual: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
+					essentialBiz ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 10 prestações mensais de ${eur(loanMonthlyPayment(700))}; 3 prestações em falta encerram o negócio e põem-no à venda.`,
 					`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 				],
-				consequence: `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento.`,
+				consequence: essentialBiz ? `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento, a fundo perdido.` : `${biz.name} abre portas com ${founder.firstName} ao leme e uma dívida de 700€ à Junta, paga em prestações mensais de ${eur(loanMonthlyPayment(700))}.`,
 				rejectConsequence: `${founder.firstName} continua sem colocação${formed ? " apesar da formação" : ""} e a aldeia fica sem este ofício — pode emigrar ou voltar a pedir.`
 			};
 		}
 	}
 	if (!card) {
-		const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && subsidyEligibility(state, s).eligible && canPropose(`subsidio_servico:${s.id}`, 250));
+		const struggling = state.services.find((s) => !s.permanentlyClosed && !PUBLIC_SERVICES.includes(s.type) && (s.cash < 60 || s.insolvencyDays > 0) && !activeLoanFor(state, s.id) && subsidyEligibility(state, s).eligible && canPropose(`subsidio_servico:${s.id}`, 250));
 		if (struggling) {
 			const owner = adults.find((r) => r.id === struggling.ownerId) ?? pickOne(state, adults);
 			const diag = subsidyDiagnosis(state, struggling);
@@ -9872,18 +9978,18 @@ function stepDecisions(state, newDay) {
 				requesterId: owner.id,
 				requesterName: owner.name,
 				budgetCost: 250,
-				title: `Subsídio para ${struggling.name}`,
-				body: `${owner.name} pede um subsídio da Junta. Não é aleatório: o pedido nasce porque a caixa de ${struggling.name} caiu para ${eur(struggling.cash)}${struggling.insolvencyDays > 0 ? ` e já acumula ${struggling.insolvencyDays} dia(s) de insolvência` : ""}. ${diag.motive} Consulta pública: ${opinion.support} apoiam, ${opinion.oppose} opõem-se, ${opinion.undecided} indecisos.`,
+				title: `Empréstimo para ${struggling.name}`,
+				body: `${owner.name} pede um ${loanTermsText(250)}. Não é subsídio a fundo perdido — negócio reembolsa a Junta todos os meses. Não é aleatório: o pedido nasce porque a caixa de ${struggling.name} caiu para ${eur(struggling.cash)}${struggling.insolvencyDays > 0 ? ` e já acumula ${struggling.insolvencyDays} dia(s) de insolvência` : ""}. ${diag.motive} Consulta pública: ${opinion.support} apoiam, ${opinion.oppose} opõem-se, ${opinion.undecided} indecisos.`,
 				facts: [
 					...diag.facts,
 					elig.reason,
 					`Consulta pública: ${opinion.supportPct}% de apoio (${opinion.support} a favor, ${opinion.oppose} contra, ${opinion.undecided} indecisos).`
 				],
 				publicOpinion: opinion,
-				approveLabel: "Aprovar subsídio",
+				approveLabel: "Aprovar empréstimo",
 				rejectLabel: "Recusar",
-				consequence: `O serviço recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego. Fica em cooldown de 60 dias e conta para o limite de 2 em 180 dias. Custa 250€ do orçamento.`,
-				rejectConsequence: opinion.oppose > opinion.support ? `A consulta pública é maioritariamente contra: recusar encerra ${struggling.name} e põe-no à venda, para outro habitante com melhores atributos propor adquiri-lo e reabri-lo.` : `Sem subsídio, ${struggling.name} continua com ${eur(struggling.cash)} de caixa e só pode voltar a pedir após 30 dias de cooldown; se esgotar os subsídios sem viabilidade, encerra e é vendido.`
+				consequence: `O negócio recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego — mas fica a dever 250€ à Junta, em 10 prestações mensais de ${eur(loanMonthlyPayment(250))} pagas da caixa. Com 3 prestações em falta, encerra e é posto à venda. Fica em cooldown de 60 dias e conta para o limite de 2 apoios em 180 dias.`,
+				rejectConsequence: opinion.oppose > opinion.support ? `A consulta pública é maioritariamente contra: recusar encerra ${struggling.name} e põe-no à venda, para outro habitante com melhores atributos propor adquiri-lo e reabri-lo.` : `Sem empréstimo, ${struggling.name} continua com ${eur(struggling.cash)} de caixa e só pode voltar a pedir após 30 dias de cooldown; se esgotar os apoios sem viabilidade, encerra e é vendido.`
 			};
 		}
 	}

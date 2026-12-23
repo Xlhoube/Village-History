@@ -198,6 +198,7 @@ export function ensureGovernment(state: WorldState): GovernmentState {
   gov.nextElectionYear ??= nextOctoberElectionYear(state.clock)
   gov.proposalCooldowns ??= {}
   gov.ledger ??= []
+  gov.loans ??= []
   gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`
   // Lista de pedidos: saves antigos reconstroem-na do histórico —
   // expirado sem resposta fica «a aguardar», nunca se perde.

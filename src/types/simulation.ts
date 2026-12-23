@@ -599,7 +599,11 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   lastPublicServicesMonthKey?: string;
   /** Lista de pedidos com estado (por aprovar/aprovado/aguardar/recusado). */
   requests?: GovernmentRequest[];
+  /** Empréstimos da Junta a negócios (reembolso mensal; essenciais são a fundo perdido). */
+  loans?: JuntaLoan[];
 }
+/** Empréstimo da Junta a um negócio: sem juros, prestação mensal da caixa. */
+export interface JuntaLoan { id:string; serviceId:string; serviceName:string; borrowerName:string; principal:number; outstanding:number; monthlyPayment:number; startTick:number; lastPaymentMonthKey:string; missedPayments:number; status:'ativo'|'liquidado'|'incumprimento' }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
 export interface BillboardCampaign {

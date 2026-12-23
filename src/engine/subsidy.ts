@@ -1,4 +1,6 @@
-// Subsídios com escrutínio: não são recorrentes nem automáticos.
+// Apoios a negócios com escrutínio: hoje são EMPRÉSTIMOS reembolsáveis
+// (ver loans.ts), não subsídios a fundo perdido — esses ficam para os
+// serviços essenciais (água, luz, saúde, educação). Não recorrentes.
 // - Limite: no máximo 2 subsídios aprovados em 180 dias por serviço e
 //   cooldown de 60 dias entre aprovações (30 após recusa/expiração).
 // - Antes da deliberação há consulta pública: os habitantes apoiam ou
@@ -33,17 +35,17 @@ export function subsidyEligibility(state: WorldState, s: Service): { eligible: b
   const now = state.clock.totalTicks
   const approved = approvedSubsidiesInWindow(state, s)
   if (approved >= SUBSIDY_MAX_IN_WINDOW) {
-    return { eligible: false, approvedInWindow: approved, reason: `Já recebeu ${approved} subsídios nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.` }
+    return { eligible: false, approvedInWindow: approved, reason: `Já recebeu ${approved} apoios (empréstimos) nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.` }
   }
   const last = [...subsidyHistory(s)].sort((a, b) => b.tick - a.tick)[0]
   if (last) {
     const cooldown = last.outcome === 'aprovado' ? SUBSIDY_COOLDOWN_TICKS : SUBSIDY_REFUSAL_COOLDOWN_TICKS
     const wait = last.tick + cooldown - now
     if (wait > 0) {
-      return { eligible: false, approvedInWindow: approved, reason: `Cooldown de subsídios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).` }
+      return { eligible: false, approvedInWindow: approved, reason: `Cooldown de apoios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).` }
     }
   }
-  return { eligible: true, approvedInWindow: approved, reason: approved === 0 ? 'Primeiro pedido de subsídio — sem histórico.' : `Já teve ${approved} subsídio(s) aprovado(s) nos últimos 180 dias (limite ${SUBSIDY_MAX_IN_WINDOW}).` }
+  return { eligible: true, approvedInWindow: approved, reason: approved === 0 ? 'Primeiro pedido de empréstimo — sem histórico.' : `Já teve ${approved} empréstimo(s) aprovado(s) nos últimos 180 dias (limite ${SUBSIDY_MAX_IN_WINDOW}).` }
 }
 
 export function recordSubsidyOutcome(state: WorldState, s: Service, outcome: 'aprovado' | 'recusado' | 'expirado', amount = 0): void {
@@ -79,7 +81,7 @@ export function publicOpinionOnSubsidy(state: WorldState, s: Service): PublicOpi
       if (rel && rel.friendship >= 40) { score += 1; pro.push(`confio em ${owner.firstName}`) }
       if (rel && (rel.friendship <= -20 || rel.rivalry >= 50)) { score -= 1; con.push(`não confio na gestão de ${owner.firstName}`) }
     } else { score -= 1; con.push('nem dono responsável tem') }
-    if (approved >= 1) { score -= approved >= 2 ? 3 : 1; con.push(`já foi subsidiado ${approved}x em 180 dias — não pode ser recorrente`) }
+    if (approved >= 1) { score -= approved >= 2 ? 3 : 1; con.push(`já teve ${approved} empréstimo(s) da Junta em 180 dias — não pode ser recorrente`) }
     if (['padaria', 'mercado', 'pesca'].includes(s.type)) { score += 1; pro.push('é um serviço essencial') }
     if (s.insolvencyDays >= 10) { score -= 1; con.push(`já vai em ${s.insolvencyDays} dias de insolvência`) }
 
