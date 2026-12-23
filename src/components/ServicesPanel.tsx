@@ -1,5 +1,6 @@
 import type { WorldState } from '../types/simulation'
 import { eur } from '../format'
+import { utilityConnections } from '../engine/government'
 
 interface ServicesPanelProps {
   world: WorldState
@@ -35,8 +36,10 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
                 <div className="info-value">{eur(s.cash)}</div>
               </div>
               <div className="info-box">
-                <div className="info-label">Clientes hoje</div>
-                <div className="info-value">{s.todayCustomerIds.length}</div>
+                <div className="info-label">{s.type === 'agua' || s.type === 'luz' ? 'Clientes ligados' : 'Clientes hoje'}</div>
+                <div className="info-value">{s.type === 'agua' || s.type === 'luz'
+                  ? utilityConnections(world, s).households + utilityConnections(world, s).buildings
+                  : s.todayCustomerIds.length}</div>
               </div>
             </div>
 

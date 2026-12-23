@@ -163,7 +163,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       addDiaryEntry(state, {
         category: 'governo',
         title: 'Água, luz, saúde e educação',
-        text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
+        text: `Faturas do mês de ${pub.households} casa(s) e dos edifícios que consomem (água ${eur(pub.waterFromBuildings)} e luz ${eur(pub.powerFromBuildings)} vindos de edifícios): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)} no total, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
         locationId: 'praca',
       })
     }

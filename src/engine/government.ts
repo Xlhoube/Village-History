@@ -410,6 +410,9 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
  *  Saúde e educação são grátis para os habitantes: a Junta paga-as
  *  com o dinheiro dos impostos, registado como saída no livro. */
 export const UTILITY_MONTHLY_TARIFF: Record<string, number> = { agua: 20, luz: 28 }
+/** Edifícios de serviços também consomem água e luz: pagam tarifa de
+ *  edifício (1,5× a de casa) da caixa do próprio serviço. */
+export const UTILITY_BUILDING_TARIFF: Record<string, number> = { agua: 30, luz: 42 }
 export const PUBLIC_MONTHLY_FUNDING: Record<string, number> = { srv_saude: 260, srv_escola: 220 }
 /** As redes de água e luz nasceram com subsídio da Junta (não empréstimo):
  *  em troca, esta percentagem do lucro mensal de cada rede reverte para
@@ -420,6 +423,7 @@ export const UTILITY_PROFIT_SHARE_RATE = 0.25
 export interface PublicServicesReport {
   monthKey: string
   waterBilled: number; powerBilled: number; households: number
+  buildings: number; waterFromBuildings: number; powerFromBuildings: number
   healthFunded: number; educationFunded: number
   waterProfit: number; powerProfit: number
   waterProfitShare: number; powerProfitShare: number
@@ -462,15 +466,58 @@ function settleUtilityProfitShare(state: WorldState, service: Service, currentKe
   return { profit, share }
 }
 
+/** Clientes ligados a uma rede: casas habitadas + edifícios de serviços
+ *  que consomem. É isto que a ficha mostra — ninguém «vai» à rede, por
+ *  isso clientes de balcão seriam sempre zero. */
+export function utilityConnections(state: WorldState, service: Service): { households: number; buildings: number; expectedMonthly: number } {
+  const homes = new Set<string>()
+  for (const r of state.residents) {
+    if (r.alive && !r.emigrated && r.age >= 18 && r.homeId) homes.add(r.homeId)
+  }
+  const buildings = state.services.filter((x) => x.id !== service.id && !x.permanentlyClosed).length
+  const expectedMonthly = homes.size * (UTILITY_MONTHLY_TARIFF[service.type] ?? 0)
+    + buildings * (UTILITY_BUILDING_TARIFF[service.type] ?? 0)
+  return { households: homes.size, buildings, expectedMonthly }
+}
+
 export function stepPublicServicesEconomy(state: WorldState): PublicServicesReport | null {
   const gov = ensureGovernment(state)
   const key = `${state.clock.year}-${state.clock.month}`
-  if (gov.lastPublicServicesMonthKey === key) return null
+  const govKeyBefore = gov.lastPublicServicesMonthKey
   gov.lastPublicServicesMonthKey = key
-  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, healthFunded: 0, educationFunded: 0, waterProfit: 0, powerProfit: 0, waterProfitShare: 0, powerProfitShare: 0 }
+  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, buildings: 0, waterFromBuildings: 0, powerFromBuildings: 0, healthFunded: 0, educationFunded: 0, waterProfit: 0, powerProfit: 0, waterProfitShare: 0, powerProfitShare: 0 }
+  let didSomething = false
+
+  // Saúde e educação grátis: financiamento mensal da Junta (impostos).
+  // Por serviço, não pelo mês da Junta: um posto que abre a meio do mês
+  // recebe logo, em vez de esperar pela viragem do mês.
+  for (const service of state.services) {
+    const funding = PUBLIC_MONTHLY_FUNDING[service.id]
+    if (!funding || service.permanentlyClosed) continue
+    if (service.publicFundedMonthKey === key) continue
+    const label = service.id === 'srv_saude' ? 'Saúde gratuita (impostos)' : 'Educação gratuita (impostos)'
+    // Save antigo já financiado este mês pelo código anterior: não duplicar.
+    if (!service.publicFundedMonthKey && govKeyBefore === key
+      && (gov.ledger ?? []).some((l) => l.label === label)) {
+      service.publicFundedMonthKey = key
+      continue
+    }
+    service.publicFundedMonthKey = key
+    service.serviceFee = 0
+    const paid = round2(Math.min(funding, Math.max(0, gov.budget)))
+    if (paid <= 0) continue
+    didSomething = true
+    gov.budget = round2(gov.budget - paid)
+    service.cash = round2(service.cash + paid)
+    recordLedger(state, label, -paid)
+    if (service.id === 'srv_saude') report.healthFunded = paid
+    else report.educationFunded = paid
+  }
 
   // Uma fatura por casa: paga o adulto com mais dinheiro dessa casa,
   // sem nunca descer abaixo de 40 €. Quem gere a rede recebe na caixa.
+  // Os edifícios de serviços também consomem e pagam tarifa de edifício
+  // da caixa do próprio serviço (reserva mínima de 50 €).
   const payerByHome = new Map<string, Resident>()
   for (const r of state.residents) {
     if (!r.alive || r.emigrated || r.age < 18 || !r.homeId) continue
@@ -478,48 +525,61 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
     if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r)
   }
   report.households = payerByHome.size
-  // Fecho do ciclo anterior: lucro das redes e parte da Junta, antes
-  // de faturar o novo mês (a receita nova abre o ciclo seguinte).
-  for (const service of state.services) {
-    if (service.type !== 'agua' && service.type !== 'luz') continue
-    const settled = settleUtilityProfitShare(state, service, key)
-    if (service.type === 'agua') { report.waterProfit = settled.profit; report.waterProfitShare = settled.share }
-    else { report.powerProfit = settled.profit; report.powerProfitShare = settled.share }
-  }
+  report.buildings = state.services.filter((x) => !x.permanentlyClosed).length
+
   for (const service of state.services) {
     const tariff = UTILITY_MONTHLY_TARIFF[service.type]
     if (!tariff || service.permanentlyClosed) continue
+    if (service.utilityBilledMonthKey === key) continue
+    // Save antigo já faturado este mês (receita registada): não duplicar.
+    // Sem receita registada, fatura já — é o caso da rede que abriu a
+    // meio do mês e ainda não tinha visto um euro entrar.
+    if (!service.utilityBilledMonthKey
+      && service.utilityAccounts?.monthKey === key
+      && service.utilityAccounts.revenue > 0) {
+      service.utilityBilledMonthKey = key
+      continue
+    }
+    service.utilityBilledMonthKey = key
+    didSomething = true
+    // Fecho do ciclo anterior: lucro da rede e parte da Junta, antes
+    // de faturar o novo mês (a receita nova abre o ciclo seguinte).
+    const settled = settleUtilityProfitShare(state, service, key)
+    if (service.type === 'agua') { report.waterProfit = settled.profit; report.waterProfitShare = settled.share }
+    else { report.powerProfit = settled.profit; report.powerProfitShare = settled.share }
+
     service.serviceFee = tariff
     let billed = 0
+    let fromBuildings = 0
+    let connectionsPaid = 0
     for (const payer of payerByHome.values()) {
       const paid = round2(Math.min(tariff, Math.max(0, payer.money - 40)))
       if (paid <= 0) continue
       payer.money = round2(payer.money - paid)
       billed = round2(billed + paid)
+      connectionsPaid += 1
+    }
+    const buildingTariff = UTILITY_BUILDING_TARIFF[service.type] ?? tariff
+    for (const building of state.services) {
+      if (building.id === service.id || building.permanentlyClosed) continue
+      const paid = round2(Math.min(buildingTariff, Math.max(0, building.cash - 50)))
+      if (paid <= 0) continue
+      building.cash = round2(building.cash - paid)
+      building.dailyExpenses = round2(building.dailyExpenses + paid)
+      billed = round2(billed + paid)
+      fromBuildings = round2(fromBuildings + paid)
+      connectionsPaid += 1
     }
     service.cash = round2(service.cash + billed)
     service.dailyRevenue = round2(service.dailyRevenue + billed)
+    service.totalCustomers += connectionsPaid
     service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
     if (service.utilityAccounts.monthKey !== key) {
       service.utilityAccounts = { ...service.utilityAccounts, monthKey: key, revenue: 0, expenses: 0 }
     }
     service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + billed)
-    if (service.type === 'agua') report.waterBilled = billed
-    else report.powerBilled = billed
+    if (service.type === 'agua') { report.waterBilled = billed; report.waterFromBuildings = fromBuildings }
+    else { report.powerBilled = billed; report.powerFromBuildings = fromBuildings }
   }
-
-  // Saúde e educação grátis: financiamento mensal da Junta (impostos).
-  for (const service of state.services) {
-    const funding = PUBLIC_MONTHLY_FUNDING[service.id]
-    if (!funding || service.permanentlyClosed) continue
-    service.serviceFee = 0
-    const paid = round2(Math.min(funding, Math.max(0, gov.budget)))
-    if (paid <= 0) continue
-    gov.budget = round2(gov.budget - paid)
-    service.cash = round2(service.cash + paid)
-    recordLedger(state, service.id === 'srv_saude' ? 'Saúde gratuita (impostos)' : 'Educação gratuita (impostos)', -paid)
-    if (service.id === 'srv_saude') report.healthFunded = paid
-    else report.educationFunded = paid
-  }
-  return report
+  return didSomething ? report : null
 }

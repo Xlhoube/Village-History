@@ -96,6 +96,13 @@ export function createInitialWorld(
     }
   }
   const services = setup ? [] : createInitialServices(residents, biome)
+  // Aldeia clássica já nasce a funcionar: faturas/financiamento do mês
+  // corrente contam como feitos; o ciclo mensal arranca no mês seguinte.
+  // Serviços abertos depois (fundação) faturam logo ao abrir.
+  for (const svc of services) {
+    if (svc.type === 'agua' || svc.type === 'luz') svc.utilityBilledMonthKey = `${clock.year}-${clock.month}`
+    if (svc.id === 'srv_saude' || svc.id === 'srv_escola') svc.publicFundedMonthKey = `${clock.year}-${clock.month}`
+  }
   const nowMs = Date.now()
   if (setup) {
     residents.forEach((r, i) => {

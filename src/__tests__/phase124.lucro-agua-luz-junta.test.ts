@@ -6,6 +6,7 @@ import {
   ensureGovernment,
   recordUtilityExpense,
   stepPublicServicesEconomy,
+  UTILITY_BUILDING_TARIFF,
   UTILITY_PROFIT_SHARE_RATE,
 } from '../engine/government'
 import { stepEconomy } from '../engine/economy'
@@ -53,8 +54,9 @@ describe('parte da Junta no lucro da água e da luz', () => {
     expect(second.waterProfitShare).toBe(Math.round(waterProfit * UTILITY_PROFIT_SHARE_RATE * 100) / 100)
     expect(second.powerProfitShare).toBe(Math.round(powerProfit * UTILITY_PROFIT_SHARE_RATE * 100) / 100)
     // Sai da caixa de cada rede, entra no orçamento da Junta.
-    expect(agua.cash).toBe(Math.round((aguaCashBefore - second.waterProfitShare + second.waterBilled) * 100) / 100)
-    expect(luz.cash).toBe(Math.round((luzCashBefore - second.powerProfitShare + second.powerBilled) * 100) / 100)
+    // A caixa da água também paga a fatura de luz do seu edifício (e vice-versa).
+    expect(agua.cash).toBe(Math.round((aguaCashBefore - second.waterProfitShare + second.waterBilled - UTILITY_BUILDING_TARIFF.luz) * 100) / 100)
+    expect(luz.cash).toBe(Math.round((luzCashBefore - second.powerProfitShare + second.powerBilled - UTILITY_BUILDING_TARIFF.agua) * 100) / 100)
     expect(gov.budget).toBe(Math.round((budgetBefore + second.waterProfitShare + second.powerProfitShare) * 100) / 100)
     const labels = (gov.ledger ?? []).map((l) => l.label)
     expect(labels).toContain('Parte da Junta no lucro da água (25%)')

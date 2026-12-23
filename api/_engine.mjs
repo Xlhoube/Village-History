@@ -549,6 +549,12 @@ var UTILITY_MONTHLY_TARIFF = {
 	agua: 20,
 	luz: 28
 };
+/** Edifícios de serviços também consomem água e luz: pagam tarifa de
+*  edifício (1,5× a de casa) da caixa do próprio serviço. */
+var UTILITY_BUILDING_TARIFF = {
+	agua: 30,
+	luz: 42
+};
 var PUBLIC_MONTHLY_FUNDING = {
 	srv_saude: 260,
 	srv_escola: 220
@@ -608,13 +614,16 @@ function settleUtilityProfitShare(state, service, currentKey) {
 function stepPublicServicesEconomy(state) {
 	const gov = ensureGovernment(state);
 	const key = `${state.clock.year}-${state.clock.month}`;
-	if (gov.lastPublicServicesMonthKey === key) return null;
+	const govKeyBefore = gov.lastPublicServicesMonthKey;
 	gov.lastPublicServicesMonthKey = key;
 	const report = {
 		monthKey: key,
 		waterBilled: 0,
 		powerBilled: 0,
 		households: 0,
+		buildings: 0,
+		waterFromBuildings: 0,
+		powerFromBuildings: 0,
 		healthFunded: 0,
 		educationFunded: 0,
 		waterProfit: 0,
@@ -622,6 +631,27 @@ function stepPublicServicesEconomy(state) {
 		waterProfitShare: 0,
 		powerProfitShare: 0
 	};
+	let didSomething = false;
+	for (const service of state.services) {
+		const funding = PUBLIC_MONTHLY_FUNDING[service.id];
+		if (!funding || service.permanentlyClosed) continue;
+		if (service.publicFundedMonthKey === key) continue;
+		const label = service.id === "srv_saude" ? "Saúde gratuita (impostos)" : "Educação gratuita (impostos)";
+		if (!service.publicFundedMonthKey && govKeyBefore === key && (gov.ledger ?? []).some((l) => l.label === label)) {
+			service.publicFundedMonthKey = key;
+			continue;
+		}
+		service.publicFundedMonthKey = key;
+		service.serviceFee = 0;
+		const paid = round2$1(Math.min(funding, Math.max(0, gov.budget)));
+		if (paid <= 0) continue;
+		didSomething = true;
+		gov.budget = round2$1(gov.budget - paid);
+		service.cash = round2$1(service.cash + paid);
+		recordLedger(state, label, -paid);
+		if (service.id === "srv_saude") report.healthFunded = paid;
+		else report.educationFunded = paid;
+	}
 	const payerByHome = /* @__PURE__ */ new Map();
 	for (const r of state.residents) {
 		if (!r.alive || r.emigrated || r.age < 18 || !r.homeId) continue;
@@ -629,8 +659,17 @@ function stepPublicServicesEconomy(state) {
 		if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r);
 	}
 	report.households = payerByHome.size;
+	report.buildings = state.services.filter((x) => !x.permanentlyClosed).length;
 	for (const service of state.services) {
-		if (service.type !== "agua" && service.type !== "luz") continue;
+		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
+		if (!tariff || service.permanentlyClosed) continue;
+		if (service.utilityBilledMonthKey === key) continue;
+		if (!service.utilityBilledMonthKey && service.utilityAccounts?.monthKey === key && service.utilityAccounts.revenue > 0) {
+			service.utilityBilledMonthKey = key;
+			continue;
+		}
+		service.utilityBilledMonthKey = key;
+		didSomething = true;
 		const settled = settleUtilityProfitShare(state, service, key);
 		if (service.type === "agua") {
 			report.waterProfit = settled.profit;
@@ -639,20 +678,31 @@ function stepPublicServicesEconomy(state) {
 			report.powerProfit = settled.profit;
 			report.powerProfitShare = settled.share;
 		}
-	}
-	for (const service of state.services) {
-		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
-		if (!tariff || service.permanentlyClosed) continue;
 		service.serviceFee = tariff;
 		let billed = 0;
+		let fromBuildings = 0;
+		let connectionsPaid = 0;
 		for (const payer of payerByHome.values()) {
 			const paid = round2$1(Math.min(tariff, Math.max(0, payer.money - 40)));
 			if (paid <= 0) continue;
 			payer.money = round2$1(payer.money - paid);
 			billed = round2$1(billed + paid);
+			connectionsPaid += 1;
+		}
+		const buildingTariff = UTILITY_BUILDING_TARIFF[service.type] ?? tariff;
+		for (const building of state.services) {
+			if (building.id === service.id || building.permanentlyClosed) continue;
+			const paid = round2$1(Math.min(buildingTariff, Math.max(0, building.cash - 50)));
+			if (paid <= 0) continue;
+			building.cash = round2$1(building.cash - paid);
+			building.dailyExpenses = round2$1(building.dailyExpenses + paid);
+			billed = round2$1(billed + paid);
+			fromBuildings = round2$1(fromBuildings + paid);
+			connectionsPaid += 1;
 		}
 		service.cash = round2$1(service.cash + billed);
 		service.dailyRevenue = round2$1(service.dailyRevenue + billed);
+		service.totalCustomers += connectionsPaid;
 		service.utilityAccounts ??= {
 			monthKey: key,
 			revenue: 0,
@@ -665,22 +715,15 @@ function stepPublicServicesEconomy(state) {
 			expenses: 0
 		};
 		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + billed);
-		if (service.type === "agua") report.waterBilled = billed;
-		else report.powerBilled = billed;
+		if (service.type === "agua") {
+			report.waterBilled = billed;
+			report.waterFromBuildings = fromBuildings;
+		} else {
+			report.powerBilled = billed;
+			report.powerFromBuildings = fromBuildings;
+		}
 	}
-	for (const service of state.services) {
-		const funding = PUBLIC_MONTHLY_FUNDING[service.id];
-		if (!funding || service.permanentlyClosed) continue;
-		service.serviceFee = 0;
-		const paid = round2$1(Math.min(funding, Math.max(0, gov.budget)));
-		if (paid <= 0) continue;
-		gov.budget = round2$1(gov.budget - paid);
-		service.cash = round2$1(service.cash + paid);
-		recordLedger(state, service.id === "srv_saude" ? "Saúde gratuita (impostos)" : "Educação gratuita (impostos)", -paid);
-		if (service.id === "srv_saude") report.healthFunded = paid;
-		else report.educationFunded = paid;
-	}
-	return report;
+	return didSomething ? report : null;
 }
 // src/agents/memory.ts
 /** Regista uma nova memória episódica no residente e poda se ultrapassar o limite */
@@ -9807,7 +9850,7 @@ function stepDecisions(state, newDay) {
 			addDiaryEntry(state, {
 				category: "governo",
 				title: "Água, luz, saúde e educação",
-				text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
+				text: `Faturas do mês de ${pub.households} casa(s) e dos edifícios que consomem (água ${eur(pub.waterFromBuildings)} e luz ${eur(pub.powerFromBuildings)} vindos de edifícios): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)} no total, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
 				locationId: "praca"
 			});
 		}
@@ -10585,6 +10628,10 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		for (const loc of locations) if (loc.type === "casa") loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id);
 	}
 	const services = setup ? [] : createInitialServices(residents, biome);
+	for (const svc of services) {
+		if (svc.type === "agua" || svc.type === "luz") svc.utilityBilledMonthKey = `${clock.year}-${clock.month}`;
+		if (svc.id === "srv_saude" || svc.id === "srv_escola") svc.publicFundedMonthKey = `${clock.year}-${clock.month}`;
+	}
 	const nowMs = Date.now();
 	if (setup) residents.forEach((r, i) => {
 		const o = setup.residentOverrides?.[i];

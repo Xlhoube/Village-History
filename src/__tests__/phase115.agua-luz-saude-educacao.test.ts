@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createInitialWorld } from '../engine/simulation'
 import { openNextBusiness } from '../engine/evolution'
-import { ensureGovernment, stepPublicServicesEconomy, UTILITY_MONTHLY_TARIFF, PUBLIC_MONTHLY_FUNDING } from '../engine/government'
+import { ensureGovernment, stepPublicServicesEconomy, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, PUBLIC_MONTHLY_FUNDING } from '../engine/government'
 import { stepEconomy } from '../engine/economy'
 
 const setup = { villageName: 'Pinhal Novo', biome: 'floresta' as const, demonym: 'pinhalenses' }
@@ -27,18 +27,24 @@ describe('água/luz cobradas; saúde/educação grátis via impostos', () => {
 
     const report = stepPublicServicesEconomy(s)!
     expect(report.households).toBe(2)
-    expect(report.waterBilled).toBe(2 * UTILITY_MONTHLY_TARIFF.agua)
-    expect(report.powerBilled).toBe(2 * UTILITY_MONTHLY_TARIFF.luz)
-    expect(agua.cash - before.agua).toBe(report.waterBilled)
-    expect(luz.cash - before.luz).toBe(report.powerBilled)
-    expect(moneyBefore - s.residents.reduce((a, r) => a + r.money, 0)).toBe(report.waterBilled + report.powerBilled)
+    // Casas + edifícios que consomem (luz/saúde/escola pagam água;
+    // água/saúde/escola pagam luz), tarifa de edifício da caixa de cada um.
+    expect(report.waterFromBuildings).toBe(3 * UTILITY_BUILDING_TARIFF.agua)
+    expect(report.powerFromBuildings).toBe(3 * UTILITY_BUILDING_TARIFF.luz)
+    expect(report.waterBilled).toBe(2 * UTILITY_MONTHLY_TARIFF.agua + report.waterFromBuildings)
+    expect(report.powerBilled).toBe(2 * UTILITY_MONTHLY_TARIFF.luz + report.powerFromBuildings)
+    expect(agua.cash - before.agua).toBe(report.waterBilled - UTILITY_BUILDING_TARIFF.luz)
+    expect(luz.cash - before.luz).toBe(report.powerBilled - UTILITY_BUILDING_TARIFF.agua)
+    expect(moneyBefore - s.residents.reduce((a, r) => a + r.money, 0))
+      .toBe(2 * UTILITY_MONTHLY_TARIFF.agua + 2 * UTILITY_MONTHLY_TARIFF.luz)
     // Saúde/educação: grátis para habitantes, pagas pela Junta (impostos)
     expect(saude.serviceFee).toBe(0)
     expect(escola.serviceFee).toBe(0)
     expect(report.healthFunded).toBe(PUBLIC_MONTHLY_FUNDING.srv_saude)
     expect(report.educationFunded).toBe(PUBLIC_MONTHLY_FUNDING.srv_escola)
-    expect(saude.cash - before.saude).toBe(report.healthFunded)
-    expect(escola.cash - before.escola).toBe(report.educationFunded)
+    // Financiamento menos as faturas de água/luz do próprio edifício.
+    expect(saude.cash - before.saude).toBe(report.healthFunded - UTILITY_BUILDING_TARIFF.agua - UTILITY_BUILDING_TARIFF.luz)
+    expect(escola.cash - before.escola).toBe(report.educationFunded - UTILITY_BUILDING_TARIFF.agua - UTILITY_BUILDING_TARIFF.luz)
     expect(gov.budget).toBe(2000 - report.healthFunded - report.educationFunded)
     const labels = (gov.ledger ?? []).map((l) => l.label)
     expect(labels).toContain('Saúde gratuita (impostos)')

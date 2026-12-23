@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.23.82",
+  "version": "2026.12.23.83",
   "notes": [
-    "A água e a luz nasceram com subsídio da Junta, por isso agora 25% do lucro mensal de cada rede (faturas cobradas menos despesas de exploração) reverte para a Junta no fecho do mês e aparece nas entradas do Governo Local. Sem lucro, não há transferência."
+    "A água e a luz afinal têm clientes: as casas e também os edifícios que consomem (café, padaria, escola…) pagam fatura mensal a quem gere cada rede — e a primeira fatura sai logo quando a rede abre, sem esperar pela viragem do mês. Na ficha da rede vês agora os clientes ligados e as faturas deste mês."
   ]
 }

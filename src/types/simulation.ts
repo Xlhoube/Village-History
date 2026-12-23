@@ -206,6 +206,10 @@ export interface Service {
   staffing?: { lastChangeTick?: number; excessDays?: number; lastDemand?: number; lastCapacity?: number }
   /** Contas mensais das redes de água/luz: receita das faturas e despesas
    *  de exploração do ciclo, para apurar o lucro e a parte da Junta. */
+  /** Mês da última fatura emitida pela rede (água/luz); ausente = nunca faturou */
+  utilityBilledMonthKey?: string
+  /** Mês do último financiamento da Junta (saúde/educação) */
+  publicFundedMonthKey?: string
   utilityAccounts?: {
     monthKey: string
     revenue: number

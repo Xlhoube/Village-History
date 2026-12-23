@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
+import { ensureGovernment, estimateLocalTaxes, juntaPresident, presidentLabelOf, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
@@ -168,9 +168,9 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
 
       {/* Quem paga o quê: água/luz cobradas, saúde/educação grátis */}
       <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
-        <strong>💧⚡ Água e luz: pagas por casa</strong>
+        <strong>💧⚡ Água e luz: pagas por casa e por edifício</strong>
         <span style={{ color: 'var(--text-secondary)' }}>
-          Água {eur(UTILITY_MONTHLY_TARIFF.agua)}/mês ({managerName('agua')}) · Luz {eur(UTILITY_MONTHLY_TARIFF.luz)}/mês ({managerName('luz')}) — quem gere cada rede fica com o dinheiro, mas como as redes nasceram com subsídio da Junta, {Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal de cada uma (faturas menos despesas) reverte para a Junta e aparece nas entradas acima.
+          Água {eur(UTILITY_MONTHLY_TARIFF.agua)}/mês por casa e {eur(UTILITY_BUILDING_TARIFF.agua)} por edifício ({managerName('agua')}) · Luz {eur(UTILITY_MONTHLY_TARIFF.luz)}/mês por casa e {eur(UTILITY_BUILDING_TARIFF.luz)} por edifício ({managerName('luz')}) — os edifícios também consomem e pagam da sua caixa; quem gere cada rede fica com o dinheiro, mas como as redes nasceram com subsídio da Junta, {Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal de cada uma (faturas menos despesas) reverte para a Junta e aparece nas entradas acima.
         </span>
         <strong>✚🎒 Saúde e educação: grátis</strong>
         <span style={{ color: 'var(--text-secondary)' }}>

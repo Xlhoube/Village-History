@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { serviceDemand } from '../engine/staffing'
+import { utilityConnections } from '../engine/government'
 
 interface ServiceInspectorProps {
   location: Location
@@ -51,16 +52,33 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
               <div className="info-label">Caixa atual</div>
               <div className="info-value">{eur(service.cash)}</div>
             </div>
-            <div className="info-box">
-              <div className="info-label">Clientes hoje</div>
-              <div className="info-value">{service.todayCustomerIds.length}</div>
-            </div>
-            <div className="info-box">
-              <div className="info-label">Receita hoje</div>
-              <div className="info-value" style={{ color: 'var(--pinhal)' }}>
-                +{eur(service.dailyRevenue)}
-              </div>
-            </div>
+            {service.type === 'agua' || service.type === 'luz' ? (
+              <>
+                <div className="info-box">
+                  <div className="info-label">Clientes ligados</div>
+                  <div className="info-value">{utilityConnections(world, service).households + utilityConnections(world, service).buildings}</div>
+                </div>
+                <div className="info-box">
+                  <div className="info-label">Faturas este mês</div>
+                  <div className="info-value" style={{ color: 'var(--pinhal)' }}>
+                    +{eur(service.utilityAccounts?.revenue ?? 0)}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="info-box">
+                  <div className="info-label">Clientes hoje</div>
+                  <div className="info-value">{service.todayCustomerIds.length}</div>
+                </div>
+                <div className="info-box">
+                  <div className="info-label">Receita hoje</div>
+                  <div className="info-value" style={{ color: 'var(--pinhal)' }}>
+                    +{eur(service.dailyRevenue)}
+                  </div>
+                </div>
+              </>
+            )}
             <div className="info-box">
               <div className="info-label">Despesa hoje</div>
               <div className="info-value" style={{ color: 'var(--terracota)' }}>
@@ -69,6 +87,14 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           </div>
 
+          {(service.type === 'agua' || service.type === 'luz') && (() => {
+            const c = utilityConnections(world, service)
+            return (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>
+                {c.households} casa(s) e {c.buildings} edifício(s) ligados — faturas mensais de cerca de {eur(c.expectedMonthly)} entram na caixa de quem gere a rede.
+              </div>
+            )
+          })()}
           {service.type !== 'igreja' && (() => {
             const info = serviceDemand(world, service)
             return (
