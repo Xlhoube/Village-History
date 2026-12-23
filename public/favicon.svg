@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#1f5c99"/>
-  <path d="M5 19c3-3 6-3 9 0s6 3 9 0 3-2 4-1v5c-2 2-5 2-8 0s-6-2-9 0c-2 1-4 1-5 0z" fill="#e6eff8"/>
-  <path d="M8 15l8-7 8 7v3H8z" fill="#fcfaf6"/>
-  <path d="M7 15l9-8 9 8" fill="none" stroke="#b8542f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e7ab8"/>
+      <stop offset="1" stop-color="#18548c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#ceu)"/>
+  <circle cx="408" cy="104" r="52" fill="#ffc94d"/>
+  <ellipse cx="85" cy="445" rx="245" ry="115" fill="#4a9a5c"/>
+  <ellipse cx="475" cy="465" rx="225" ry="115" fill="#3a8a52"/>
+  <rect x="66" y="300" width="20" height="92" fill="#6e4828"/>
+  <path d="M76 190 18 300h116zM76 240 4 345h144zM76 290-10 392h172z" fill="#226e42"/>
+  <rect x="140" y="238" width="252" height="186" fill="#fff8ec"/>
+  <rect x="330" y="128" width="42" height="77" fill="#b0543a"/>
+  <rect x="322" y="116" width="58" height="24" fill="#8c3e2a"/>
+  <path d="M140 252 266 150l126 102z" fill="#fff8ec"/>
+  <path d="M104 252 266 112l162 140h-36L266 150 140 252z" fill="#c1502e"/>
+  <rect x="168" y="282" width="48" height="48" rx="8" fill="#ffd166" stroke="#1f5c99" stroke-width="7"/>
+  <rect x="318" y="282" width="48" height="48" rx="8" fill="#ffd166" stroke="#1f5c99" stroke-width="7"/>
+  <path d="M234 424v-73a33 33 0 0 1 66 0v73z" fill="#18546e"/>
+  <circle cx="290" cy="378" r="6" fill="#ffc94d"/>
+  <path d="M0 452q64-20 128 0t128 0 128 0 128 0v60H0z" fill="#2e8b9a"/>
+  <path d="M0 452q64-20 128 0t128 0 128 0 128 0" fill="none" stroke="#fff" stroke-width="13"/>
 </svg>
