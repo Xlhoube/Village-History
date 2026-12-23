@@ -1,0 +1,99 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { createInitialWorld } from '../engine/simulation'
+import { openNextBusiness } from '../engine/evolution'
+import {
+  ensureGovernment,
+  recordUtilityExpense,
+  stepPublicServicesEconomy,
+  UTILITY_PROFIT_SHARE_RATE,
+} from '../engine/government'
+import { stepEconomy } from '../engine/economy'
+
+const setup = { villageName: 'Pinhal Novo', biome: 'floresta' as const, demonym: 'pinhalenses' }
+
+function villageWithUtilities() {
+  const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9), 'Pinhal Novo', setup)
+  openNextBusiness(s, s.residents[0], 'srv_agua')
+  openNextBusiness(s, s.residents[1], 'srv_luz')
+  for (const r of s.residents) r.money = 1000
+  const gov = ensureGovernment(s)
+  gov.budget = 2000
+  gov.lastPublicServicesMonthKey = '2000-1'
+  return { s, gov }
+}
+
+describe('parte da Junta no lucro da água e da luz', () => {
+  it('25% do lucro mensal (faturas − despesas) reverte para a Junta, no livro de caixa', () => {
+    const { s, gov } = villageWithUtilities()
+    const agua = s.services.find((x) => x.id === 'srv_agua')!
+    const luz = s.services.find((x) => x.id === 'srv_luz')!
+
+    // Mês 1: fatura as casas (2 casas), abre o ciclo de contas.
+    const first = stepPublicServicesEconomy(s)!
+    expect(first.waterProfitShare).toBe(0)
+    expect(first.powerProfitShare).toBe(0)
+    expect(agua.utilityAccounts?.revenue).toBe(first.waterBilled)
+    expect(luz.utilityAccounts?.revenue).toBe(first.powerBilled)
+
+    // Despesas de exploração do ciclo.
+    recordUtilityExpense(s, agua, 10)
+    recordUtilityExpense(s, luz, 16)
+    const aguaCashBefore = agua.cash
+    const luzCashBefore = luz.cash
+    const budgetBefore = gov.budget
+
+    // Mês 2: fecha o ciclo anterior e fatura o novo mês.
+    s.clock.month += 1
+    const second = stepPublicServicesEconomy(s)!
+    const waterProfit = first.waterBilled - 10
+    const powerProfit = first.powerBilled - 16
+    expect(second.waterProfit).toBe(waterProfit)
+    expect(second.powerProfit).toBe(powerProfit)
+    expect(second.waterProfitShare).toBe(Math.round(waterProfit * UTILITY_PROFIT_SHARE_RATE * 100) / 100)
+    expect(second.powerProfitShare).toBe(Math.round(powerProfit * UTILITY_PROFIT_SHARE_RATE * 100) / 100)
+    // Sai da caixa de cada rede, entra no orçamento da Junta.
+    expect(agua.cash).toBe(Math.round((aguaCashBefore - second.waterProfitShare + second.waterBilled) * 100) / 100)
+    expect(luz.cash).toBe(Math.round((luzCashBefore - second.powerProfitShare + second.powerBilled) * 100) / 100)
+    expect(gov.budget).toBe(Math.round((budgetBefore + second.waterProfitShare + second.powerProfitShare) * 100) / 100)
+    const labels = (gov.ledger ?? []).map((l) => l.label)
+    expect(labels).toContain('Parte da Junta no lucro da água (25%)')
+    expect(labels).toContain('Parte da Junta no lucro da luz (25%)')
+    const entries = (gov.ledger ?? []).filter((l) => l.label.startsWith('Parte da Junta'))
+    expect(entries.every((l) => l.amount > 0)).toBe(true)
+    // Novo ciclo aberto com a receita nova, sem despesas ainda.
+    expect(agua.utilityAccounts?.revenue).toBe(second.waterBilled)
+    expect(agua.utilityAccounts?.expenses).toBe(0)
+    expect(agua.utilityAccounts?.lastProfit).toBe(waterProfit)
+    expect(agua.utilityAccounts?.lastShare).toBe(second.waterProfitShare)
+  })
+
+  it('sem lucro não há transferência: prejuízo não paga à Junta', () => {
+    const { s, gov } = villageWithUtilities()
+    const agua = s.services.find((x) => x.id === 'srv_agua')!
+    stepPublicServicesEconomy(s)
+    recordUtilityExpense(s, agua, 9999)
+    const budgetBefore = gov.budget
+    s.clock.month += 1
+    const report = stepPublicServicesEconomy(s)!
+    expect(report.waterProfit).toBeLessThan(0)
+    expect(report.waterProfitShare).toBe(0)
+    expect((gov.ledger ?? []).some((l) => l.label.includes('lucro da água'))).toBe(false)
+    expect(gov.budget).toBeGreaterThanOrEqual(budgetBefore)
+  })
+
+  it('despesas reais da economia (custos fixos) entram nas contas da rede', () => {
+    const { s } = villageWithUtilities()
+    const agua = s.services.find((x) => x.id === 'srv_agua')!
+    stepPublicServicesEconomy(s)
+    expect(agua.utilityAccounts?.expenses).toBe(0)
+    stepEconomy(s, true)
+    expect(agua.utilityAccounts?.expenses).toBeGreaterThan(0)
+  })
+
+  it('Governo explica a percentagem do lucro', () => {
+    const src = readFileSync('src/components/GovernmentModal.tsx', 'utf8')
+    expect(src).toContain('do lucro mensal de cada uma')
+    expect(src).toContain('reverte para a Junta')
+  })
+})

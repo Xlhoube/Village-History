@@ -5,7 +5,7 @@
 // rejeitar é grátis mas tem consequências sociais. Limites anti-abuso:
 // uma proposta de cada vez, prazo para responder, orçamento finito com
 // dotação mensal, e nunca se força destino pessoal (casamentos, mortes).
-import type { DecisionCard, GovernmentRequest, GovernmentRequestStatus, GovernmentState, Resident, TaxReport, WorldState } from '../types/simulation'
+import type { DecisionCard, GovernmentRequest, GovernmentRequestStatus, GovernmentState, Resident, Service, TaxReport, WorldState } from '../types/simulation'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 
@@ -411,10 +411,55 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
  *  com o dinheiro dos impostos, registado como saída no livro. */
 export const UTILITY_MONTHLY_TARIFF: Record<string, number> = { agua: 20, luz: 28 }
 export const PUBLIC_MONTHLY_FUNDING: Record<string, number> = { srv_saude: 260, srv_escola: 220 }
+/** As redes de água e luz nasceram com subsídio da Junta (não empréstimo):
+ *  em troca, esta percentagem do lucro mensal de cada rede reverte para
+ *  a Junta. Lucro = faturas cobradas − despesas de exploração do ciclo
+ *  (custos fixos, salários e levantamento de quem gere). Sem lucro, sem
+ *  transferência — a Junta não cobra sobre prejuízo nem sobre faturação. */
+export const UTILITY_PROFIT_SHARE_RATE = 0.25
 export interface PublicServicesReport {
   monthKey: string
   waterBilled: number; powerBilled: number; households: number
   healthFunded: number; educationFunded: number
+  waterProfit: number; powerProfit: number
+  waterProfitShare: number; powerProfitShare: number
+}
+
+/** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
+ *  para o apuramento do lucro no fecho do mês. */
+export function recordUtilityExpense(state: WorldState, service: Service, amount: number): void {
+  if ((service.type !== 'agua' && service.type !== 'luz') || amount <= 0) return
+  const gov = ensureGovernment(state)
+  const key = gov.lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`
+  service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
+  service.utilityAccounts.expenses = round2(service.utilityAccounts.expenses + amount)
+}
+
+/** Fecha o ciclo mensal anterior de uma rede: apura o lucro e transfere
+ *  a percentagem da Junta da caixa do serviço para o orçamento, com
+ *  registo no livro de caixa. Devolve lucro e parte transferida. */
+function settleUtilityProfitShare(state: WorldState, service: Service, currentKey: string): { profit: number; share: number } {
+  const accounts = service.utilityAccounts
+  if (!accounts || accounts.monthKey === currentKey) return { profit: 0, share: 0 }
+  const profit = round2(accounts.revenue - accounts.expenses)
+  let share = 0
+  if (profit > 0) {
+    const gov = ensureGovernment(state)
+    const due = round2(profit * UTILITY_PROFIT_SHARE_RATE)
+    share = round2(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)))
+    if (share > 0) {
+      service.cash = round2(service.cash - share)
+      gov.budget = round2(gov.budget + share)
+      recordLedger(state, service.type === 'agua'
+        ? `Parte da Junta no lucro da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`
+        : `Parte da Junta no lucro da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share)
+    }
+  }
+  service.utilityAccounts = {
+    monthKey: currentKey, revenue: 0, expenses: 0,
+    lastMonthKey: accounts.monthKey, lastProfit: profit, lastShare: share,
+  }
+  return { profit, share }
 }
 
 export function stepPublicServicesEconomy(state: WorldState): PublicServicesReport | null {
@@ -422,7 +467,7 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
   const key = `${state.clock.year}-${state.clock.month}`
   if (gov.lastPublicServicesMonthKey === key) return null
   gov.lastPublicServicesMonthKey = key
-  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, healthFunded: 0, educationFunded: 0 }
+  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, healthFunded: 0, educationFunded: 0, waterProfit: 0, powerProfit: 0, waterProfitShare: 0, powerProfitShare: 0 }
 
   // Uma fatura por casa: paga o adulto com mais dinheiro dessa casa,
   // sem nunca descer abaixo de 40 €. Quem gere a rede recebe na caixa.
@@ -433,6 +478,14 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
     if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r)
   }
   report.households = payerByHome.size
+  // Fecho do ciclo anterior: lucro das redes e parte da Junta, antes
+  // de faturar o novo mês (a receita nova abre o ciclo seguinte).
+  for (const service of state.services) {
+    if (service.type !== 'agua' && service.type !== 'luz') continue
+    const settled = settleUtilityProfitShare(state, service, key)
+    if (service.type === 'agua') { report.waterProfit = settled.profit; report.waterProfitShare = settled.share }
+    else { report.powerProfit = settled.profit; report.powerProfitShare = settled.share }
+  }
   for (const service of state.services) {
     const tariff = UTILITY_MONTHLY_TARIFF[service.type]
     if (!tariff || service.permanentlyClosed) continue
@@ -446,6 +499,11 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
     }
     service.cash = round2(service.cash + billed)
     service.dailyRevenue = round2(service.dailyRevenue + billed)
+    service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
+    if (service.utilityAccounts.monthKey !== key) {
+      service.utilityAccounts = { ...service.utilityAccounts, monthKey: key, revenue: 0, expenses: 0 }
+    }
+    service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + billed)
     if (service.type === 'agua') report.waterBilled = billed
     else report.powerBilled = billed
   }

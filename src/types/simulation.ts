@@ -204,6 +204,16 @@ export interface Service {
   forSale?: { sinceTick: number; price: number; reason: string; previousOwnerId: string | null; lastProposalTick: number } | null
   /** Ajuste de equipa à demanda (contrata/despede com histerese) */
   staffing?: { lastChangeTick?: number; excessDays?: number; lastDemand?: number; lastCapacity?: number }
+  /** Contas mensais das redes de água/luz: receita das faturas e despesas
+   *  de exploração do ciclo, para apurar o lucro e a parte da Junta. */
+  utilityAccounts?: {
+    monthKey: string
+    revenue: number
+    expenses: number
+    lastMonthKey?: string
+    lastProfit?: number
+    lastShare?: number
+  }
 }
 
 /** Traços Big Five simplificados (0 a 100) */

@@ -553,6 +553,58 @@ var PUBLIC_MONTHLY_FUNDING = {
 	srv_saude: 260,
 	srv_escola: 220
 };
+/** As redes de água e luz nasceram com subsídio da Junta (não empréstimo):
+*  em troca, esta percentagem do lucro mensal de cada rede reverte para
+*  a Junta. Lucro = faturas cobradas − despesas de exploração do ciclo
+*  (custos fixos, salários e levantamento de quem gere). Sem lucro, sem
+*  transferência — a Junta não cobra sobre prejuízo nem sobre faturação. */
+var UTILITY_PROFIT_SHARE_RATE = .25;
+/** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
+*  para o apuramento do lucro no fecho do mês. */
+function recordUtilityExpense(state, service, amount) {
+	if (service.type !== "agua" && service.type !== "luz" || amount <= 0) return;
+	const key = ensureGovernment(state).lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`;
+	service.utilityAccounts ??= {
+		monthKey: key,
+		revenue: 0,
+		expenses: 0
+	};
+	service.utilityAccounts.expenses = round2$1(service.utilityAccounts.expenses + amount);
+}
+/** Fecha o ciclo mensal anterior de uma rede: apura o lucro e transfere
+*  a percentagem da Junta da caixa do serviço para o orçamento, com
+*  registo no livro de caixa. Devolve lucro e parte transferida. */
+function settleUtilityProfitShare(state, service, currentKey) {
+	const accounts = service.utilityAccounts;
+	if (!accounts || accounts.monthKey === currentKey) return {
+		profit: 0,
+		share: 0
+	};
+	const profit = round2$1(accounts.revenue - accounts.expenses);
+	let share = 0;
+	if (profit > 0) {
+		const gov = ensureGovernment(state);
+		const due = round2$1(profit * UTILITY_PROFIT_SHARE_RATE);
+		share = round2$1(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)));
+		if (share > 0) {
+			service.cash = round2$1(service.cash - share);
+			gov.budget = round2$1(gov.budget + share);
+			recordLedger(state, service.type === "agua" ? `Parte da Junta no lucro da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)` : `Parte da Junta no lucro da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share);
+		}
+	}
+	service.utilityAccounts = {
+		monthKey: currentKey,
+		revenue: 0,
+		expenses: 0,
+		lastMonthKey: accounts.monthKey,
+		lastProfit: profit,
+		lastShare: share
+	};
+	return {
+		profit,
+		share
+	};
+}
 function stepPublicServicesEconomy(state) {
 	const gov = ensureGovernment(state);
 	const key = `${state.clock.year}-${state.clock.month}`;
@@ -564,7 +616,11 @@ function stepPublicServicesEconomy(state) {
 		powerBilled: 0,
 		households: 0,
 		healthFunded: 0,
-		educationFunded: 0
+		educationFunded: 0,
+		waterProfit: 0,
+		powerProfit: 0,
+		waterProfitShare: 0,
+		powerProfitShare: 0
 	};
 	const payerByHome = /* @__PURE__ */ new Map();
 	for (const r of state.residents) {
@@ -573,6 +629,17 @@ function stepPublicServicesEconomy(state) {
 		if (!cur || r.money > cur.money) payerByHome.set(r.homeId, r);
 	}
 	report.households = payerByHome.size;
+	for (const service of state.services) {
+		if (service.type !== "agua" && service.type !== "luz") continue;
+		const settled = settleUtilityProfitShare(state, service, key);
+		if (service.type === "agua") {
+			report.waterProfit = settled.profit;
+			report.waterProfitShare = settled.share;
+		} else {
+			report.powerProfit = settled.profit;
+			report.powerProfitShare = settled.share;
+		}
+	}
 	for (const service of state.services) {
 		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
 		if (!tariff || service.permanentlyClosed) continue;
@@ -586,6 +653,18 @@ function stepPublicServicesEconomy(state) {
 		}
 		service.cash = round2$1(service.cash + billed);
 		service.dailyRevenue = round2$1(service.dailyRevenue + billed);
+		service.utilityAccounts ??= {
+			monthKey: key,
+			revenue: 0,
+			expenses: 0
+		};
+		if (service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
+			...service.utilityAccounts,
+			monthKey: key,
+			revenue: 0,
+			expenses: 0
+		};
+		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + billed);
 		if (service.type === "agua") report.waterBilled = billed;
 		else report.powerBilled = billed;
 	}
@@ -6837,6 +6916,7 @@ function stepEconomy(state, newDay) {
 				const paid = Math.min(overhead, Math.max(0, s.cash));
 				s.cash -= paid;
 				s.dailyExpenses += paid;
+				recordUtilityExpense(state, s, paid);
 			}
 			if (!s.permanentlyClosed && ![
 				"escola",
@@ -7056,6 +7136,7 @@ function stepEconomy(state, newDay) {
 					if (srv.cash >= draw) {
 						srv.cash -= draw;
 						srv.dailyExpenses += draw;
+						recordUtilityExpense(state, srv, draw);
 						resident.money = Math.round((resident.money + draw) * 100) / 100;
 						recordCashFlow(state, draw);
 					}
@@ -7069,6 +7150,7 @@ function stepEconomy(state, newDay) {
 					if (wage > 0) {
 						srv.cash -= wage;
 						srv.dailyExpenses += wage;
+						recordUtilityExpense(state, srv, wage);
 						resident.money = Math.round((resident.money + wage) * 100) / 100;
 						recordCashFlow(state, wage);
 					}
@@ -9720,12 +9802,15 @@ function stepDecisions(state, newDay) {
 			if (svc && !svc.permanentlyClosed) closeAndListForSale(state, svc, `Incumprimento grave do empréstimo da Junta: ${loan.missedPayments} prestações em falta e ${eur(loan.outstanding)} ainda em dívida.`);
 		}
 		const pub = stepPublicServicesEconomy(state);
-		if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0)) addDiaryEntry(state, {
-			category: "governo",
-			title: "Água, luz, saúde e educação",
-			text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede. Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
-			locationId: "praca"
-		});
+		if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0 || pub.waterProfitShare > 0 || pub.powerProfitShare > 0)) {
+			const shareText = pub.waterProfitShare > 0 || pub.powerProfitShare > 0 ? ` Do lucro do mês anterior das redes (água ${eur(pub.waterProfit)}, luz ${eur(pub.powerProfit)}), a parte da Junta foi ${eur(pub.waterProfitShare + pub.powerProfitShare)}, por as redes terem nascido com subsídio.` : "";
+			addDiaryEntry(state, {
+				category: "governo",
+				title: "Água, luz, saúde e educação",
+				text: `Faturas do mês de ${pub.households} casa(s): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)}, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
+				locationId: "praca"
+			});
+		}
 	}
 	if (state.pendingDecision && state.clock.totalTicks > state.pendingDecision.expiresTick) {
 		const card = state.pendingDecision;

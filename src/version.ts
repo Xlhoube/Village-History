@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.23.81'
+export const APP_VERSION = '2026.12.23.82'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Quem está dentro de um edifício já não fica encostado à fachada no mapa: anda até à porta, entra e desaparece, e só reaparece quando sai. Vale para casas, café, padaria, mercado, escola, saúde, igreja e restantes serviços fechados, nos dois mapas; na praça, praia, plataforma e outros sítios ao ar livre as pessoas continuam visíveis.',
+    'A água e a luz nasceram com subsídio da Junta, por isso agora 25% do lucro mensal de cada rede (faturas cobradas menos despesas de exploração) reverte para a Junta no fecho do mês e aparece nas entradas do Governo Local. Sem lucro, não há transferência.',
   ],
 }

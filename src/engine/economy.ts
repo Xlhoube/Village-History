@@ -7,6 +7,7 @@ import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
 import { hourlyThroughput, productionMultiplier } from './staffing'
+import { recordUtilityExpense } from './government'
 
 function recordCashFlow(state: WorldState, amount: number): void {
   if (amount > 0) {
@@ -62,6 +63,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         const paid = Math.min(overhead, Math.max(0, s.cash))
         s.cash -= paid
         s.dailyExpenses += paid
+        recordUtilityExpense(state, s, paid)
       }
 
       // Ajuste dinâmico suave de preços/apoios para evitar que serviços fiquem presos a 0€
@@ -330,6 +332,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
           if (srv.cash >= draw) {
             srv.cash -= draw
             srv.dailyExpenses += draw
+            recordUtilityExpense(state, srv, draw)
             resident.money = Math.round((resident.money + draw) * 100) / 100
             recordCashFlow(state, draw)
           }
@@ -338,6 +341,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
           if (wage > 0) {
             srv.cash -= wage
             srv.dailyExpenses += wage
+            recordUtilityExpense(state, srv, wage)
             resident.money = Math.round((resident.money + wage) * 100) / 100
             recordCashFlow(state, wage)
           }
