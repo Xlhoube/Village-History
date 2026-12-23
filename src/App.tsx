@@ -889,6 +889,11 @@ export function App() {
   const selectedLocation = selectedLocationId
     ? world.locations.find((l) => l.id === selectedLocationId) ?? null
     : null
+  // «Aguardar»: aviso removido do ecrã principal — o pedido continua
+  // na lista do Governo, só não aparece aqui nem é reapresentado.
+  const pendingSnoozed = !!world.pendingDecision && (world.government?.requests ?? [])
+    .some((r) => r.id === world.pendingDecision!.id && r.noticeSnoozedTick != null)
+  const visiblePending = pendingSnoozed ? null : world.pendingDecision
 
   return (
     <div className="app-shell">
@@ -952,27 +957,31 @@ export function App() {
         )
       })()}
 
-      {world.pendingDecision && (
+      {visiblePending && (
         <section className="card junta-request" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
           <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
-          <h2 className="panel-title">{world.pendingDecision.title}</h2>
-          <p style={{color:'var(--text-secondary)'}}>{world.pendingDecision.body}</p>
-          {world.pendingDecision.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>{world.pendingDecision.kind === 'evento_inicial' ? 'Opção A' : 'Se aprovares'}: {world.pendingDecision.consequence}</p>}
-          {world.pendingDecision.kind === 'evento_inicial' && world.pendingDecision.rejectConsequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Opção B: {world.pendingDecision.rejectConsequence}</p>}
+          <h2 className="panel-title">{visiblePending.title}</h2>
+          <p style={{color:'var(--text-secondary)'}}>{visiblePending.body}</p>
+          {visiblePending.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>{visiblePending.kind === 'evento_inicial' ? 'Opção A' : 'Se aprovares'}: {visiblePending.consequence}</p>}
+          {visiblePending.kind === 'evento_inicial' && visiblePending.rejectConsequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Opção B: {visiblePending.rejectConsequence}</p>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(world.pendingDecision.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{world.pendingDecision.approveLabel} (−{eur(world.pendingDecision.budgetCost ?? 0)})</button>
-            <button type="button" className="btn" disabled={world.pendingDecision.kind === 'evento_inicial' && (world.government?.budget ?? 0)<(world.pendingDecision.rejectBudgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(false)}>{world.pendingDecision.rejectLabel}{world.pendingDecision.kind === 'evento_inicial' ? ` (−${eur(world.pendingDecision.rejectBudgetCost ?? 0)})` : ''}</button>
+            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(visiblePending.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{visiblePending.approveLabel} (−{eur(visiblePending.budgetCost ?? 0)})</button>
+            <button type="button" className="btn" disabled={visiblePending.kind === 'evento_inicial' && (world.government?.budget ?? 0)<(visiblePending.rejectBudgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(false)}>{visiblePending.rejectLabel}{visiblePending.kind === 'evento_inicial' ? ` (−${eur(visiblePending.rejectBudgetCost ?? 0)})` : ''}</button>
+            <button type="button" className="btn" aria-label={`Aguardar: remover o aviso de ${visiblePending.title} do ecrã principal`} onClick={()=>bridgeRef.current?.snoozeDecision(visiblePending.id)}>⏳ Aguardar</button>
           </div>
         </section>
       )}
-      {!world.pendingDecision && (() => {
-        const waiting = (world.government?.requests ?? []).find((r) => r.status === 'aguardar' || r.status === 'por_aprovar')
+      {!visiblePending && (() => {
+        const waiting = (world.government?.requests ?? []).find((r) => (r.status === 'aguardar' || r.status === 'por_aprovar') && r.noticeSnoozedTick == null)
         return waiting ? (
           <section className="card junta-request" role="alert" aria-label="Pedido a aguardar resposta da Junta" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
             <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido a aguardar resposta · Governo Local</div>
             <h2 className="panel-title">{waiting.title}</h2>
             <p style={{color:'var(--text-secondary)'}}>{waiting.requesterName ? `Pedido de ${waiting.requesterName}. ` : ''}Continua na lista da Junta — responde quando quiseres, sem se perder.</p>
-            <button type="button" className="btn primary" onClick={() => setGovernmentOpen(true)}>Responder no Governo</button>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+              <button type="button" className="btn primary" onClick={() => setGovernmentOpen(true)}>Responder no Governo</button>
+              <button type="button" className="btn" aria-label={`Aguardar: remover o aviso de ${waiting.title} do ecrã principal`} onClick={() => bridgeRef.current?.snoozeDecision(waiting.id)}>⏳ Aguardar</button>
+            </div>
           </section>
         ) : null
       })()}

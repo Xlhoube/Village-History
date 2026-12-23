@@ -329,7 +329,7 @@ export function registerGovernmentRequest(state: WorldState, card: DecisionCard)
   if (same) {
     same.id = card.id; same.title = card.title; same.requesterName = card.requesterName; same.requesterId = card.requesterId; same.card = { ...card }
     same.kind = card.kind; same.businessId = card.businessId; same.targetId = card.targetId
-    same.cost = card.budgetCost ?? 0; same.status = 'por_aprovar'; same.note = undefined
+    same.cost = card.budgetCost ?? 0; same.status = 'por_aprovar'; same.note = undefined; same.noticeSnoozedTick = undefined
     same.updatedTick = state.clock.totalTicks
     trimRequests(gov)
     return same

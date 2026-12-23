@@ -485,6 +485,7 @@ function registerGovernmentRequest(state, card) {
 		same.cost = card.budgetCost ?? 0;
 		same.status = "por_aprovar";
 		same.note = void 0;
+		same.noticeSnoozedTick = void 0;
 		same.updatedTick = state.clock.totalTicks;
 		trimRequests(gov);
 		return same;
@@ -14638,7 +14639,7 @@ function cardForGovernmentRequest(state, req) {
 function representWaitingRequest(state) {
 	if (state.pendingDecision) return false;
 	const gov = ensureGovernment(state);
-	const waiting = (gov.requests ?? []).filter((r) => r.status === "aguardar" && state.clock.totalTicks - r.updatedTick >= 48).sort((a, b) => a.updatedTick - b.updatedTick);
+	const waiting = (gov.requests ?? []).filter((r) => r.status === "aguardar" && r.noticeSnoozedTick == null && state.clock.totalTicks - r.updatedTick >= 48).sort((a, b) => a.updatedTick - b.updatedTick);
 	for (const req of waiting) {
 		const card = cardForGovernmentRequest(state, req);
 		if (!card) continue;

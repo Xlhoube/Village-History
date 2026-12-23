@@ -19,7 +19,7 @@ import {
   normalizeSimulationConfig,
   REAL_MS_PER_SIMULATED_HOUR,
 } from './config'
-import { resolveDecision, resolveGovernmentRequest } from './decisions'
+import { resolveDecision, resolveGovernmentRequest, snoozeGovernmentRequest } from './decisions'
 import { setTaxRate } from './government'
 import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -173,6 +173,10 @@ export class SimulationBridge {
   resolveDecision(approve:boolean,requestId?:string):void{
     if(this.worker) this.worker.postMessage({type:'RESOLVE_DECISION',approve,requestId})
     else if(this.fallbackWorld){const r=requestId?resolveGovernmentRequest(this.fallbackWorld,requestId,approve):resolveDecision(this.fallbackWorld,approve);this.onState({...this.fallbackWorld},null,r.message)}
+  }
+  snoozeDecision(requestId?:string):void{
+    if(this.worker) this.worker.postMessage({type:'SNOOZE_DECISION',requestId})
+    else if(this.fallbackWorld){const r=snoozeGovernmentRequest(this.fallbackWorld,requestId);this.onState({...this.fallbackWorld},null,r.message)}
   }
   applyExchanges(
     partners: PartnerVillage[],

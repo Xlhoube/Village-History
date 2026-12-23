@@ -529,7 +529,7 @@ export function representWaitingRequest(state: WorldState): boolean {
   if (state.pendingDecision) return false
   const gov = ensureGovernment(state)
   const waiting = (gov.requests ?? [])
-    .filter((r) => r.status === 'aguardar' && state.clock.totalTicks - r.updatedTick >= 48)
+    .filter((r) => r.status === 'aguardar' && r.noticeSnoozedTick == null && state.clock.totalTicks - r.updatedTick >= 48)
     .sort((a, b) => a.updatedTick - b.updatedTick)
   for (const req of waiting) {
     const card = cardForGovernmentRequest(state, req)
@@ -540,6 +540,34 @@ export function representWaitingRequest(state: WorldState): boolean {
     return true
   }
   return false
+}
+
+/** «Aguardar»: tira o aviso do ecrã principal sem perder o pedido.
+ *  Fica «a aguardar» na lista do Governo (respondível lá), não é
+ *  reapresentado com aviso nem bloqueia novos pedidos. Não conta
+ *  como recusa nem expiração: sem penalização para quem pediu. */
+export function snoozeGovernmentRequest(
+  state: WorldState, requestId?: string,
+): { ok: boolean; message: string } {
+  const gov = ensureGovernment(state)
+  const id = requestId ?? state.pendingDecision?.id
+  if (!id) return { ok: false, message: 'Sem pedidos pendentes na Junta.' }
+  let req = (gov.requests ?? []).find((r) => r.id === id)
+  if (!req && state.pendingDecision?.id === id) {
+    req = registerGovernmentRequest(state, state.pendingDecision)
+  }
+  if (!req || (req.status !== 'aguardar' && req.status !== 'por_aprovar')) {
+    return { ok: false, message: 'Esse pedido já foi deliberado.' }
+  }
+  if (state.pendingDecision?.id === id) {
+    state.pendingDecision = null
+    state.lastDecisionTick = state.clock.totalTicks
+  }
+  req.status = 'aguardar'
+  req.noticeSnoozedTick = state.clock.totalTicks
+  req.note = 'A aguardar — aviso removido do ecrã principal'
+  req.updatedTick = state.clock.totalTicks
+  return { ok: true, message: `«${req.title}» fica a aguardar na lista do Governo — aviso removido.` }
 }
 
 /** Responder a um pedido diretamente na lista do Governo
