@@ -82,7 +82,11 @@ select {
   gap: 12px;
   position: sticky;
   top: 0;
-  z-index: 30;
+  /* Acima do aviso sticky da Junta (.junta-request, z 40): o Menu
+     vive dentro da barra e o seu z-index (70) fica preso neste
+     contexto — com 30, o cartão do pedido sobrepunha-se ao Menu
+     aberto em mobile. Abaixo dos modais (z 60). */
+  z-index: 50;
 }
 
 .brand-group {
