@@ -700,6 +700,9 @@ export interface VillageProfile {
     objectiveBonusPaid?: boolean
     earlyChoiceIndex?: number
     lastEarlyChoiceTick?: number
+    /** Horta comunitária semeada (evento inicial A): visível no mapa
+     *  junto à praça e a produzir comida todos os dias. */
+    communityGarden?: { sinceTick:number; lastHarvestTick?:number; harvests:number; foodKg:number }
   }
 }
 

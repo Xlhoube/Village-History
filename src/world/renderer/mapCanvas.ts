@@ -608,6 +608,10 @@ export class VillageCanvasController {
       const cy = (praca.y + praca.h / 2) * TILE_SIZE
       items.push({ y: cy + 13, draw: () => this.drawFountain(ctx, praca, now) })
     }
+    if (praca && growth.communityGarden) {
+      const gy = (praca.y + praca.h + 3.4) * TILE_SIZE
+      items.push({ y: gy, draw: () => this.drawCommunityGarden(ctx, praca, world) })
+    }
     const beach = world.locations.find((l) => l.id === 'praia')
     if (growth.umbrellas && biomeOf(world) === 'costa' && beach && (world.weather.condition === 'sol' || world.weather.condition === 'onda_calor')) {
       for (const spot of BEACH_UMBRELLAS) {
@@ -1002,7 +1006,7 @@ export class VillageCanvasController {
 
   /** Terreno estático em cache: relva texturada, campos, areia, caminhos curvos, praça. */
   private terrain(world: WorldState, w: number, h: number): HTMLCanvasElement {
-    const key = `${biomeOf(world)}_${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}_g${mapGrowth(world).phase}`
+    const key = `${biomeOf(world)}_${world.clock.season}_${world.weather.isSevereStorm ? 'storm' : 'calm'}_${w}x${h}_${world.edges.length}_g${mapGrowth(world).phase}_horta${mapGrowth(world).communityGarden ? 1 : 0}`
     if (this.terrainCache && this.terrainKey === key) return this.terrainCache
     const canvas = document.createElement('canvas')
     canvas.width = w; canvas.height = h
@@ -1083,8 +1087,8 @@ export class VillageCanvasController {
     const growth = mapGrowth(world)
     if (!growth.gardens && !growth.football) { void w; void h; return }
     const T = TILE_SIZE
-    if (growth.gardens) {
-    // Hortas comunitárias (leiras com culturas, estufa e vedação)
+    if (growth.gardens && !growth.communityGarden) {
+    // Hortas clássicas a sudeste (leiras com culturas, estufa e vedação)
     const hx = 42.5 * T, hy = 36.2 * T, hw = 10.5 * T, hh = 4.6 * T
     ctx.fillStyle = 'rgba(122,92,58,0.55)'
     ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 8); ctx.fill()
@@ -1272,6 +1276,37 @@ export class VillageCanvasController {
         ctx.beginPath(); ctx.moveTo(seaW - 58, wy); ctx.quadraticCurveTo(seaW - 30, wy - 9, seaW - 6, wy); ctx.stroke()
       }
     }
+  }
+
+  /** Horta comunitária junto à praça: leiras, culturas, vedação e placa. */
+  private drawCommunityGarden(ctx: CanvasRenderingContext2D, praca: Location, world: WorldState): void {
+    const T = TILE_SIZE
+    const hx = (praca.x + praca.w - 1.2) * T, hy = (praca.y + praca.h - 0.4) * T
+    const hw = 5.6 * T, hh = 3.8 * T
+    ctx.fillStyle = 'rgba(122,92,58,0.9)'
+    ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 8); ctx.fill()
+    const crops = ['#5d9c59', '#7fb069', '#a7c957', '#588157']
+    for (let row = 0; row < 4; row++) {
+      ctx.fillStyle = 'rgba(90,64,38,0.65)'
+      ctx.fillRect(hx + 8, hy + 10 + row * 21, hw - 16, 7)
+      for (let col = 0; col < 7; col++) {
+        const cx = hx + 18 + col * 21, cy = hy + 14 + row * 21
+        ctx.fillStyle = crops[(row + col) % crops.length]
+        ctx.beginPath(); ctx.ellipse(cx, cy, 8, 5.5, 0.3, 0, Math.PI * 2); ctx.fill()
+        if (world.clock.season !== 'inverno' && (row * 7 + col) % 5 === 0) {
+          ctx.fillStyle = '#e4572e'
+          ctx.beginPath(); ctx.arc(cx + 3, cy - 2, 2.4, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+    }
+    ctx.strokeStyle = 'rgba(101,72,44,0.9)'; ctx.lineWidth = 2.5
+    ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 8); ctx.stroke()
+    for (let x = hx + 4; x < hx + hw; x += 18) {
+      ctx.fillStyle = '#8a6844'
+      ctx.fillRect(x, hy - 4, 3.5, 9); ctx.fillRect(x, hy + hh - 5, 3.5, 9)
+    }
+    ctx.font = '17px sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText('🥕', hx + 14, hy - 8)
   }
 
   /** Fonte da praça (item do painter: quem passa atrás fica tapado). */

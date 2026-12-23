@@ -13909,6 +13909,63 @@ function ensureEarlyGame(state) {
 	}
 	founding.objectiveDeadlineTick ??= founding.startedTick + 168;
 	founding.earlyChoiceIndex ??= 0;
+	if (!founding.communityGarden) {
+		const born = state.diary.find((d) => d.text.includes("horta comunitária nasceu") || d.title.includes("Horta comunitária") && d.title.includes("opção A"));
+		if (born) founding.communityGarden = {
+			sinceTick: born.tick,
+			harvests: 0,
+			foodKg: 0
+		};
+	}
+}
+/** Colheita diária da horta comunitária: retribui em alimento.
+*  Produz legumes conforme a estação e o tempo, distribuídos pelos
+*  habitantes (quem tem mais fome recebe mais); o excedente entra
+*  no stock do mercado, se já existir. Diário na 1.ª colheita e
+*  depois uma vez por semana, para não inundar a crónica. */
+function stepCommunityGarden(state, newDay) {
+	if (!newDay) return null;
+	ensureEarlyGame(state);
+	const garden = state.villageProfile?.founding?.communityGarden;
+	if (!garden) return null;
+	if (garden.lastHarvestTick !== void 0 && state.clock.totalTicks - garden.lastHarvestTick < 20) return null;
+	const people = living(state);
+	if (!people.length) return null;
+	const factor = {
+		primavera: 1.2,
+		verao: 1.3,
+		outono: 1,
+		inverno: .55
+	}[state.clock.season] * (state.weather.condition === "temporal" ? .4 : state.weather.condition === "chuva" ? .85 : state.weather.condition === "sol" ? 1.1 : 1);
+	const foodKg = Math.round(Math.min(28, 6 + people.length * .9) * factor * 10) / 10;
+	const perResident = Math.max(2, Math.min(9, 44 * factor / people.length));
+	for (const r of people) clampNeed(r, "fome", perResident + (r.needs.fome < 35 ? 3 : 0));
+	const mercado = state.services.find((sv) => sv.type === "mercado" && !sv.permanentlyClosed);
+	if (mercado) {
+		const item = mercado.stock.legumes ??= {
+			id: "legumes",
+			name: "Legumes da Horta (kg)",
+			quantity: 0,
+			maxQuantity: 60,
+			unitPrice: 3.5,
+			restockCost: .4
+		};
+		item.quantity = Math.min(item.maxQuantity, item.quantity + Math.round(foodKg * .35));
+	}
+	garden.lastHarvestTick = state.clock.totalTicks;
+	garden.harvests += 1;
+	garden.foodKg = Math.round((garden.foodKg + foodKg) * 10) / 10;
+	if (garden.harvests === 1 || garden.harvests % 7 === 0) addDiaryEntry(state, {
+		category: "governo",
+		title: "🥕 Colheita da horta comunitária",
+		text: `A horta junto à praça deu ${foodKg.toLocaleString("pt-PT")} kg de legumes, distribuídos pelos ${people.length} habitantes${mercado ? " e com excedente para o mercado" : ""}. Desde que foi semeada já retribuiu ${garden.foodKg.toLocaleString("pt-PT")} kg de alimento à aldeia.`,
+		locationId: "praca"
+	});
+	return {
+		foodKg,
+		perResident,
+		residents: people.length
+	};
 }
 function earlyAgeDays(state) {
 	const founding = state.villageProfile?.founding;
@@ -13984,12 +14041,21 @@ var EARLY_CHOICES = [
 		optionB: "B — Cada um no seu quintal",
 		costA: 50,
 		costB: 0,
-		consequenceA: "Comida fresca para todos: a fome alivia e a praça ganha vida.",
+		consequenceA: "Nasce a horta junto à praça (visível no mapa) e passa a dar legumes todos os dias: a fome alivia e a praça ganha vida.",
 		consequenceB: "Sem custo; cada casa desenrasca-se, com menos partilha.",
 		apply: (state, a) => {
 			for (const r of living(state)) clampNeed(r, "fome", a ? 8 : 3);
 			allMood(state, a ? 4 : 1);
-			return a ? "A horta comunitária nasceu junto à praça." : "Cada família tratou do seu quintal.";
+			if (a) {
+				const founding = state.villageProfile?.founding;
+				if (founding && !founding.communityGarden) founding.communityGarden = {
+					sinceTick: state.clock.totalTicks,
+					harvests: 0,
+					foodKg: 0
+				};
+				return "A horta comunitária nasceu junto à praça — vê-se no mapa e dá legumes todos os dias aos habitantes.";
+			}
+			return "Cada família tratou do seu quintal.";
 		}
 	},
 	{
@@ -15288,6 +15354,7 @@ function stepTick(state) {
 	stepEvents(state, newDay);
 	stepLifecycle(state, newDay, newMonth);
 	stepFounding(state, newDay);
+	stepCommunityGarden(state, newDay);
 	stepEducation(state, newDay);
 	stepEconomy(state, newDay);
 	stepStaffing(state, newDay);

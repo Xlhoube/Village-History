@@ -1028,6 +1028,7 @@ function buildScene(
     const key = world.locations.map((l) =>
       `${l.id}:${l.x},${l.y},${l.w},${l.h},${l.housingKind ?? ''},${l.floors ?? ''}`).join('|')
       + '#' + world.services.map((s) => `${s.id}:${s.isOpen ? 1 : 0}`).join('|')
+      + '#horta:' + (mapGrowth(world).communityGarden ? '1' : '0')
     if (key === buildingKey) return
     buildingKey = key
     if (buildingGroup) { scene.remove(buildingGroup); disposeGroup(T, buildingGroup) }
@@ -1093,6 +1094,46 @@ function buildScene(
               0.42, Math.sin(ba) * 3.4 + (f - 1.5) * 0.38 * Math.sin(ba + Math.PI / 2))
             g.add(flower)
           }
+        }
+        // horta comunitária semeada pela Junta: leiras com culturas,
+        // vedação e placa — só aparece depois de a opção A ser paga
+        if (mapGrowth(world).communityGarden) {
+          const hg = new T.Group()
+          hg.position.set(5.6, 0, 3.4)
+          const soil = box(5.6, 0.22, 3.8, '#7a5a38', 'terra')
+          soil.position.y = 0.11; soil.receiveShadow = true; hg.add(soil)
+          const cropColors = ['#5d9c59', '#7fb069', '#a7c957', '#588157']
+          for (let row = 0; row < 4; row++) {
+            const ridge = box(5.1, 0.18, 0.55, '#8a6844', 'terra')
+            ridge.position.set(0, 0.28, -1.35 + row * 0.9); hg.add(ridge)
+            for (let col = 0; col < 7; col++) {
+              const crop = ball(0.3, cropColors[(row + col) % cropColors.length], 'folha')
+              crop.scale.y = 0.72
+              crop.position.set(-2.25 + col * 0.75, 0.52, -1.35 + row * 0.9)
+              crop.castShadow = true; hg.add(crop)
+              if ((row * 7 + col) % 5 === 0) {
+                const tomato = ball(0.11, '#e4572e')
+                tomato.position.set(-2.1 + col * 0.75, 0.66, -1.2 + row * 0.9)
+                hg.add(tomato)
+              }
+            }
+          }
+          // vedação de madeira à volta
+          for (let i = 0; i <= 8; i++) {
+            for (const zz of [-2.05, 2.05]) {
+              const post = box(0.12, 0.75, 0.12, '#8a6844', 'madeira')
+              post.position.set(-2.9 + i * 0.72, 0.38, zz); hg.add(post)
+            }
+          }
+          for (const zz of [-2.05, 2.05]) {
+            const rail = box(5.9, 0.1, 0.08, '#a07a4e', 'madeira')
+            rail.position.set(0, 0.62, zz); hg.add(rail)
+          }
+          const signPost = cyl(0.05, 0.06, 1.5, '#7d5f3e', 'madeira', 7)
+          signPost.position.set(-3.3, 0.75, 2.2); hg.add(signPost)
+          const sign = symbolSign('🥕', 'rgba(70,130,60,0.94)')
+          sign.position.set(-3.3, 1.85, 2.2); hg.add(sign)
+          g.add(hg)
         }
         // mastro com a bandeira da aldeia
         const flagPole = cyl(0.05, 0.07, 5.2, '#d8dde2', undefined, 8)

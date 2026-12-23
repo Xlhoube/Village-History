@@ -15,6 +15,8 @@ export interface MapGrowth {
   lamps: number
   fountain: boolean
   gardens: boolean
+  /** Horta comunitária semeada pela Junta (evento inicial A). */
+  communityGarden: boolean
   football: boolean
   promenade: boolean
   umbrellas: boolean
@@ -30,7 +32,7 @@ export interface MapGrowth {
 
 const FULL: MapGrowth = {
   phase: 3, lamps: 9, fountain: true, gardens: true, football: true,
-  promenade: true, umbrellas: true, trails: true, billboards: true, water: true, power: true, health: true,
+  promenade: true, umbrellas: true, trails: true, billboards: true, water: true, power: true, health: true, communityGarden: false,
 }
 
 export function mapGrowth(world: WorldState): MapGrowth {
@@ -41,6 +43,11 @@ export function mapGrowth(world: WorldState): MapGrowth {
   const water = services.some((s) => s.id === 'srv_agua')
   const power = services.some((s) => s.id === 'srv_luz')
   const health = services.some((s) => s.id === 'srv_saude')
+  // Horta comunitária: só existe se foi semeada (opção A) — saves
+  // antigos recuperam-na do diário. Não nasce por fase de crescimento.
+  const communityGarden = Boolean(world.villageProfile.founding.communityGarden)
+    || world.diary.some((d) => d.text.includes('horta comunitária nasceu')
+      || (d.title.includes('Horta comunitária') && d.title.includes('opção A')))
   const phase: MapGrowth['phase'] =
     pop >= 14 || services.length >= 5 ? 3
     : pop >= 10 || services.length >= 3 ? 2
@@ -52,7 +59,8 @@ export function mapGrowth(world: WorldState): MapGrowth {
     // Candeeiros só com rede elétrica; fonte só com água canalizada.
     lamps: !power ? 0 : phase === 0 ? 3 : phase === 1 ? 3 : phase === 2 ? 6 : 9,
     fountain: water && phase >= 1,
-    gardens: phase >= 1,
+    gardens: communityGarden,
+    communityGarden,
     football: phase >= 3,
     promenade: phase >= 2,
     umbrellas: phase >= 2,

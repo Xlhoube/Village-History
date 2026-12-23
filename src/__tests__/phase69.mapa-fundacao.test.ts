@@ -32,7 +32,8 @@ describe('mapa de fundação por fases', () => {
     let g = mapGrowth(s)
     expect(g.phase).toBe(1)
     expect(g.lamps).toBe(0) // sem rede elétrica não há candeeiros
-    expect(g.gardens).toBe(true)
+    expect(g.gardens).toBe(false) // horta só depois de semeada/paga na Junta
+    expect(g.communityGarden).toBe(false)
     expect(g.football).toBe(false)
     expect(g.billboards).toBe(false)
 

@@ -41,6 +41,7 @@ import { ensureBillboards, stepBillboards } from './billboards'
 import { ensureEducation, stepEducation } from './education'
 import { stepInterVillage } from './interactions'
 import { stepFounding } from './founding'
+import { stepCommunityGarden } from './earlyGame'
 import { ensureResidentArrivals } from './arrivals'
 import { ensureFoundedYear, generationForTicks, ordinalGeneration } from './generations'
 
@@ -323,6 +324,7 @@ export function stepTick(state: WorldState): void {
   stepEvents(state, newDay)
   stepLifecycle(state, newDay, newMonth)
   stepFounding(state, newDay)
+  stepCommunityGarden(state, newDay)
   stepEducation(state, newDay)
   stepEconomy(state, newDay)
   stepStaffing(state, newDay)
