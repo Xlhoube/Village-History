@@ -210,6 +210,14 @@ export function ensureGovernment(state: WorldState): GovernmentState {
       note: h.outcome === 'expirada' ? 'Sem resposta — a aguardar nova apresentação' : undefined,
     }))
   }
+  // Pedidos antigos sem tipo/custo (reconstruídos do histórico):
+  // inferir pelo título para poderem ser respondidos na lista.
+  for (const r of gov.requests ?? []) {
+    if ((r.status === 'aguardar' || r.status === 'por_aprovar') && !r.kind) {
+      const inferred = inferGovernmentRequest(r.title)
+      if (inferred) { r.kind = inferred.kind; if (!r.cost) r.cost = inferred.cost }
+    }
+  }
   if (state.pendingDecision) registerGovernmentRequest(state, state.pendingDecision)
   juntaPresident(state)
   return state.government
@@ -244,6 +252,18 @@ function trimRequests(gov: GovernmentState): void {
   gov.requests = [...active, ...done].sort((a, b) => b.updatedTick - a.updatedTick)
 }
 
+/** Tipo e custo típicos de um pedido antigo, inferidos do título. */
+export function inferGovernmentRequest(title: string): { kind: import('../types/simulation').ProposalKind; cost: number } | null {
+  const t = title.toLowerCase()
+  if (t.includes('nova casa') || t.includes('nova moradia')) return { kind: 'nova_casa', cost: 900 }
+  if (t.includes('apartamento')) return { kind: 'apartamentos', cost: 1800 }
+  if (t.includes('alojamento') || t.includes('pensão') || t.includes('pensao')) return { kind: 'alojamento', cost: 800 }
+  if (t.includes('festa')) return { kind: 'festa', cost: 180 }
+  if (t.includes('obras')) return { kind: 'obras', cost: 350 }
+  if (t.includes('construir') || t.includes('abrir')) return { kind: 'novo_servico', cost: 400 }
+  return null
+}
+
 /** Regista (ou reativa) um pedido na lista do Governo: «por aprovar».
  *  Um pedido igual que estava «a aguardar» volta a «por aprovar»
  *  na mesma linha — não se duplica nem se perde. */
@@ -256,7 +276,7 @@ export function registerGovernmentRequest(state: WorldState, card: DecisionCard)
       && (r.targetId ?? '') === (card.targetId ?? ''))
     ?? gov.requests.find((r) => r.status === 'aguardar' && !r.kind && r.title === card.title)
   if (same) {
-    same.id = card.id; same.title = card.title; same.requesterName = card.requesterName
+    same.id = card.id; same.title = card.title; same.requesterName = card.requesterName; same.requesterId = card.requesterId; same.card = { ...card }
     same.kind = card.kind; same.businessId = card.businessId; same.targetId = card.targetId
     same.cost = card.budgetCost ?? 0; same.status = 'por_aprovar'; same.note = undefined
     same.updatedTick = state.clock.totalTicks
@@ -264,7 +284,7 @@ export function registerGovernmentRequest(state: WorldState, card: DecisionCard)
     return same
   }
   const req: GovernmentRequest = {
-    id: card.id, title: card.title, requesterName: card.requesterName, kind: card.kind,
+    id: card.id, title: card.title, requesterName: card.requesterName, requesterId: card.requesterId, kind: card.kind, card: { ...card },
     businessId: card.businessId, targetId: card.targetId, cost: card.budgetCost ?? 0,
     status: 'por_aprovar', tick: card.tick, updatedTick: state.clock.totalTicks,
   }

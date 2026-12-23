@@ -597,7 +597,7 @@ export interface TaxReport { monthKey:string; rate:number; residentTax:number; s
 export type GovernmentRequestStatus = 'por_aprovar'|'aprovado'|'aguardar'|'recusado'
 /** Registo permanente de um pedido à Junta — nunca se perde:
  *  sem resposta ou sem orçamento fica «a aguardar», não desaparece. */
-export interface GovernmentRequest { id:string; title:string; requesterName?:string; kind?:ProposalKind; businessId?:string; targetId?:string; cost:number; status:GovernmentRequestStatus; tick:number; updatedTick:number; note?:string }
+export interface GovernmentRequest { id:string; title:string; requesterName?:string; requesterId?:string; kind?:ProposalKind; businessId?:string; targetId?:string; cost:number; status:GovernmentRequestStatus; tick:number; updatedTick:number; note?:string; /** Cartão completo, para responder na lista mesmo depois de expirar. */ card?:DecisionCard }
 export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[];
   /** Presidente interino (adulto mais velho) — separado do eleito (WorldState.juntaPresidentId). */
   interimPresidentId?: string|null;

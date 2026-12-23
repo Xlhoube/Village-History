@@ -919,6 +919,17 @@ export function App() {
           </div>
         </section>
       )}
+      {!world.pendingDecision && (() => {
+        const waiting = (world.government?.requests ?? []).find((r) => r.status === 'aguardar' || r.status === 'por_aprovar')
+        return waiting ? (
+          <section className="card junta-request" role="alert" aria-label="Pedido a aguardar resposta da Junta" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
+            <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido a aguardar resposta · Governo Local</div>
+            <h2 className="panel-title">{waiting.title}</h2>
+            <p style={{color:'var(--text-secondary)'}}>{waiting.requesterName ? `Pedido de ${waiting.requesterName}. ` : ''}Continua na lista da Junta — responde quando quiseres, sem se perder.</p>
+            <button type="button" className="btn primary" onClick={() => setGovernmentOpen(true)}>Responder no Governo</button>
+          </section>
+        ) : null
+      })()}
       <nav className="nav-tabs" aria-label="Secções da aldeia">
         <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} aria-current={activeTab === 'mapa' ? 'page' : undefined} onClick={() => switchTab('mapa')}>
           <MapIcon size={15} /> Mapa Vivo
@@ -1145,7 +1156,7 @@ export function App() {
       {governmentOpen && (
         <Suspense fallback={null}><GovernmentModal
           world={world}
-          onResolve={(approve: boolean) => bridgeRef.current?.resolveDecision(approve)}
+          onResolve={(approve: boolean, requestId?: string) => bridgeRef.current?.resolveDecision(approve, requestId)}
           onSetTaxRate={(rate: number) => bridgeRef.current?.setTaxRate(rate)}
           onClose={() => setGovernmentOpen(false)}
         /></Suspense>

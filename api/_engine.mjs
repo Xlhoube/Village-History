@@ -365,6 +365,13 @@ function ensureGovernment(state) {
 		updatedTick: h.tick,
 		note: h.outcome === "expirada" ? "Sem resposta — a aguardar nova apresentação" : void 0
 	}));
+	for (const r of gov.requests ?? []) if ((r.status === "aguardar" || r.status === "por_aprovar") && !r.kind) {
+		const inferred = inferGovernmentRequest(r.title);
+		if (inferred) {
+			r.kind = inferred.kind;
+			if (!r.cost) r.cost = inferred.cost;
+		}
+	}
 	if (state.pendingDecision) registerGovernmentRequest(state, state.pendingDecision);
 	juntaPresident(state);
 	return state.government;
@@ -398,6 +405,35 @@ function trimRequests(gov) {
 	const done = all.filter((r) => r.status === "aprovado" || r.status === "recusado").sort((a, b) => b.updatedTick - a.updatedTick).slice(0, 30);
 	gov.requests = [...active, ...done].sort((a, b) => b.updatedTick - a.updatedTick);
 }
+/** Tipo e custo típicos de um pedido antigo, inferidos do título. */
+function inferGovernmentRequest(title) {
+	const t = title.toLowerCase();
+	if (t.includes("nova casa") || t.includes("nova moradia")) return {
+		kind: "nova_casa",
+		cost: 900
+	};
+	if (t.includes("apartamento")) return {
+		kind: "apartamentos",
+		cost: 1800
+	};
+	if (t.includes("alojamento") || t.includes("pensão") || t.includes("pensao")) return {
+		kind: "alojamento",
+		cost: 800
+	};
+	if (t.includes("festa")) return {
+		kind: "festa",
+		cost: 180
+	};
+	if (t.includes("obras")) return {
+		kind: "obras",
+		cost: 350
+	};
+	if (t.includes("construir") || t.includes("abrir")) return {
+		kind: "novo_servico",
+		cost: 400
+	};
+	return null;
+}
 /** Regista (ou reativa) um pedido na lista do Governo: «por aprovar».
 *  Um pedido igual que estava «a aguardar» volta a «por aprovar»
 *  na mesma linha — não se duplica nem se perde. */
@@ -409,6 +445,8 @@ function registerGovernmentRequest(state, card) {
 		same.id = card.id;
 		same.title = card.title;
 		same.requesterName = card.requesterName;
+		same.requesterId = card.requesterId;
+		same.card = { ...card };
 		same.kind = card.kind;
 		same.businessId = card.businessId;
 		same.targetId = card.targetId;
@@ -423,7 +461,9 @@ function registerGovernmentRequest(state, card) {
 		id: card.id,
 		title: card.title,
 		requesterName: card.requesterName,
+		requesterId: card.requesterId,
 		kind: card.kind,
+		card: { ...card },
 		businessId: card.businessId,
 		targetId: card.targetId,
 		cost: card.budgetCost ?? 0,
@@ -9901,6 +9941,7 @@ function stepDecisions(state, newDay) {
 		});
 	}
 	if (state.pendingDecision) return;
+	if (representWaitingRequest(state)) return;
 	const fNeed = foundingNeed(state);
 	const essential = fNeed && ESSENTIAL_BUSINESSES.includes(fNeed.businessId);
 	if (!newDay && !fNeed) return;
@@ -10177,6 +10218,61 @@ function stepDecisions(state, newDay) {
 		};
 	}
 	if (card) presentProposal(state, card);
+}
+/** Cartão respondível de um pedido da lista: o guardado, ou
+*  reconstruído (saves antigos só tinham título/estado). */
+function cardForGovernmentRequest(state, req) {
+	const inferred = req.kind ? {
+		kind: req.kind,
+		cost: req.cost
+	} : inferGovernmentRequest(req.title);
+	if (!inferred && !req.card) return null;
+	const kind = req.card?.kind ?? inferred.kind;
+	const cost = req.card?.budgetCost ?? (req.cost || inferred.cost);
+	const requester = state.residents.find((r) => r.id === (req.card?.requesterId ?? req.requesterId)) ?? state.residents.find((r) => r.name === req.requesterName && r.alive && !r.emigrated) ?? state.residents.find((r) => r.alive && !r.emigrated && r.age >= 22 && r.age <= 60);
+	const baseCard = req.card ? { ...req.card } : {
+		id: req.id,
+		tick: req.tick,
+		expiresTick: state.clock.totalTicks + PROPOSAL_DEADLINE_TICKS,
+		title: req.title,
+		kind,
+		targetId: req.targetId,
+		businessId: req.businessId,
+		requesterId: requester?.id,
+		requesterName: req.requesterName ?? requester?.name,
+		budgetCost: cost,
+		cost: 1,
+		body: kind === "nova_casa" ? `${req.requesterName ?? requester?.name ?? "Um habitante"} pediu licença e apoio da Junta para construir uma nova moradia. O pedido ficou sem resposta e continua a aguardar deliberação.` : `O pedido «${req.title}» ficou sem resposta e continua a aguardar deliberação da Junta.`,
+		approveLabel: kind === "nova_casa" ? "Autorizar a construção" : "Aprovar",
+		rejectLabel: "Recusar por agora",
+		facts: [`Custo: ${eur(cost)} do orçamento da Junta (saldo: ${eur(ensureGovernment(state).budget)}).`],
+		consequence: kind === "nova_casa" ? `Nasce uma casa nova no mapa. Custa ${eur(cost)} do orçamento.` : void 0
+	};
+	return {
+		...baseCard,
+		id: req.id,
+		tick: state.clock.totalTicks,
+		expiresTick: state.clock.totalTicks + PROPOSAL_DEADLINE_TICKS,
+		budgetCost: cost,
+		requesterId: baseCard.requesterId ?? requester?.id,
+		requesterName: baseCard.requesterName ?? requester?.name,
+		targetId: baseCard.targetId ?? (kind === "nova_casa" || kind === "obras" || kind === "festa" || kind === "ajuda_residente" ? requester?.id : req.targetId)
+	};
+}
+/** Reapresenta o pedido «a aguardar» mais antigo com aviso.
+*  Devolve true se apresentou (um pedido de cada vez). */
+function representWaitingRequest(state) {
+	if (state.pendingDecision) return false;
+	const gov = ensureGovernment(state);
+	const waiting = (gov.requests ?? []).filter((r) => r.status === "aguardar" && state.clock.totalTicks - r.updatedTick >= 48).sort((a, b) => a.updatedTick - b.updatedTick);
+	for (const req of waiting) {
+		const card = cardForGovernmentRequest(state, req);
+		if (!card) continue;
+		if (gov.budget < (card.budgetCost ?? 0)) continue;
+		presentProposal(state, card);
+		return true;
+	}
+	return false;
 }
 // src/engine/social.ts
 var PROMISES = [

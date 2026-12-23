@@ -8,7 +8,7 @@ import type { WorldState } from '../types/simulation'
 
 interface GovernmentModalProps {
   world: WorldState
-  onResolve: (approve: boolean) => void
+  onResolve: (approve: boolean, requestId?: string) => void
   onSetTaxRate?: (rate: number) => void
   onClose: () => void
 }
@@ -99,17 +99,51 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             Ainda sem pedidos. Quando um habitante pedir alguma coisa, aparece aqui.
           </div>
         ) : (
-          requests.slice(0, 12).map((r) => (
-            <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: '0.84rem' }}>
-              <span>
-                <strong>{r.title}</strong>
-                {r.requesterName ? <span style={{ color: 'var(--text-secondary)' }}> · {r.requesterName}</span> : null}
-                {r.cost > 0 ? <span style={{ color: 'var(--text-secondary)' }}> · {eur(r.cost)}</span> : null}
-                {r.note ? <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{r.note}</div> : null}
-              </span>
-              <strong style={{ color: statusBadge[r.status].color, whiteSpace: 'nowrap' }}>{statusBadge[r.status].label}</strong>
+          requests.slice(0, 12).map((r) => {
+            const actionable = r.status === 'por_aprovar' || r.status === 'aguardar'
+            const blockedByOther = actionable && !!card && card.id !== r.id
+            const noBudget = actionable && gov.budget < r.cost
+            return (
+            <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', padding: '4px 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                <span>
+                  <strong>{r.title}</strong>
+                  {r.requesterName ? <span style={{ color: 'var(--text-secondary)' }}> · {r.requesterName}</span> : null}
+                  {r.cost > 0 ? <span style={{ color: 'var(--text-secondary)' }}> · {eur(r.cost)}</span> : null}
+                  {r.note ? <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{r.note}</div> : null}
+                </span>
+                <strong style={{ color: statusBadge[r.status].color, whiteSpace: 'nowrap' }}>{statusBadge[r.status].label}</strong>
+              </div>
+              {actionable && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={blockedByOther || noBudget}
+                    aria-label={`Aprovar pedido: ${r.title}`}
+                    onClick={() => onResolve(true, r.id)}
+                  >
+                    Aprovar{r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={blockedByOther}
+                    aria-label={`Recusar pedido: ${r.title}`}
+                    onClick={() => onResolve(false, r.id)}
+                  >
+                    Recusar
+                  </button>
+                  {blockedByOther ? (
+                    <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Responde primeiro ao pedido atual, abaixo.</span>
+                  ) : noBudget ? (
+                    <span style={{ fontSize: '0.76rem', color: 'var(--terracota)' }}>Saldo insuficiente para aprovar agora — podes recusar ou esperar.</span>
+                  ) : null}
+                </div>
+              )}
             </div>
-          ))
+            )
+          })
         )}
       </div>
 

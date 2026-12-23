@@ -61,7 +61,7 @@ describe('Governo Local substitui Mão do Destino', () => {
     w.clock.totalTicks += 24 * 6
     stepDecisions(w, true)
     expect(ensureGovernment(w).totalExpired).toBe(1)
-    expect(w.diary.some((d) => d.category === 'governo' && d.title.includes('expirado'))).toBe(true)
+    expect(w.diary.some((d) => d.category === 'governo' && d.title.includes('a aguardar'))).toBe(true)
   })
 
   it('simulação longa gera pedidos e dotação mensal sem partir', () => {

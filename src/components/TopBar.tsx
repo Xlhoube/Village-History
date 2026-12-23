@@ -276,10 +276,10 @@ export function TopBar({
           <Compass size={14} aria-hidden="true" />
           <span className="destiny-label">Visitar aldeias</span>
         </button>
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${eur(world.government?.budget ?? 0)}${world.pendingDecision ? ', pedido pendente' : ''}`}>
+        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${eur(world.government?.budget ?? 0)}${world.pendingDecision || (world.government?.requests ?? []).some((r) => r.status === 'aguardar' || r.status === 'por_aprovar') ? ', pedido pendente' : ''}`}>
           <Landmark size={14} aria-hidden="true" />
           <span className="destiny-label">Governo</span>
-          <span className="destiny-points" aria-hidden="true">{world.pendingDecision ? '!' : eur(world.government?.budget ?? 0)}</span>
+          <span className="destiny-points" aria-hidden="true">{world.pendingDecision || (world.government?.requests ?? []).some((r) => r.status === 'aguardar' || r.status === 'por_aprovar') ? '!' : eur(world.government?.budget ?? 0)}</span>
         </button>
       </div>
     </header>

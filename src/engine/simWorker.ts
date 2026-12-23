@@ -19,7 +19,7 @@ import {
   normalizeSimulationConfig,
   REAL_MS_PER_SIMULATED_HOUR,
 } from './config'
-import { resolveDecision } from './decisions'
+import { resolveDecision, resolveGovernmentRequest } from './decisions'
 import { setTaxRate } from './government'
 import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
@@ -34,7 +34,7 @@ export type WorkerIncomingMessage =
   | { type: 'SET_VILLAGE_NAME'; name: string }
   | { type: 'ADD_RESIDENT'; input: NewResidentInput }
   | { type: 'ADD_PHOTO'; photo: PhotoSnapshot }
-  | { type: 'RESOLVE_DECISION'; approve: boolean }
+  | { type: 'RESOLVE_DECISION'; approve: boolean; requestId?: string }
   | { type: 'SET_TAX_RATE'; rate: number }
   | { type: 'APPLY_EXCHANGES'; partners: PartnerVillage[]; incoming: VillageExchange[]; sent: { draft: VillageExchange; exchangeId: string }[] }
 
@@ -139,7 +139,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
       emitState(null, `${created.name} chegou à aldeia!`)
       break
     }
-    case 'RESOLVE_DECISION': { if(!world) return; const r=resolveDecision(world,msg.approve); emitState(null,r.message); break }
+    case 'RESOLVE_DECISION': { if(!world) return; const r=msg.requestId?resolveGovernmentRequest(world,msg.requestId,msg.approve):resolveDecision(world,msg.approve); emitState(null,r.message); break }
     case 'SET_TAX_RATE': { if(!world) return; const r=setTaxRate(world,msg.rate); emitState(null,r.message); break }
     case 'APPLY_EXCHANGES': {
       if (!world) return

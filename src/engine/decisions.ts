@@ -2,13 +2,13 @@
 // Um pedido de cada vez, com prazo, custo do orçamento e consequências.
 // Aprovar gasta orçamento (finito, dotação mensal); rejeitar é grátis mas
 // desanima quem pediu; deixar expirar também fica registado.
-import type { DecisionCard, Resident, WorldState } from '../types/simulation'
+import type { DecisionCard, GovernmentRequest, Resident, WorldState } from '../types/simulation'
 import { addDiaryEntry } from './diary'
 import { chance, pickOne } from './prng'
 import { triggerEvent } from './events'
 import { shiftMood } from '../agents/personality'
 import { addMemory } from '../agents/memory'
-import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, recordGovernmentOutcome, recordLedger, registerGovernmentRequest, stepGovernmentBudget, stepGovernmentSuccession, stepPublicServicesEconomy } from './government'
+import { collectLocalTaxes, ensureGovernment, juntaPresident, presidentLabelOf, inferGovernmentRequest, recordGovernmentOutcome, recordLedger, registerGovernmentRequest, stepGovernmentBudget, stepGovernmentSuccession, stepPublicServicesEconomy } from './government'
 import { APARTMENT_CAPACITY, APARTMENT_COST, APARTMENT_FLOORS, APARTMENT_UNITS, apartmentCandidate, buildApartments, buildNewHouse, NEW_BUSINESSES, nextBusinessAvailable, openNextBusiness } from './evolution'
 import { findAvailableHouseSlot, housingLotsExhausted } from '../world/locations'
 import { eur } from '../format'
@@ -214,6 +214,12 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     })
   }
   if (state.pendingDecision) return
+  // Pedido «a aguardar» (sem resposta ou reconstruído de save antigo)
+  // volta a ser apresentado com aviso, como os negócios — não fica
+  // esquecido só na lista. Espera 2 dias após expirar para não
+  // reaparecer no mesmo instante; sem orçamento fica na lista,
+  // onde pode ser recusado, e volta quando houver verba.
+  if (representWaitingRequest(state)) return
   // Fundação viva: os serviços mínimos (água/luz/saúde) não esperam uma
   // semana entre deliberações nem pelo virar do dia — o primeiro pedido
   // nasce nas primeiras horas e os seguintes em dias seguidos. Os outros
@@ -467,6 +473,79 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     }
   }
   if (card) presentProposal(state, card)
+}
+
+/** Cartão respondível de um pedido da lista: o guardado, ou
+ *  reconstruído (saves antigos só tinham título/estado). */
+export function cardForGovernmentRequest(state: WorldState, req: GovernmentRequest): DecisionCard | null {
+  const inferred = req.kind ? { kind: req.kind, cost: req.cost } : inferGovernmentRequest(req.title)
+  if (!inferred && !req.card) return null
+  const kind = req.card?.kind ?? inferred!.kind
+  const cost = req.card?.budgetCost ?? (req.cost || inferred!.cost)
+  const requester = state.residents.find((r) => r.id === (req.card?.requesterId ?? req.requesterId))
+    ?? state.residents.find((r) => r.name === req.requesterName && r.alive && !r.emigrated)
+    ?? state.residents.find((r) => r.alive && !r.emigrated && r.age >= 22 && r.age <= 60)
+  const baseCard: DecisionCard = req.card ? { ...req.card } : {
+    id: req.id, tick: req.tick, expiresTick: state.clock.totalTicks + PROPOSAL_DEADLINE_TICKS,
+    title: req.title, kind, targetId: req.targetId, businessId: req.businessId,
+    requesterId: requester?.id, requesterName: req.requesterName ?? requester?.name,
+    budgetCost: cost, cost: 1,
+    body: kind === 'nova_casa'
+      ? `${req.requesterName ?? requester?.name ?? 'Um habitante'} pediu licença e apoio da Junta para construir uma nova moradia. O pedido ficou sem resposta e continua a aguardar deliberação.`
+      : `O pedido «${req.title}» ficou sem resposta e continua a aguardar deliberação da Junta.`,
+    approveLabel: kind === 'nova_casa' ? 'Autorizar a construção' : 'Aprovar',
+    rejectLabel: 'Recusar por agora',
+    facts: [`Custo: ${eur(cost)} do orçamento da Junta (saldo: ${eur(ensureGovernment(state).budget)}).`],
+    consequence: kind === 'nova_casa' ? `Nasce uma casa nova no mapa. Custa ${eur(cost)} do orçamento.` : undefined,
+  }
+  return {
+    ...baseCard,
+    id: req.id,
+    tick: state.clock.totalTicks,
+    expiresTick: state.clock.totalTicks + PROPOSAL_DEADLINE_TICKS,
+    budgetCost: cost,
+    requesterId: baseCard.requesterId ?? requester?.id,
+    requesterName: baseCard.requesterName ?? requester?.name,
+    targetId: baseCard.targetId ?? (kind === 'nova_casa' || kind === 'obras' || kind === 'festa' || kind === 'ajuda_residente' ? requester?.id : req.targetId),
+  }
+}
+
+/** Reapresenta o pedido «a aguardar» mais antigo com aviso.
+ *  Devolve true se apresentou (um pedido de cada vez). */
+export function representWaitingRequest(state: WorldState): boolean {
+  if (state.pendingDecision) return false
+  const gov = ensureGovernment(state)
+  const waiting = (gov.requests ?? [])
+    .filter((r) => r.status === 'aguardar' && state.clock.totalTicks - r.updatedTick >= 48)
+    .sort((a, b) => a.updatedTick - b.updatedTick)
+  for (const req of waiting) {
+    const card = cardForGovernmentRequest(state, req)
+    if (!card) continue
+    if (gov.budget < (card.budgetCost ?? 0)) continue // sem verba: fica na lista
+    presentProposal(state, card)
+    return true
+  }
+  return false
+}
+
+/** Responder a um pedido diretamente na lista do Governo
+ *  (por aprovar ou a aguardar), sem depender do aviso. */
+export function resolveGovernmentRequest(
+  state: WorldState, requestId: string, approve: boolean,
+): { ok: boolean; message: string } {
+  if (state.pendingDecision?.id === requestId) return resolveDecision(state, approve)
+  if (state.pendingDecision) {
+    return { ok: false, message: `Responde primeiro ao pedido atual («${state.pendingDecision.title}»); este continua na lista a aguardar.` }
+  }
+  const req = (ensureGovernment(state).requests ?? []).find((r) => r.id === requestId)
+  if (!req || (req.status !== 'aguardar' && req.status !== 'por_aprovar')) {
+    return { ok: false, message: 'Esse pedido já foi deliberado.' }
+  }
+  const card = cardForGovernmentRequest(state, req)
+  if (!card) return { ok: false, message: 'Não foi possível reconstruir esse pedido antigo.' }
+  state.pendingDecision = card
+  registerGovernmentRequest(state, card)
+  return resolveDecision(state, approve)
 }
 
 export function resolveDecision(state: WorldState, approve: boolean): { ok: boolean; message: string } {
