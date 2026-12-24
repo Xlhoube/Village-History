@@ -1147,6 +1147,169 @@ function findFreeApartmentTip(locations, layoutSeed) {
 	for (const lot of villageLotPlan(layoutSeed).filter((l) => l.zone === "apartamentos")) if (!locations.some((l) => rectsOverlap(lot, l))) return lot;
 	return null;
 }
+/** Locais de paisagem que nunca se mexem (oeste: mar/bioma). */
+var LANDSCAPE_IDS = /* @__PURE__ */ new Set([
+	"praia",
+	"pesca",
+	"cais"
+]);
+/**
+* Reorganiza uma aldeia JÁ EXISTENTE para o plano de lotes (Silvio,
+* 2026-12-24: «Sim em todas»): cada edifício vai para o lote da sua
+* zona — comércio à volta da praça, cemitério ao lado da igreja,
+* estação+paragem na saída este, casas nas fileiras de habitação,
+* apartamentos nas pontas. Só mudam x/y/w/h/porta: ids, nomes,
+* moradores (residentIds/homeId), serviços, cores, capacidade e
+* história ficam intactos — ninguém perde casa nem emprego.
+* Casas fundadoras (casa_1/casa_2) vão para os lotes fundadores;
+* as restantes para o lote livre mais perto de onde já estavam.
+* Edifícios a mais para os lotes (aldeia antiga com casas/prédios
+* além do plano) ficam num terreno livre fora dos lotes reservados,
+* sem sobrepor nada — nunca são apagados. Idempotente: correr outra
+* vez sobre uma aldeia já organizada move 0 edifícios.
+*/
+function reorganizeLocationsToLotPlan(locations, layoutSeed) {
+	const plan = villageLotPlan(layoutSeed);
+	const lotById = new Map(plan.map((l) => [l.id, l]));
+	const placed = [];
+	const movedIds = [];
+	const applyRect = (loc, rect) => {
+		if (loc.x !== rect.x || loc.y !== rect.y || loc.w !== rect.w || loc.h !== rect.h || loc.doorX !== rect.doorX || loc.doorY !== rect.doorY) {
+			loc.x = rect.x;
+			loc.y = rect.y;
+			loc.w = rect.w;
+			loc.h = rect.h;
+			loc.doorX = rect.doorX;
+			loc.doorY = rect.doorY;
+			movedIds.push(loc.id);
+		}
+		placed.push({
+			x: loc.x,
+			y: loc.y,
+			w: loc.w,
+			h: loc.h
+		});
+	};
+	const freePlotFor = (loc) => {
+		const praca = locations.find((l) => l.id === "praca");
+		const pcx = praca ? praca.x + praca.w / 2 : 31;
+		for (const margin of [
+			1,
+			.5,
+			0
+		]) {
+			let best = null;
+			for (let x = 13; x + loc.w <= 63; x++) for (let y = 1; y + loc.h <= 41; y++) {
+				const rect = {
+					x,
+					y,
+					w: loc.w,
+					h: loc.h
+				};
+				if (placed.some((p) => rectsOverlap(rect, p, margin))) continue;
+				if (plan.some((l) => rectsOverlap(rect, l))) continue;
+				const score = Math.hypot(x - loc.x, y - loc.y);
+				if (!best || score < best.score) best = {
+					x,
+					y,
+					score
+				};
+			}
+			if (best) return {
+				x: best.x,
+				y: best.y,
+				w: loc.w,
+				h: loc.h,
+				doorX: pcx < best.x + loc.w / 2 ? best.x : best.x + loc.w,
+				doorY: best.y + Math.floor(loc.h / 2)
+			};
+		}
+		return {
+			x: loc.x,
+			y: loc.y,
+			w: loc.w,
+			h: loc.h,
+			doorX: loc.doorX,
+			doorY: loc.doorY
+		};
+	};
+	for (const loc of locations) if (LANDSCAPE_IDS.has(loc.id)) placed.push({
+		x: loc.x,
+		y: loc.y,
+		w: loc.w,
+		h: loc.h
+	});
+	const handled = new Set(LANDSCAPE_IDS);
+	for (const loc of locations) {
+		if (handled.has(loc.id) || loc.type === "casa") continue;
+		const lot = lotById.get(loc.id);
+		if (!lot) continue;
+		applyRect(loc, lot);
+		handled.add(loc.id);
+	}
+	const tips = plan.filter((l) => l.zone === "apartamentos");
+	const apartments = locations.filter((l) => !handled.has(l.id) && l.type === "casa" && l.housingKind === "apartamentos").sort((a, b) => a.id.localeCompare(b.id, void 0, { numeric: true }));
+	for (const loc of apartments) {
+		const free = tips.filter((t) => !placed.some((p) => rectsOverlap(t, p)));
+		if (free.length > 0) applyRect(loc, free.sort((a, b) => Math.hypot(a.x - loc.x, a.y - loc.y) - Math.hypot(b.x - loc.x, b.y - loc.y))[0]);
+		else applyRect(loc, freePlotFor({
+			...loc,
+			w: 6,
+			h: 5
+		}));
+		handled.add(loc.id);
+	}
+	const houseLots = plan.filter((l) => l.zone === "habitacao");
+	const houses = locations.filter((l) => !handled.has(l.id) && l.type === "casa").sort((a, b) => {
+		const rank = (id) => id === "casa_1" ? 0 : id === "casa_2" ? 1 : 2;
+		return rank(a.id) - rank(b.id) || a.id.localeCompare(b.id, void 0, { numeric: true });
+	});
+	for (const loc of houses) {
+		const free = houseLots.filter((t) => !placed.some((p) => rectsOverlap(t, p)));
+		let lot;
+		if (loc.id === "casa_1" || loc.id === "casa_2") lot = free.find((t) => t.id === FOUNDING_HOUSE_LOTS[loc.id === "casa_1" ? 0 : 1]);
+		lot ??= free.sort((a, b) => Math.hypot(a.x - loc.x, a.y - loc.y) - Math.hypot(b.x - loc.x, b.y - loc.y))[0];
+		if (lot) applyRect(loc, lot);
+		else applyRect(loc, freePlotFor({
+			...loc,
+			w: 4,
+			h: 4
+		}));
+		handled.add(loc.id);
+	}
+	for (const loc of locations) {
+		if (handled.has(loc.id)) continue;
+		applyRect(loc, placed.some((p) => rectsOverlap(loc, p)) || plan.some((l) => rectsOverlap(loc, l)) ? freePlotFor(loc) : {
+			x: loc.x,
+			y: loc.y,
+			w: loc.w,
+			h: loc.h,
+			doorX: loc.doorX,
+			doorY: loc.doorY
+		});
+		handled.add(loc.id);
+	}
+	return {
+		moved: movedIds.length,
+		movedIds
+	};
+}
+/** Depois de reorganizar, quem estava num edifício movido passa para
+*  a porta nova desse edifício (sem caminho antigo a atravessar a
+*  aldeia nova). Só toca em quem estava num local movido. */
+function snapPeopleToMovedLocations(locations, movedIds, people) {
+	if (movedIds.length === 0) return;
+	const moved = new Set(movedIds);
+	const byId = new Map(locations.map((l) => [l.id, l]));
+	for (const person of people) {
+		if (!moved.has(person.locationId)) continue;
+		const loc = byId.get(person.locationId);
+		if (!loc) continue;
+		person.x = loc.doorX;
+		person.y = loc.doorY;
+		if (person.currentPath) person.currentPath = [];
+	}
+}
 /**
 * Layout procedural único por aldeia: mesma estrutura funcional (ids,
 * serviços, caminhos), desenho diferente — posições e cores geradas da
@@ -16032,6 +16195,36 @@ function advanceVillageOnServer(state, nowMs, maxTicks = 744) {
 	state.config = normalizeSimulationConfig(state.config);
 	normalizeLegacyTimeState(state, nowMs);
 	ensureVillageProfile(state);
+	if (Array.isArray(state.locations) && state.locations.length > 0) {
+		const seed = state.villageProfile?.layoutSeed ?? (() => {
+			const identity = state.villageProfile?.id ?? state.villageName ?? "aldeia";
+			let h = 0x811c9dc5;
+			for (let i = 0; i < identity.length; i++) h = Math.imul(h ^ identity.charCodeAt(i), 16777619);
+			return (h >>> 0) % 1e5 + 1;
+		})();
+		const reorganized = reorganizeLocationsToLotPlan(state.locations, seed);
+		if (state.villageProfile) {
+			const seedAssigned = state.villageProfile.layoutSeed === void 0;
+			state.villageProfile.layoutSeed ??= seed;
+			if (seedAssigned || reorganized.moved > 0) state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations);
+		}
+		if (reorganized.moved > 0) {
+			snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.residents ?? []);
+			snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.visitors ?? []);
+			state.edges = buildPathNetwork(state.locations, state.villageProfile?.biome ?? state.config?.biome ?? "costa");
+			state.diary = Array.isArray(state.diary) ? state.diary : [];
+			state.recentNews = Array.isArray(state.recentNews) ? state.recentNews : [];
+			state.counters = state.counters ?? {};
+			state.counters.diary ??= state.diary.length;
+			addDiaryEntry(state, {
+				category: "evolucao",
+				title: "Aldeia reorganizada por lotes",
+				text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+				locationId: "praca",
+				isMilestone: true
+			});
+		}
+	}
 	ensureGovernment(state);
 	ensureEducation(state);
 	ensureWallPosts(state);

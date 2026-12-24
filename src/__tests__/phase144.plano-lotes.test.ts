@@ -134,10 +134,11 @@ describe('phase144 plano de lotes por zona', () => {
     expect(apartmentCandidate(w)).toBeNull()
   })
 
-  it('aldeia existente não se mexe; serviço novo não rouba lotes reservados', () => {
+  it('serviço novo não rouba lotes reservados (reorganização: phase145)', () => {
     const seed = 777
     const { locations } = createInitialLocations(seed, 'costa')
-    // Edifício antigo fora do plano (aldeia pré-plano): fica onde está.
+    // Edifício antigo fora do plano: findFreePlot não o move (quem
+    // reorganiza aldeias existentes é a migração, phase145).
     const old: Location = {
       id: 'mercado', name: 'Mercado Antigo', type: 'mercado',
       x: 20, y: 20, w: 6, h: 4, doorX: 20, doorY: 22,
@@ -165,7 +166,8 @@ describe('phase144 plano de lotes por zona', () => {
     const igreja = without.find((l) => l.id === 'igreja')!
     const cem = without.find((l) => l.id === 'cemiterio')!
     expect(gap(igreja, cem)).toBeLessThanOrEqual(1.5)
-    // Já construído longe da igreja (aldeia antiga): não se move.
+    // Já construído longe da igreja: ensureCemetery não o move
+    // (quem o leva para o lote ao lado da igreja é a reorganização).
     cem.x = 56; cem.y = 35
     expect(ensureCemeteryLocation(without, 42)).toBe(false)
     expect({ x: cem.x, y: cem.y }).toEqual({ x: 56, y: 35 })

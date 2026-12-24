@@ -36,7 +36,9 @@ const FIXED = new Set(['praia', 'pesca', 'cais', 'praca'])
  *  A semente escolhe o desenho das ruas (base / espelho norte-sul /
  *  centro deslocado a oeste), a ordem de ocupação dos lotes de casa e
  *  as cores — cada aldeia única, mas sempre organizada. Aldeias já
- *  existentes não são mexidas: só edifícios novos usam os lotes. */
+ *  existentes são reorganizadas para este plano na migração
+ *  (reorganizeLocationsToLotPlan, pedido do Silvio 2026-12-24:
+ *  «Sim em todas»), sem perder habitantes nem serviços. */
 export type LotZone = 'centro' | 'comercio' | 'igreja-cemiterio' | 'servicos-publicos'
   | 'trabalho' | 'utilidades' | 'transportes' | 'habitacao' | 'apartamentos' | 'horta'
 export interface VillageLot {
@@ -123,6 +125,171 @@ export function findFreeApartmentTip(
     if (!locations.some((l) => rectsOverlap(lot, l))) return lot
   }
   return null
+}
+
+/** Locais de paisagem que nunca se mexem (oeste: mar/bioma). */
+const LANDSCAPE_IDS = new Set(['praia', 'pesca', 'cais'])
+
+export interface ReorganizeResult {
+  /** Edifícios cuja posição/tamanho/porta mudou. */
+  moved: number
+  movedIds: string[]
+}
+
+/**
+ * Reorganiza uma aldeia JÁ EXISTENTE para o plano de lotes (Silvio,
+ * 2026-12-24: «Sim em todas»): cada edifício vai para o lote da sua
+ * zona — comércio à volta da praça, cemitério ao lado da igreja,
+ * estação+paragem na saída este, casas nas fileiras de habitação,
+ * apartamentos nas pontas. Só mudam x/y/w/h/porta: ids, nomes,
+ * moradores (residentIds/homeId), serviços, cores, capacidade e
+ * história ficam intactos — ninguém perde casa nem emprego.
+ * Casas fundadoras (casa_1/casa_2) vão para os lotes fundadores;
+ * as restantes para o lote livre mais perto de onde já estavam.
+ * Edifícios a mais para os lotes (aldeia antiga com casas/prédios
+ * além do plano) ficam num terreno livre fora dos lotes reservados,
+ * sem sobrepor nada — nunca são apagados. Idempotente: correr outra
+ * vez sobre uma aldeia já organizada move 0 edifícios.
+ */
+export function reorganizeLocationsToLotPlan(
+  locations: Location[], layoutSeed?: number,
+): ReorganizeResult {
+  const plan = villageLotPlan(layoutSeed)
+  const lotById = new Map(plan.map((l) => [l.id, l]))
+  const placed: { x: number; y: number; w: number; h: number }[] = []
+  const movedIds: string[] = []
+
+  const applyRect = (
+    loc: Location,
+    rect: { x: number; y: number; w: number; h: number; doorX: number; doorY: number },
+  ) => {
+    if (loc.x !== rect.x || loc.y !== rect.y || loc.w !== rect.w || loc.h !== rect.h
+      || loc.doorX !== rect.doorX || loc.doorY !== rect.doorY) {
+      loc.x = rect.x; loc.y = rect.y; loc.w = rect.w; loc.h = rect.h
+      loc.doorX = rect.doorX; loc.doorY = rect.doorY
+      movedIds.push(loc.id)
+    }
+    placed.push({ x: loc.x, y: loc.y, w: loc.w, h: loc.h })
+  }
+
+  // Terreno livre para excedentes/desconhecidos: fora de todos os
+  // lotes do plano (não rouba lotes futuros), sem sobrepor o já
+  // colocado, o mais perto possível de onde o edifício estava.
+  const freePlotFor = (loc: Location) => {
+    const praca = locations.find((l) => l.id === 'praca')
+    const pcx = praca ? praca.x + praca.w / 2 : 31
+    for (const margin of [1, 0.5, 0]) {
+      let best: { x: number; y: number; score: number } | null = null
+      for (let x = 13; x + loc.w <= 63; x++) {
+        for (let y = 1; y + loc.h <= 41; y++) {
+          const rect = { x, y, w: loc.w, h: loc.h }
+          if (placed.some((p) => rectsOverlap(rect, p, margin))) continue
+          if (plan.some((l) => rectsOverlap(rect, l))) continue
+          const score = Math.hypot(x - loc.x, y - loc.y)
+          if (!best || score < best.score) best = { x, y, score }
+        }
+      }
+      if (best) {
+        return {
+          x: best.x, y: best.y, w: loc.w, h: loc.h,
+          doorX: pcx < best.x + loc.w / 2 ? best.x : best.x + loc.w,
+          doorY: best.y + Math.floor(loc.h / 2),
+        }
+      }
+    }
+    // Sem terreno livre (aldeia absurdamente cheia): fica onde está,
+    // nunca é apagado nem sobreposto à força.
+    return { x: loc.x, y: loc.y, w: loc.w, h: loc.h, doorX: loc.doorX, doorY: loc.doorY }
+  }
+
+  // 1) Paisagem fica; edifícios com lote próprio vão para o seu lote.
+  for (const loc of locations) {
+    if (LANDSCAPE_IDS.has(loc.id)) {
+      placed.push({ x: loc.x, y: loc.y, w: loc.w, h: loc.h })
+    }
+  }
+  const handled = new Set<string>(LANDSCAPE_IDS)
+  for (const loc of locations) {
+    if (handled.has(loc.id) || loc.type === 'casa') continue
+    const lot = lotById.get(loc.id)
+    if (!lot) continue
+    applyRect(loc, lot)
+    handled.add(loc.id)
+  }
+
+  // 2) Apartamentos existentes: pontas norte/sul (a mais perto de
+  //    onde cada prédio estava); excedentes em terreno livre.
+  const tips = plan.filter((l) => l.zone === 'apartamentos')
+  const apartments = locations
+    .filter((l) => !handled.has(l.id) && l.type === 'casa' && l.housingKind === 'apartamentos')
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
+  for (const loc of apartments) {
+    const free = tips.filter((t) => !placed.some((p) => rectsOverlap(t, p)))
+    if (free.length > 0) {
+      const nearest = free.sort((a, b) =>
+        Math.hypot(a.x - loc.x, a.y - loc.y) - Math.hypot(b.x - loc.x, b.y - loc.y))[0]
+      applyRect(loc, nearest)
+    } else {
+      applyRect(loc, freePlotFor({ ...loc, w: 6, h: 5 }))
+    }
+    handled.add(loc.id)
+  }
+
+  // 3) Casas: fundadoras nos lotes fundadores, restantes no lote de
+  //    habitação livre mais perto; excedentes em terreno livre.
+  const houseLots = plan.filter((l) => l.zone === 'habitacao')
+  const houses = locations
+    .filter((l) => !handled.has(l.id) && l.type === 'casa')
+    .sort((a, b) => {
+      const rank = (id: string) => (id === 'casa_1' ? 0 : id === 'casa_2' ? 1 : 2)
+      return rank(a.id) - rank(b.id)
+        || a.id.localeCompare(b.id, undefined, { numeric: true })
+    })
+  for (const loc of houses) {
+    const free = houseLots.filter((t) => !placed.some((p) => rectsOverlap(t, p)))
+    let lot: VillageLot | undefined
+    if (loc.id === 'casa_1' || loc.id === 'casa_2') {
+      lot = free.find((t) => t.id === FOUNDING_HOUSE_LOTS[loc.id === 'casa_1' ? 0 : 1])
+    }
+    lot ??= free.sort((a, b) =>
+      Math.hypot(a.x - loc.x, a.y - loc.y) - Math.hypot(b.x - loc.x, b.y - loc.y))[0]
+    if (lot) applyRect(loc, lot)
+    else applyRect(loc, freePlotFor({ ...loc, w: 4, h: 4 }))
+    handled.add(loc.id)
+  }
+
+  // 4) Qualquer outro local sem lote conhecido: terreno livre, sem
+  //    sobrepor edifícios nem roubar lotes do plano.
+  for (const loc of locations) {
+    if (handled.has(loc.id)) continue
+    const clash = placed.some((p) => rectsOverlap(loc, p))
+      || plan.some((l) => rectsOverlap(loc, l))
+    applyRect(loc, clash ? freePlotFor(loc)
+      : { x: loc.x, y: loc.y, w: loc.w, h: loc.h, doorX: loc.doorX, doorY: loc.doorY })
+    handled.add(loc.id)
+  }
+
+  return { moved: movedIds.length, movedIds }
+}
+
+/** Depois de reorganizar, quem estava num edifício movido passa para
+ *  a porta nova desse edifício (sem caminho antigo a atravessar a
+ *  aldeia nova). Só toca em quem estava num local movido. */
+export function snapPeopleToMovedLocations(
+  locations: Location[], movedIds: string[],
+  people: { locationId: string; x: number; y: number; currentPath?: GridPoint[] }[],
+): void {
+  if (movedIds.length === 0) return
+  const moved = new Set(movedIds)
+  const byId = new Map(locations.map((l) => [l.id, l]))
+  for (const person of people) {
+    if (!moved.has(person.locationId)) continue
+    const loc = byId.get(person.locationId)
+    if (!loc) continue
+    person.x = loc.doorX
+    person.y = loc.doorY
+    if (person.currentPath) person.currentPath = []
+  }
 }
 
 /**
@@ -911,8 +1078,9 @@ export function ensureCemeteryLocation(
     && Math.hypot(existing.x + existing.w / 2 - pcx, existing.y + existing.h / 2 - pcy) < 11
   if (existing && !clashing && !tooClose) return false
   // Plano de lotes: cemitério encostado à igreja (lote vizinho, muro
-  // partilhado). Só para cemitério em falta ou a recolocar — um
-  // cemitério já construído numa aldeia existente não se move.
+  // partilhado). Aqui só para cemitério em falta ou a recolocar; um
+  // cemitério antigo longe da igreja é movido para o lote pela
+  // reorganização da migração (reorganizeLocationsToLotPlan).
   const igreja = locations.find((l) => l.id === 'igreja')
   const planLot = villageLotPlan(layoutSeed).find((l) => l.id === CEMETERY_ID)
   const adjacentSpots = [

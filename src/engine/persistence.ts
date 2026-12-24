@@ -3,7 +3,7 @@
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, normalizeLegacyTimeState, normalizeSimulationConfig, WORLD_SCHEMA_VERSION } from './config'
-import { buildPathNetwork, COMMUNITY_GARDEN_ID, createInitialLocations, ensureCemeteryLocation, ensureCommunityGardenLocation } from '../world/locations'
+import { buildPathNetwork, COMMUNITY_GARDEN_ID, createInitialLocations, ensureCemeteryLocation, ensureCommunityGardenLocation, layoutFingerprint, reorganizeLocationsToLotPlan, snapPeopleToMovedLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
@@ -306,6 +306,28 @@ export function migrateWorldState(raw: WorldState): WorldState {
     for (const loc of fresh.locations) if (!locations.some((l) => l.id === loc.id)) locations.push(loc)
     for (const e of fresh.edges) if (!edges.some((x) => x.from === e.from && x.to === e.to)) edges.push(e)
   }
+  // Reorganização para o plano de lotes em TODAS as aldeias existentes
+  // (Silvio, 2026-12-24): edifícios antigos, encostados/sobrepostos,
+  // vão para o lote da sua zona sem perder habitantes nem serviços.
+  // Aldeia clássica sem semente ganha uma determinística (identidade
+  // da aldeia), para o desenho ser sempre o mesmo e os edifícios
+  // futuros usarem os lotes. Idempotente: já organizada, move 0.
+  const layoutSeed = raw.villageProfile?.layoutSeed ?? (() => {
+    const identity = raw.villageProfile?.id ?? raw.villageName ?? 'aldeia'
+    let h = 2166136261
+    for (let i = 0; i < identity.length; i++) {
+      h = Math.imul(h ^ identity.charCodeAt(i), 16777619)
+    }
+    return (h >>> 0) % 100000 + 1
+  })()
+  const reorganized = reorganizeLocationsToLotPlan(locations, layoutSeed)
+  if (reorganized.moved > 0) {
+    snapPeopleToMovedLocations(locations, reorganized.movedIds, residents)
+    snapPeopleToMovedLocations(
+      locations, reorganized.movedIds,
+      Array.isArray(raw.visitors) ? raw.visitors : [],
+    )
+  }
   // Caminhos são derivados das posições dos edifícios: regenerar na
   // migração repara saves antigos (traçados clássicos sobre layouts
   // novos atravessavam edifícios/mar) e liga edifícios sem rua.
@@ -404,6 +426,28 @@ export function migrateWorldState(raw: WorldState): WorldState {
   ensureReflections(migrated)
   ensureWallPosts(migrated)
   ensureVillageProfile(migrated) // perfil/bioma p/ multi-aldeia, sem tocar no progresso
+  // Semente do plano de lotes gravada (clássicas ganham a determinística
+  // usada na reorganização) e impressão digital do desenho novo.
+  if (migrated.villageProfile) {
+    const seedAssigned = migrated.villageProfile.layoutSeed === undefined
+    migrated.villageProfile.layoutSeed ??= layoutSeed
+    if (seedAssigned || reorganized.moved > 0) {
+      migrated.villageProfile.layoutFingerprint = layoutFingerprint(migrated.locations)
+    }
+  }
+  if (reorganized.moved > 0) {
+    migrated.counters.diary += 1
+    migrated.diary.unshift({
+      id: `dia_${migrated.counters.diary}`,
+      tick: migrated.clock.totalTicks,
+      year: migrated.clock.year, month: migrated.clock.month,
+      day: migrated.clock.day, hour: migrated.clock.hour,
+      category: 'evolucao',
+      title: 'Aldeia reorganizada por lotes',
+      text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+      residentIds: [], locationId: 'praca', isMilestone: true,
+    })
+  }
   ensureGovernment(migrated) // pontos antigos da Mão do Destino -> orçamento da Junta
   ensureEducation(migrated) // percurso académico: jovens em curso, adultos qualificados
   ensureResidentArrivals(migrated) // quem/quando/de onde/como chegou cada habitante

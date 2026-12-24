@@ -20,6 +20,11 @@ import { ensureEducation } from './education'
 import { ensureVillageProfile } from './biomes'
 import { ensureWallPosts } from './wall'
 import { backfillAchievements } from './achievements'
+import { addDiaryEntry } from './diary'
+import {
+  buildPathNetwork, layoutFingerprint, reorganizeLocationsToLotPlan,
+  snapPeopleToMovedLocations,
+} from '../world/locations'
 import { stepTicks } from './simulation'
 
 export { createInitialWorld } from './simulation'
@@ -70,6 +75,44 @@ export function advanceVillageOnServer(
   state.config = normalizeSimulationConfig(state.config)
   normalizeLegacyTimeState(state, nowMs)
   ensureVillageProfile(state)
+  // Reorganização para o plano de lotes também nas aldeias que só
+  // vivem no servidor (comparação/vizinhas): mesma migração do
+  // cliente, idempotente, sem perder habitantes nem serviços.
+  if (Array.isArray(state.locations) && state.locations.length > 0) {
+    const seed = state.villageProfile?.layoutSeed ?? (() => {
+      const identity = state.villageProfile?.id ?? state.villageName ?? 'aldeia'
+      let h = 2166136261
+      for (let i = 0; i < identity.length; i++) {
+        h = Math.imul(h ^ identity.charCodeAt(i), 16777619)
+      }
+      return (h >>> 0) % 100000 + 1
+    })()
+    const reorganized = reorganizeLocationsToLotPlan(state.locations, seed)
+    if (state.villageProfile) {
+      const seedAssigned = state.villageProfile.layoutSeed === undefined
+      state.villageProfile.layoutSeed ??= seed
+      if (seedAssigned || reorganized.moved > 0) {
+        state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations)
+      }
+    }
+    if (reorganized.moved > 0) {
+      snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.residents ?? [])
+      snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.visitors ?? [])
+      state.edges = buildPathNetwork(
+        state.locations, state.villageProfile?.biome ?? state.config?.biome ?? 'costa',
+      )
+      state.diary = Array.isArray(state.diary) ? state.diary : []
+      state.recentNews = Array.isArray(state.recentNews) ? state.recentNews : []
+      state.counters = state.counters ?? ({} as WorldState['counters'])
+      state.counters.diary ??= state.diary.length
+      addDiaryEntry(state, {
+        category: 'evolucao',
+        title: 'Aldeia reorganizada por lotes',
+        text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+        locationId: 'praca', isMilestone: true,
+      })
+    }
+  }
   ensureGovernment(state)
   ensureEducation(state)
   ensureWallPosts(state)
