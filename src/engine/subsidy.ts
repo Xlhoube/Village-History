@@ -137,7 +137,7 @@ export function bestBuyerCandidate(state: WorldState, s: Service): { buyer: Resi
     .filter((r) => r.alive && !r.emigrated && r.age >= 18 && r.age <= 60 && !r.isClergy
       && r.id !== s.forSale!.previousOwnerId
       && !state.services.some((x) => x.ownerId === r.id && !x.permanentlyClosed)
-      && r.money >= s.forSale!.price * 0.5)
+      && r.money >= s.forSale!.price)
     .map((r) => ({ buyer: r, score: buyerScore(state, s, r) }))
     .sort((a, b) => b.score - a.score)
   const best = candidates[0]
@@ -152,18 +152,25 @@ export function bestBuyerCandidate(state: WorldState, s: Service): { buyer: Resi
 /** Transfere o serviço vendido: comprador paga, metade ao antigo dono, metade à Junta. */
 export function transferServiceSale(state: WorldState, s: Service, buyer: Resident): string {
   const sale = s.forSale!
-  const paid = Math.min(buyer.money, sale.price)
+  const paid = sale.price
   buyer.money -= paid
   const previous = state.residents.find((r) => r.id === sale.previousOwnerId && r.alive)
-  if (previous) previous.money += Math.round(paid / 2)
-  if (state.government) { const beforeSale = state.government.budget; state.government.budget = Math.min(5000, state.government.budget + (paid - Math.round(paid / 2))); recordLedger(state, `Venda de ${s.name} (parte da Junta)`, state.government.budget - beforeSale) }
+  let juntaShare = paid - Math.round(paid / 2)
+  if (state.government) {
+    const beforeSale = state.government.budget
+    state.government.budget = Math.min(5000, state.government.budget + juntaShare)
+    juntaShare = state.government.budget - beforeSale
+    recordLedger(state, `Venda de ${s.name} (parte da Junta)`, juntaShare)
+  }
+  // O que o teto da Junta não recebe vai para o antigo dono: nada desaparece.
+  if (previous) previous.money += paid - juntaShare
   s.forSale = null
   s.permanentlyClosed = false
   s.isOpen = true
   s.closedReason = null
   for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== buyer.id)
   s.ownerId = buyer.id
-  s.cash = Math.max(s.cash, 300)
+  // Caixa é a que existe; sem reforço sem pagador.
   s.insolvencyDays = 0
   for (const item of Object.values(s.stock ?? {})) item.quantity = Math.max(item.quantity, Math.ceil(item.maxQuantity / 2))
   buyer.workplaceServiceId = s.id

@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { serviceDemand } from '../engine/staffing'
-import { serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING } from '../engine/government'
+import { serviceDailyAccount, utilityConnections, PUBLIC_DAILY_FUNDING } from '../engine/government'
 
 interface ServiceInspectorProps {
   location: Location
@@ -59,22 +59,22 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
                   <div className="info-value">{utilityConnections(world, service).households + utilityConnections(world, service).buildings}</div>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Faturas este mês</div>
+                  <div className="info-label">Faturas hoje</div>
                   <div className="info-value" style={{ color: 'var(--pinhal)' }}>
                     +{eur(service.utilityAccounts?.revenue ?? 0)}
                   </div>
                 </div>
               </>
-            ) : service.id in PUBLIC_MONTHLY_FUNDING ? (
+            ) : service.id in PUBLIC_DAILY_FUNDING ? (
               <>
                 <div className="info-box">
-                  <div className="info-label">Grátis · Junta paga/mês</div>
-                  <div className="info-value">{eur(PUBLIC_MONTHLY_FUNDING[service.id])}</div>
+                  <div className="info-label">Grátis · Junta paga/dia</div>
+                  <div className="info-value">{eur(PUBLIC_DAILY_FUNDING[service.id])}</div>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Entradas este mês</div>
+                  <div className="info-label">Entradas hoje</div>
                   <div className="info-value" style={{ color: 'var(--pinhal)' }}>
-                    +{eur(serviceMonthlyAccount(service).revenue)}
+                    +{eur(serviceDailyAccount(service).revenue)}
                   </div>
                 </div>
               </>
@@ -100,8 +100,8 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           </div>
 
-          {(service.type === 'agua' || service.type === 'luz' || service.id in PUBLIC_MONTHLY_FUNDING) && (() => {
-            const acc = serviceMonthlyAccount(service)
+          {(service.type === 'agua' || service.type === 'luz' || service.id in PUBLIC_DAILY_FUNDING) && (() => {
+            const acc = serviceDailyAccount(service)
             const row = (label: string, value: number, color: string) => (
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span style={{ color: 'var(--text-muted)' }}>{label}</span>
@@ -110,7 +110,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             )
             return (
               <div style={{ fontSize: '0.8rem', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <strong>Conta corrente — este mês</strong>
+                <strong>Conta corrente — hoje</strong>
                 {row('Entradas', acc.revenue, 'var(--pinhal)')}
                 {row('Despesas', -acc.expenses, 'var(--terracota)')}
                 {row('Resultado', acc.result, acc.result >= 0 ? 'var(--pinhal)' : 'var(--terracota)')}
@@ -121,10 +121,15 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             const c = utilityConnections(world, service)
             return (
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>
-                {c.households} casa(s) e {c.buildings} edifício(s) ligados — faturas mensais de cerca de {eur(c.expectedMonthly)} entram na caixa de quem gere a rede.
+                {c.households} casa(s) e {c.buildings} edifício(s) ligados{c.arrears > 0 ? ` · ${eur(c.arrears)} em atraso` : ''} — faturas diárias de cerca de {eur(c.expectedDaily)} entram na caixa de quem gere a rede.
               </div>
             )
           })()}
+          {Object.values(service.payrollDue ?? {}).reduce((a, b) => a + b, 0) > 0 && (
+            <div style={{ fontSize: '0.78rem', color: 'var(--terracota)', marginTop: 8 }}>
+              Salários por pagar: {eur(Object.values(service.payrollDue ?? {}).reduce((a, b) => a + b, 0))} (pagamento diário; atraso fica registado)
+            </div>
+          )}
           {service.type !== 'igreja' && (() => {
             const info = serviceDemand(world, service)
             return (

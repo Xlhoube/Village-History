@@ -2,7 +2,7 @@ import { Landmark, X } from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, legislativeSubsidyMonthly, presidentLabelOf, serviceMonthlyAccount, utilityConnections, PUBLIC_MONTHLY_FUNDING, UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
+import { ensureGovernment, estimateLocalTaxes, juntaPresident, legislativeSubsidyDaily, presidentLabelOf, serviceDailyAccount, utilityConnections, PUBLIC_DAILY_FUNDING, UTILITY_DAILY_TARIFF, UTILITY_BUILDING_DAILY_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 
@@ -57,7 +57,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
   // Cartão curto de um serviço essencial: quem paga + conta corrente do mês.
   const essentialCard = (icon: string, title: string, type: string, payerLine: string, footer: string) => {
     const svc = findService(type)
-    const acc = svc ? serviceMonthlyAccount(svc) : null
+    const acc = svc ? serviceDailyAccount(svc) : null
     const conn = svc && (type === 'agua' || type === 'luz') ? utilityConnections(world, svc) : null
     const row = (label: string, value: number, color?: string) => (
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -70,11 +70,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         <strong>{icon} {title}</strong>
         <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{payerLine}</span>
         <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-          {managerName(type)}{conn ? ` · ${conn.households + conn.buildings} clientes ligados` : ''}
+          {managerName(type)}{conn ? ` · ${conn.households + conn.buildings} clientes ligados${conn.arrears > 0 ? ` · ${eur(conn.arrears)} em atraso` : ''}` : ''}
         </span>
         {svc && acc ? (
           <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Conta corrente — este mês</span>
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Conta corrente — hoje</span>
             {row('Entradas', acc.revenue, '#2f855a')}
             {row('Despesas', -acc.expenses, '#c53030')}
             {row('Resultado', acc.result, acc.result >= 0 ? '#2f855a' : '#c53030')}
@@ -193,7 +193,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
           </span>
         </div>
         <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-          🏛️ Subsídio legislativo do Governo: {eur(legislativeSubsidyMonthly(world.residents.filter((r) => r.alive && !r.emigrated).length))}/mês
+          🏛️ Subsídio legislativo do Governo: {eur(legislativeSubsidyDaily(world.residents.filter((r) => r.alive && !r.emigrated).length))}/dia
           {' '}(base + por habitante)
           {(gov.legislativeSubsidy?.foundingGrant ?? 0) > 0
             ? ` · instalação da fundação: ${eur(gov.legislativeSubsidy!.foundingGrant)}`
@@ -205,7 +205,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         </div>
         {ledger.length === 0 ? (
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os meses; os pedidos aprovados saem daqui.
+            Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os dias; os pedidos aprovados saem daqui.
           </div>
         ) : (
           <div>
@@ -224,11 +224,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         )}
       </div>
 
-      {/* Empréstimos a negócios: reembolso mensal, essenciais a fundo perdido */}
+      {/* Empréstimos a negócios: reembolso diário, essenciais a fundo perdido */}
       <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
         <strong>🏦 Empréstimos a negócios</strong>
         <span style={{ color: 'var(--text-secondary)' }}>
-          Construir ou salvar um negócio já não é subsídio: a Junta empresta sem juros e o negócio reembolsa todos os meses. Subsídio a fundo perdido é só para serviços essenciais (água, luz, saúde, educação).
+          Construir ou salvar um negócio já não é subsídio: a Junta empresta sem juros e o negócio reembolsa todos os dias. Subsídio a fundo perdido é só para serviços essenciais (água, luz, saúde, educação).
         </span>
         {(gov.loans ?? []).filter((l) => l.status !== 'liquidado').length === 0 ? (
           <span style={{ color: 'var(--text-secondary)' }}>Sem empréstimos por liquidar.</span>
@@ -237,8 +237,8 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
             <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
               <span>
                 <strong>{l.serviceName}</strong>
-                <span style={{ color: 'var(--text-secondary)' }}> · prestação {eur(l.monthlyPayment)}/mês</span>
-                {l.missedPayments > 0 ? <span style={{ color: '#c53030' }}> · {l.missedPayments} em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}</span> : null}
+                <span style={{ color: 'var(--text-secondary)' }}> · prestação {eur(l.dailyPayment ?? l.monthlyPayment / 30)}/dia</span>
+                {l.missedPayments > 0 ? <span style={{ color: '#c53030' }}> · {l.missedPayments} dias em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}</span> : null}
               </span>
               <strong style={{ whiteSpace: 'nowrap' }}>deve {eur(l.outstanding)}</strong>
             </div>
@@ -252,17 +252,17 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         <strong>✚🎒 Saúde e educação: grátis</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
           {essentialCard('💧', 'Água', 'agua',
-            `Casa ${eur(UTILITY_MONTHLY_TARIFF.agua)}/mês · edifício ${eur(UTILITY_BUILDING_TARIFF.agua)}/mês`,
-            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal reverte para a Junta.`)}
+            `Casa ${eur(UTILITY_DAILY_TARIFF.agua)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.agua)}/dia`,
+            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
           {essentialCard('⚡', 'Luz', 'luz',
-            `Casa ${eur(UTILITY_MONTHLY_TARIFF.luz)}/mês · edifício ${eur(UTILITY_BUILDING_TARIFF.luz)}/mês`,
-            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro mensal reverte para a Junta.`)}
+            `Casa ${eur(UTILITY_DAILY_TARIFF.luz)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.luz)}/dia`,
+            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
           {essentialCard('✚', 'Saúde', 'centro_saude',
-            `Grátis para os habitantes · Junta paga ${eur(PUBLIC_MONTHLY_FUNDING.srv_saude)}/mês`,
+            `Grátis para os habitantes · Junta paga ${eur(PUBLIC_DAILY_FUNDING.srv_saude)}/dia`,
             'Sai da conta corrente da Junta (impostos), nas saídas acima.')}
         </div>
         <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-          Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_MONTHLY_FUNDING.srv_escola)}/mês dos impostos.
+          Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_DAILY_FUNDING.srv_escola)}/dia dos impostos.
         </span>
       </div>
 
@@ -327,7 +327,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
       <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         <div style={{ fontSize: '0.84rem' }}>
           <strong>🧾 Imposto local: {Math.round(rate * 100)}%</strong>
-          <span style={{ color: 'var(--text-secondary)' }}> · próxima cobrança ≈ {eur(est.total)}/mês</span>
+          <span style={{ color: 'var(--text-secondary)' }}> · cobrança diária ≈ {eur(est.total)}/dia</span>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Taxa de imposto local">
           {[0.05, 0.08, 0.1, 0.12, 0.15].map((r) => (
@@ -344,7 +344,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onClose }: Gov
         </div>
         {pendingRate !== null && (
           <div role="alert" style={{ fontSize: '0.82rem' }}>
-            Mudar para <strong>{Math.round(pendingRate * 100)}%</strong>? Próxima cobrança ≈ {eur(estimateLocalTaxes(world, pendingRate).total)}.
+            Mudar para <strong>{Math.round(pendingRate * 100)}%</strong>? Cobrança diária ≈ {eur(estimateLocalTaxes(world, pendingRate).total)}/dia.
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="button" className="btn primary" onClick={() => { onSetTaxRate?.(pendingRate); setPendingRate(null) }}>Confirmar {Math.round(pendingRate*100)}%</button>
               <button type="button" className="btn" onClick={() => setPendingRate(null)}>Cancelar</button>

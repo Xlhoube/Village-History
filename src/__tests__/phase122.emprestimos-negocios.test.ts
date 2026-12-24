@@ -38,6 +38,7 @@ describe('Empréstimos a negócios, subsídio só para essenciais', () => {
     expect(loan!.principal).toBe(250)
     expect(loan!.outstanding).toBe(250)
     expect(loan!.monthlyPayment).toBe(25)
+    expect(loan!.dailyPayment).toBe(0.84)
     expect(padaria.cash).toBe(270)
     expect(ensureGovernment(w).budget).toBe(budgetBefore - 250)
     // Com empréstimo por liquidar, não pede outro já.
@@ -48,41 +49,37 @@ describe('Empréstimos a negócios, subsídio só para essenciais', () => {
     expect(w.pendingDecision?.kind).not.toBe('subsidio_servico')
   })
 
-  it('reembolso mensal sai da caixa do negócio e entra na Junta', () => {
+  it('reembolso diário sai da caixa do negócio e entra na Junta', () => {
     const { w, padaria } = worldWithStrugglingBakery(123)
     padaria.cash = 500
     const loan = createJuntaLoan(w, padaria, 250)
-    // Mesmo mês: ainda não cobra.
+    // Mesmo dia: ainda não cobra.
     expect(stepLoanRepayments(w).paid).toBe(0)
-    // Mês seguinte: prestação de 25€.
-    w.clock.month += 1
+    // Dia seguinte: prestação diária de 0,84€.
+    w.clock.day += 1
     const budgetBefore = ensureGovernment(w).budget
     const report = stepLoanRepayments(w)
-    expect(report.paid).toBe(25)
-    expect(loan.outstanding).toBe(225)
-    expect(padaria.cash).toBe(475)
-    expect(ensureGovernment(w).budget).toBe(budgetBefore + 25)
-    expect(ensureGovernment(w).ledger?.some((l) => l.label.includes('Reembolso empréstimo') && l.amount === 25)).toBe(true)
+    expect(report.paid).toBe(0.84)
+    expect(loan.outstanding).toBe(249.16)
+    expect(padaria.cash).toBe(499.16)
+    expect(ensureGovernment(w).budget).toBeCloseTo(budgetBefore + 0.84, 2)
+    expect(ensureGovernment(w).ledger?.some((l) => l.label.includes('Reembolso empréstimo') && l.amount === 0.84)).toBe(true)
     // Liquidar tudo: caixa chega, dívida a zero.
-    loan.outstanding = 25
-    w.clock.month += 1
+    loan.outstanding = 0.84
+    w.clock.day += 1
     stepLoanRepayments(w)
     expect(loan.status).toBe('liquidado')
     expect(activeLoanFor(w, padaria.id)).toBeNull()
   })
 
-  it('incumprimento: 3 prestações em falta encerram e põem à venda', () => {
+  it('incumprimento: 90 dias em falta encerram e põem à venda', () => {
     const { w, padaria } = worldWithStrugglingBakery(124)
     padaria.cash = 30 // abaixo do piso operacional: não paga prestação
     const loan = createJuntaLoan(w, padaria, 250)
-    for (let i = 0; i < 3; i++) {
-      w.clock.month += 1
-      if (w.clock.month > 12) { w.clock.month = 1; w.clock.year += 1 }
-      stepDecisions(w, true) // cobra prestação e trata incumprimento
-      w.pendingDecision = null
-      w.lastDecisionTick = w.clock.totalTicks
-    }
-    expect(loan.missedPayments).toBe(3)
+    loan.missedPayments = 89
+    w.clock.day += 1
+    stepDecisions(w, true) // cobra prestação e trata incumprimento
+    expect(loan.missedPayments).toBe(90)
     expect(loan.status).toBe('incumprimento')
     expect(padaria.permanentlyClosed).toBe(true)
     expect(padaria.forSale).toBeTruthy()

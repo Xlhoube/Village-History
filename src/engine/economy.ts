@@ -7,7 +7,7 @@ import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
 import { hourlyThroughput, productionMultiplier } from './staffing'
-import { recordUtilityExpense } from './government'
+import { ensureGovernment, recordLedger, recordUtilityExpense } from './government'
 
 function recordCashFlow(state: WorldState, amount: number): void {
   if (amount > 0) {
@@ -40,6 +40,34 @@ function staffProduction(state: WorldState, service: Service | undefined): numbe
   return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length))
 }
 
+/** Paga salários e levantamento do dono acumulados no dia anterior.
+ *  Funcionários primeiro; o que a caixa não cobre fica em atraso
+ *  (payrollDue), visível na ficha — ninguém trabalha de graça em silêncio. */
+export function payDailyPayroll(state: WorldState): number {
+  let totalPaid = 0
+  for (const srv of state.services) {
+    const due = srv.payrollDue ?? {}
+    const entries = Object.entries(due).filter(([, amount]) => amount > 0)
+      .sort(([a], [b]) => Number(a === srv.ownerId) - Number(b === srv.ownerId))
+    for (const [residentId, amount] of entries) {
+      const resident = state.residents.find((r) => r.id === residentId)
+      if (!resident) { delete due[residentId]; continue }
+      const paid = Math.round(Math.min(amount, Math.max(0, srv.cash)) * 100) / 100
+      if (paid <= 0) continue
+      srv.cash = Math.round((srv.cash - paid) * 100) / 100
+      srv.dailyExpenses = Math.round((srv.dailyExpenses + paid) * 100) / 100
+      recordUtilityExpense(state, srv, paid)
+      resident.money = Math.round((resident.money + paid) * 100) / 100
+      due[residentId] = Math.round((amount - paid) * 100) / 100
+      if (due[residentId] <= 0) delete due[residentId]
+      totalPaid = Math.round((totalPaid + paid) * 100) / 100
+      recordCashFlow(state, paid)
+    }
+    srv.payrollDue = due
+  }
+  return totalPaid
+}
+
 /** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
 export function stepEconomy(state: WorldState, newDay: boolean): void {
   const { clock, weather, services } = state
@@ -70,25 +98,32 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       if (!s.permanentlyClosed && !['escola', 'centro_saude', 'igreja', 'agua', 'luz'].includes(s.type)) {
         if (s.cash < 150) {
           s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === 'autocarro' ? 5 : 28) * 10) / 10
-          // Apoio municipal/encomenda extraordinária moderada para manter aldeia funcional
-          if (s.cash < 40) {
-            s.cash += 85
-            recordCashFlow(state, 85)
-          }
+          // Sem injeção sem pagador: caixa fraca pede empréstimo à Junta
+          // pelo processo normal (consulta pública incluída).
         } else if (s.cash > 4500 && s.serviceFee > 3) {
           s.serviceFee = Math.round(clamp(s.serviceFee * 0.98, 1.5, 28) * 10) / 10
         }
       }
     }
 
-    // Apoio social / familiar mínimo para que nenhum residente fique preso a 0€ para sempre
+    // Salários do dia anterior pagos hoje (diário), com atrasados.
+    payDailyPayroll(state)
+
+    // Apoio social diário pago pela Junta (antes era dinheiro sem pagador).
+    const gov = ensureGovernment(state)
+    let socialPaid = 0
     for (const r of state.residents) {
       if (!r.alive || r.emigrated || r.lifeStage === 'bebe' || r.lifeStage === 'crianca') continue
       if (r.money < 45) {
-        r.money = Math.round((r.money + 32) * 100) / 100
-        recordCashFlow(state, 32)
+        const paid = Math.round(Math.min(32, Math.max(0, gov.budget)) * 100) / 100
+        if (paid <= 0) break
+        gov.budget = Math.round((gov.budget - paid) * 100) / 100
+        r.money = Math.round((r.money + paid) * 100) / 100
+        socialPaid = Math.round((socialPaid + paid) * 100) / 100
+        recordCashFlow(state, paid)
       }
     }
+    if (socialPaid > 0) recordLedger(state, 'Apoio social diário', -socialPaid)
   }
 
   const touristsBonus = state.activeEvents.some((e) => e.type === 'turistas_verao') ? 1.45 : 1.0
@@ -284,7 +319,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   }
 
   if (newDay) {
-    // Saúde e educação são grátis e financiadas mensalmente pela Junta
+    // Saúde e educação são grátis e financiadas diariamente pela Junta
     // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.
     if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
       saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity)
@@ -302,12 +337,11 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
     for (const r of state.residents) {
       if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) {
+        // Pensão diária da Segurança Social (pagador externo à aldeia).
         r.money = Math.round((r.money + 24) * 100) / 100
+        recordCashFlow(state, 24)
       }
-      if (r.alive && !r.emigrated && r.workplaceServiceId === 'srv_autocarro' && r.id !== autocarro?.ownerId) {
-        r.money = Math.round((r.money + 38) * 100) / 100
-        recordCashFlow(state, 38)
-      }
+      // Motoristas recebem pelo salário diário normal — sem bónus sem pagador.
     }
   }
 
@@ -328,24 +362,14 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     if ((resident.statusIcon === 'working' || resident.statusIcon === 'fishing') && resident.workplaceServiceId) {
       const srv = byId.get(resident.workplaceServiceId)
       if (srv && srv.isOpen) {
+        // Acumula por hora trabalhada; paga-se diariamente no virar do dia.
+        srv.payrollDue ??= {}
         if (srv.ownerId === resident.id) {
           const draw = ['agua', 'luz', 'centro_saude', 'escola'].includes(srv.type) ? 2 : srv.cash > 8000 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5
-          if (srv.cash >= draw) {
-            srv.cash -= draw
-            srv.dailyExpenses += draw
-            recordUtilityExpense(state, srv, draw)
-            resident.money = Math.round((resident.money + draw) * 100) / 100
-            recordCashFlow(state, draw)
-          }
+          srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + draw) * 100) / 100
         } else if (srv.employeeIds.includes(resident.id)) {
-          const wage = Math.min(Math.round(srv.hourlyWage*wageMultiplier(resident)*100)/100, ['agua', 'luz', 'centro_saude', 'escola'].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY, Math.max(0, srv.cash))
-          if (wage > 0) {
-            srv.cash -= wage
-            srv.dailyExpenses += wage
-            recordUtilityExpense(state, srv, wage)
-            resident.money = Math.round((resident.money + wage) * 100) / 100
-            recordCashFlow(state, wage)
-          }
+          const wage = Math.min(Math.round(srv.hourlyWage*wageMultiplier(resident)*100)/100, ['agua', 'luz', 'centro_saude', 'escola'].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY)
+          if (wage > 0) srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + wage) * 100) / 100
         }
         resident.workStreak += 1
         practiceSkill(state,resident)

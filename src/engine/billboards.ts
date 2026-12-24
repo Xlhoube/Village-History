@@ -9,6 +9,7 @@ import type { BillboardCampaign, Service, WorldState } from '../types/simulation
 import { addDiaryEntry } from './diary'
 import { clamp } from './prng'
 import { eur } from '../format'
+import { ensureGovernment, recordLedger } from './government'
 
 export interface BillboardPanel { id:string; label:string; x:number; y:number }
 /** Posições em tiles (mapa 64×42), fora de edifícios e caminhos principais. */
@@ -72,7 +73,7 @@ function makeCampaign(state:WorldState,service:Service,panelId:string,special?:s
     slogan:sloganOverride ?? def.slogan,
     priceLabel:def.price(service), color:def.color,
     panelId, startTick:tick, endTick:tick+DURATION_TICKS,
-    cost: special?0:CAMPAIGN_COST, special,
+    cost:CAMPAIGN_COST, special,
   }
 }
 
@@ -117,25 +118,24 @@ export function ensureBillboards(state:WorldState,charge=true):number{
       spec=special.special; slogan=special.slogan
     }
     if(!service){
-      // Rodízio determinístico por dia entre quem ainda não anuncia:
-      // sem serviços novos para mostrar, o painel fica vazio em vez de
-      // repetir o mesmo anúncio. Quem tem pouca caixa anuncia grátis
-      // (a gráfica faz preço de amigo uma vez por ciclo).
+      // Rodízio determinístico por dia entre quem ainda não anuncia e
+      // consegue pagar a campanha inteira: sem pagador, sem painel.
       const day=Math.floor(tick/24)
       const ranked=pool.filter(s=>!advertised.has(s.id)).sort((a,b)=>
         (hash(`${day}|${a.id}`)%97)-(hash(`${day}|${b.id}`)%97))
-      service=ranked[0]
+      service=ranked.find(s=>s.id===grafica!.id || s.cash-120>=CAMPAIGN_COST)
     }
     if(!service) continue
     const campaign=makeCampaign(state,service,panel.id,spec,slogan)
     if(charge && grafica && service.id!==grafica.id && campaign.cost>0){
-      const paid=Math.min(campaign.cost,Math.max(0,service.cash-120))
-      if(paid>0){
-        service.cash-=paid; service.dailyExpenses+=paid
-        grafica.cash+=paid; grafica.dailyRevenue+=paid
-        state.todayCashCirculation=Math.round((state.todayCashCirculation+paid)*100)/100
-      }
-      campaign.cost=paid
+      const gov=ensureGovernment(state)
+      const payerCash=spec ? gov.budget : service.cash-120
+      if(payerCash<campaign.cost) continue
+      const paid=campaign.cost
+      if(spec){ gov.budget=Math.round((gov.budget-paid)*100)/100; recordLedger(state,'Painel publicitário da aldeia',-paid) }
+      else { service.cash-=paid; service.dailyExpenses+=paid }
+      grafica.cash+=paid; grafica.dailyRevenue+=paid
+      state.todayCashCirculation=Math.round((state.todayCashCirculation+paid)*100)/100
       if(grafica.stock.papel) grafica.stock.papel.quantity=clamp(grafica.stock.papel.quantity-3,0,grafica.stock.papel.maxQuantity)
     }
     state.billboards.push(campaign); created++

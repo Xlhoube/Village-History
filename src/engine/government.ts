@@ -4,7 +4,7 @@
 // festa) e quem observa decide como Junta: aprovar custa orçamento,
 // rejeitar é grátis mas tem consequências sociais. Limites anti-abuso:
 // uma proposta de cada vez, prazo para responder, orçamento finito com
-// dotação mensal, e nunca se força destino pessoal (casamentos, mortes).
+// dotação diária, e nunca se força destino pessoal (casamentos, mortes).
 import type { DecisionCard, GovernmentRequest, GovernmentRequestStatus, GovernmentState, Resident, Service, TaxReport, WorldState } from '../types/simulation'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
@@ -33,6 +33,15 @@ export const LEGISLATIVE_OBJECTIVE_BONUS = 300
 export function legislativeSubsidyMonthly(population: number): number {
   return LEGISLATIVE_SUBSIDY_MONTHLY_BASE + Math.max(0, population) * LEGISLATIVE_SUBSIDY_PER_RESIDENT
 }
+/** Pagamentos recorrentes são diários: os valores mensais de referência
+ *  são divididos por 30, sem inflacionar o total do mês. */
+export const FINANCE_DAYS_PER_MONTH = 30
+export const dailyAmount = (monthly: number) => Math.round((monthly / FINANCE_DAYS_PER_MONTH) * 100) / 100
+export function legislativeSubsidyDaily(population: number): number {
+  return dailyAmount(legislativeSubsidyMonthly(population))
+}
+export const financeDayKey = (state: WorldState) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`
+const financeMonthKey = (state: WorldState) => `${state.clock.year}-${state.clock.month}`
 const EXEMPT_SERVICE_TYPES = new Set(['escola', 'centro_saude', 'igreja', 'agua', 'luz'])
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -220,6 +229,14 @@ export function ensureGovernment(state: WorldState): GovernmentState {
     lastMonthKey: `${state.clock.year}-${state.clock.month}`,
   }
   gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`
+  // Migração mensal -> diária: se o mês corrente já foi pago pelo sistema
+  // antigo, o diário começa amanhã; não há cobrança dupla nem retroativa.
+  const todayKey = financeDayKey(state)
+  const monthKeyNow = financeMonthKey(state)
+  gov.lastGrantDayKey ??= gov.lastGrantMonthKey === monthKeyNow ? todayKey : ''
+  gov.lastTaxDayKey ??= gov.lastTaxMonthKey === monthKeyNow ? todayKey : ''
+  gov.lastPublicServicesDayKey ??= gov.lastPublicServicesMonthKey === monthKeyNow ? todayKey : ''
+  if (gov.legislativeSubsidy) gov.legislativeSubsidy.lastDayKey ??= gov.legislativeSubsidy.lastMonthKey === monthKeyNow ? todayKey : ''
   // Lista de pedidos: saves antigos reconstroem-na do histórico —
   // expirado sem resposta fica «a aguardar», nunca se perde.
   if (!gov.requests) {
@@ -268,22 +285,23 @@ export function recordFoundingLegislativeSubsidy(state: WorldState): void {
   recordLedger(state, label, LEGISLATIVE_SUBSIDY_FOUNDING_GRANT)
 }
 
-/** Dotação mensal da Junta + subsídio legislativo do Governo,
+/** Dotação diária da Junta + subsídio legislativo diário do Governo,
  *  com teto para não acumular sem fim. Devolve o total que entrou. */
 export function stepGovernmentBudget(state: WorldState): number {
   const gov = ensureGovernment(state)
-  const key = `${state.clock.year}-${state.clock.month}`
-  if (gov.lastGrantMonthKey === key) return 0
-  gov.lastGrantMonthKey = key
+  const key = financeDayKey(state)
+  if (gov.lastGrantDayKey === key) return 0
+  gov.lastGrantDayKey = key
+  gov.lastGrantMonthKey = financeMonthKey(state)
   const pop = state.residents.filter((r) => r.alive && !r.emigrated).length
-  const grant = gov.monthlyGrant + pop * 5
+  const grant = dailyAmount(gov.monthlyGrant + pop * 5)
   const before = gov.budget
-  gov.budget = Math.min(BUDGET_CAP, gov.budget + grant)
-  recordLedger(state, 'Dotação mensal', gov.budget - before)
-  // Subsídio legislativo mensal: base + por habitante, registado à parte.
-  gov.legislativeSubsidy!.lastMonthKey = key
+  gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + grant))
+  recordLedger(state, 'Dotação diária', gov.budget - before)
+  gov.legislativeSubsidy!.lastDayKey = key
+  gov.legislativeSubsidy!.lastMonthKey = financeMonthKey(state)
   payLegislativeSubsidy(
-    state, legislativeSubsidyMonthly(pop), 'Subsídio legislativo do Governo',
+    state, legislativeSubsidyDaily(pop), 'Subsídio legislativo diário do Governo',
   )
   return round2(gov.budget - before)
 }
@@ -292,7 +310,7 @@ export function stepGovernmentBudget(state: WorldState): number {
 export function recordLedger(state: WorldState, label: string, amount: number): void {
   if (!amount) return
   const gov = ensureGovernment(state)
-  gov.ledger = [{ tick: state.clock.totalTicks, label, amount: round2(amount) }, ...(gov.ledger ?? [])].slice(0, 40)
+  gov.ledger = [{ tick: state.clock.totalTicks, label, amount: round2(amount) }, ...(gov.ledger ?? [])].slice(0, 240)
 }
 
 function trimRequests(gov: GovernmentState): void {
@@ -389,14 +407,14 @@ function taxLines(state: WorldState, rateOverride?: number): { residents: TaxLin
   for (const r of state.residents) {
     if (!r.alive || r.emigrated) continue
     if (isResidentTaxExempt(r)) { exempt += 1; continue }
-    const amount = round2(Math.min(TAX_RESIDENT_CAP, (r.money - TAX_RESIDENT_ALLOWANCE) * rate, Math.max(0, r.money - TAX_RESIDENT_FLOOR)))
+    const amount = round2(Math.min(TAX_RESIDENT_CAP / FINANCE_DAYS_PER_MONTH, ((r.money - TAX_RESIDENT_ALLOWANCE) * rate) / FINANCE_DAYS_PER_MONTH, Math.max(0, r.money - TAX_RESIDENT_FLOOR)))
     if (amount > 0) residents.push({ amount, apply: (f) => { const paid = round2(amount * f); r.money = round2(r.money - paid); return paid } })
     else exempt += 1
   }
   const services: TaxLine[] = []
   for (const sv of state.services) {
     if (sv.permanentlyClosed || EXEMPT_SERVICE_TYPES.has(sv.type) || sv.cash <= TAX_SERVICE_ALLOWANCE) continue
-    const amount = round2(Math.min(TAX_SERVICE_CAP, (sv.cash - TAX_SERVICE_ALLOWANCE) * rate, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)))
+    const amount = round2(Math.min(TAX_SERVICE_CAP / FINANCE_DAYS_PER_MONTH, ((sv.cash - TAX_SERVICE_ALLOWANCE) * rate) / FINANCE_DAYS_PER_MONTH, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)))
     if (amount > 0) services.push({ amount, apply: (f) => { const paid = round2(amount * f); sv.cash = round2(sv.cash - paid); sv.dailyExpenses = round2(sv.dailyExpenses + paid); return paid } })
   }
   return { residents, services, exempt }
@@ -444,8 +462,10 @@ export function setTaxRate(state: WorldState, rate: number): { ok: boolean; mess
 /** Cobrança mensal do imposto local. Devolve o relatório, ou null se já cobrado este mês. */
 export function collectLocalTaxes(state: WorldState): TaxReport | null {
   const gov = ensureGovernment(state)
-  const key = `${state.clock.year}-${state.clock.month}`
-  if (gov.lastTaxMonthKey === key) return null
+  const key = financeMonthKey(state)
+  const dayKey = financeDayKey(state)
+  if (gov.lastTaxDayKey === dayKey) return null
+  gov.lastTaxDayKey = dayKey
   gov.lastTaxMonthKey = key
   const rate = gov.taxRate ?? TAX_RATE_DEFAULT
   const { residents, services, exempt } = taxLines(state)
@@ -460,154 +480,139 @@ export function collectLocalTaxes(state: WorldState): TaxReport | null {
   gov.totalTaxCollected = round2((gov.totalTaxCollected ?? 0) + total)
   // Satisfação converge para o alvo da taxa; aprovar pedidos também ajuda.
   const target = taxSatisfactionTarget(rate)
-  gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * 0.65 + target * 0.35)))
-  const moodDelta = rate <= 0.08 ? 1 : rate <= 0.1 ? 0 : rate <= 0.12 ? -2 : -4
+  gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * 0.98 + target * 0.02)))
+  const moodDelta = state.clock.day === 1 ? (rate <= 0.08 ? 1 : rate <= 0.1 ? 0 : rate <= 0.12 ? -2 : -4) : 0
   if (moodDelta !== 0) {
     for (const r of state.residents) if (r.alive && !r.emigrated && !isResidentTaxExempt(r)) shiftMood(r, moodDelta)
   }
   const report: TaxReport = {
-    monthKey: key, rate, residentTax, serviceTax, total,
+    monthKey: key, dayKey, rate, residentTax, serviceTax, total,
     taxpayers: factor > 0 ? residents.length : 0, servicesTaxed: factor > 0 ? services.length : 0, exempt,
     budgetAfter: gov.budget, satisfaction: gov.taxSatisfaction,
   }
   recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total)
   gov.lastTaxReport = report
-  gov.taxHistory = [report, ...(gov.taxHistory ?? [])].slice(0, 12)
+  gov.taxHistory = [report, ...(gov.taxHistory ?? [])].slice(0, 90)
   return report
 }
 
-/** Água e luz são cobradas a cada casa e geridas por quem administra
- *  cada rede (o dinheiro entra na caixa do serviço, não na Junta).
- *  Saúde e educação são grátis para os habitantes: a Junta paga-as
- *  com o dinheiro dos impostos, registado como saída no livro. */
+/** Água e luz são cobradas diariamente a cada casa/edifício e geridas
+ *  por quem administra cada rede. Saúde e educação são grátis para os
+ *  habitantes: a Junta paga-as diariamente com impostos. Os valores
+ *  mensais abaixo são a referência; o pagamento é mensal/30 por dia. */
 export const UTILITY_MONTHLY_TARIFF: Record<string, number> = { agua: 20, luz: 28 }
-/** Edifícios de serviços também consomem água e luz: pagam tarifa de
- *  edifício (1,5× a de casa) da caixa do próprio serviço. */
 export const UTILITY_BUILDING_TARIFF: Record<string, number> = { agua: 30, luz: 42 }
 export const PUBLIC_MONTHLY_FUNDING: Record<string, number> = { srv_saude: 260, srv_escola: 220 }
-/** As redes de água e luz nasceram com subsídio da Junta (não empréstimo):
- *  em troca, esta percentagem do lucro mensal de cada rede reverte para
- *  a Junta. Lucro = faturas cobradas − despesas de exploração do ciclo
- *  (custos fixos, salários e levantamento de quem gere). Sem lucro, sem
- *  transferência — a Junta não cobra sobre prejuízo nem sobre faturação. */
+export const UTILITY_DAILY_TARIFF: Record<string, number> = { agua: dailyAmount(20), luz: dailyAmount(28) }
+export const UTILITY_BUILDING_DAILY_TARIFF: Record<string, number> = { agua: dailyAmount(30), luz: dailyAmount(42) }
+export const PUBLIC_DAILY_FUNDING: Record<string, number> = { srv_saude: dailyAmount(260), srv_escola: dailyAmount(220) }
+/** 25% do lucro diário de cada rede reverte para a Junta (nasceu com
+ *  subsídio). Sem lucro, sem transferência; o que o teto/caixa impedir
+ *  fica em dívida para o dia seguinte, não desaparece. */
 export const UTILITY_PROFIT_SHARE_RATE = 0.25
 export interface PublicServicesReport {
-  monthKey: string
+  monthKey: string; dayKey: string
   waterBilled: number; powerBilled: number; households: number
   buildings: number; waterFromBuildings: number; powerFromBuildings: number
   healthFunded: number; educationFunded: number
   waterProfit: number; powerProfit: number
   waterProfitShare: number; powerProfitShare: number
+  arrears: number
 }
 
-/** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
- *  para o apuramento do lucro no fecho do mês. */
 export function recordUtilityExpense(state: WorldState, service: Service, amount: number): void {
   const isUtility = service.type === 'agua' || service.type === 'luz'
   const isPublic = service.id in PUBLIC_MONTHLY_FUNDING
   if ((!isUtility && !isPublic) || amount <= 0) return
-  const gov = ensureGovernment(state)
-  const key = gov.lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`
-  service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
-  // Saúde/educação não têm fecho de ciclo: mês novo, conta corrente nova.
-  if (isPublic && service.utilityAccounts.monthKey !== key) {
-    service.utilityAccounts = { monthKey: key, revenue: 0, expenses: 0 }
+  const dayKey = financeDayKey(state)
+  const monthKey = financeMonthKey(state)
+  service.utilityAccounts ??= { monthKey, dayKey, revenue: 0, expenses: 0 }
+  if (isPublic && service.utilityAccounts.dayKey !== dayKey) {
+    service.utilityAccounts = { monthKey, dayKey, revenue: 0, expenses: 0 }
   }
   service.utilityAccounts.expenses = round2(service.utilityAccounts.expenses + amount)
 }
 
-/** Conta corrente do mês de um serviço essencial (água/luz/saúde/educação):
- *  entradas, despesas e resultado — é o que os cartões mostram. */
-export function serviceMonthlyAccount(service: Service): { revenue: number; expenses: number; result: number } {
+export function serviceDailyAccount(service: Service): { revenue: number; expenses: number; result: number } {
   const revenue = service.utilityAccounts?.revenue ?? 0
   const expenses = service.utilityAccounts?.expenses ?? 0
   return { revenue, expenses, result: round2(revenue - expenses) }
 }
+/** Compatibilidade de leitura; a conta corrente passou a ser diária. */
+export const serviceMonthlyAccount = serviceDailyAccount
 
-/** Fecha o ciclo mensal anterior de uma rede: apura o lucro e transfere
- *  a percentagem da Junta da caixa do serviço para o orçamento, com
- *  registo no livro de caixa. Devolve lucro e parte transferida. */
-function settleUtilityProfitShare(state: WorldState, service: Service, currentKey: string): { profit: number; share: number } {
+function settleUtilityProfitShare(state: WorldState, service: Service, currentDayKey: string): { profit: number; share: number } {
   const accounts = service.utilityAccounts
-  if (!accounts || accounts.monthKey === currentKey) return { profit: 0, share: 0 }
+  if (!accounts || accounts.dayKey === currentDayKey) return { profit: 0, share: 0 }
   const profit = round2(accounts.revenue - accounts.expenses)
-  let share = 0
-  if (profit > 0) {
-    const gov = ensureGovernment(state)
-    const due = round2(profit * UTILITY_PROFIT_SHARE_RATE)
-    share = round2(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)))
-    if (share > 0) {
-      service.cash = round2(service.cash - share)
-      gov.budget = round2(gov.budget + share)
-      recordLedger(state, service.type === 'agua'
-        ? `Parte da Junta no lucro da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`
-        : `Parte da Junta no lucro da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share)
-    }
+  const gov = ensureGovernment(state)
+  const due = round2((service.utilityShareDue ?? 0) + Math.max(0, profit) * UTILITY_PROFIT_SHARE_RATE)
+  const share = round2(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)))
+  service.utilityShareDue = round2(due - share)
+  if (share > 0) {
+    service.cash = round2(service.cash - share)
+    gov.budget = round2(gov.budget + share)
+    recordLedger(state, service.type === 'agua'
+      ? `Parte da Junta no lucro diário da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`
+      : `Parte da Junta no lucro diário da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share)
   }
   service.utilityAccounts = {
-    monthKey: currentKey, revenue: 0, expenses: 0,
-    lastMonthKey: accounts.monthKey, lastProfit: profit, lastShare: share,
+    monthKey: financeMonthKey(state), dayKey: currentDayKey, revenue: 0, expenses: 0,
+    lastMonthKey: accounts.monthKey, lastDayKey: accounts.dayKey, lastProfit: profit, lastShare: share,
   }
   return { profit, share }
 }
 
-/** Clientes ligados a uma rede: casas habitadas + edifícios de serviços
- *  que consomem. É isto que a ficha mostra — ninguém «vai» à rede, por
- *  isso clientes de balcão seriam sempre zero. */
-export function utilityConnections(state: WorldState, service: Service): { households: number; buildings: number; expectedMonthly: number } {
+export function utilityConnections(state: WorldState, service: Service): { households: number; buildings: number; expectedMonthly: number; expectedDaily: number; arrears: number } {
   const homes = new Set<string>()
   for (const r of state.residents) {
     if (r.alive && !r.emigrated && r.age >= 18 && r.homeId) homes.add(r.homeId)
   }
   const buildings = state.services.filter((x) => x.id !== service.id && !x.permanentlyClosed).length
-  const expectedMonthly = homes.size * (UTILITY_MONTHLY_TARIFF[service.type] ?? 0)
-    + buildings * (UTILITY_BUILDING_TARIFF[service.type] ?? 0)
-  return { households: homes.size, buildings, expectedMonthly }
+  const expectedDaily = round2(homes.size * (UTILITY_DAILY_TARIFF[service.type] ?? 0)
+    + buildings * (UTILITY_BUILDING_DAILY_TARIFF[service.type] ?? 0))
+  const arrears = round2(Object.values(service.utilityArrears ?? {}).reduce((a, b) => a + b, 0))
+  return { households: homes.size, buildings, expectedMonthly: round2(expectedDaily * FINANCE_DAYS_PER_MONTH), expectedDaily, arrears }
 }
 
 export function stepPublicServicesEconomy(state: WorldState): PublicServicesReport | null {
   const gov = ensureGovernment(state)
-  const key = `${state.clock.year}-${state.clock.month}`
-  const govKeyBefore = gov.lastPublicServicesMonthKey
-  gov.lastPublicServicesMonthKey = key
-  const report: PublicServicesReport = { monthKey: key, waterBilled: 0, powerBilled: 0, households: 0, buildings: 0, waterFromBuildings: 0, powerFromBuildings: 0, healthFunded: 0, educationFunded: 0, waterProfit: 0, powerProfit: 0, waterProfitShare: 0, powerProfitShare: 0 }
+  const monthKey = financeMonthKey(state)
+  const dayKey = financeDayKey(state)
+  gov.lastPublicServicesDayKey = dayKey
+  gov.lastPublicServicesMonthKey = monthKey
+  const report: PublicServicesReport = { monthKey, dayKey, waterBilled: 0, powerBilled: 0, households: 0, buildings: 0, waterFromBuildings: 0, powerFromBuildings: 0, healthFunded: 0, educationFunded: 0, waterProfit: 0, powerProfit: 0, waterProfitShare: 0, powerProfitShare: 0, arrears: 0 }
   let didSomething = false
 
-  // Saúde e educação grátis: financiamento mensal da Junta (impostos).
-  // Por serviço, não pelo mês da Junta: um posto que abre a meio do mês
-  // recebe logo, em vez de esperar pela viragem do mês.
   for (const service of state.services) {
-    const funding = PUBLIC_MONTHLY_FUNDING[service.id]
+    const funding = PUBLIC_DAILY_FUNDING[service.id]
     if (!funding || service.permanentlyClosed) continue
-    if (service.publicFundedMonthKey === key) continue
-    const label = service.id === 'srv_saude' ? 'Saúde gratuita (impostos)' : 'Educação gratuita (impostos)'
-    // Save antigo já financiado este mês pelo código anterior: não duplicar.
-    if (!service.publicFundedMonthKey && govKeyBefore === key
-      && (gov.ledger ?? []).some((l) => l.label === label)) {
-      service.publicFundedMonthKey = key
+    if (!service.publicFundedDayKey && service.publicFundedMonthKey === monthKey) {
+      service.publicFundedDayKey = dayKey // já pago este mês pelo sistema antigo
       continue
     }
-    service.publicFundedMonthKey = key
+    if (service.publicFundedDayKey === dayKey) continue
+    service.publicFundedDayKey = dayKey
+    service.publicFundedMonthKey = monthKey
     service.serviceFee = 0
-    const paid = round2(Math.min(funding, Math.max(0, gov.budget)))
-    if (paid <= 0) continue
+    const due = round2((service.publicFundingDue ?? 0) + funding)
+    const paid = round2(Math.min(due, Math.max(0, gov.budget)))
+    service.publicFundingDue = round2(due - paid)
     didSomething = true
-    gov.budget = round2(gov.budget - paid)
-    service.cash = round2(service.cash + paid)
-    recordLedger(state, label, -paid)
-    // Entrada na conta corrente do serviço (despesas vão-se registando).
-    if (!service.utilityAccounts || service.utilityAccounts.monthKey !== key) {
-      service.utilityAccounts = { monthKey: key, revenue: 0, expenses: 0 }
+    if (paid > 0) {
+      const label = service.id === 'srv_saude' ? 'Saúde gratuita diária (impostos)' : 'Educação gratuita diária (impostos)'
+      gov.budget = round2(gov.budget - paid)
+      service.cash = round2(service.cash + paid)
+      recordLedger(state, label, -paid)
+      if (!service.utilityAccounts || service.utilityAccounts.dayKey !== dayKey) {
+        service.utilityAccounts = { monthKey, dayKey, revenue: 0, expenses: 0 }
+      }
+      service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + paid)
     }
-    service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + paid)
     if (service.id === 'srv_saude') report.healthFunded = paid
     else report.educationFunded = paid
   }
 
-  // Uma fatura por casa: paga o adulto com mais dinheiro dessa casa,
-  // sem nunca descer abaixo de 40 €. Quem gere a rede recebe na caixa.
-  // Os edifícios de serviços também consomem e pagam tarifa de edifício
-  // da caixa do próprio serviço (reserva mínima de 50 €).
   const payerByHome = new Map<string, Resident>()
   for (const r of state.residents) {
     if (!r.alive || r.emigrated || r.age < 18 || !r.homeId) continue
@@ -617,66 +622,62 @@ export function stepPublicServicesEconomy(state: WorldState): PublicServicesRepo
   report.households = payerByHome.size
   report.buildings = state.services.filter((x) => !x.permanentlyClosed).length
 
-  // Redes a faturar este mês. Fecha-se primeiro o ciclo anterior das
-  // duas (lucro e parte da Junta) e só depois se fatura: a fatura
-  // cruzada (água paga luz, luz paga água) é despesa do mês novo e
-  // não pode cair no ciclo que está a fechar.
   const dueUtilities = state.services.filter((service) => {
-    if (!UTILITY_MONTHLY_TARIFF[service.type] || service.permanentlyClosed) return false
-    if (service.utilityBilledMonthKey === key) return false
-    // Save antigo já faturado este mês (receita registada): não duplicar.
-    // Sem receita registada, fatura já — é o caso da rede que abriu a
-    // meio do mês e ainda não tinha visto um euro entrar.
-    if (!service.utilityBilledMonthKey
-      && service.utilityAccounts?.monthKey === key
-      && service.utilityAccounts.revenue > 0) {
-      service.utilityBilledMonthKey = key
+    if (!UTILITY_DAILY_TARIFF[service.type] || service.permanentlyClosed) return false
+    if (!service.utilityBilledDayKey && service.utilityBilledMonthKey === monthKey) {
+      service.utilityBilledDayKey = dayKey
       return false
     }
-    return true
+    return service.utilityBilledDayKey !== dayKey
   })
   for (const service of dueUtilities) {
-    const settled = settleUtilityProfitShare(state, service, key)
+    const settled = settleUtilityProfitShare(state, service, dayKey)
     if (service.type === 'agua') { report.waterProfit = settled.profit; report.waterProfitShare = settled.share }
     else { report.powerProfit = settled.profit; report.powerProfitShare = settled.share }
   }
 
   for (const service of dueUtilities) {
-    const tariff = UTILITY_MONTHLY_TARIFF[service.type]
-    service.utilityBilledMonthKey = key
-    didSomething = true
-
+    const tariff = UTILITY_DAILY_TARIFF[service.type]
+    service.utilityBilledDayKey = dayKey
+    service.utilityBilledMonthKey = monthKey
     service.serviceFee = tariff
+    didSomething = true
+    service.utilityArrears ??= {}
     let billed = 0
     let fromBuildings = 0
     let connectionsPaid = 0
-    for (const payer of payerByHome.values()) {
-      const paid = round2(Math.min(tariff, Math.max(0, payer.money - 40)))
-      if (paid <= 0) continue
+    for (const [homeId, payer] of payerByHome) {
+      const due = round2((service.utilityArrears[homeId] ?? 0) + tariff)
+      const paid = round2(Math.min(due, Math.max(0, payer.money - 40)))
       payer.money = round2(payer.money - paid)
+      service.utilityArrears[homeId] = round2(due - paid)
       billed = round2(billed + paid)
-      connectionsPaid += 1
+      if (paid > 0) connectionsPaid += 1
     }
-    const buildingTariff = UTILITY_BUILDING_TARIFF[service.type] ?? tariff
+    const buildingTariff = UTILITY_BUILDING_DAILY_TARIFF[service.type] ?? tariff
     for (const building of state.services) {
       if (building.id === service.id || building.permanentlyClosed) continue
-      const paid = round2(Math.min(buildingTariff, Math.max(0, building.cash - 50)))
-      if (paid <= 0) continue
-      building.cash = round2(building.cash - paid)
-      building.dailyExpenses = round2(building.dailyExpenses + paid)
-      recordUtilityExpense(state, building, paid)
-      billed = round2(billed + paid)
-      fromBuildings = round2(fromBuildings + paid)
-      connectionsPaid += 1
+      const due = round2((service.utilityArrears[building.id] ?? 0) + buildingTariff)
+      const paid = round2(Math.min(due, Math.max(0, building.cash - 50)))
+      service.utilityArrears[building.id] = round2(due - paid)
+      if (paid > 0) {
+        building.cash = round2(building.cash - paid)
+        building.dailyExpenses = round2(building.dailyExpenses + paid)
+        recordUtilityExpense(state, building, paid)
+        billed = round2(billed + paid)
+        fromBuildings = round2(fromBuildings + paid)
+        connectionsPaid += 1
+      }
     }
     service.cash = round2(service.cash + billed)
     service.dailyRevenue = round2(service.dailyRevenue + billed)
     service.totalCustomers += connectionsPaid
-    service.utilityAccounts ??= { monthKey: key, revenue: 0, expenses: 0 }
-    if (service.utilityAccounts.monthKey !== key) {
-      service.utilityAccounts = { ...service.utilityAccounts, monthKey: key, revenue: 0, expenses: 0 }
+    service.utilityAccounts ??= { monthKey, dayKey, revenue: 0, expenses: 0 }
+    if (service.utilityAccounts.dayKey !== dayKey) {
+      service.utilityAccounts = { ...service.utilityAccounts, monthKey, dayKey, revenue: 0, expenses: 0 }
     }
     service.utilityAccounts.revenue = round2(service.utilityAccounts.revenue + billed)
+    report.arrears = round2(report.arrears + Object.values(service.utilityArrears).reduce((a, b) => a + b, 0))
     if (service.type === 'agua') { report.waterBilled = billed; report.waterFromBuildings = fromBuildings }
     else { report.powerBilled = billed; report.powerFromBuildings = fromBuildings }
   }

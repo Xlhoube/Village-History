@@ -20,7 +20,7 @@ describe('Imposto local da Junta', () => {
     expect(collectLocalTaxes(m)).toBeNull()
   })
 
-  it('cobrança mensal: isentos não pagam, tetos e pisos respeitados, orçamento recebe', () => {
+  it('cobrança diária: isentos não pagam, tetos e pisos respeitados, orçamento recebe', () => {
     const w = createInitialWorld({}, 32, new Date('2026-12-22T08:00:00'))
     const gov = ensureGovernment(w)
     const child = w.residents.find((r) => r.age < 18)
@@ -42,7 +42,7 @@ describe('Imposto local da Junta', () => {
     expect(gov.budget).toBeCloseTo(Math.min(5000, budgetBefore + report.total), 1)
     expect(poor.money).toBe(200)
     if (child) expect(child.money).toBe(5000)
-    expect(10000 - rich.money).toBeLessThanOrEqual(70)
+    expect(10000 - rich.money).toBeLessThanOrEqual(2.34)
     for (const r of w.residents) if (r.alive) expect(r.money).toBeGreaterThanOrEqual(0)
     // Segunda cobrança no mesmo mês: nada.
     expect(collectLocalTaxes(w)).toBeNull()
@@ -56,7 +56,7 @@ describe('Imposto local da Junta', () => {
     const report = collectLocalTaxes(w)!
     for (const s of w.services) {
       if (['escola', 'centro_saude', 'igreja'].includes(s.type)) expect(s.cash).toBe(10000)
-      else expect(10000 - s.cash).toBeLessThanOrEqual(90)
+      else expect(10000 - s.cash).toBeLessThanOrEqual(3)
     }
     expect(report.serviceTax).toBeGreaterThan(0)
   })
@@ -92,7 +92,7 @@ describe('Imposto local da Junta', () => {
     stepTicks(w, 24 * 95)
     const gov = ensureGovernment(w)
     expect(gov.totalTaxCollected!).toBeGreaterThan(0)
-    expect(w.diary.some((d) => d.title.includes('Imposto local cobrado'))).toBe(true)
+    expect(w.diary.some((d) => d.title.includes('Imposto local diário cobrado'))).toBe(true)
     const paper = generateWeeklyNewspaper(w)
     expect(paper.economyNote).toContain('Imposto local')
     const living = w.residents.filter((r) => r.alive && !r.emigrated)

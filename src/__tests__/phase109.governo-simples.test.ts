@@ -8,13 +8,13 @@ describe('Governo Local simples: entradas e saídas', () => {
   it('dotação e imposto entram no livro de caixa', () => {
     const w = createInitialWorld({}, 31, new Date('2026-12-22T08:00:00'))
     const gov = ensureGovernment(w)
-    gov.lastGrantMonthKey = '2000-1'
-    gov.lastTaxMonthKey = '2000-1'
+    gov.lastGrantDayKey = ''
+    gov.lastTaxDayKey = ''
     gov.budget = 1000
     expect(stepGovernmentBudget(w)).toBeGreaterThan(0)
     collectLocalTaxes(w)
     const labels = (gov.ledger ?? []).map((l) => l.label)
-    expect(labels.some((l) => l.includes('Dotação mensal'))).toBe(true)
+    expect(labels.some((l) => l.includes('Dotação diária'))).toBe(true)
     expect((gov.ledger ?? []).every((l) => l.amount !== 0)).toBe(true)
     expect((gov.ledger ?? []).filter((l) => l.amount > 0).length).toBeGreaterThanOrEqual(1)
   })

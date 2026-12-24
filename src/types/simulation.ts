@@ -209,13 +209,25 @@ export interface Service {
    *  de exploração do ciclo, para apurar o lucro e a parte da Junta. */
   /** Mês da última fatura emitida pela rede (água/luz); ausente = nunca faturou */
   utilityBilledMonthKey?: string
+  utilityBilledDayKey?: string
   /** Mês do último financiamento da Junta (saúde/educação) */
   publicFundedMonthKey?: string
+  publicFundedDayKey?: string
+  /** Financiamento diário em atraso quando a Junta não tinha saldo. */
+  publicFundingDue?: number
+  /** Faturas de água/luz por cobrar, por casa/edifício — parcial não é perdão. */
+  utilityArrears?: Record<string, number>
+  /** Parte da Junta no lucro da rede ainda por transferir (teto/caixa). */
+  utilityShareDue?: number
+  /** Salários/levantamento acumulados por pagar no fim do dia. */
+  payrollDue?: Record<string, number>
   utilityAccounts?: {
     monthKey: string
+    dayKey?: string
     revenue: number
     expenses: number
     lastMonthKey?: string
+    lastDayKey?: string
     lastProfit?: number
     lastShare?: number
   }
@@ -596,13 +608,13 @@ export interface DecisionCard { id:string; tick:number; expiresTick:number; titl
   /** Evento inicial A/B: aprovar = opção A, recusar = opção B (ambas válidas). */
   earlyEventId?:string; rejectBudgetCost?:number }
 /** Governo Local: orçamento da Junta e registo de deliberações. */
-export interface TaxReport { monthKey:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
+export interface TaxReport { monthKey:string; dayKey?:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
 export type GovernmentRequestStatus = 'por_aprovar'|'aprovado'|'aguardar'|'recusado'
 /** Registo permanente de um pedido à Junta — nunca se perde:
  *  sem resposta ou sem orçamento fica «a aguardar», não desaparece. */
 export interface GovernmentRequest { id:string; title:string; requesterName?:string; requesterId?:string; kind?:ProposalKind; businessId?:string; targetId?:string; cost:number; status:GovernmentRequestStatus; tick:number; updatedTick:number; note?:string; /** Cartão completo, para responder na lista mesmo depois de expirar. */ card?:DecisionCard; /** Tick em que o jogador tocou «Aguardar»: o aviso sai do ecrã
    *  principal e não é reapresentado, mas o pedido fica na lista. */ noticeSnoozedTick?:number }
-export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[];
+export interface GovernmentState { budget:number; monthlyGrant:number; lastGrantMonthKey:string; totalApproved:number; totalRejected:number; totalExpired:number; history:{tick:number;title:string;outcome:'aprovada'|'rejeitada'|'expirada';cost:number}[]; taxRate?:number; lastTaxMonthKey?:string; lastGrantDayKey?:string; lastTaxDayKey?:string; totalTaxCollected?:number; taxSatisfaction?:number; lastTaxReport?:TaxReport|null; taxHistory?:TaxReport[];
   /** Presidente interino (adulto mais velho) — separado do eleito (WorldState.juntaPresidentId). */
   interimPresidentId?: string|null;
   /** Ano da última eleição ganha; null/ausente = ainda nunca houve eleição. */
@@ -614,7 +626,7 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   /** Livro de caixa da Junta: entradas (+) e saídas (−), mais recente primeiro. */
   ledger?: { tick:number; label:string; amount:number }[];
   /** Mês da última cobrança de água/luz e financiamento de saúde/educação. */
-  lastPublicServicesMonthKey?: string;
+  lastPublicServicesMonthKey?: string; lastPublicServicesDayKey?: string;
   /** Lista de pedidos com estado (por aprovar/aprovado/aguardar/recusado). */
   requests?: GovernmentRequest[];
   /** Empréstimos da Junta a negócios (reembolso mensal; essenciais são a fundo perdido). */
@@ -622,10 +634,10 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
   /** Subsídio do Governo (legislativo) para a Junta: instalação na
    *  fundação + transferência mensal + prémio do objetivo inicial.
    *  Cada entrada fica também no livro de caixa. */
-  legislativeSubsidy?: { foundingGrant:number; totalReceived:number; lastMonthKey?:string; objectiveBonus?:number };
+  legislativeSubsidy?: { foundingGrant:number; totalReceived:number; lastMonthKey?:string; lastDayKey?:string; objectiveBonus?:number };
 }
 /** Empréstimo da Junta a um negócio: sem juros, prestação mensal da caixa. */
-export interface JuntaLoan { id:string; serviceId:string; serviceName:string; borrowerName:string; principal:number; outstanding:number; monthlyPayment:number; startTick:number; lastPaymentMonthKey:string; missedPayments:number; status:'ativo'|'liquidado'|'incumprimento' }
+export interface JuntaLoan { id:string; serviceId:string; serviceName:string; borrowerName:string; principal:number; outstanding:number; monthlyPayment:number; dailyPayment?:number; startTick:number; lastPaymentMonthKey:string; lastPaymentDayKey?:string; missedPayments:number; status:'ativo'|'liquidado'|'incumprimento' }
 export interface Achievement { id:string; title:string; description:string; tick:number }
 /** Campanha publicitária num painel (billboard) produzido pela Oficina Gráfica */
 export interface BillboardCampaign {

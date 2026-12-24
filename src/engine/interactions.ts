@@ -101,7 +101,7 @@ function plausibleArrivalTransport(
   return (announced as RealTransport) ?? 'carrinha'
 }
 
-export interface Producer { serviceName: string; workerNames: string[] }
+export interface Producer { serviceId: string; serviceName: string; workerNames: string[] }
 
 /**
  * Quem produz mesmo um bem: o serviço primário do bioma (pesca na
@@ -123,7 +123,7 @@ export function producerOf(state: WorldState, good: string): Producer | null {
       .map((id2) => state.residents.find((r) => r.id === id2))
       .filter((r) => r && r.alive && !r.emigrated)
       .map((r) => r!.name)
-    if (workerNames.length > 0) return { serviceName: svc.name, workerNames }
+    if (workerNames.length > 0) return { serviceId: svc.id, serviceName: svc.name, workerNames }
   }
   return null
 }
@@ -401,10 +401,12 @@ export function applyOutgoingSent(
     // quando a confirmação voltar — aqui regista-se a expedição).
     const isLocal = exchangeId.startsWith('local_')
     if (isLocal && draft.price) {
-      const gov = ensureGovernment(state)
-      const beforeTrade = gov.budget
-      gov.budget = Math.min(5000, gov.budget + draft.price)
-      recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade)
+      // Quem vende recebe: o produtor, não a Junta.
+      const producerService = state.services.find((sv) => sv.id === producer.serviceId)
+      if (producerService) {
+        producerService.cash = Math.round((producerService.cash + draft.price) * 100) / 100
+        producerService.dailyRevenue = Math.round((producerService.dailyRevenue + draft.price) * 100) / 100
+      }
       iv.totalTradeRevenue += draft.price
     }
     const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good}, ${originText(draft.good, producer)}, ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`

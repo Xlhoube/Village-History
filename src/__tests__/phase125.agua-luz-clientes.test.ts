@@ -4,7 +4,7 @@ import { createInitialWorld } from '../engine/simulation'
 import { openNextBusiness } from '../engine/evolution'
 import {
   ensureGovernment, stepPublicServicesEconomy, utilityConnections,
-  UTILITY_MONTHLY_TARIFF, UTILITY_BUILDING_TARIFF,
+  UTILITY_DAILY_TARIFF, UTILITY_BUILDING_DAILY_TARIFF,
 } from '../engine/government'
 
 const setup = { villageName: 'Pinhal Novo', biome: 'floresta' as const, demonym: 'pinhalenses' }
@@ -25,8 +25,8 @@ describe('água/luz têm clientes: casas e edifícios pagam, sem esperar pelo m�
     expect(report.waterBilled).toBeGreaterThan(0)
     expect(report.powerBilled).toBeGreaterThan(0)
     expect(agua.utilityAccounts?.revenue).toBe(report.waterBilled)
-    expect(agua.cash).toBeGreaterThan(aguaCash - UTILITY_BUILDING_TARIFF.luz)
-    // Segunda vez no mesmo mês: não fatura outra vez.
+    expect(agua.cash).toBeGreaterThan(aguaCash - UTILITY_BUILDING_DAILY_TARIFF.luz)
+    // Segunda vez no mesmo dia: não fatura outra vez.
     expect(stepPublicServicesEconomy(s)).toBeNull()
   })
 
@@ -39,9 +39,9 @@ describe('água/luz têm clientes: casas e edifícios pagam, sem esperar pelo m�
     const cafe = s.services.find((x) => x.id === 'srv_cafe')!
     const cafeCash = cafe.cash
     const report = stepPublicServicesEconomy(s)!
-    expect(report.waterFromBuildings).toBe(UTILITY_BUILDING_TARIFF.agua)
-    expect(report.waterBilled).toBe(report.households * UTILITY_MONTHLY_TARIFF.agua + UTILITY_BUILDING_TARIFF.agua)
-    expect(cafe.cash).toBe(cafeCash - UTILITY_BUILDING_TARIFF.agua)
+    expect(report.waterFromBuildings).toBe(UTILITY_BUILDING_DAILY_TARIFF.agua)
+    expect(report.waterBilled).toBe(report.households * UTILITY_DAILY_TARIFF.agua + UTILITY_BUILDING_DAILY_TARIFF.agua)
+    expect(cafe.cash).toBe(cafeCash - UTILITY_BUILDING_DAILY_TARIFF.agua)
   })
 
   it('save antigo já faturado este mês não é faturado outra vez', () => {
@@ -50,6 +50,7 @@ describe('água/luz têm clientes: casas e edifícios pagam, sem esperar pelo m�
     for (const r of s.residents) r.money = 1000
     ensureGovernment(s)
     const agua = s.services.find((x) => x.id === 'srv_agua')!
+    agua.utilityBilledMonthKey = `${s.clock.year}-${s.clock.month}`
     agua.utilityAccounts = { monthKey: `${s.clock.year}-${s.clock.month}`, revenue: 40, expenses: 0 }
     const cash = agua.cash
     expect(stepPublicServicesEconomy(s)).toBeNull()
@@ -64,10 +65,10 @@ describe('água/luz têm clientes: casas e edifícios pagam, sem esperar pelo m�
     const c = utilityConnections(s, agua)
     expect(c.households).toBe(2)
     expect(c.buildings).toBe(1)
-    expect(c.expectedMonthly).toBe(2 * UTILITY_MONTHLY_TARIFF.agua + UTILITY_BUILDING_TARIFF.agua)
+    expect(c.expectedDaily).toBeCloseTo(2 * UTILITY_DAILY_TARIFF.agua + UTILITY_BUILDING_DAILY_TARIFF.agua, 2)
     const inspector = readFileSync('src/components/ServiceInspector.tsx', 'utf8')
     expect(inspector).toContain('Clientes ligados')
-    expect(inspector).toContain('Faturas este mês')
+    expect(inspector).toContain('Faturas hoje')
     const panel = readFileSync('src/components/ServicesPanel.tsx', 'utf8')
     expect(panel).toContain('Clientes ligados')
     const gov = readFileSync('src/components/GovernmentModal.tsx', 'utf8')

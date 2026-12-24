@@ -6,7 +6,7 @@ import {
   EARLY_CHOICES, earlyObjectiveView, ensureEarlyGame, nextEarlyChoiceCard,
 } from '../engine/earlyGame'
 import {
-  ensureGovernment, legislativeSubsidyMonthly, stepGovernmentBudget,
+  ensureGovernment, legislativeSubsidyDaily, stepGovernmentBudget,
   LEGISLATIVE_OBJECTIVE_BONUS, LEGISLATIVE_SUBSIDY_FOUNDING_GRANT,
 } from '../engine/government'
 import { mapGrowth } from '../world/renderer/growth'
@@ -116,22 +116,22 @@ describe('arranque guiado + subsídio legislativo', () => {
     )).toBe(true)
   })
 
-  it('subsídio legislativo mensal entra registado, à parte da dotação', () => {
+  it('subsídio legislativo diário entra registado, à parte da dotação', () => {
     const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9))
     const gov = ensureGovernment(s)
     gov.budget = 1000
-    gov.lastGrantMonthKey = '2026-5'
+    gov.lastGrantDayKey = ''
     const pop = s.residents.filter((r) => r.alive && !r.emigrated).length
     const totalBefore = gov.legislativeSubsidy?.totalReceived ?? 0
     const entered = stepGovernmentBudget(s)
-    const subsidy = legislativeSubsidyMonthly(pop)
+    const subsidy = legislativeSubsidyDaily(pop)
     expect(entered).toBeGreaterThan(subsidy)
     expect((gov.ledger ?? []).some(
-      (l) => l.label === 'Subsídio legislativo do Governo' && l.amount === subsidy,
+      (l) => l.label === 'Subsídio legislativo diário do Governo' && l.amount === subsidy,
     )).toBe(true)
-    expect((gov.ledger ?? []).some((l) => l.label === 'Dotação mensal')).toBe(true)
+    expect((gov.ledger ?? []).some((l) => l.label === 'Dotação diária')).toBe(true)
     expect(gov.legislativeSubsidy?.totalReceived).toBe(totalBefore + subsidy)
-    // Mesmo mês outra vez: não duplica
+    // Mesmo dia outra vez: não duplica
     expect(stepGovernmentBudget(s)).toBe(0)
   })
 

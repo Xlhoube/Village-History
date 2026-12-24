@@ -1,6 +1,6 @@
 // Empréstimos da Junta a negócios — já não há subsídio a fundo perdido
 // para construir ou salvar um negócio. A Junta empresta, o negócio
-// reembolsa mensalmente da sua caixa, sem juros. Serviços essenciais
+// reembolsa diariamente da sua caixa, sem juros. Serviços essenciais
 // (água, luz, saúde, educação/escola, igreja) continuam a fundo
 // perdido: são pagos pelos impostos, não são negócios.
 // Incumprimento: prestação em falta fica registada e avisada; com 3
@@ -21,20 +21,25 @@ export function isEssentialBusiness(businessId?: string | null): boolean {
 
 /** Prazo normal: 10 prestações mensais, sem juros. */
 export const LOAN_MONTHS = 10
-/** Prestações em falta até incumprimento grave (encerra e vende). */
-export const LOAN_MAX_MISSED = 3
+export const LOAN_DAYS = LOAN_MONTHS * 30
+/** Dias em falta até incumprimento grave (encerra e vende): 3 meses. */
+export const LOAN_MAX_MISSED = 90
 /** Caixa mínima que o negócio guarda para operar ao pagar a prestação. */
 const LOAN_CASH_FLOOR = 40
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const monthKey = (state: WorldState) => `${state.clock.year}-${state.clock.month}`
+const dayKey = (state: WorldState) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`
 
 export function loanMonthlyPayment(principal: number): number {
   return Math.ceil(principal / LOAN_MONTHS)
 }
+export function loanDailyPayment(principal: number): number {
+  return Math.ceil((principal / LOAN_DAYS) * 100) / 100
+}
 
 export function loanTermsText(principal: number): string {
-  return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em ${LOAN_MONTHS} prestações mensais de ${eur(loanMonthlyPayment(principal))} pagas da caixa do negócio`
+  return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em ${LOAN_DAYS} prestações diárias de ${eur(loanDailyPayment(principal))} pagas da caixa do negócio`
 }
 
 export function activeLoanFor(state: WorldState, serviceId: string): JuntaLoan | null {
@@ -55,8 +60,10 @@ export function createJuntaLoan(state: WorldState, service: Service, principal: 
     principal: round2(principal),
     outstanding: round2(principal),
     monthlyPayment: loanMonthlyPayment(principal),
+    dailyPayment: loanDailyPayment(principal),
     startTick: state.clock.totalTicks,
-    lastPaymentMonthKey: monthKey(state), // primeira prestação no mês seguinte
+    lastPaymentMonthKey: monthKey(state),
+    lastPaymentDayKey: dayKey(state), // primeira prestação amanhã
     missedPayments: 0,
     status: 'ativo',
   }
@@ -72,21 +79,28 @@ export interface LoanRepaymentReport {
   defaulted: JuntaLoan[]
 }
 
-/** Cobrança mensal das prestações. Corre no virar do mês (newDay). */
+/** Cobrança diária das prestações. Corre no virar do dia (newDay). */
 export function stepLoanRepayments(state: WorldState): LoanRepaymentReport {
   const report: LoanRepaymentReport = { paid: 0, missed: [], settled: [], defaulted: [] }
   const gov = ensureGovernment(state)
-  const key = monthKey(state)
+  const key = dayKey(state)
   for (const loan of gov.loans ?? []) {
     if (loan.status !== 'ativo' || loan.outstanding <= 0) continue
-    if (loan.lastPaymentMonthKey === key) continue
-    loan.lastPaymentMonthKey = key
+    loan.dailyPayment ??= loanDailyPayment(loan.principal)
+    if (!loan.lastPaymentDayKey) {
+      // Save mensal antigo: se já pagou este mês, o diário começa amanhã.
+      loan.lastPaymentDayKey = loan.lastPaymentMonthKey === monthKey(state) ? key : ''
+      if (loan.lastPaymentDayKey === key) continue
+    }
+    if (loan.lastPaymentDayKey === key) continue
+    loan.lastPaymentDayKey = key
+    loan.lastPaymentMonthKey = monthKey(state)
     const service = state.services.find((s) => s.id === loan.serviceId)
-    const due = Math.min(loan.monthlyPayment, loan.outstanding)
+    const due = Math.min(loan.dailyPayment, loan.outstanding)
     const available = service && !service.permanentlyClosed
       ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR))
       : 0
-    const paid = round2(Math.min(due, available))
+    const paid = round2(Math.min(due, available, Math.max(0, BUDGET_CAP - gov.budget)))
     if (paid > 0 && service) {
       service.cash = round2(service.cash - paid)
       service.dailyExpenses = round2(service.dailyExpenses + paid)
@@ -118,26 +132,19 @@ export function stepLoanRepayments(state: WorldState): LoanRepaymentReport {
         addDiaryEntry(state, {
           category: 'governo',
           title: `Incumprimento grave: ${loan.serviceName}`,
-          text: `${loan.serviceName} falhou ${loan.missedPayments} prestações do empréstimo da Junta e ainda deve ${eur(loan.outstanding)} de ${eur(loan.principal)}. A Junta declara incumprimento grave: o negócio encerra e é posto à venda, e a dívida abate no preço da venda.`,
+          text: `${loan.serviceName} falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta e ainda deve ${eur(loan.outstanding)} de ${eur(loan.principal)}. A Junta declara incumprimento grave: o negócio encerra e é posto à venda, e a dívida abate no preço da venda.`,
           locationId: service?.locationId ?? 'praca',
           isMilestone: true,
         })
       } else {
         report.missed.push(loan)
-        addDiaryEntry(state, {
+        if (loan.missedPayments % 30 === 0) addDiaryEntry(state, {
           category: 'governo',
-          title: `Prestação em falta: ${loan.serviceName}`,
-          text: `${loan.serviceName} não conseguiu pagar a prestação de ${eur(due)} do empréstimo da Junta (pagou ${eur(paid)}; em dívida ${eur(loan.outstanding)}). É a ${loan.missedPayments}.ª prestação em falta — com ${LOAN_MAX_MISSED}, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
+          title: `Prestações diárias em falta: ${loan.serviceName}`,
+          text: `${loan.serviceName} já falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta (em dívida ${eur(loan.outstanding)}). Com ${LOAN_MAX_MISSED} dias em falta, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
           locationId: service?.locationId ?? 'praca',
         })
       }
-    } else if (paid > 0) {
-      addDiaryEntry(state, {
-        category: 'governo',
-        title: `Prestação paga: ${loan.serviceName}`,
-        text: `${loan.serviceName} pagou ${eur(paid)} à Junta. Em dívida: ${eur(loan.outstanding)} de ${eur(loan.principal)}.`,
-        locationId: service?.locationId ?? 'praca',
-      })
     }
   }
   return report

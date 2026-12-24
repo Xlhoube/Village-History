@@ -207,6 +207,12 @@ var BUDGET_CAP = 5e3;
 function legislativeSubsidyMonthly(population) {
 	return 100 + Math.max(0, population) * 2;
 }
+var dailyAmount = (monthly) => Math.round(monthly / 30 * 100) / 100;
+function legislativeSubsidyDaily(population) {
+	return dailyAmount(legislativeSubsidyMonthly(population));
+}
+var financeDayKey = (state) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+var financeMonthKey = (state) => `${state.clock.year}-${state.clock.month}`;
 var EXEMPT_SERVICE_TYPES = /* @__PURE__ */ new Set([
 	"escola",
 	"centro_saude",
@@ -364,6 +370,12 @@ function ensureGovernment(state) {
 		lastMonthKey: `${state.clock.year}-${state.clock.month}`
 	};
 	gov.lastPublicServicesMonthKey ??= `${state.clock.year}-${state.clock.month}`;
+	const todayKey = financeDayKey(state);
+	const monthKeyNow = financeMonthKey(state);
+	gov.lastGrantDayKey ??= gov.lastGrantMonthKey === monthKeyNow ? todayKey : "";
+	gov.lastTaxDayKey ??= gov.lastTaxMonthKey === monthKeyNow ? todayKey : "";
+	gov.lastPublicServicesDayKey ??= gov.lastPublicServicesMonthKey === monthKeyNow ? todayKey : "";
+	if (gov.legislativeSubsidy) gov.legislativeSubsidy.lastDayKey ??= gov.legislativeSubsidy.lastMonthKey === monthKeyNow ? todayKey : "";
 	if (!gov.requests) gov.requests = (gov.history ?? []).map((h, i) => ({
 		id: `req_old_${h.tick}_${i}`,
 		title: h.title,
@@ -405,20 +417,22 @@ function recordFoundingLegislativeSubsidy(state) {
 	if (gov.legislativeSubsidy.totalReceived < 900) gov.legislativeSubsidy.totalReceived = 900;
 	recordLedger(state, label, 900);
 }
-/** Dotação mensal da Junta + subsídio legislativo do Governo,
+/** Dotação diária da Junta + subsídio legislativo diário do Governo,
 *  com teto para não acumular sem fim. Devolve o total que entrou. */
 function stepGovernmentBudget(state) {
 	const gov = ensureGovernment(state);
-	const key = `${state.clock.year}-${state.clock.month}`;
-	if (gov.lastGrantMonthKey === key) return 0;
-	gov.lastGrantMonthKey = key;
+	const key = financeDayKey(state);
+	if (gov.lastGrantDayKey === key) return 0;
+	gov.lastGrantDayKey = key;
+	gov.lastGrantMonthKey = financeMonthKey(state);
 	const pop = state.residents.filter((r) => r.alive && !r.emigrated).length;
-	const grant = gov.monthlyGrant + pop * 5;
+	const grant = dailyAmount(gov.monthlyGrant + pop * 5);
 	const before = gov.budget;
-	gov.budget = Math.min(BUDGET_CAP, gov.budget + grant);
-	recordLedger(state, "Dotação mensal", gov.budget - before);
-	gov.legislativeSubsidy.lastMonthKey = key;
-	payLegislativeSubsidy(state, legislativeSubsidyMonthly(pop), "Subsídio legislativo do Governo");
+	gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + grant));
+	recordLedger(state, "Dotação diária", gov.budget - before);
+	gov.legislativeSubsidy.lastDayKey = key;
+	gov.legislativeSubsidy.lastMonthKey = financeMonthKey(state);
+	payLegislativeSubsidy(state, legislativeSubsidyDaily(pop), "Subsídio legislativo diário do Governo");
 	return round2$1(gov.budget - before);
 }
 /** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */
@@ -429,7 +443,7 @@ function recordLedger(state, label, amount) {
 		tick: state.clock.totalTicks,
 		label,
 		amount: round2$1(amount)
-	}, ...gov.ledger ?? []].slice(0, 40);
+	}, ...gov.ledger ?? []].slice(0, 240);
 }
 function trimRequests(gov) {
 	const all = gov.requests ?? [];
@@ -544,7 +558,7 @@ function taxLines(state, rateOverride) {
 			exempt += 1;
 			continue;
 		}
-		const amount = round2$1(Math.min(TAX_RESIDENT_CAP, (r.money - 900) * rate, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
+		const amount = round2$1(Math.min(TAX_RESIDENT_CAP / 30, (r.money - 900) * rate / 30, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
 		if (amount > 0) residents.push({
 			amount,
 			apply: (f) => {
@@ -558,7 +572,7 @@ function taxLines(state, rateOverride) {
 	const services = [];
 	for (const sv of state.services) {
 		if (sv.permanentlyClosed || EXEMPT_SERVICE_TYPES.has(sv.type) || sv.cash <= 900) continue;
-		const amount = round2$1(Math.min(TAX_SERVICE_CAP, (sv.cash - 900) * rate, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
+		const amount = round2$1(Math.min(TAX_SERVICE_CAP / 30, (sv.cash - 900) * rate / 30, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
 		if (amount > 0) services.push({
 			amount,
 			apply: (f) => {
@@ -578,8 +592,10 @@ function taxLines(state, rateOverride) {
 /** Cobrança mensal do imposto local. Devolve o relatório, ou null se já cobrado este mês. */
 function collectLocalTaxes(state) {
 	const gov = ensureGovernment(state);
-	const key = `${state.clock.year}-${state.clock.month}`;
-	if (gov.lastTaxMonthKey === key) return null;
+	const key = financeMonthKey(state);
+	const dayKey = financeDayKey(state);
+	if (gov.lastTaxDayKey === dayKey) return null;
+	gov.lastTaxDayKey = dayKey;
 	gov.lastTaxMonthKey = key;
 	const rate = gov.taxRate ?? .08;
 	const { residents, services, exempt } = taxLines(state);
@@ -592,13 +608,14 @@ function collectLocalTaxes(state) {
 	gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + total));
 	gov.totalTaxCollected = round2$1((gov.totalTaxCollected ?? 0) + total);
 	const target = taxSatisfactionTarget(rate);
-	gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * .65 + target * .35)));
-	const moodDelta = rate <= .08 ? 1 : rate <= .1 ? 0 : rate <= .12 ? -2 : -4;
+	gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * .98 + target * .02)));
+	const moodDelta = state.clock.day === 1 ? rate <= .08 ? 1 : rate <= .1 ? 0 : rate <= .12 ? -2 : -4 : 0;
 	if (moodDelta !== 0) {
 		for (const r of state.residents) if (r.alive && !r.emigrated && !isResidentTaxExempt(r)) shiftMood(r, moodDelta);
 	}
 	const report = {
 		monthKey: key,
+		dayKey,
 		rate,
 		residentTax,
 		serviceTax,
@@ -611,78 +628,72 @@ function collectLocalTaxes(state) {
 	};
 	recordLedger(state, `Imposto local (${Math.round(rate * 100)}%)`, total);
 	gov.lastTaxReport = report;
-	gov.taxHistory = [report, ...gov.taxHistory ?? []].slice(0, 12);
+	gov.taxHistory = [report, ...gov.taxHistory ?? []].slice(0, 90);
 	return report;
 }
-/** Água e luz são cobradas a cada casa e geridas por quem administra
-*  cada rede (o dinheiro entra na caixa do serviço, não na Junta).
-*  Saúde e educação são grátis para os habitantes: a Junta paga-as
-*  com o dinheiro dos impostos, registado como saída no livro. */
-var UTILITY_MONTHLY_TARIFF = {
-	agua: 20,
-	luz: 28
-};
-/** Edifícios de serviços também consomem água e luz: pagam tarifa de
-*  edifício (1,5× a de casa) da caixa do próprio serviço. */
-var UTILITY_BUILDING_TARIFF = {
-	agua: 30,
-	luz: 42
-};
 var PUBLIC_MONTHLY_FUNDING = {
 	srv_saude: 260,
 	srv_escola: 220
 };
-/** As redes de água e luz nasceram com subsídio da Junta (não empréstimo):
-*  em troca, esta percentagem do lucro mensal de cada rede reverte para
-*  a Junta. Lucro = faturas cobradas − despesas de exploração do ciclo
-*  (custos fixos, salários e levantamento de quem gere). Sem lucro, sem
-*  transferência — a Junta não cobra sobre prejuízo nem sobre faturação. */
+var UTILITY_DAILY_TARIFF = {
+	agua: dailyAmount(20),
+	luz: dailyAmount(28)
+};
+var UTILITY_BUILDING_DAILY_TARIFF = {
+	agua: dailyAmount(30),
+	luz: dailyAmount(42)
+};
+var PUBLIC_DAILY_FUNDING = {
+	srv_saude: dailyAmount(260),
+	srv_escola: dailyAmount(220)
+};
+/** 25% do lucro diário de cada rede reverte para a Junta (nasceu com
+*  subsídio). Sem lucro, sem transferência; o que o teto/caixa impedir
+*  fica em dívida para o dia seguinte, não desaparece. */
 var UTILITY_PROFIT_SHARE_RATE = .25;
-/** Regista uma despesa de exploração no ciclo mensal da rede (água/luz),
-*  para o apuramento do lucro no fecho do mês. */
 function recordUtilityExpense(state, service, amount) {
 	const isUtility = service.type === "agua" || service.type === "luz";
 	const isPublic = service.id in PUBLIC_MONTHLY_FUNDING;
 	if (!isUtility && !isPublic || amount <= 0) return;
-	const key = ensureGovernment(state).lastPublicServicesMonthKey ?? `${state.clock.year}-${state.clock.month}`;
+	const dayKey = financeDayKey(state);
+	const monthKey = financeMonthKey(state);
 	service.utilityAccounts ??= {
-		monthKey: key,
+		monthKey,
+		dayKey,
 		revenue: 0,
 		expenses: 0
 	};
-	if (isPublic && service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
-		monthKey: key,
+	if (isPublic && service.utilityAccounts.dayKey !== dayKey) service.utilityAccounts = {
+		monthKey,
+		dayKey,
 		revenue: 0,
 		expenses: 0
 	};
 	service.utilityAccounts.expenses = round2$1(service.utilityAccounts.expenses + amount);
 }
-/** Fecha o ciclo mensal anterior de uma rede: apura o lucro e transfere
-*  a percentagem da Junta da caixa do serviço para o orçamento, com
-*  registo no livro de caixa. Devolve lucro e parte transferida. */
-function settleUtilityProfitShare(state, service, currentKey) {
+function settleUtilityProfitShare(state, service, currentDayKey) {
 	const accounts = service.utilityAccounts;
-	if (!accounts || accounts.monthKey === currentKey) return {
+	if (!accounts || accounts.dayKey === currentDayKey) return {
 		profit: 0,
 		share: 0
 	};
 	const profit = round2$1(accounts.revenue - accounts.expenses);
-	let share = 0;
-	if (profit > 0) {
-		const gov = ensureGovernment(state);
-		const due = round2$1(profit * UTILITY_PROFIT_SHARE_RATE);
-		share = round2$1(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)));
-		if (share > 0) {
-			service.cash = round2$1(service.cash - share);
-			gov.budget = round2$1(gov.budget + share);
-			recordLedger(state, service.type === "agua" ? `Parte da Junta no lucro da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)` : `Parte da Junta no lucro da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share);
-		}
+	const gov = ensureGovernment(state);
+	const due = round2$1((service.utilityShareDue ?? 0) + Math.max(0, profit) * UTILITY_PROFIT_SHARE_RATE);
+	const share = round2$1(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)));
+	service.utilityShareDue = round2$1(due - share);
+	if (share > 0) {
+		service.cash = round2$1(service.cash - share);
+		gov.budget = round2$1(gov.budget + share);
+		recordLedger(state, service.type === "agua" ? `Parte da Junta no lucro diário da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)` : `Parte da Junta no lucro diário da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share);
 	}
 	service.utilityAccounts = {
-		monthKey: currentKey,
+		monthKey: financeMonthKey(state),
+		dayKey: currentDayKey,
 		revenue: 0,
 		expenses: 0,
 		lastMonthKey: accounts.monthKey,
+		lastDayKey: accounts.dayKey,
 		lastProfit: profit,
 		lastShare: share
 	};
@@ -693,11 +704,13 @@ function settleUtilityProfitShare(state, service, currentKey) {
 }
 function stepPublicServicesEconomy(state) {
 	const gov = ensureGovernment(state);
-	const key = `${state.clock.year}-${state.clock.month}`;
-	const govKeyBefore = gov.lastPublicServicesMonthKey;
-	gov.lastPublicServicesMonthKey = key;
+	const monthKey = financeMonthKey(state);
+	const dayKey = financeDayKey(state);
+	gov.lastPublicServicesDayKey = dayKey;
+	gov.lastPublicServicesMonthKey = monthKey;
 	const report = {
-		monthKey: key,
+		monthKey,
+		dayKey,
 		waterBilled: 0,
 		powerBilled: 0,
 		households: 0,
@@ -709,32 +722,38 @@ function stepPublicServicesEconomy(state) {
 		waterProfit: 0,
 		powerProfit: 0,
 		waterProfitShare: 0,
-		powerProfitShare: 0
+		powerProfitShare: 0,
+		arrears: 0
 	};
 	let didSomething = false;
 	for (const service of state.services) {
-		const funding = PUBLIC_MONTHLY_FUNDING[service.id];
+		const funding = PUBLIC_DAILY_FUNDING[service.id];
 		if (!funding || service.permanentlyClosed) continue;
-		if (service.publicFundedMonthKey === key) continue;
-		const label = service.id === "srv_saude" ? "Saúde gratuita (impostos)" : "Educação gratuita (impostos)";
-		if (!service.publicFundedMonthKey && govKeyBefore === key && (gov.ledger ?? []).some((l) => l.label === label)) {
-			service.publicFundedMonthKey = key;
+		if (!service.publicFundedDayKey && service.publicFundedMonthKey === monthKey) {
+			service.publicFundedDayKey = dayKey;
 			continue;
 		}
-		service.publicFundedMonthKey = key;
+		if (service.publicFundedDayKey === dayKey) continue;
+		service.publicFundedDayKey = dayKey;
+		service.publicFundedMonthKey = monthKey;
 		service.serviceFee = 0;
-		const paid = round2$1(Math.min(funding, Math.max(0, gov.budget)));
-		if (paid <= 0) continue;
+		const due = round2$1((service.publicFundingDue ?? 0) + funding);
+		const paid = round2$1(Math.min(due, Math.max(0, gov.budget)));
+		service.publicFundingDue = round2$1(due - paid);
 		didSomething = true;
-		gov.budget = round2$1(gov.budget - paid);
-		service.cash = round2$1(service.cash + paid);
-		recordLedger(state, label, -paid);
-		if (!service.utilityAccounts || service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
-			monthKey: key,
-			revenue: 0,
-			expenses: 0
-		};
-		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + paid);
+		if (paid > 0) {
+			const label = service.id === "srv_saude" ? "Saúde gratuita diária (impostos)" : "Educação gratuita diária (impostos)";
+			gov.budget = round2$1(gov.budget - paid);
+			service.cash = round2$1(service.cash + paid);
+			recordLedger(state, label, -paid);
+			if (!service.utilityAccounts || service.utilityAccounts.dayKey !== dayKey) service.utilityAccounts = {
+				monthKey,
+				dayKey,
+				revenue: 0,
+				expenses: 0
+			};
+			service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + paid);
+		}
 		if (service.id === "srv_saude") report.healthFunded = paid;
 		else report.educationFunded = paid;
 	}
@@ -747,16 +766,15 @@ function stepPublicServicesEconomy(state) {
 	report.households = payerByHome.size;
 	report.buildings = state.services.filter((x) => !x.permanentlyClosed).length;
 	const dueUtilities = state.services.filter((service) => {
-		if (!UTILITY_MONTHLY_TARIFF[service.type] || service.permanentlyClosed) return false;
-		if (service.utilityBilledMonthKey === key) return false;
-		if (!service.utilityBilledMonthKey && service.utilityAccounts?.monthKey === key && service.utilityAccounts.revenue > 0) {
-			service.utilityBilledMonthKey = key;
+		if (!UTILITY_DAILY_TARIFF[service.type] || service.permanentlyClosed) return false;
+		if (!service.utilityBilledDayKey && service.utilityBilledMonthKey === monthKey) {
+			service.utilityBilledDayKey = dayKey;
 			return false;
 		}
-		return true;
+		return service.utilityBilledDayKey !== dayKey;
 	});
 	for (const service of dueUtilities) {
-		const settled = settleUtilityProfitShare(state, service, key);
+		const settled = settleUtilityProfitShare(state, service, dayKey);
 		if (service.type === "agua") {
 			report.waterProfit = settled.profit;
 			report.waterProfitShare = settled.share;
@@ -766,47 +784,56 @@ function stepPublicServicesEconomy(state) {
 		}
 	}
 	for (const service of dueUtilities) {
-		const tariff = UTILITY_MONTHLY_TARIFF[service.type];
-		service.utilityBilledMonthKey = key;
-		didSomething = true;
+		const tariff = UTILITY_DAILY_TARIFF[service.type];
+		service.utilityBilledDayKey = dayKey;
+		service.utilityBilledMonthKey = monthKey;
 		service.serviceFee = tariff;
+		didSomething = true;
+		service.utilityArrears ??= {};
 		let billed = 0;
 		let fromBuildings = 0;
 		let connectionsPaid = 0;
-		for (const payer of payerByHome.values()) {
-			const paid = round2$1(Math.min(tariff, Math.max(0, payer.money - 40)));
-			if (paid <= 0) continue;
+		for (const [homeId, payer] of payerByHome) {
+			const due = round2$1((service.utilityArrears[homeId] ?? 0) + tariff);
+			const paid = round2$1(Math.min(due, Math.max(0, payer.money - 40)));
 			payer.money = round2$1(payer.money - paid);
+			service.utilityArrears[homeId] = round2$1(due - paid);
 			billed = round2$1(billed + paid);
-			connectionsPaid += 1;
+			if (paid > 0) connectionsPaid += 1;
 		}
-		const buildingTariff = UTILITY_BUILDING_TARIFF[service.type] ?? tariff;
+		const buildingTariff = UTILITY_BUILDING_DAILY_TARIFF[service.type] ?? tariff;
 		for (const building of state.services) {
 			if (building.id === service.id || building.permanentlyClosed) continue;
-			const paid = round2$1(Math.min(buildingTariff, Math.max(0, building.cash - 50)));
-			if (paid <= 0) continue;
-			building.cash = round2$1(building.cash - paid);
-			building.dailyExpenses = round2$1(building.dailyExpenses + paid);
-			recordUtilityExpense(state, building, paid);
-			billed = round2$1(billed + paid);
-			fromBuildings = round2$1(fromBuildings + paid);
-			connectionsPaid += 1;
+			const due = round2$1((service.utilityArrears[building.id] ?? 0) + buildingTariff);
+			const paid = round2$1(Math.min(due, Math.max(0, building.cash - 50)));
+			service.utilityArrears[building.id] = round2$1(due - paid);
+			if (paid > 0) {
+				building.cash = round2$1(building.cash - paid);
+				building.dailyExpenses = round2$1(building.dailyExpenses + paid);
+				recordUtilityExpense(state, building, paid);
+				billed = round2$1(billed + paid);
+				fromBuildings = round2$1(fromBuildings + paid);
+				connectionsPaid += 1;
+			}
 		}
 		service.cash = round2$1(service.cash + billed);
 		service.dailyRevenue = round2$1(service.dailyRevenue + billed);
 		service.totalCustomers += connectionsPaid;
 		service.utilityAccounts ??= {
-			monthKey: key,
+			monthKey,
+			dayKey,
 			revenue: 0,
 			expenses: 0
 		};
-		if (service.utilityAccounts.monthKey !== key) service.utilityAccounts = {
+		if (service.utilityAccounts.dayKey !== dayKey) service.utilityAccounts = {
 			...service.utilityAccounts,
-			monthKey: key,
+			monthKey,
+			dayKey,
 			revenue: 0,
 			expenses: 0
 		};
 		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + billed);
+		report.arrears = round2$1(report.arrears + Object.values(service.utilityArrears).reduce((a, b) => a + b, 0));
 		if (service.type === "agua") {
 			report.waterBilled = billed;
 			report.waterFromBuildings = fromBuildings;
@@ -2359,7 +2386,7 @@ function bestBuyerCandidate(state, s) {
 	if (!s.forSale) return null;
 	const previous = state.residents.find((r) => r.id === s.forSale.previousOwnerId);
 	const previousScore = previous ? buyerScore(state, s, previous) : 0;
-	const best = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18 && r.age <= 60 && !r.isClergy && r.id !== s.forSale.previousOwnerId && !state.services.some((x) => x.ownerId === r.id && !x.permanentlyClosed) && r.money >= s.forSale.price * .5).map((r) => ({
+	const best = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18 && r.age <= 60 && !r.isClergy && r.id !== s.forSale.previousOwnerId && !state.services.some((x) => x.ownerId === r.id && !x.permanentlyClosed) && r.money >= s.forSale.price).map((r) => ({
 		buyer: r,
 		score: buyerScore(state, s, r)
 	})).sort((a, b) => b.score - a.score)[0];
@@ -9413,7 +9440,7 @@ function makeCampaign(state, service, panelId, special, sloganOverride) {
 		panelId,
 		startTick: tick,
 		endTick: tick + DURATION_TICKS,
-		cost: special ? 0 : CAMPAIGN_COST,
+		cost: CAMPAIGN_COST,
 		special
 	};
 }
@@ -9457,20 +9484,24 @@ function ensureBillboards(state, charge = true) {
 		}
 		if (!service) {
 			const day = Math.floor(tick / 24);
-			service = pool.filter((s) => !advertised.has(s.id)).sort((a, b) => hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97)[0];
+			service = pool.filter((s) => !advertised.has(s.id)).sort((a, b) => hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97).find((s) => s.id === grafica.id || s.cash - 120 >= CAMPAIGN_COST);
 		}
 		if (!service) continue;
 		const campaign = makeCampaign(state, service, panel.id, spec, slogan);
 		if (charge && grafica && service.id !== grafica.id && campaign.cost > 0) {
-			const paid = Math.min(campaign.cost, Math.max(0, service.cash - 120));
-			if (paid > 0) {
+			const gov = ensureGovernment(state);
+			if ((spec ? gov.budget : service.cash - 120) < campaign.cost) continue;
+			const paid = campaign.cost;
+			if (spec) {
+				gov.budget = Math.round((gov.budget - paid) * 100) / 100;
+				recordLedger(state, "Painel publicitário da aldeia", -paid);
+			} else {
 				service.cash -= paid;
 				service.dailyExpenses += paid;
-				grafica.cash += paid;
-				grafica.dailyRevenue += paid;
-				state.todayCashCirculation = Math.round((state.todayCashCirculation + paid) * 100) / 100;
 			}
-			campaign.cost = paid;
+			grafica.cash += paid;
+			grafica.dailyRevenue += paid;
+			state.todayCashCirculation = Math.round((state.todayCashCirculation + paid) * 100) / 100;
 			if (grafica.stock.papel) grafica.stock.papel.quantity = clamp(grafica.stock.papel.quantity - 3, 0, grafica.stock.papel.maxQuantity);
 		}
 		state.billboards.push(campaign);
@@ -11015,6 +11046,35 @@ function staffProduction(state, service) {
 	if (!service) return 1;
 	return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length));
 }
+/** Paga salários e levantamento do dono acumulados no dia anterior.
+*  Funcionários primeiro; o que a caixa não cobre fica em atraso
+*  (payrollDue), visível na ficha — ninguém trabalha de graça em silêncio. */
+function payDailyPayroll(state) {
+	let totalPaid = 0;
+	for (const srv of state.services) {
+		const due = srv.payrollDue ?? {};
+		const entries = Object.entries(due).filter(([, amount]) => amount > 0).sort(([a], [b]) => Number(a === srv.ownerId) - Number(b === srv.ownerId));
+		for (const [residentId, amount] of entries) {
+			const resident = state.residents.find((r) => r.id === residentId);
+			if (!resident) {
+				delete due[residentId];
+				continue;
+			}
+			const paid = Math.round(Math.min(amount, Math.max(0, srv.cash)) * 100) / 100;
+			if (paid <= 0) continue;
+			srv.cash = Math.round((srv.cash - paid) * 100) / 100;
+			srv.dailyExpenses = Math.round((srv.dailyExpenses + paid) * 100) / 100;
+			recordUtilityExpense(state, srv, paid);
+			resident.money = Math.round((resident.money + paid) * 100) / 100;
+			due[residentId] = Math.round((amount - paid) * 100) / 100;
+			if (due[residentId] <= 0) delete due[residentId];
+			totalPaid = Math.round((totalPaid + paid) * 100) / 100;
+			recordCashFlow(state, paid);
+		}
+		srv.payrollDue = due;
+	}
+	return totalPaid;
+}
 /** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
 function stepEconomy(state, newDay) {
 	const { clock, weather, services } = state;
@@ -11049,22 +11109,25 @@ function stepEconomy(state, newDay) {
 				"agua",
 				"luz"
 			].includes(s.type)) {
-				if (s.cash < 150) {
-					s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === "autocarro" ? 5 : 28) * 10) / 10;
-					if (s.cash < 40) {
-						s.cash += 85;
-						recordCashFlow(state, 85);
-					}
-				} else if (s.cash > 4500 && s.serviceFee > 3) s.serviceFee = Math.round(clamp(s.serviceFee * .98, 1.5, 28) * 10) / 10;
+				if (s.cash < 150) s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === "autocarro" ? 5 : 28) * 10) / 10;
+				else if (s.cash > 4500 && s.serviceFee > 3) s.serviceFee = Math.round(clamp(s.serviceFee * .98, 1.5, 28) * 10) / 10;
 			}
 		}
+		payDailyPayroll(state);
+		const gov = ensureGovernment(state);
+		let socialPaid = 0;
 		for (const r of state.residents) {
 			if (!r.alive || r.emigrated || r.lifeStage === "bebe" || r.lifeStage === "crianca") continue;
 			if (r.money < 45) {
-				r.money = Math.round((r.money + 32) * 100) / 100;
-				recordCashFlow(state, 32);
+				const paid = Math.round(Math.min(32, Math.max(0, gov.budget)) * 100) / 100;
+				if (paid <= 0) break;
+				gov.budget = Math.round((gov.budget - paid) * 100) / 100;
+				r.money = Math.round((r.money + paid) * 100) / 100;
+				socialPaid = Math.round((socialPaid + paid) * 100) / 100;
+				recordCashFlow(state, paid);
 			}
 		}
+		if (socialPaid > 0) recordLedger(state, "Apoio social diário", -socialPaid);
 	}
 	const touristsBonus = state.activeEvents.some((e) => e.type === "turistas_verao") ? 1.45 : 1;
 	const fishShortage = state.activeEvents.some((e) => e.type === "peixe_escasso") ? .35 : 1;
@@ -11230,12 +11293,9 @@ function stepEconomy(state, newDay) {
 			cafe.dailyRevenue += touristSpend;
 			recordCashFlow(state, touristSpend);
 		}
-		for (const r of state.residents) {
-			if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) r.money = Math.round((r.money + 24) * 100) / 100;
-			if (r.alive && !r.emigrated && r.workplaceServiceId === "srv_autocarro" && r.id !== autocarro?.ownerId) {
-				r.money = Math.round((r.money + 38) * 100) / 100;
-				recordCashFlow(state, 38);
-			}
+		for (const r of state.residents) if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) {
+			r.money = Math.round((r.money + 24) * 100) / 100;
+			recordCashFlow(state, 24);
 		}
 	}
 	const servedThisHour = /* @__PURE__ */ new Map();
@@ -11251,6 +11311,7 @@ function stepEconomy(state, newDay) {
 		if ((resident.statusIcon === "working" || resident.statusIcon === "fishing") && resident.workplaceServiceId) {
 			const srv = byId.get(resident.workplaceServiceId);
 			if (srv && srv.isOpen) {
+				srv.payrollDue ??= {};
 				if (srv.ownerId === resident.id) {
 					const draw = [
 						"agua",
@@ -11258,27 +11319,15 @@ function stepEconomy(state, newDay) {
 						"centro_saude",
 						"escola"
 					].includes(srv.type) ? 2 : srv.cash > 8e3 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5;
-					if (srv.cash >= draw) {
-						srv.cash -= draw;
-						srv.dailyExpenses += draw;
-						recordUtilityExpense(state, srv, draw);
-						resident.money = Math.round((resident.money + draw) * 100) / 100;
-						recordCashFlow(state, draw);
-					}
+					srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + draw) * 100) / 100;
 				} else if (srv.employeeIds.includes(resident.id)) {
 					const wage = Math.min(Math.round(srv.hourlyWage * wageMultiplier(resident) * 100) / 100, [
 						"agua",
 						"luz",
 						"centro_saude",
 						"escola"
-					].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY, Math.max(0, srv.cash));
-					if (wage > 0) {
-						srv.cash -= wage;
-						srv.dailyExpenses += wage;
-						recordUtilityExpense(state, srv, wage);
-						resident.money = Math.round((resident.money + wage) * 100) / 100;
-						recordCashFlow(state, wage);
-					}
+					].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY);
+					if (wage > 0) srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + wage) * 100) / 100;
 				}
 				resident.workStreak += 1;
 				practiceSkill(state, resident);
@@ -14087,16 +14136,17 @@ function isEssentialBusiness(businessId) {
 var LOAN_CASH_FLOOR = 40;
 var round2 = (n) => Math.round(n * 100) / 100;
 var monthKey = (state) => `${state.clock.year}-${state.clock.month}`;
-function loanMonthlyPayment(principal) {
-	return Math.ceil(principal / 10);
+var dayKey$1 = (state) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+function loanDailyPayment(principal) {
+	return Math.ceil(principal / 300 * 100) / 100;
 }
 function loanTermsText(principal) {
-	return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em 10 prestações mensais de ${eur(loanMonthlyPayment(principal))} pagas da caixa do negócio`;
+	return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em 300 prestações diárias de ${eur(loanDailyPayment(principal))} pagas da caixa do negócio`;
 }
 function activeLoanFor(state, serviceId) {
 	return (ensureGovernment(state).loans ?? []).find((l) => l.serviceId === serviceId && (l.status === "ativo" || l.status === "incumprimento")) ?? null;
 }
-/** Cobrança mensal das prestações. Corre no virar do mês (newDay). */
+/** Cobrança diária das prestações. Corre no virar do dia (newDay). */
 function stepLoanRepayments(state) {
 	const report = {
 		paid: 0,
@@ -14105,15 +14155,21 @@ function stepLoanRepayments(state) {
 		defaulted: []
 	};
 	const gov = ensureGovernment(state);
-	const key = monthKey(state);
+	const key = dayKey$1(state);
 	for (const loan of gov.loans ?? []) {
 		if (loan.status !== "ativo" || loan.outstanding <= 0) continue;
-		if (loan.lastPaymentMonthKey === key) continue;
-		loan.lastPaymentMonthKey = key;
+		loan.dailyPayment ??= loanDailyPayment(loan.principal);
+		if (!loan.lastPaymentDayKey) {
+			loan.lastPaymentDayKey = loan.lastPaymentMonthKey === monthKey(state) ? key : "";
+			if (loan.lastPaymentDayKey === key) continue;
+		}
+		if (loan.lastPaymentDayKey === key) continue;
+		loan.lastPaymentDayKey = key;
+		loan.lastPaymentMonthKey = monthKey(state);
 		const service = state.services.find((s) => s.id === loan.serviceId);
-		const due = Math.min(loan.monthlyPayment, loan.outstanding);
+		const due = Math.min(loan.dailyPayment, loan.outstanding);
 		const available = service && !service.permanentlyClosed ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR)) : 0;
-		const paid = round2(Math.min(due, available));
+		const paid = round2(Math.min(due, available, Math.max(0, BUDGET_CAP - gov.budget)));
 		if (paid > 0 && service) {
 			service.cash = round2(service.cash - paid);
 			service.dailyExpenses = round2(service.dailyExpenses + paid);
@@ -14139,31 +14195,26 @@ function stepLoanRepayments(state) {
 			loan.missedPayments += 1;
 			const owner = service?.ownerId ? state.residents.find((r) => r.id === service.ownerId) : void 0;
 			if (owner) shiftMood(owner, -5);
-			if (loan.missedPayments >= 3) {
+			if (loan.missedPayments >= 90) {
 				loan.status = "incumprimento";
 				report.defaulted.push(loan);
 				addDiaryEntry(state, {
 					category: "governo",
 					title: `Incumprimento grave: ${loan.serviceName}`,
-					text: `${loan.serviceName} falhou ${loan.missedPayments} prestações do empréstimo da Junta e ainda deve ${eur(loan.outstanding)} de ${eur(loan.principal)}. A Junta declara incumprimento grave: o negócio encerra e é posto à venda, e a dívida abate no preço da venda.`,
+					text: `${loan.serviceName} falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta e ainda deve ${eur(loan.outstanding)} de ${eur(loan.principal)}. A Junta declara incumprimento grave: o negócio encerra e é posto à venda, e a dívida abate no preço da venda.`,
 					locationId: service?.locationId ?? "praca",
 					isMilestone: true
 				});
 			} else {
 				report.missed.push(loan);
-				addDiaryEntry(state, {
+				if (loan.missedPayments % 30 === 0) addDiaryEntry(state, {
 					category: "governo",
-					title: `Prestação em falta: ${loan.serviceName}`,
-					text: `${loan.serviceName} não conseguiu pagar a prestação de ${eur(due)} do empréstimo da Junta (pagou ${eur(paid)}; em dívida ${eur(loan.outstanding)}). É a ${loan.missedPayments}.ª prestação em falta — com 3, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
+					title: `Prestações diárias em falta: ${loan.serviceName}`,
+					text: `${loan.serviceName} já falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta (em dívida ${eur(loan.outstanding)}). Com 90 dias em falta, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
 					locationId: service?.locationId ?? "praca"
 				});
 			}
-		} else if (paid > 0) addDiaryEntry(state, {
-			category: "governo",
-			title: `Prestação paga: ${loan.serviceName}`,
-			text: `${loan.serviceName} pagou ${eur(paid)} à Junta. Em dívida: ${eur(loan.outstanding)} de ${eur(loan.principal)}.`,
-			locationId: service?.locationId ?? "praca"
-		});
+		}
 	}
 	return report;
 }
@@ -14581,17 +14632,17 @@ function stepDecisions(state, newDay) {
 	stepGovernmentSuccession(state, newDay);
 	if (newDay) {
 		const grant = stepGovernmentBudget(state);
-		if (grant > 0) addDiaryEntry(state, {
+		if (grant > 0 && state.clock.day === 1) addDiaryEntry(state, {
 			category: "governo",
-			title: "Dotação e subsídio legislativo da Junta",
-			text: `Entraram ${eur(grant)} no orçamento da Junta de ${state.villageName}: dotação mensal e subsídio legislativo do Governo (base + por habitante), registados em separado no livro de caixa (saldo: ${eur(ensureGovernment(state).budget)}).`,
+			title: "Dotação e subsídio legislativo diários da Junta",
+			text: `Entraram ${eur(grant)} no orçamento da Junta de ${state.villageName}: dotação diária e subsídio legislativo do Governo (base + por habitante), registados em separado no livro de caixa (saldo: ${eur(ensureGovernment(state).budget)}).`,
 			locationId: "praca"
 		});
 		const tax = collectLocalTaxes(state);
-		if (tax) addDiaryEntry(state, {
+		if (tax && state.clock.day === 1) addDiaryEntry(state, {
 			category: "governo",
-			title: `Imposto local cobrado (${Math.round(tax.rate * 100)}%)`,
-			text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local sem cobrança este mês: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
+			title: `Imposto local diário cobrado (${Math.round(tax.rate * 100)}%)`,
+			text: tax.total > 0 ? `A Junta cobrou ${eur(tax.total)} de imposto local: ${eur(tax.residentTax)} de ${tax.taxpayers} ${demonymOf(state)} e ${eur(tax.serviceTax)} de ${tax.servicesTaxed} serviços. ${tax.exempt} ${demonymOf(state)} isentos (crianças, reformados e baixos rendimentos). Orçamento: ${eur(tax.budgetAfter)} para pedidos e obras. Satisfação com o imposto: ${tax.satisfaction}%.` : `Imposto local diário sem cobrança hoje: o orçamento da Junta já está no teto (${eur(tax.budgetAfter)}), por isso ninguém pagou. ${tax.exempt} ${demonymOf(state)} isentos. Satisfação fiscal: ${tax.satisfaction}%.`,
 			locationId: "praca"
 		});
 		const loans = stepLoanRepayments(state);
@@ -14600,12 +14651,12 @@ function stepDecisions(state, newDay) {
 			if (svc && !svc.permanentlyClosed) closeAndListForSale(state, svc, `Incumprimento grave do empréstimo da Junta: ${loan.missedPayments} prestações em falta e ${eur(loan.outstanding)} ainda em dívida.`);
 		}
 		const pub = stepPublicServicesEconomy(state);
-		if (pub && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0 || pub.waterProfitShare > 0 || pub.powerProfitShare > 0)) {
-			const shareText = pub.waterProfitShare > 0 || pub.powerProfitShare > 0 ? ` Do lucro do mês anterior das redes (água ${eur(pub.waterProfit)}, luz ${eur(pub.powerProfit)}), a parte da Junta foi ${eur(pub.waterProfitShare + pub.powerProfitShare)}, por as redes terem nascido com subsídio.` : "";
+		if (pub && state.clock.day === 1 && (pub.waterBilled > 0 || pub.powerBilled > 0 || pub.healthFunded > 0 || pub.educationFunded > 0 || pub.waterProfitShare > 0 || pub.powerProfitShare > 0)) {
+			const shareText = pub.waterProfitShare > 0 || pub.powerProfitShare > 0 ? ` Do lucro do dia anterior das redes (água ${eur(pub.waterProfit)}, luz ${eur(pub.powerProfit)}), a parte da Junta foi ${eur(pub.waterProfitShare + pub.powerProfitShare)}, por as redes terem nascido com subsídio.` : "";
 			addDiaryEntry(state, {
 				category: "governo",
-				title: "Água, luz, saúde e educação",
-				text: `Faturas do mês de ${pub.households} casa(s) e dos edifícios que consomem (água ${eur(pub.waterFromBuildings)} e luz ${eur(pub.powerFromBuildings)} vindos de edifícios): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)} no total, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
+				title: "Água, luz, saúde e educação (pagamento diário)",
+				text: `Faturas diárias de hoje de ${pub.households} casa(s) e dos edifícios que consomem (água ${eur(pub.waterFromBuildings)} e luz ${eur(pub.powerFromBuildings)} vindos de edifícios): água ${eur(pub.waterBilled)} e luz ${eur(pub.powerBilled)} no total, pagas a quem gere cada rede.${shareText} Saúde (${eur(pub.healthFunded)}) e educação (${eur(pub.educationFunded)}) são grátis para os habitantes e foram pagas pela Junta com os impostos.`,
 				locationId: "praca"
 			});
 		}
@@ -14696,10 +14747,10 @@ function stepDecisions(state, newDay) {
 			facts: [
 				`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
 				`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`,
-				essential ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 10 prestações mensais de ${eur(loanMonthlyPayment(400))}; 3 prestações em falta encerram o negócio e põem-no à venda.`,
+				essential ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 300 prestações diárias de ${eur(loanDailyPayment(400))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
 				`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 			],
-			consequence: essential ? `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento, a fundo perdido.` : `${b.name} nasce no mapa com ${founder.firstName} ao leme e uma dívida de ${eur(400)} à Junta, paga em prestações mensais de ${eur(loanMonthlyPayment(400))}.`,
+			consequence: essential ? `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento, a fundo perdido.` : `${b.name} nasce no mapa com ${founder.firstName} ao leme e uma dívida de ${eur(400)} à Junta, paga em prestações diárias de ${eur(loanDailyPayment(400))}.`,
 			rejectConsequence: `A aldeia continua sem ${b.name} — a necessidade fica e o pedido volta após o período de espera.`
 		};
 	};
@@ -14841,10 +14892,10 @@ function stepDecisions(state, newDay) {
 				facts: [
 					`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios${formed ? " e formação concluída na área" : ""}.`,
 					`População atual: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
-					essentialBiz ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 10 prestações mensais de ${eur(loanMonthlyPayment(700))}; 3 prestações em falta encerram o negócio e põem-no à venda.`,
+					essentialBiz ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 300 prestações diárias de ${eur(loanDailyPayment(700))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
 					`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 				],
-				consequence: essentialBiz ? `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento, a fundo perdido.` : `${biz.name} abre portas com ${founder.firstName} ao leme e uma dívida de 700€ à Junta, paga em prestações mensais de ${eur(loanMonthlyPayment(700))}.`,
+				consequence: essentialBiz ? `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento, a fundo perdido.` : `${biz.name} abre portas com ${founder.firstName} ao leme e uma dívida de 700€ à Junta, paga em prestações diárias de ${eur(loanDailyPayment(700))}.`,
 				rejectConsequence: `${founder.firstName} continua sem colocação${formed ? " apesar da formação" : ""} e a aldeia fica sem este ofício — pode emigrar ou voltar a pedir.`
 			};
 		}
@@ -14873,7 +14924,7 @@ function stepDecisions(state, newDay) {
 				publicOpinion: opinion,
 				approveLabel: "Aprovar empréstimo",
 				rejectLabel: "Recusar",
-				consequence: `O negócio recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego — mas fica a dever 250€ à Junta, em 10 prestações mensais de ${eur(loanMonthlyPayment(250))} pagas da caixa. Com 3 prestações em falta, encerra e é posto à venda. Fica em cooldown de 60 dias e conta para o limite de 2 apoios em 180 dias.`,
+				consequence: `O negócio recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego — mas fica a dever 250€ à Junta, em 300 prestações diárias de ${eur(loanDailyPayment(250))} pagas da caixa. Com 90 dias de prestações em falta, encerra e é posto à venda. Fica em cooldown de 60 dias e conta para o limite de 2 apoios em 180 dias.`,
 				rejectConsequence: opinion.oppose > opinion.support ? `A consulta pública é maioritariamente contra: recusar encerra ${struggling.name} e põe-no à venda, para outro habitante com melhores atributos propor adquiri-lo e reabri-lo.` : `Sem empréstimo, ${struggling.name} continua com ${eur(struggling.cash)} de caixa e só pode voltar a pedir após 30 dias de cooldown; se esgotar os apoios sem viabilidade, encerra e é vendido.`
 			};
 		}
@@ -15202,6 +15253,7 @@ function producerOf(state, good) {
 		const workerIds = [svc.ownerId, ...svc.employeeIds ?? []].filter((x) => Boolean(x));
 		const workerNames = [...new Set(workerIds)].map((id2) => state.residents.find((r) => r.id === id2)).filter((r) => r && r.alive && !r.emigrated).map((r) => r.name);
 		if (workerNames.length > 0) return {
+			serviceId: svc.id,
 			serviceName: svc.name,
 			workerNames
 		};
@@ -15424,10 +15476,11 @@ function applyOutgoingSent(state, draft, exchangeId) {
 		profile.resources[draft.good] = Math.max(0, (profile.resources[draft.good] ?? 0) - draft.quantity);
 		iv.lastTradeDayKey = today;
 		if (exchangeId.startsWith("local_") && draft.price) {
-			const gov = ensureGovernment(state);
-			const beforeTrade = gov.budget;
-			gov.budget = Math.min(5e3, gov.budget + draft.price);
-			recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade);
+			const producerService = state.services.find((sv) => sv.id === producer.serviceId);
+			if (producerService) {
+				producerService.cash = Math.round((producerService.cash + draft.price) * 100) / 100;
+				producerService.dailyRevenue = Math.round((producerService.dailyRevenue + draft.price) * 100) / 100;
+			}
 			iv.totalTradeRevenue += draft.price;
 		}
 		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good}, ${originText(draft.good, producer)}, ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`;
@@ -15516,8 +15569,14 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	}
 	const services = setup ? [] : createInitialServices(residents, biome);
 	for (const svc of services) {
-		if (svc.type === "agua" || svc.type === "luz") svc.utilityBilledMonthKey = `${clock.year}-${clock.month}`;
-		if (svc.id === "srv_saude" || svc.id === "srv_escola") svc.publicFundedMonthKey = `${clock.year}-${clock.month}`;
+		if (svc.type === "agua" || svc.type === "luz") {
+			svc.utilityBilledMonthKey = `${clock.year}-${clock.month}`;
+			svc.utilityBilledDayKey = `${clock.year}-${clock.month}-${clock.day}`;
+		}
+		if (svc.id === "srv_saude" || svc.id === "srv_escola") {
+			svc.publicFundedMonthKey = `${clock.year}-${clock.month}`;
+			svc.publicFundedDayKey = `${clock.year}-${clock.month}-${clock.day}`;
+		}
 	}
 	const nowMs = Date.now();
 	if (setup) residents.forEach((r, i) => {
