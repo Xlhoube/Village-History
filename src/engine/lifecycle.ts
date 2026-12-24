@@ -130,7 +130,9 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
           !r.isClergy &&
           r.age >= 20 &&
           r.age <= 35 &&
-          (!r.workplaceServiceId || r.money < 180)
+          (!r.workplaceServiceId || r.money < 180) &&
+          // Dono não «muda de emprego» deixando o seu serviço órfão.
+          !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed)
       )
       if (youngAdult) {
         const targetSrv = state.services.find(
@@ -146,7 +148,7 @@ export function stepLifecycle(state: WorldState, newDay: boolean, newMonth: bool
             const old = state.services.find((s) => s.id === youngAdult.workplaceServiceId)
             if (old) old.employeeIds = old.employeeIds.filter((id) => id !== youngAdult.id)
           }
-          targetSrv.employeeIds.push(youngAdult.id)
+          if (!targetSrv.employeeIds.includes(youngAdult.id)) targetSrv.employeeIds.push(youngAdult.id)
           youngAdult.workplaceServiceId = targetSrv.id
           youngAdult.profession = `${g(youngAdult, 'Colaborador', 'Colaboradora')} (${targetSrv.name})`
           addDiaryEntry(state, {
@@ -269,6 +271,7 @@ function assignAdultCareer(state: WorldState, r: Resident): void {
     })
     return
   }
+  for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id)
   const needsOwner = state.services.find(
     (s) => !s.permanentlyClosed && !s.ownerId && s.type !== 'igreja' && s.type !== 'escola'
   )
@@ -714,6 +717,32 @@ export function repairServiceOwners(state: WorldState): void {
   const present = (id: string) => {
     const r = byId.get(id)
     return Boolean(r && r.alive && !r.emigrated)
+  }
+  // Ninguém é dono de dois serviços nem funcionário de vários: fica o
+  // serviço onde a pessoa realmente trabalha (workplaceServiceId);
+  // os outros ficam com vaga aberta / sem esse funcionário.
+  for (const r of state.residents) {
+    const owned = state.services.filter((sv) => sv.ownerId === r.id && !sv.permanentlyClosed)
+    if (owned.length > 1) {
+      const keep = owned.find((sv) => sv.id === r.workplaceServiceId) ?? owned[0]
+      for (const sv of owned) if (sv.id !== keep.id) sv.ownerId = null
+      r.workplaceServiceId = keep.id
+    }
+    const listed = state.services.filter((sv) => sv.employeeIds.includes(r.id))
+    if (listed.length > 1) {
+      const keep = listed.find((sv) => sv.id === r.workplaceServiceId) ?? listed[0]
+      for (const sv of listed) if (sv.id !== keep.id) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id)
+    }
+    // Local de trabalho que já não existe (ou encerrou) não é emprego.
+    if (r.workplaceServiceId
+      && !state.services.some((sv) => sv.id === r.workplaceServiceId && !sv.permanentlyClosed)
+      && r.workplaceServiceId !== 'srv_escola') {
+      r.workplaceServiceId = null
+    }
+  }
+  const ownerIds = new Set(state.services.map((sv) => sv.ownerId).filter(Boolean))
+  for (const srv of state.services) {
+    srv.employeeIds = srv.employeeIds.filter((id) => !ownerIds.has(id))
   }
   for (const srv of state.services) {
     srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))]

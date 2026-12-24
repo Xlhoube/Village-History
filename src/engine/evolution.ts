@@ -272,6 +272,14 @@ export function nextBusinessAvailable(state: WorldState, area?: CourseArea) {
 export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }, businessId?: string): Service | null {
   const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state)
   if (!nextBiz) return null
+  // Fundador tem de estar cá e não pode já ser dono de outro serviço:
+  // entre o pedido e a aprovação pode ter morrido, emigrado ou aberto
+  // outra coisa — dono de dois serviços é incoerência (auditoria 24 dez).
+  const founderResident = state.residents.find((r) => r.id === founder.id)
+  if (founderResident && (!founderResident.alive || founderResident.emigrated)) return null
+  if (state.services.some((sv) => sv.ownerId === founder.id && !sv.permanentlyClosed)) return null
+  // Quem abre o seu negócio deixa de ser funcionário dos outros.
+  for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== founder.id)
   // Edifício-marco: numa aldeia de colonos o edifício ainda não existe
   // no mapa — nasce agora, ligado à praça.
   if (!state.locations.some((l) => l.id === nextBiz.locationId)) {

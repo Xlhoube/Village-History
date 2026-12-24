@@ -716,10 +716,11 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     msg = 'Obras aprovadas: Praça e passeios renovados.'
   } else if (card.kind === 'subsidio_servico') {
     const s = state.services.find((x) => x.id === card.targetId)
-    if (s) { s.cash = Math.round((s.cash + cost) * 100) / 100; s.insolvencyDays = 0; recordSubsidyOutcome(state, s, 'aprovado', cost); createJuntaLoan(state, s, cost, requester?.name); msg = `Empréstimo de ${eur(cost)} entregue a ${s.name}: sem juros, ${LOAN_MONTHS} prestações mensais de ${eur(loanMonthlyPayment(cost))} a partir do próximo mês (cooldown de 60 dias; limite de ${SUBSIDY_MAX_IN_WINDOW} apoios em 180 dias).` }
+    if (s && !s.permanentlyClosed) { s.cash = Math.round((s.cash + cost) * 100) / 100; s.insolvencyDays = 0; recordSubsidyOutcome(state, s, 'aprovado', cost); createJuntaLoan(state, s, cost, requester?.name); msg = `Empréstimo de ${eur(cost)} entregue a ${s.name}: sem juros, ${LOAN_MONTHS} prestações mensais de ${eur(loanMonthlyPayment(cost))} a partir do próximo mês (cooldown de 60 dias; limite de ${SUBSIDY_MAX_IN_WINDOW} apoios em 180 dias).` }
+    else { gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost); msg = 'O negócio já não existe — orçamento devolvido, sem empréstimo.' }
   } else if (card.kind === 'compra_servico') {
     const s = state.services.find((x) => x.id === card.targetId)
-    const buyer = state.residents.find((x) => x.id === card.requesterId)
+    const buyer = state.residents.find((x) => x.id === card.requesterId && x.alive && !x.emigrated)
     if (s?.forSale && buyer) {
       const juntaShare = Math.min(buyer.money, s.forSale.price) - Math.round(Math.min(buyer.money, s.forSale.price) / 2)
       msg = transferServiceSale(state, s, buyer)
@@ -728,14 +729,15 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     }
     else msg = 'A venda já não está disponível.'
   } else if (card.kind === 'ajuda_residente') {
-    const r = state.residents.find((x) => x.id === card.targetId)
+    const r = state.residents.find((x) => x.id === card.targetId && x.alive && !x.emigrated)
     if (r) { r.money += cost; shiftMood(r, 14); msg = `Apoio de ${eur(cost)} entregue a ${r.firstName}.` }
+    else { gov.budget += cost; recordLedger(state, `Devolução: ${card.title}`, cost); msg = 'A pessoa já não está na aldeia — orçamento devolvido.' }
   } else if (card.kind === 'festa') {
     triggerEvent(state, 'festa')
     msg = 'Festa na Praça aprovada e apoiada pela Junta!'
   }
 
-  if (requester) {
+  if (requester && requester.alive && !requester.emigrated) {
     shiftMood(requester, 10)
     addMemory(state, requester, { type: 'evento', summary: `A Junta aprovou o meu pedido («${card.title}»).`, importance: 7, valence: 7, locationId: 'praca' })
     postToWall(state, requester, `Boas notícias: a Junta aprovou o meu pedido — «${card.title}»! 🎉`)
