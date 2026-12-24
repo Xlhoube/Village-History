@@ -333,10 +333,23 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
     const target = apartmentCandidate(state)
     const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults)
     if (target && requester) {
+      const isTipLot = target.id.startsWith('lote_apartamentos')
       const moradores = (target.residentIds ?? [])
         .map((id) => state.residents.find((r) => r.id === id)?.name)
         .filter(Boolean) as string[]
-      card = {
+      card = isTipLot ? {
+        ...base, kind: 'apartamentos', targetId: target.id, requesterId: requester.id, requesterName: requester.name, budgetCost: APARTMENT_COST,
+        title: `Apartamentos no ${target.name}`,
+        body: `${requester.name} traz à Junta o problema do espaço: todos os lotes destinados a habitação estão esgotados e as casas atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é erguer no ${target.name} um prédio de ${APARTMENT_FLOORS} pisos com ${APARTMENT_UNITS} frações para vários agregados — nas pontas da aldeia, para não tapar as vistas.`,
+        approveLabel: 'Autorizar o prédio', rejectLabel: 'Recusar por agora',
+        facts: [
+          `Lotes destinados a habitação: todos ocupados, nenhum livre. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
+          `Sítio: ${target.name}, lote reservado a apartamentos — nenhuma casa é demolida e ninguém é deslocado.`,
+          `Prédio com ${APARTMENT_UNITS} frações e capacidade ${APARTMENT_CAPACITY}. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`,
+        ],
+        consequence: `Nasce um prédio de apartamentos numa ponta da aldeia, com lugar para vários agregados. Custa ${eur(APARTMENT_COST)} do orçamento.`,
+        rejectConsequence: 'Com os lotes esgotados e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido.',
+      } : {
         ...base, kind: 'apartamentos', targetId: target.id, requesterId: requester.id, requesterName: requester.name, budgetCost: APARTMENT_COST,
         title: `Apartamentos no lugar de ${target.name}`,
         body: `${requester.name} traz à Junta o problema do espaço: todos os lotes destinados a habitação estão esgotados e as casas atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é demolir ${target.name}${target.builtYear ? `, a moradia mais antiga da aldeia (${target.builtYear})` : ''}, e erguer no mesmo lote um prédio de ${APARTMENT_FLOORS} pisos com ${APARTMENT_UNITS} frações para vários agregados.`,
@@ -693,7 +706,9 @@ export function resolveDecision(state: WorldState, approve: boolean): { ok: bool
     const result = card.targetId && housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)
       ? buildApartments(state, card.targetId) : null
     if (result) {
-      msg = `Licença aprovada: a antiga ${result.oldName} deu lugar ao ${result.location.name} (${result.location.units} frações, capacidade ${result.capacityBefore} → ${result.capacityAfter}); moradores realojados no prédio.`
+      msg = result.oldName.startsWith('lote da ponta')
+        ? `Licença aprovada: nasceu o ${result.location.name} no ${result.oldName} (${result.location.units} frações, capacidade ${result.capacityAfter}), sem demolir casa nenhuma.`
+        : `Licença aprovada: a antiga ${result.oldName} deu lugar ao ${result.location.name} (${result.location.units} frações, capacidade ${result.capacityBefore} → ${result.capacityAfter}); moradores realojados no prédio.`
       for (const id of result.residentIds) {
         const r = state.residents.find((x) => x.id === id)
         if (r) addMemory(state, r, { type: 'evento', summary: `A nossa casa antiga (${result.oldName}) foi demolida e fomos realojados no ${result.location.name}, no mesmo lugar.`, importance: 7, valence: 3, locationId: result.location.id })

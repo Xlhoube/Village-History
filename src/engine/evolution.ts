@@ -1,7 +1,7 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
 import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
-import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreePlot, housingLotsExhausted } from '../world/locations'
+import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreeApartmentTip, findFreePlot, housingLotsExhausted } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
@@ -212,6 +212,22 @@ const APARTMENT_NAMES = [
  *  a moradia mais antiga (desempate: menos moradores), nunca um prédio
  *  já existente. Null se todas as habitações já forem apartamentos. */
 export function apartmentCandidate(state: WorldState): Location | null {
+  // Plano de lotes: apartamentos só nas pontas norte/sul — o candidato
+  // é o lote livre da ponta, nunca uma casa do centro para demolir.
+  // Pontas as duas ocupadas = sem mais prédios.
+  const seed = state.villageProfile?.layoutSeed
+  if (seed !== undefined) {
+    const tip = findFreeApartmentTip(state.locations, seed)
+    if (!tip) return null
+    return {
+      id: tip.id,
+      name: tip.id.endsWith('_norte') ? 'lote da ponta norte' : 'lote da ponta sul',
+      type: 'casa', x: tip.x, y: tip.y, w: tip.w, h: tip.h,
+      doorX: tip.doorX, doorY: tip.doorY, capacity: 0, residentIds: [],
+      isOutdoor: false,
+      description: 'Lote reservado a apartamentos numa ponta da aldeia, para não tapar as vistas.',
+    }
+  }
   const houses = state.locations.filter((l) => l.type === 'casa' && l.housingKind !== 'apartamentos')
   if (houses.length === 0) return null
   return [...houses].sort((a, b) =>
@@ -235,9 +251,39 @@ export interface ApartmentResult {
  *  Regra dura: só com TODOS os lotes de habitação esgotados — havendo
  *  um lote livre, constrói-se moradia nova, nunca se demole. */
 export function buildApartments(state: WorldState, targetId: string): ApartmentResult | null {
+  if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null
+  // Plano de lotes: prédio novo no lote da ponta (norte/sul), sem
+  // demolir casa nenhuma do centro nem tapar vistas.
+  const seed = state.villageProfile?.layoutSeed
+  if (seed !== undefined) {
+    const tip = findFreeApartmentTip(state.locations, seed)
+    if (!tip || (targetId !== tip.id && !targetId.startsWith('lote_apartamentos'))) return null
+    const ponta = tip.id.endsWith('_norte') ? 'ponta norte' : 'ponta sul'
+    const taken = new Set(state.locations.map((l) => l.name))
+    const name = APARTMENT_NAMES.find((n) => !taken.has(n))
+      ?? `Edifício ${state.locations.filter((l) => l.housingKind === 'apartamentos').length + 1}`
+    const n = state.locations.filter((l) => l.housingKind === 'apartamentos').length + 1
+    const loc: Location = {
+      id: `predio_${n}`, name, type: 'casa',
+      x: tip.x, y: tip.y, w: tip.w, h: tip.h, doorX: tip.doorX, doorY: tip.doorY,
+      capacity: APARTMENT_CAPACITY, residentIds: [],
+      housingKind: 'apartamentos', floors: APARTMENT_FLOORS, units: APARTMENT_UNITS,
+      apartmentYear: state.clock.year, builtYear: state.clock.year,
+      facadeColor: '#f7f3eb', accentColor: '#b7791f', isOutdoor: false,
+      description: `Prédio de ${APARTMENT_FLOORS} pisos e ${APARTMENT_UNITS} frações na ${ponta} da aldeia, erguido em ${state.clock.year} quando os lotes de habitação se esgotaram — nas pontas, para não tapar as vistas do centro nem do mar.`,
+    }
+    state.locations.push(loc)
+    state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
+    addDiaryEntry(state, {
+      category: 'evolucao',
+      title: `Apartamentos inaugurados: ${name}`,
+      text: `Com os lotes de habitação todos esgotados, a aldeia cresceu em altura na ${ponta}: nasceu o ${name}, com ${APARTMENT_FLOORS} pisos e ${APARTMENT_UNITS} frações para vários agregados, sem demolir casa nenhuma nem tapar as vistas.`,
+      locationId: loc.id, residentIds: [], isMilestone: true,
+    })
+    return { location: loc, oldName: `lote da ${ponta}`, residentIds: [], capacityBefore: 0, capacityAfter: loc.capacity }
+  }
   const loc = state.locations.find((l) => l.id === targetId && l.type === 'casa')
   if (!loc || loc.housingKind === 'apartamentos') return null
-  if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null
   const oldName = loc.name
   const capacityBefore = loc.capacity
   const residentIds = [...(loc.residentIds ?? [])]
@@ -292,7 +338,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       const clash = state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x
         && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)
       if (clash) {
-        const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed)
+        const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, { x: template.x, y: template.y })
         if (plot) { template.x = plot.x; template.y = plot.y; template.doorX = plot.doorX; template.doorY = plot.doorY }
       }
       template.name = nextBiz.name

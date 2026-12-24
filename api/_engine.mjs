@@ -1062,6 +1062,91 @@ var FIXED = /* @__PURE__ */ new Set([
 	"cais",
 	"praca"
 ]);
+var LOT = (id, zone, x, y, w, h, doorX, doorY) => ({
+	id,
+	zone,
+	x,
+	y,
+	w,
+	h,
+	doorX,
+	doorY
+});
+/** Lotes-base (desenho 0). Casas 4×4 em lotes de fileira; serviços nos
+*  lotes da zona. Portas viradas para a rua mais próxima. */
+var BASE_LOTS = [
+	LOT("praca", "centro", 27, 17, 9, 7, 31, 20),
+	LOT("padaria", "comercio", 25, 10, 5, 4, 27, 14),
+	LOT("mercado", "comercio", 32, 10, 6, 4, 35, 14),
+	LOT("cafe", "comercio", 25, 26, 5, 4, 27, 26),
+	LOT("igreja", "igreja-cemiterio", 32, 26, 6, 6, 35, 26),
+	LOT("cemiterio", "igreja-cemiterio", 39, 26, 6, 6, 39, 29),
+	LOT("centro_saude", "servicos-publicos", 41, 10, 6, 5, 44, 15),
+	LOT("escola", "servicos-publicos", 48, 10, 7, 5, 51, 15),
+	LOT("oficina_grafica", "trabalho", 47, 26, 7, 5, 50, 26),
+	LOT("deposito_agua", "utilidades", 56, 8, 5, 4, 56, 10),
+	LOT("posto_luz", "utilidades", 56, 14, 5, 4, 56, 16),
+	LOT("estacao_comboio", "transportes", 56, 20, 6, 4, 56, 22),
+	LOT("paragem_autocarro", "transportes", 56, 26, 5, 3, 56, 27),
+	LOT("horta_comunitaria", "horta", 42, 33, 6, 4, 42, 35),
+	LOT("lote_apartamentos_norte", "apartamentos", 56, 1, 6, 5, 56, 3),
+	LOT("lote_apartamentos_sul", "apartamentos", 56, 35, 6, 5, 56, 37),
+	LOT("lote_casa_1", "habitacao", 14, 2, 4, 4, 16, 6),
+	LOT("lote_casa_2", "habitacao", 20, 2, 4, 4, 22, 6),
+	LOT("lote_casa_3", "habitacao", 27, 2, 4, 4, 29, 6),
+	LOT("lote_casa_4", "habitacao", 34, 2, 4, 4, 36, 6),
+	LOT("lote_casa_5", "habitacao", 41, 2, 4, 4, 43, 6),
+	LOT("lote_casa_6", "habitacao", 48, 2, 4, 4, 50, 6),
+	LOT("lote_casa_7", "habitacao", 15, 9, 4, 4, 19, 11),
+	LOT("lote_casa_8", "habitacao", 15, 27, 4, 4, 19, 29),
+	LOT("lote_casa_9", "habitacao", 42, 17, 4, 4, 42, 19),
+	LOT("lote_casa_10", "habitacao", 48, 17, 4, 4, 48, 19),
+	LOT("lote_casa_11", "habitacao", 14, 36, 4, 4, 16, 36),
+	LOT("lote_casa_12", "habitacao", 20, 36, 4, 4, 22, 36),
+	LOT("lote_casa_13", "habitacao", 27, 36, 4, 4, 29, 36),
+	LOT("lote_casa_14", "habitacao", 34, 36, 4, 4, 36, 36)
+];
+/** Lotes das 2 casas fundadoras (oeste, perto da praça e do mar/bioma). */
+var FOUNDING_HOUSE_LOTS = ["lote_casa_7", "lote_casa_8"];
+var CENTRO_LOTS = /* @__PURE__ */ new Set([
+	"praca",
+	"padaria",
+	"mercado",
+	"cafe",
+	"igreja",
+	"cemiterio"
+]);
+/** Desenho das ruas escolhido pela semente: 0 base, 1 espelho
+*  norte-sul, 2 centro deslocado a oeste. */
+function lotPlanVariant(layoutSeed) {
+	if (layoutSeed === void 0) return 0;
+	const r = mulberry32(layoutSeed ^ 0x4c4f5453)();
+	return r < .34 ? 0 : r < .67 ? 1 : 2;
+}
+/** Catálogo completo de lotes da aldeia (semente = desenho próprio). */
+function villageLotPlan(layoutSeed) {
+	const variant = lotPlanVariant(layoutSeed);
+	return BASE_LOTS.map((lot) => {
+		if (variant === 1) return {
+			...lot,
+			y: 42 - lot.y - lot.h,
+			doorY: 42 - lot.doorY
+		};
+		if (variant === 2 && CENTRO_LOTS.has(lot.id)) return {
+			...lot,
+			x: lot.x - 2,
+			doorX: lot.doorX - 2
+		};
+		return { ...lot };
+	});
+}
+var rectsOverlap = (a, b, margin = 0) => a.x - margin < b.x + b.w && a.x + a.w + margin > b.x && a.y - margin < b.y + b.h && a.y + a.h + margin > b.y;
+/** Lote de apartamentos livre numa das pontas (norte primeiro), ou null
+*  se as duas pontas já tiverem prédio/edifício. */
+function findFreeApartmentTip(locations, layoutSeed) {
+	for (const lot of villageLotPlan(layoutSeed).filter((l) => l.zone === "apartamentos")) if (!locations.some((l) => rectsOverlap(lot, l))) return lot;
+	return null;
+}
 /**
 * Layout procedural único por aldeia: mesma estrutura funcional (ids,
 * serviços, caminhos), desenho diferente — posições e cores geradas da
@@ -1463,46 +1548,30 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 	if (layoutSeed !== void 0) {
 		const rand = mulberry32(layoutSeed);
 		const palette = FACADE_PALETTES[biome] ?? FACADE_PALETTES.costa;
-		const praca = locations.find((l) => l.id === "praca");
-		praca.x = 22 + Math.floor(rand() * 10);
-		praca.y = 14 + Math.floor(rand() * 8);
-		praca.doorX = praca.x + Math.floor(praca.w / 2);
-		praca.doorY = praca.y + Math.floor(praca.h / 2);
-		const placed = locations.filter((l) => FIXED.has(l.id));
-		const overlaps = (x, y, w, h, margin) => placed.some((l) => x - margin < l.x + l.w && x + w + margin > l.x && y - margin < l.y + l.h && y + h + margin > l.y);
-		const NEAR_PRACA = /* @__PURE__ */ new Set([
-			"cafe",
-			"padaria",
-			"mercado",
-			"casa_1",
-			"casa_2"
-		]);
-		const movable = locations.filter((l) => !FIXED.has(l.id));
-		for (let i = movable.length - 1; i > 0; i--) {
+		const plan = villageLotPlan(layoutSeed);
+		const lotById = new Map(plan.map((l) => [l.id, l]));
+		const houseLots = plan.filter((l) => l.zone === "habitacao");
+		const foundingLots = FOUNDING_HOUSE_LOTS.map((id) => lotById.get(id));
+		const otherHouseLots = houseLots.filter((l) => !FOUNDING_HOUSE_LOTS.includes(l.id));
+		for (let i = otherHouseLots.length - 1; i > 0; i--) {
 			const j = Math.floor(rand() * (i + 1));
-			[movable[i], movable[j]] = [movable[j], movable[i]];
+			[otherHouseLots[i], otherHouseLots[j]] = [otherHouseLots[j], otherHouseLots[i]];
 		}
-		for (const loc of movable) {
-			const maxDist = NEAR_PRACA.has(loc.id) ? 17 : 40;
-			let done = false;
-			for (const margin of [1, 0]) {
-				for (let tries = 0; tries < 600 && !done; tries++) {
-					const minX = loc.id === "estacao_comboio" || loc.id === "paragem_autocarro" ? 44 : 13;
-					const x = minX + Math.floor(rand() * (64 - minX - loc.w));
-					const y = 1 + Math.floor(rand() * (41 - loc.h));
-					const cx = x + loc.w / 2, cy = y + loc.h / 2;
-					if (Math.hypot(cx - praca.doorX, cy - praca.doorY) > maxDist) continue;
-					if (overlaps(x, y, loc.w, loc.h, margin)) continue;
-					loc.x = x;
-					loc.y = y;
-					done = true;
-				}
-				if (done) break;
-			}
-			loc.doorX = praca.doorX < loc.x ? loc.x : praca.doorX > loc.x + loc.w ? loc.x + loc.w : loc.x + Math.floor(loc.w / 2);
-			loc.doorY = praca.doorY < loc.y ? loc.y : praca.doorY > loc.y + loc.h ? loc.y + loc.h : loc.y + Math.floor(loc.h / 2);
+		let nextHouseLot = 0;
+		for (const loc of locations) {
+			if (FIXED.has(loc.id) && loc.id !== "praca") continue;
+			let lot;
+			if (loc.id === "casa_1" || loc.id === "casa_2") lot = foundingLots[loc.id === "casa_1" ? 0 : 1];
+			else if (loc.type === "casa") lot = otherHouseLots[nextHouseLot++];
+			else lot = lotById.get(loc.id);
+			if (!lot) continue;
+			loc.x = lot.x;
+			loc.y = lot.y;
+			loc.w = lot.w;
+			loc.h = lot.h;
+			loc.doorX = lot.doorX;
+			loc.doorY = lot.doorY;
 			if (loc.facadeColor) loc.facadeColor = palette[Math.floor(rand() * palette.length)];
-			placed.push(loc);
 		}
 	}
 	return {
@@ -1538,10 +1607,26 @@ function buildPathNetwork(locations, biome = "costa", existing = []) {
 		return obstacles.some((l) => x > l.x - .55 && x < l.x + l.w + .55 && y > l.y - .55 && y < l.y + l.h + .55);
 	};
 	const nearWall = (x, y) => obstacles.some((l) => x > l.x - 1.35 && x < l.x + l.w + 1.35 && y > l.y - 1.35 && y < l.y + l.h + 1.35);
+	const STREET_Y = [
+		7,
+		15.5,
+		25,
+		32.5
+	];
+	const STREET_X = [
+		12.5,
+		23.5,
+		54.5
+	];
+	const onStreet = (x, y) => STREET_Y.some((sy) => Math.abs(y - sy) <= .75) || STREET_X.some((sx) => Math.abs(x - sx) <= .75);
 	const blockedGrid = /* @__PURE__ */ new Uint8Array(10965);
 	const nearGrid = /* @__PURE__ */ new Uint8Array(10965);
-	for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) if (blocked(gx * STEP, gy * STEP)) blockedGrid[gy * GW + gx] = 1;
-	else if (nearWall(gx * STEP, gy * STEP)) nearGrid[gy * GW + gx] = 1;
+	const streetGrid = /* @__PURE__ */ new Uint8Array(10965);
+	for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+		if (blocked(gx * STEP, gy * STEP)) blockedGrid[gy * GW + gx] = 1;
+		else if (nearWall(gx * STEP, gy * STEP)) nearGrid[gy * GW + gx] = 1;
+		if (onStreet(gx * STEP, gy * STEP)) streetGrid[gy * GW + gx] = 1;
+	}
 	/** Pontos de chegada ao caminho: fora do edifício, junto à porta,
 	*  ordenados por preferência. Vários candidatos porque o melhor pode
 	*  cair numa bolsa fechada entre edifícios vizinhos — aí tenta-se o
@@ -1668,6 +1753,7 @@ function buildPathNetwork(locations, biome = "costa", existing = []) {
 				if (dx !== 0 && dy !== 0 && (blockedGrid[cy * GW + cx + dx] || blockedGrid[(cy + dy) * GW + cx])) continue;
 				let cost = Math.hypot(dx, dy) * STEP;
 				if (served.has(n)) cost *= .42;
+				else if (streetGrid[n]) cost *= .55;
 				else if (nearGrid[n]) cost *= 1.7;
 				const g = gScore[cur] + cost;
 				if (g < gScore[n]) {
@@ -1945,6 +2031,55 @@ function ensureCemeteryLocation(locations, layoutSeed) {
 	const clashing = existing && locations.some((l) => l.id !== "cemiterio" && existing.x < l.x + l.w && existing.x + existing.w > l.x && existing.y < l.y + l.h && existing.y + existing.h > l.y);
 	const tooClose = existing && Math.hypot(existing.x + existing.w / 2 - pcx, existing.y + existing.h / 2 - pcy) < 11;
 	if (existing && !clashing && !tooClose) return false;
+	const igreja = locations.find((l) => l.id === "igreja");
+	const planLot = villageLotPlan(layoutSeed).find((l) => l.id === CEMETERY_ID);
+	const adjacentSpots = [...planLot ? [{
+		x: planLot.x,
+		y: planLot.y
+	}] : [], ...igreja ? [
+		{
+			x: igreja.x + igreja.w + 1,
+			y: igreja.y
+		},
+		{
+			x: igreja.x - 6 - 1,
+			y: igreja.y
+		},
+		{
+			x: igreja.x,
+			y: igreja.y + igreja.h + 1
+		},
+		{
+			x: igreja.x,
+			y: igreja.y - 6 - 1
+		}
+	] : []];
+	for (const spot of adjacentSpots) {
+		if (spot.x < 13 || spot.y < 1 || spot.x + 6 > 63 || spot.y + 6 > 41) continue;
+		const rect = {
+			...spot,
+			w: 6,
+			h: 6
+		};
+		if (locations.some((l) => l.id !== "cemiterio" && rectsOverlap(rect, l, .5))) continue;
+		const cem = {
+			id: CEMETERY_ID,
+			name: "Cemitério",
+			type: "cemiterio",
+			x: spot.x,
+			y: spot.y,
+			w: 6,
+			h: 6,
+			doorX: igreja && igreja.x + igreja.w <= spot.x ? spot.x : spot.x + 6,
+			doorY: spot.y + 3,
+			capacity: 40,
+			isOutdoor: true,
+			description: "Espaço sereno de ciprestes ao lado da igreja, onde a aldeia recorda os seus mortos. Toca para consultar quem cá está sepultado e a sua história."
+		};
+		if (existing) Object.assign(existing, cem);
+		else locations.push(cem);
+		return true;
+	}
 	const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x43454d49);
 	const reserved = [{
 		x: 42.5,
@@ -2004,6 +2139,13 @@ function findCommunityGardenPlot(locations, layoutSeed) {
 	const praca = locations.find((l) => l.id === "praca");
 	const pcx = praca ? praca.x + praca.w / 2 : 30;
 	const pcy = praca ? praca.y + praca.h / 2 : 21;
+	const planLot = villageLotPlan(layoutSeed).find((l) => l.id === COMMUNITY_GARDEN_ID);
+	if (planLot && !locations.some((l) => l.id !== "horta_comunitaria" && rectsOverlap(planLot, l, .5))) return {
+		x: planLot.x,
+		y: planLot.y,
+		doorX: planLot.doorX,
+		doorY: planLot.doorY
+	};
 	const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x484f5254);
 	const reserved = [{
 		x: 42.5,
@@ -2080,27 +2222,35 @@ function ensureCommunityGardenLocation(locations, layoutSeed) {
 	else locations.push(garden);
 	return true;
 }
-/** Terreno livre para um edifício w×h, sorteado da semente (ordem dos
-*  candidatos varia por aldeia); null quando já não há espaço.
-*  A primeira passagem usa a grelha de 2 em 2 (terrenos alinhados);
-*  se nenhum servir, uma segunda passagem exaustiva de 1 em 1 garante
-*  que null significa mesmo «não há terreno» — nunca se declara o
-*  espaço esgotado havendo um lote livre fora da grelha par. */
-function findFreePlot(locations, w, h, layoutSeed) {
+/** Terreno livre para um edifício w×h fora do plano (aldeia antiga com
+*  o lote da zona já ocupado): procura perto da zona certa (`prefer` =
+*  lote do plano desse edifício) e nunca rouba lotes reservados do
+*  plano (habitação, apartamentos nas pontas, horta) — só relaxa essa
+*  reserva se não houver mesmo outro terreno. Null = sem espaço. */
+function findFreePlot(locations, w, h, layoutSeed, prefer) {
 	const rand = mulberry32((layoutSeed ?? 20250501) ^ locations.length * 0x9e3779b1);
 	const praca = locations.find((l) => l.id === "praca");
-	const search = (step, offset) => {
+	const reserved = villageLotPlan(layoutSeed).filter((l) => l.zone === "habitacao" || l.zone === "apartamentos" || l.zone === "horta");
+	const search = (step, respectReserved) => {
 		const candidates = [];
-		for (let x = 13 + offset; x + w < 64; x += step) for (let y = 1 + offset; y + h < 42; y += step) candidates.push({
-			x,
-			y
-		});
-		for (let i = candidates.length - 1; i > 0; i--) {
-			const j = Math.floor(rand() * (i + 1));
-			[candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+		for (let x = 13; x + w < 64; x += step) for (let y = 1; y + h < 42; y += step) {
+			const score = prefer ? Math.hypot(x - prefer.x, y - prefer.y) + rand() * 6 : rand() * 100;
+			candidates.push({
+				x,
+				y,
+				score
+			});
 		}
+		candidates.sort((a, b) => a.score - b.score);
 		for (const c of candidates) {
-			if (locations.some((l) => c.x - 1 < l.x + l.w && c.x + w + 1 > l.x && c.y - 1 < l.y + l.h && c.y + h + 1 > l.y)) continue;
+			const rect = {
+				x: c.x,
+				y: c.y,
+				w,
+				h
+			};
+			if (locations.some((l) => rectsOverlap(rect, l, 1))) continue;
+			if (respectReserved && reserved.some((l) => rectsOverlap(rect, l))) continue;
 			return {
 				x: c.x,
 				y: c.y,
@@ -2111,22 +2261,38 @@ function findFreePlot(locations, w, h, layoutSeed) {
 		}
 		return null;
 	};
-	return search(2, 0) ?? search(1, 0);
+	return search(2, true) ?? search(1, true) ?? search(1, false);
 }
 /** Encontra um lote livre destinado a habitação para uma nova moradia.
-*  Aldeia clássica: os lotes reservados NEW_HOUSE_SLOTS, ocupados se
-*  qualquer edifício os sobrepuser (mesmo parcialmente). Com semente,
-*  a ordem dos lotes é própria de cada aldeia e a procura é exaustiva.
-*  Null só quando TODOS os lotes de habitação estão esgotados. */
+*  Com plano (semente): só os lotes de habitação do plano, ocupados por
+*  ordem própria da aldeia (rua a rua, ordem sorteada da semente) —
+*  casas nunca nascem fora de um lote de habitação. Aldeia clássica:
+*  os lotes reservados NEW_HOUSE_SLOTS. Null só quando TODOS os lotes
+*  de habitação estão esgotados (é aí que entram os apartamentos). */
 function findAvailableHouseSlot(locations, layoutSeed) {
-	if (layoutSeed !== void 0) return findFreePlot(locations, 4, 4, layoutSeed);
+	if (layoutSeed !== void 0) {
+		const rand = mulberry32(layoutSeed ^ 0x43415341);
+		const lots = villageLotPlan(layoutSeed).filter((l) => l.zone === "habitacao");
+		for (let i = lots.length - 1; i > 0; i--) {
+			const j = Math.floor(rand() * (i + 1));
+			[lots[i], lots[j]] = [lots[j], lots[i]];
+		}
+		for (const lot of lots) if (!locations.some((l) => rectsOverlap(lot, l))) return {
+			x: lot.x,
+			y: lot.y,
+			doorX: lot.doorX,
+			doorY: lot.doorY,
+			connectTo: "praca"
+		};
+		return null;
+	}
 	for (const slot of NEW_HOUSE_SLOTS) if (!locations.some((l) => slot.x < l.x + l.w && slot.x + 4 > l.x && slot.y < l.y + l.h && slot.y + 4 > l.y)) return slot;
 	return null;
 }
-/** Regra dos apartamentos (Silvio, 2026-12-22): uma habitação só se
-*  transforma em prédio de apartamentos quando TODOS os lotes
-*  destinados a habitação estiverem esgotados. Esta é a única fonte
-*  de verdade — proposta, aprovação e construção consultam-na. */
+/** Regra dos apartamentos (Silvio, 2026-12-22/24): apartamentos só
+*  quando TODOS os lotes destinados a habitação estiverem esgotados, e
+*  só nos lotes das pontas norte/sul. Esta é a única fonte de verdade
+*  — proposta, aprovação e construção consultam-na. */
 function housingLotsExhausted(locations, layoutSeed) {
 	return findAvailableHouseSlot(locations, layoutSeed) === null;
 }
@@ -2168,12 +2334,16 @@ function createInfrastructureLocations(layoutSeed) {
 		description: "Posto de transformação e rede elétrica que ilumina casas e ruas."
 	}];
 	if (layoutSeed !== void 0) {
-		const rand = mulberry32(layoutSeed ^ 0x9e3779b9);
+		const plan = villageLotPlan(layoutSeed);
 		for (const loc of infra) {
-			loc.x = 16 + Math.floor(rand() * (60 - loc.w - 16));
-			loc.y = 2 + Math.floor(rand() * (38 - loc.h - 2));
-			loc.doorX = loc.x;
-			loc.doorY = loc.y + Math.floor(loc.h / 2);
+			const lot = plan.find((l) => l.id === loc.id);
+			if (!lot) continue;
+			loc.x = lot.x;
+			loc.y = lot.y;
+			loc.w = lot.w;
+			loc.h = lot.h;
+			loc.doorX = lot.doorX;
+			loc.doorY = lot.doorY;
 		}
 	}
 	return infra;
@@ -2716,6 +2886,26 @@ var APARTMENT_COST = 1800;
 *  a moradia mais antiga (desempate: menos moradores), nunca um prédio
 *  já existente. Null se todas as habitações já forem apartamentos. */
 function apartmentCandidate(state) {
+	const seed = state.villageProfile?.layoutSeed;
+	if (seed !== void 0) {
+		const tip = findFreeApartmentTip(state.locations, seed);
+		if (!tip) return null;
+		return {
+			id: tip.id,
+			name: tip.id.endsWith("_norte") ? "lote da ponta norte" : "lote da ponta sul",
+			type: "casa",
+			x: tip.x,
+			y: tip.y,
+			w: tip.w,
+			h: tip.h,
+			doorX: tip.doorX,
+			doorY: tip.doorY,
+			capacity: 0,
+			residentIds: [],
+			isOutdoor: false,
+			description: "Lote reservado a apartamentos numa ponta da aldeia, para não tapar as vistas."
+		};
+	}
 	const houses = state.locations.filter((l) => l.type === "casa" && l.housingKind !== "apartamentos");
 	if (houses.length === 0) return null;
 	return [...houses].sort((a, b) => (a.builtYear ?? 9999) - (b.builtYear ?? 9999) || (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) || a.id.localeCompare(b.id))[0];
@@ -2736,7 +2926,10 @@ function openNextBusiness(state, founder, businessId) {
 		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId);
 		if (template) {
 			if (state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)) {
-				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed);
+				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, {
+					x: template.x,
+					y: template.y
+				});
 				if (plot) {
 					template.x = plot.x;
 					template.y = plot.y;
@@ -14816,8 +15009,27 @@ function stepDecisions(state, newDay) {
 		const target = apartmentCandidate(state);
 		const requester = pickOne(state, adults.filter((r) => r.age >= 22 && r.age <= 60)) ?? pickOne(state, adults);
 		if (target && requester) {
+			const isTipLot = target.id.startsWith("lote_apartamentos");
 			const moradores = (target.residentIds ?? []).map((id) => state.residents.find((r) => r.id === id)?.name).filter(Boolean);
-			card = {
+			card = isTipLot ? {
+				...base,
+				kind: "apartamentos",
+				targetId: target.id,
+				requesterId: requester.id,
+				requesterName: requester.name,
+				budgetCost: APARTMENT_COST,
+				title: `Apartamentos no ${target.name}`,
+				body: `${requester.name} traz à Junta o problema do espaço: todos os lotes destinados a habitação estão esgotados e as casas atuais estão cheias (${living.length} ${demonymOf(state)} para ${capacity} lugares). A proposta é erguer no ${target.name} um prédio de 4 pisos com 4 frações para vários agregados — nas pontas da aldeia, para não tapar as vistas.`,
+				approveLabel: "Autorizar o prédio",
+				rejectLabel: "Recusar por agora",
+				facts: [
+					`Lotes destinados a habitação: todos ocupados, nenhum livre. Habitantes: ${living.length} para ${capacity} lugares (${Math.round(living.length / Math.max(1, capacity) * 100)}% de ocupação).`,
+					`Sítio: ${target.name}, lote reservado a apartamentos — nenhuma casa é demolida e ninguém é deslocado.`,
+					`Prédio com 4 frações e capacidade 20. Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
+				],
+				consequence: `Nasce um prédio de apartamentos numa ponta da aldeia, com lugar para vários agregados. Custa ${eur(APARTMENT_COST)} do orçamento.`,
+				rejectConsequence: "Com os lotes esgotados e sem prédio, as casas continuam cheias: casais novos não têm onde morar, colonos esperam e a pressão habitacional volta a gerar pedido."
+			} : {
 				...base,
 				kind: "apartamentos",
 				targetId: target.id,

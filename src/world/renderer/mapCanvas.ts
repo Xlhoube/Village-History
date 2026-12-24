@@ -1089,7 +1089,11 @@ export class VillageCanvasController {
     const growth = mapGrowth(world)
     if (!growth.gardens && !growth.football) { void w; void h; return }
     const T = TILE_SIZE
-    if (growth.gardens && !growth.communityGarden) {
+    // Plano de lotes: se um edifício real já ocupa o sudeste (ex.:
+    // apartamentos da ponta sul), a decoração não nasce por cima dele.
+    const occupied = (x: number, y: number, ww: number, hh: number) =>
+      world.locations.some((l) => x < l.x + l.w && x + ww > l.x && y < l.y + l.h && y + hh > l.y)
+    if (growth.gardens && !growth.communityGarden && !occupied(42.5, 36.2, 10.5, 4.6)) {
     // Hortas clássicas a sudeste (leiras com culturas, estufa e vedação)
     const hx = 42.5 * T, hy = 36.2 * T, hw = 10.5 * T, hh = 4.6 * T
     ctx.fillStyle = 'rgba(122,92,58,0.55)'
@@ -1117,7 +1121,7 @@ export class VillageCanvasController {
     ctx.strokeStyle = 'rgba(90,140,160,0.8)'; ctx.lineWidth = 1.6; ctx.stroke()
     ctx.beginPath(); ctx.moveTo(gx + 14, gy + 2); ctx.lineTo(gx + 14, gy + 24); ctx.moveTo(gx + 28, gy + 2); ctx.lineTo(gx + 28, gy + 24); ctx.stroke()
     }
-    if (growth.football) {
+    if (growth.football && !occupied(54, 33.4, 9.2, 7.4)) {
     // Campo de jogos / parque a este das hortas
     const fx = 54 * T, fy = 33.4 * T, fw = 9.2 * T, fh = 7.4 * T
     ctx.fillStyle = world.clock.season === 'verao' ? '#7fae5f' : '#6f9e63'

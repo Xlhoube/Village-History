@@ -76,18 +76,24 @@ describe('apartamentos só com os lotes de habitação todos esgotados', () => {
     expect(housingLotsExhausted(locations)).toBe(true)
   })
 
-  it('com semente, lote livre fora da grelha par é encontrado (procura exaustiva)', () => {
-    // Só sobra um buraco 6×6 onde cabe uma moradia em (22,12) — par/par,
-    // invisível para a grelha de 2 em 2 que começa em ímpares.
+  it('com plano de lotes, só os lotes de habitação contam (buraco fora do plano não é lote)', () => {
+    // Plano de lotes (2026-12-24): casas só nascem nos lotes de
+    // habitação definidos. Um buraco livre fora do plano não conta
+    // como lote — esgotados os lotes do plano, é altura de apartamentos
+    // nas pontas.
     const locations: Location[] = [
-      blocker(0, 13, 1, 8, 41), // esquerda do buraco
-      blocker(1, 27, 1, 37, 41), // direita
-      blocker(2, 21, 1, 6, 10), // cima
-      blocker(3, 21, 17, 6, 25), // baixo
+      blocker(0, 13, 1, 8, 41),
+      blocker(1, 27, 1, 37, 41),
+      blocker(2, 21, 1, 6, 10),
+      blocker(3, 21, 17, 6, 25),
     ]
-    const slot = findAvailableHouseSlot(locations, 42)
-    expect(slot).toMatchObject({ x: 22, y: 12 })
-    expect(housingLotsExhausted(locations, 42)).toBe(false)
+    expect(findAvailableHouseSlot(locations, 42)).toBeNull()
+    expect(housingLotsExhausted(locations, 42)).toBe(true)
+    // Com um lote do plano livre, é esse que é oferecido.
+    const free = locations.filter((l) => l.id !== 'lote_ocupado_1')
+    const slot = findAvailableHouseSlot(free, 42)
+    expect(slot).toBeTruthy()
+    expect(housingLotsExhausted(free, 42)).toBe(false)
   })
 
   it('preocupação habitacional só sugere apartamentos com lotes esgotados', () => {
