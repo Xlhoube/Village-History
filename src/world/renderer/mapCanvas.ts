@@ -22,6 +22,7 @@ import { juntaPresidentIdOf } from '../../engine/government'
 import { mapGrowth } from './growth'
 import { ambientPlan, animalSpots, drawAnimal, drawBirds, drawButterflies, drawDriftingLeaves, drawFireflies, drawFlags, drawGrassWind } from './ambient'
 import { bubbleVisibilityForZoom, mapBubbles } from './bubbles'
+import { MAP_PALETTE } from './palette'
 
 export const TILE_SIZE = 16
 /** Costa partilhada mapa/fundo: os mesmos x dentro e fora da aldeia,
@@ -784,9 +785,7 @@ export class VillageCanvasController {
   }
 
   private grassColor(world: WorldState): string {
-    return world.clock.season === 'verao' ? '#9db071'
-      : world.clock.season === 'outono' ? '#a8a468'
-      : world.clock.season === 'inverno' ? '#7f9a78' : '#8db379'
+    return MAP_PALETTE.seasonalGrass[world.clock.season] ?? MAP_PALETTE.seasonalGrass.primavera
   }
 
   /** Padrão fino de relva partilhado: a MESMA textura dentro e fora do
@@ -812,7 +811,7 @@ export class VillageCanvasController {
       }
     }
     // tufos raros e discretos, só para sugerir textura de perto
-    t.strokeStyle = 'rgba(70,125,65,0.26)'; t.lineWidth = 1; t.lineCap = 'round'
+    t.strokeStyle = 'rgba(88,145,78,0.22)'; t.lineWidth = 1; t.lineCap = 'round'
     for (let i = 0; i < 34; i++) {
       const gx = 4 + hash(i * 29 + 3) * 248, gy = 6 + hash(i * 31 + 4) * 246
       t.beginPath()
@@ -853,7 +852,7 @@ export class VillageCanvasController {
     ctx.fillRect(vx, vy, vw, vh)
 
     // leiras/campos a este do mapa e a norte/sul, com linhas de cultura
-    const fieldCols = ['rgba(190,160,90,0.35)', 'rgba(140,170,95,0.35)', 'rgba(170,140,80,0.30)']
+    const fieldCols = ['rgba(205,178,105,0.32)', 'rgba(160,190,112,0.32)', 'rgba(188,160,98,0.28)']
     for (let fx = Math.floor((vx - 137) / 340) * 340 + 137; fx < vx + vw; fx += 340) {
       for (let fy = Math.floor((vy - 91) / 260) * 260 + 91; fy < vy + vh; fy += 260) {
         const inside = fx + 320 > 250 && fx < mapPxW && fy + 240 > 0 && fy < mapPxH
@@ -909,8 +908,8 @@ export class VillageCanvasController {
     if (biomeOf(world) === 'costa' && vx < seaEdge) {
       const storm = world.weather.isSevereStorm
       const sea = ctx.createLinearGradient(-600, 0, seaEdge, 0)
-      if (storm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
-      else { sea.addColorStop(0, '#256d8f'); sea.addColorStop(0.7, '#2e86a8'); sea.addColorStop(1, '#45a3ba') }
+      if (storm) { sea.addColorStop(0, MAP_PALETTE.seaStormDeep); sea.addColorStop(1, MAP_PALETTE.seaStormShore) }
+      else { sea.addColorStop(0, MAP_PALETTE.seaDeep); sea.addColorStop(0.7, MAP_PALETTE.seaMid); sea.addColorStop(1, MAP_PALETTE.seaShore) }
       ctx.fillStyle = sea; ctx.fillRect(vx, vy, seaEdge - vx, vh)
       const t = this.reducedMotion ? 0 : now
       ctx.strokeStyle = 'rgba(220,245,252,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round'
@@ -1045,8 +1044,8 @@ export class VillageCanvasController {
 
     // mar base (animação por cima)
     const sea = ctx.createLinearGradient(-600, 0, seaW, 0)
-    if (world.weather.isSevereStorm) { sea.addColorStop(0, '#1f3d4d'); sea.addColorStop(1, '#2c5568') }
-    else { sea.addColorStop(0, '#256d8f'); sea.addColorStop(0.7, '#2e86a8'); sea.addColorStop(1, '#45a3ba') }
+    if (world.weather.isSevereStorm) { sea.addColorStop(0, MAP_PALETTE.seaStormDeep); sea.addColorStop(1, MAP_PALETTE.seaStormShore) }
+    else { sea.addColorStop(0, MAP_PALETTE.seaDeep); sea.addColorStop(0.7, MAP_PALETTE.seaMid); sea.addColorStop(1, MAP_PALETTE.seaShore) }
     ctx.fillStyle = sea; ctx.fillRect(0, 0, seaW, h) }
 
     this.drawSouthEast(ctx, world, w, h)
@@ -1062,7 +1061,7 @@ export class VillageCanvasController {
   /** Oeste por bioma sem mar: bosque denso, pastos/rochas ou campos. */
   private drawBiomeWest(ctx: CanvasRenderingContext2D, world: WorldState, h: number): void {
     const biome = biomeOf(world); const westW = 15 * TILE_SIZE
-    ctx.fillStyle = biome === 'floresta' ? '#6f9e63' : biome === 'montanha' ? '#a9b78f' : '#c9bd7d'
+    ctx.fillStyle = MAP_PALETTE.westBiome[biome] ?? MAP_PALETTE.westBiome.planicie
     ctx.fillRect(0, 0, westW, h)
     if (biome === 'planicie') {
       ctx.strokeStyle = 'rgba(150,120,60,0.45)'; ctx.lineWidth = 3
@@ -1124,7 +1123,7 @@ export class VillageCanvasController {
     if (growth.football && !occupied(54, 33.4, 9.2, 7.4)) {
     // Campo de jogos / parque a este das hortas
     const fx = 54 * T, fy = 33.4 * T, fw = 9.2 * T, fh = 7.4 * T
-    ctx.fillStyle = world.clock.season === 'verao' ? '#7fae5f' : '#6f9e63'
+    ctx.fillStyle = world.clock.season === 'verao' ? MAP_PALETTE.footballPitchSummer : MAP_PALETTE.footballPitch
     ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 10); ctx.fill()
     // faixas de relva cortada
     ctx.save(); ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 10); ctx.clip()
@@ -1279,7 +1278,7 @@ export class VillageCanvasController {
     if (mapGrowth(world).phase === 0) return // praça de fundação: só o largo
     // canteiros nos cantos
     for (const [cx, cy] of [[x + 18, y + 16], [x + w - 18, y + 16], [x + 18, y + h - 16], [x + w - 18, y + h - 16]] as const) {
-      ctx.fillStyle = '#5d8a5e'
+      ctx.fillStyle = '#79a874'
       ctx.beginPath(); ctx.ellipse(cx, cy, 15, 9, 0, 0, Math.PI * 2); ctx.fill()
       const cols = ['#e11d48', '#f59e0b', '#ffffff', '#ec4899']
       for (let i = 0; i < 6; i++) {
@@ -1711,14 +1710,14 @@ export class VillageCanvasController {
         const cx = vx + ((now / 1000 * speed + i * 330) % (vw + 420)) - 210
         const cy = vy + 60 + i * (vh / 4) + Math.sin(now / 5000 + i) * 18
         const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 150)
-        grad.addColorStop(0, 'rgba(50,70,60,0.17)'); grad.addColorStop(1, 'rgba(50,70,60,0)')
+        grad.addColorStop(0, 'rgba(50,70,60,0.11)'); grad.addColorStop(1, 'rgba(50,70,60,0)')
         ctx.fillStyle = grad
         ctx.beginPath(); ctx.ellipse(cx, cy, 155, 62, 0.25, 0, Math.PI * 2); ctx.fill()
       }
     }
     // vinheta suave
     const vg = ctx.createRadialGradient(vx + vw / 2, vy + vh / 2, Math.min(vw, vh) * 0.42, vx + vw / 2, vy + vh / 2, Math.max(vw, vh) * 0.72)
-    vg.addColorStop(0, 'rgba(20,30,40,0)'); vg.addColorStop(1, 'rgba(20,30,40,0.14)')
+    vg.addColorStop(0, 'rgba(20,30,40,0)'); vg.addColorStop(1, 'rgba(20,30,40,0.08)')
     ctx.fillStyle = vg; ctx.fillRect(vx, vy, vw, vh)
   }
 

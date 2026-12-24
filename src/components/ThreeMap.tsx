@@ -19,6 +19,7 @@ import { bubbleVisibilityForZoom, mapBubbles, type MapBubble } from '../world/re
 import { mapGrowth } from '../world/renderer/growth'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 import { isPracaFestivalActive } from '../engine/festival'
+import { MAP_PALETTE, mapLightIntensities } from '../world/renderer/palette'
 
 interface Props {
   world: WorldState
@@ -478,15 +479,15 @@ function buildScene(
         g.beginPath(); g.arc(x + plankW / 2, size - 7, 1.8, 0, Math.PI * 2); g.fill()
       }
     } else if (kind === 'relva' || kind === 'folha') {
-      g.fillStyle = kind === 'relva' ? '#e4edcb' : '#dde8c4'; g.fillRect(0, 0, size, size)
+      g.fillStyle = kind === 'relva' ? '#eef4d7' : '#e6efcc'; g.fillRect(0, 0, size, size)
       speckle(g, size, kind === 'folha' ? 130 : 60, 51,
-        ['rgba(110,150,80,0.22)', 'rgba(70,115,55,0.20)', 'rgba(190,215,150,0.25)'],
+        ['rgba(125,165,90,0.18)', 'rgba(90,135,70,0.16)', 'rgba(205,228,165,0.25)'],
         kind === 'folha' ? 4 : 6, kind === 'folha' ? 10 : 16)
       g.lineWidth = 1.4
       for (let i = 0; i < (kind === 'relva' ? 520 : 160); i++) {
         const x = hash01(53 + i * 3.3) * size
         const y = hash01(59 + i * 7.1) * size
-        g.strokeStyle = i % 3 ? 'rgba(85,130,60,0.4)' : 'rgba(175,205,130,0.45)'
+        g.strokeStyle = i % 3 ? 'rgba(100,150,72,0.34)' : 'rgba(190,220,145,0.45)'
         g.beginPath(); g.moveTo(x, y)
         g.lineTo(x + 2 - hash01(61 + i) * 4, y - 4 - hash01(67 + i) * 5); g.stroke()
       }
@@ -560,9 +561,9 @@ function buildScene(
   }
 
   // Luzes dia/noite
-  const hemi = new T.HemisphereLight(0xcfe8ff, 0x6a8f5a, 0.9)
+  const hemi = new T.HemisphereLight(MAP_PALETTE.hemisphereSky, MAP_PALETTE.hemisphereGround, mapLightIntensities(0.8).hemisphere)
   scene.add(hemi)
-  const sun = new T.DirectionalLight(0xfff2d8, 1.6)
+  const sun = new T.DirectionalLight(MAP_PALETTE.sun, mapLightIntensities(0.8).sun)
   sun.castShadow = true
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.camera.left = -45; sun.shadow.camera.right = 45
@@ -571,15 +572,13 @@ function buildScene(
   scene.add(sun); scene.add(sun.target)
 
   // ---- terreno por bioma
-  const groundColors: Record<string, string> = {
-    costa: '#8db379', montanha: '#93a97e', planicie: '#a9bd6d', floresta: '#6f9a5e',
-  }
+  const groundColors = MAP_PALETTE.ground
   // horizonte largo: o plano vai muito para lá da aldeia em todas as
   // direções, por isso arrastar/zoom nunca revela o fim do terreno
   // (era essa a zona cinzenta/céu vazio nos limites do mapa)
   const ground = new T.Mesh(
     new T.PlaneGeometry(MW + 460, MH + 380),
-    texMat('relva', groundColors[biome] ?? '#8db379', 72, 58, 1),
+    texMat('relva', groundColors[biome] ?? MAP_PALETTE.ground.costa, 72, 58, 1),
   )
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
@@ -587,11 +586,7 @@ function buildScene(
   scene.add(ground)
 
   // manchas de relva/campo para não ser um plano morto
-  const patchColors = biome === 'planicie'
-    ? ['#c9b458', '#9db85e', '#b7a04e', '#8fae57']
-    : biome === 'floresta' ? ['#5d8a4e', '#7ba868', '#4f7a44']
-    : biome === 'montanha' ? ['#a8b58a', '#8a9a72', '#b5bd93']
-    : ['#7fa86b', '#9cc084', '#86b06f']
+  const patchColors = MAP_PALETTE.patches[biome] ?? MAP_PALETTE.patches.costa
   for (let i = 0; i < 170; i++) {
     const px = hash01(i * 3 + 1) * (MW + 170) - 85
     const py = hash01(i * 7 + 2) * (MH + 150) - 75
@@ -618,7 +613,7 @@ function buildScene(
     // o azul do mar ao ritmo das ondas
     const seabed = new T.Mesh(
       new T.PlaneGeometry(170, MH + 380),
-      new T.MeshBasicMaterial({ color: '#1d5f8f' }),
+      new T.MeshBasicMaterial({ color: MAP_PALETTE.seabed }),
     )
     seabed.rotation.x = -Math.PI / 2
     seabed.position.set(gx(10) - 85, -0.01, 0)
@@ -631,7 +626,7 @@ function buildScene(
     water.rotation.x = -Math.PI / 2
     water.position.set(gx(10) - 85, 0.02, 0) // mar até ao horizonte, sem fim visível
     scene.add(water)
-    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 380), texMat('areia', '#e8d29a', 2, 64, 1))
+    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 380), texMat('areia', MAP_PALETTE.sand, 2, 64, 1))
     sand.rotation.x = -Math.PI / 2
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
@@ -698,19 +693,19 @@ function buildScene(
     const crowns: { mesh: THREE.Mesh; bx: number; bz: number; lift: number }[] = []
     if (pine) {
       for (let i = 0; i < 3; i++) {
-        const cone = new T.Mesh(new T.ConeGeometry((1.05 - i * 0.26) * s, 1.5 * s, 8), texMat('folha', '#3d7d47', 3, 2))
+        const cone = new T.Mesh(new T.ConeGeometry((1.05 - i * 0.26) * s, 1.5 * s, 8), texMat('folha', '#4c9457', 3, 2))
         cone.position.y = (1.25 + i * 0.72) * s
         cone.castShadow = true
         g.add(cone)
         crowns.push({ mesh: cone, bx: 0, bz: 0, lift: 0.4 + i * 0.45 })
       }
     } else {
-      const blob = new T.Mesh(new T.IcosahedronGeometry(1.05 * s, 1), texMat('folha', biome === 'planicie' ? '#8aa855' : '#5b9a4f', 3, 2))
+      const blob = new T.Mesh(new T.IcosahedronGeometry(1.05 * s, 1), texMat('folha', biome === 'planicie' ? '#9fbc68' : '#6fae5f', 3, 2))
       blob.position.y = 1.75 * s
       blob.castShadow = true
       g.add(blob)
       crowns.push({ mesh: blob, bx: 0, bz: 0, lift: 1 })
-      const blob2 = new T.Mesh(new T.IcosahedronGeometry(0.7 * s, 1), texMat('folha', '#6cab5c', 3, 2))
+      const blob2 = new T.Mesh(new T.IcosahedronGeometry(0.7 * s, 1), texMat('folha', '#80bc6d', 3, 2))
       blob2.position.set(0.55 * s, 1.35 * s, 0.3 * s)
       blob2.castShadow = true
       g.add(blob2)
@@ -769,7 +764,7 @@ function buildScene(
     for (let i = 0; i < 7; i++) {
       const field = new T.Mesh(
         new T.PlaneGeometry(9 + hash01(i * 3) * 7, 5 + hash01(i * 7) * 4),
-        texMat('relva', i % 2 ? '#d8bf66' : '#9fbf5e', 5, 3, 1),
+        texMat('relva', i % 2 ? '#e6d07c' : '#b5cb72', 5, 3, 1),
       )
       field.rotation.x = -Math.PI / 2
       field.rotation.z = hash01(i * 11) * 0.5 - 0.25
@@ -800,7 +795,7 @@ function buildScene(
       g.add(puff)
     }
     const shadow = new T.Mesh(cloudShadowGeo, new T.MeshBasicMaterial({
-      color: '#1d3325', transparent: true, opacity: 0.13, depthWrite: false,
+      color: '#294736', transparent: true, opacity: 0.09, depthWrite: false,
     }))
     shadow.rotation.x = -Math.PI / 2
     shadow.scale.set(6.5, 3.2, 1)
@@ -892,7 +887,7 @@ function buildScene(
         if (insideBuilding) continue
         const trunk = box(0.2, 1.1, 0.2, '#8a6544', 'madeira')
         trunk.position.set(gx(x), 0.55, gz(y)); pathGroup.add(trunk)
-        const canopy = new T.Mesh(new T.SphereGeometry(0.95, 10, 8), mat('#5d8a4e', 0.95))
+        const canopy = new T.Mesh(new T.SphereGeometry(0.95, 10, 8), mat('#71a35f', 0.95))
         canopy.position.set(gx(x), 1.75, gz(y)); canopy.castShadow = true; pathGroup.add(canopy)
         const bench = box(1.15, 0.12, 0.42, '#7a5a41', 'madeira')
         bench.position.set(gx(x + 1.1), 0.42, gz(y)); pathGroup.add(bench)
@@ -1116,7 +1111,7 @@ function buildScene(
           bench.rotation.y = -a
           g.add(bench)
           // canteiro florido entre bancos
-          const bed = box(1.7, 0.32, 0.7, '#5d8a4a', 'folha')
+          const bed = box(1.7, 0.32, 0.7, '#71a35c', 'folha')
           const ba = a + Math.PI / 4
           bed.position.set(Math.cos(ba) * 3.4, 0.18, Math.sin(ba) * 3.4)
           bed.rotation.y = -ba
@@ -1250,7 +1245,7 @@ function buildScene(
         const hg = new T.Group()
         const soil = box(5.6, 0.22, 3.8, '#7a5a38', 'terra')
         soil.position.y = 0.11; soil.receiveShadow = true; hg.add(soil)
-        const cropColors = ['#5d9c59', '#7fb069', '#a7c957', '#588157']
+        const cropColors = ['#74b56e', '#93c47d', '#b7d96b', '#6da368']
         for (let row = 0; row < 4; row++) {
           const ridge = box(5.1, 0.18, 0.55, '#8a6844', 'terra')
           ridge.position.set(0, 0.28, -1.35 + row * 0.9); hg.add(ridge)
@@ -1369,7 +1364,7 @@ function buildScene(
           const crossH = box(0.62, 0.18, 0.07, '#c0392b'); crossH.position.set(loc.w / 2 - 1.1, 1.65, -loc.h / 2 + 1.84); g.add(crossH)
         }
       } else if (loc.type === 'cemiterio') {
-        const lawn = box(loc.w, 0.12, loc.h, '#8cab74', 'relva'); lawn.position.y = 0.06; g.add(lawn)
+        const lawn = box(loc.w, 0.12, loc.h, MAP_PALETTE.cemeteryLawn, 'relva'); lawn.position.y = 0.06; g.add(lawn)
         const graves = Math.min(24, world.residents.filter((r) => !r.alive).length)
         for (let i = 0; i < graves; i++) {
           const stone = box(0.42, 0.75 + hash01(i * 3) * 0.3, 0.12, '#d3d8dc', 'pedra')
@@ -1377,7 +1372,7 @@ function buildScene(
             -loc.h / 2 + 0.9 + Math.floor(i / 4) * ((loc.h - 1.8) / Math.max(1, Math.ceil(graves / 4) - 1 || 1)))
           g.add(stone)
         }
-        const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), texMat('folha', '#356b3e', 3, 3))
+        const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), texMat('folha', '#478354', 3, 3))
         cypress.position.set(loc.w / 2 - 0.7, 1.7, -loc.h / 2 + 0.7)
         cypress.castShadow = true; g.add(cypress)
         const cypress2 = cypress.clone()
@@ -1964,7 +1959,7 @@ function buildScene(
         } else if (loc.type === 'casa' && !isApartment) {
           // jardim da frente: sebe, flores e caminho de pedras até à porta
           for (const sx of [-1, 1]) {
-            const hedge = box(bw / 2 - 0.75, 0.55, 0.5, '#4e7d3e', 'folha')
+            const hedge = box(bw / 2 - 0.75, 0.55, 0.5, '#639550', 'folha')
             hedge.position.set(sx * (bw / 4 + 0.38), 0.3, front + 0.85); g.add(hedge)
             for (let f = 0; f < 3; f++) {
               const flower = ball(0.13, ['#e05a47', '#e0a938', '#e87aa0'][(f + (sx > 0 ? 1 : 0)) % 3])
@@ -1994,7 +1989,7 @@ function buildScene(
             mailbox.position.set(doorX + 1.0 + (i % 2) * 0.42, 0.95 + Math.floor(i / 2) * 0.5, front + 0.1)
             g.add(mailbox)
           }
-          const hedge = box(bw * 0.7, 0.5, 0.45, '#4e7d3e', 'folha')
+          const hedge = box(bw * 0.7, 0.5, 0.45, '#639550', 'folha')
           hedge.position.set(-bw / 8, 0.28, front + 0.95); g.add(hedge)
         }
       }
@@ -2759,9 +2754,9 @@ function buildScene(
   let fpsWindowStart = performance.now()
   let fpsFrames = 0
   let lastWorldKey = ''
-  const skyDay = new T.Color('#bfe3f2')
+  const skyDay = new T.Color(MAP_PALETTE.skyDay)
   const skyNight = new T.Color('#16233d')
-  const skySunset = new T.Color('#f2c48d')
+  const skySunset = new T.Color(MAP_PALETTE.skySunset)
   const tmpColor = new T.Color()
 
   const tick = (nowMs: number) => {
@@ -2800,8 +2795,9 @@ function buildScene(
     tmpColor.copy(skyNight).lerp(sunset ? skySunset : skyDay, Math.pow(light, 0.7))
     scene.background = tmpColor
     scene.fog = new T.Fog(tmpColor.getHex(), 130, 380) // horizonte funde-se com o céu, sem banda cinzenta
-    hemi.intensity = 0.34 + light * 0.8
-    sun.intensity = 0.12 + light * 1.7
+    const intensities = mapLightIntensities(light)
+    hemi.intensity = intensities.hemisphere
+    sun.intensity = intensities.sun
     const sunA = Math.PI * (0.15 + (world.clock.sunProgress ?? 0.5) * 0.7)
     sun.position.set(Math.cos(sunA) * 60, 26 + light * 42, 34)
     // Sem rede elétrica, noites às escuras: candeeiros e janelas só
@@ -2928,10 +2924,10 @@ function buildScene(
         }
         const shadow = cloud.userData.shadow as THREE.Mesh
         shadow.position.set(cloud.position.x + 3.5, 0.04, cloud.position.z + 2)
-        ;(shadow.material as THREE.MeshBasicMaterial).opacity = 0.05 + light * 0.1
+        ;(shadow.material as THREE.MeshBasicMaterial).opacity = 0.035 + light * 0.07
         const cm = cloud.userData.mat as THREE.MeshStandardMaterial
         cm.color.set(rainingNow ? '#9aa7b4' : sunset ? '#ffd9b8' : '#ffffff')
-          .multiplyScalar(0.32 + light * 0.68)
+          .multiplyScalar(0.4 + light * 0.6)
         cm.opacity = rainingNow ? 0.94 : 0.85
       }
       birds.forEach((bird, i) => {
