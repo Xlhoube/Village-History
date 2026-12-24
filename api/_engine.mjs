@@ -9313,6 +9313,19 @@ var BILLBOARD_PANELS = [
 		y: 36.2
 	}
 ];
+/**
+* Painéis cujo sítio existe nesta aldeia. Numa fundação o passeio
+* marítimo só surge com o crescimento (fase 2 do mapa: 10 habitantes
+* ou 3 serviços); estação e paragem só quando esses locais nascerem.
+*/
+function availableBillboardPanels(state) {
+	const biome = state.villageProfile?.biome ?? state.config.biome ?? "costa";
+	const founding = Boolean(state.villageProfile?.founding);
+	const pop = state.residents.filter((r) => r.alive && !r.emigrated).length;
+	const services = state.services.filter((s) => !s.permanentlyClosed).length;
+	const promenade = biome === "costa" && (!founding || pop >= 10 || services >= 3);
+	return BILLBOARD_PANELS.filter((p) => p.id === "praia" ? promenade : p.id === "estacao" ? state.locations.some((l) => l.id === "estacao_comboio") : state.locations.some((l) => l.id === "paragem_autocarro"));
+}
 var DURATION_TICKS = 72;
 var CAMPAIGN_COST = 45;
 var SLOGANS = {
@@ -9367,12 +9380,12 @@ function specialCampaign(state) {
 	};
 	if (state.activeEvents.some((e) => e.type === "turistas_verao")) return {
 		serviceId: "srv_cafe",
-		slogan: "Bem-vindos a Valadares!",
+		slogan: `Bem-vindos a ${state.villageName}!`,
 		special: "turistas"
 	};
 	if (state.clock.activeHoliday) return {
 		serviceId: "srv_grafica",
-		slogan: `${state.clock.activeHoliday} em Valadares!`,
+		slogan: `${state.clock.activeHoliday} em ${state.villageName}!`,
 		special: "festa"
 	};
 	return null;
@@ -9395,36 +9408,50 @@ function makeCampaign(state, service, panelId, special, sloganOverride) {
 	};
 }
 /**
-* Garante 3 painéis ocupados. Campanhas novas são pagas à Oficina Gráfica
-* (consome papel); a rotação entre painéis faz-se a cada dia.
+* Ocupa os painéis cujo sítio existe, só com a Oficina Gráfica aberta
+* (serviço e edifício). Campanhas fantasma de saves antigos — painel
+* sem sítio, serviço fechado/inexistente ou o mesmo serviço repetido —
+* são retiradas. Campanhas novas são pagas à gráfica (consome papel);
+* a rotação entre painéis faz-se a cada dia.
 * Devolve o número de campanhas criadas.
 */
 function ensureBillboards(state, charge = true) {
 	state.billboards ??= [];
 	const tick = state.clock.totalTicks;
-	state.billboards = state.billboards.filter((b) => b.endTick > tick);
-	const grafica = state.services.find((s) => s.id === "srv_grafica");
+	const grafica = state.services.find((s) => s.id === "srv_grafica" && !s.permanentlyClosed);
+	const graficaExists = Boolean(grafica && state.locations.some((l) => l.id === grafica.locationId));
+	const panels = graficaExists ? availableBillboardPanels(state) : [];
+	const panelIds = new Set(panels.map((p) => p.id));
+	const seenServices = /* @__PURE__ */ new Set();
+	state.billboards = state.billboards.filter((b) => {
+		if (b.endTick <= tick || !panelIds.has(b.panelId) || seenServices.has(b.serviceId)) return false;
+		if (!state.services.some((s) => s.id === b.serviceId && !s.permanentlyClosed)) return false;
+		seenServices.add(b.serviceId);
+		return true;
+	});
+	if (!graficaExists || panels.length === 0) return 0;
 	const pool = eligible(state);
 	if (pool.length === 0) return 0;
 	let created = 0;
+	const installed = [];
 	const special = specialCampaign(state);
-	for (const panel of BILLBOARD_PANELS) {
+	for (const panel of panels) {
 		if (state.billboards.some((b) => b.panelId === panel.id)) continue;
 		const advertised = new Set(state.billboards.map((b) => b.serviceId));
 		let service;
 		let spec, slogan;
-		if (panel.id === "estacao" && special && !state.billboards.some((b) => b.special === special.special)) {
+		if (panel.id === "estacao" && special && !advertised.has(special.serviceId) && !state.billboards.some((b) => b.special === special.special)) {
 			service = state.services.find((s) => s.id === special.serviceId && !s.permanentlyClosed);
 			spec = special.special;
 			slogan = special.slogan;
 		}
 		if (!service) {
 			const day = Math.floor(tick / 24);
-			service = [...pool].sort((a, b) => (advertised.has(a.id) ? 1 : 0) - (advertised.has(b.id) ? 1 : 0) || hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97)[0];
+			service = pool.filter((s) => !advertised.has(s.id)).sort((a, b) => hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97)[0];
 		}
 		if (!service) continue;
 		const campaign = makeCampaign(state, service, panel.id, spec, slogan);
-		if (charge && grafica && !grafica.permanentlyClosed && service.id !== grafica.id && campaign.cost > 0) {
+		if (charge && grafica && service.id !== grafica.id && campaign.cost > 0) {
 			const paid = Math.min(campaign.cost, Math.max(0, service.cash - 120));
 			if (paid > 0) {
 				service.cash -= paid;
@@ -9438,15 +9465,22 @@ function ensureBillboards(state, charge = true) {
 		}
 		state.billboards.push(campaign);
 		created++;
+		installed.push({
+			name: service.name,
+			panel: panel.label.toLowerCase()
+		});
 		const owner = state.residents.find((r) => r.id === service.ownerId && r.alive);
 		if (owner) owner.mood = clamp(owner.mood + 4, -100, 100);
 	}
-	if (created > 0 && charge) addDiaryEntry(state, {
-		category: "economia",
-		title: "Novos painéis publicitários na aldeia",
-		text: `A Oficina Gráfica instalou anúncios de ${state.billboards.map((b) => b.serviceName).join(", ")} no passeio marítimo, na estação e na estrada para Gaia.`,
-		locationId: "oficina_grafica"
-	});
+	if (created > 0 && charge) {
+		const list = installed.map((i) => `${i.name} (${i.panel})`).join(", ");
+		addDiaryEntry(state, {
+			category: "economia",
+			title: "Novos painéis publicitários na aldeia",
+			text: `A Oficina Gráfica instalou ${created === 1 ? "um anúncio" : "anúncios"}: ${list}.`,
+			locationId: grafica.locationId
+		});
+	}
 	return created;
 }
 function hash$1(text) {

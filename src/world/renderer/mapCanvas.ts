@@ -16,7 +16,7 @@ import {
   drawVisitorSprite, getBuildingSprite,
 } from './sprites'
 import { boatPhaseAt, busPhaseAt, drawBus, drawFerry, trainPhaseAt, VEHICLE_TOTAL, type VehiclePhase } from './vehicles'
-import { BILLBOARD_PANELS } from '../../engine/billboards'
+import { availableBillboardPanels } from '../../engine/billboards'
 import { juntaPresidentIdOf } from '../../engine/government'
 import { mapGrowth } from './growth'
 import { ambientPlan, animalSpots, drawAnimal, drawBirds, drawButterflies, drawDriftingLeaves, drawFireflies, drawFlags, drawGrassWind } from './ambient'
@@ -646,8 +646,8 @@ export class VillageCanvasController {
       const baseY = (station.y + station.h) * TILE_SIZE - 3
       items.push({ y: baseY - 18, draw: () => drawTrain(ctx, cx, baseY, now, trainPhase.phase !== 'parado', lightsOn, trainPhase.doorsOpen) })
     }
-    // painéis publicitários da Oficina Gráfica (praia, estação, estrada)
-    for (const panel of growth.billboards ? BILLBOARD_PANELS : []) {
+    // painéis publicitários da Oficina Gráfica, só onde o sítio existe
+    for (const panel of growth.billboards ? availableBillboardPanels(world) : []) {
       const ad = (world.billboards ?? []).find((b) => b.panelId === panel.id)
       const baseY = (panel.y + 3.4) * TILE_SIZE
       items.push({ y: baseY, draw: () => this.drawBillboard(ctx, panel.x * TILE_SIZE, panel.y * TILE_SIZE, ad, lightsOn) })
