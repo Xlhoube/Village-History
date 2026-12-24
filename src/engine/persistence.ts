@@ -372,6 +372,21 @@ export function migrateWorldState(raw: WorldState): WorldState {
   // Pausa/velocidade antigas saem do save; se estava pausada, retoma
   // dos minutos congelados sem catch-up retroativo nem perda de progresso.
   repairDuplicateResidentIds(migrated) // ids duplicados + contadores + nomes de casa
+  // Visitantes de saves antigos: comboio sem estação / barco sem cais
+  // passam a carrinha pela estrada, e ninguém fica num local que já
+  // não existe no mapa (praia/café de uma aldeia de colonos).
+  {
+    const locIds = new Set(migrated.locations.map((l) => l.id))
+    const hasStation = locIds.has('estacao_comboio')
+    const hasPier = migrated.locations.some((l) => l.id === 'cais' && l.type === 'cais')
+    for (const v of migrated.visitors ?? []) {
+      if ((v.transport === 'comboio' && !hasStation) || (v.transport === 'barco' && !hasPier)) {
+        v.transport = 'carrinha'
+      }
+      if (!locIds.has(v.locationId)) v.locationId = 'praca'
+      if (v.lodgingLocationId && !locIds.has(v.lodgingLocationId)) v.lodgingLocationId = 'praca'
+    }
+  }
   normalizeLegacyTimeState(migrated, now)
   ensureReflections(migrated)
   ensureWallPosts(migrated)

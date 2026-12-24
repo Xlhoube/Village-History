@@ -576,7 +576,7 @@ export type VisitorFrequency = 'raro'|'normal'|'frequente'
 /** Visitante externo presente na aldeia */
 export interface Visitor {
  id:string; name:string; firstName:string; lastName:string; gender:'F'|'M'; age:number;
- kind:VisitorKind; origin:string; reason:string; transport:'comboio'|'barco';
+ kind:VisitorKind; origin:string; reason:string; transport:'comboio'|'barco'|'carrinha';
  arrivalTick:number; departureTick:number; hostResidentId:string|null; lodgingLocationId:string;
  locationId:string; x:number; y:number; money:number; spent:number; temperament:Temperament;
  status:'a_chegar'|'presente'|'a_partir'; knownFace:boolean; promiseToReturn:boolean;

@@ -12,8 +12,8 @@ export type VisitorMovement = 'chegada' | 'partida'
  */
 export function visitorMovement(entry: DiaryEntry): VisitorMovement | null {
   if (entry.category !== 'visitante' || entry.isMilestone) return null
-  if (/ chegou de (comboio|barco)$/.test(entry.title)) return 'chegada'
-  if (/ partiu de (comboio|barco)$/.test(entry.title)) return 'partida'
+  if (/ chegou de (comboio|barco|carrinha)$/.test(entry.title)) return 'chegada'
+  if (/ partiu de (comboio|barco|carrinha)$/.test(entry.title)) return 'partida'
   return null
 }
 

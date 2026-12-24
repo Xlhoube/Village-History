@@ -225,10 +225,10 @@ export class VillageCanvasController {
       const justArrived = world.clock.totalTicks - v.arrivalTick <= 1
       if (justArrived && tickDelta >= 1 && !this.prevVisitors.has(v.id)) {
         if (v.transport === 'comboio') this.trainStartMs = performance.now()
-        else if (!world.weather.isSevereStorm) this.boatStartMs = performance.now()
+        else if (v.transport === 'barco' && !world.weather.isSevereStorm) this.boatStartMs = performance.now()
       }
       place(this.visitorAgents, v.id, v.locationId,
-        justArrived ? (v.transport === 'comboio' ? 'estacao_comboio' : 'cais') : undefined)
+        justArrived ? (v.transport === 'comboio' ? 'estacao_comboio' : v.transport === 'barco' ? 'cais' : 'praca') : undefined)
     }
     for (const id of this.visitorAgents.keys()) {
       if (!seenV.has(id)) {
@@ -239,14 +239,14 @@ export class VillageCanvasController {
         // em vez de desaparecer de repente da aldeia.
         const prev = this.prevVisitors.get(id)
         if (prev && tickDelta >= 1 && tickDelta <= 48) {
-          const destId = prev.transport === 'comboio' ? 'estacao_comboio' : 'cais'
+          const destId = prev.transport === 'comboio' ? 'estacao_comboio' : prev.transport === 'barco' ? 'cais' : 'praca'
           const dest = world.locations.find((l) => l.id === destId)
           const m = this.departingMotion.get(id)
           if (dest && m) {
             this.departing.push({ v: prev, m, startMs: performance.now() })
             this.routeTo(world, m, id, destId, anchorForLocation(dest, 0, 1, TILE_SIZE), 1)
             if (prev.transport === 'comboio') this.trainStartMs = performance.now()
-            else if (!world.weather.isSevereStorm) this.boatStartMs = performance.now()
+            else if (prev.transport === 'barco' && !world.weather.isSevereStorm) this.boatStartMs = performance.now()
           }
         }
       }

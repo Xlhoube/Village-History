@@ -28,7 +28,29 @@ function seasonFactor(state: WorldState) {
   return f
 }
 
-export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', forcedKind?: VisitorKind): Visitor | null {
+export type VisitorTransport = Visitor['transport']
+
+/**
+ * Transporte que existe mesmo nesta aldeia: comboio só com estação,
+ * barco só com cais de passageiros. Sem nenhum dos dois (aldeia de
+ * colonos), quem vem chega de carrinha pela estrada até à praça —
+ * nunca «de comboio» para uma estação que ainda não nasceu.
+ * (Auditoria da madrugada, 24 dez: visitantes chegavam/partiam de
+ * comboio e barco em aldeias sem estação nem cais, e passavam o dia
+ * em praia/café/mercado inexistentes.)
+ */
+export function resolveVisitorTransport(state: WorldState, requested: 'comboio'|'barco'): VisitorTransport {
+  if (requested === 'comboio' && state.locations.some((l) => l.id === 'estacao_comboio')) return 'comboio'
+  if (requested === 'barco' && state.locations.some((l) => l.id === 'cais' && l.type === 'cais')) return 'barco'
+  return 'carrinha'
+}
+
+export function visitorArrivalLocationId(transport: VisitorTransport): string {
+  return transport === 'comboio' ? 'estacao_comboio' : transport === 'barco' ? 'cais' : 'praca'
+}
+
+export function spawnVisitor(state: WorldState, requestedTransport: 'comboio'|'barco', forcedKind?: VisitorKind): Visitor | null {
+  const transport = resolveVisitorTransport(state, requestedTransport)
   if (state.visitors.length >= state.config.maxVisitors) return null
   const alive = state.residents.filter(r => r.alive && !r.emigrated && r.age >= 18)
   if (!alive.length) return null
@@ -36,7 +58,7 @@ export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', fo
   const entries: { item: VisitorKind; weight: number }[] = [
     { item: 'parente', weight: 26 },
     { item: 'turista', weight: state.config.touristsEnabled ? (month >= 6 && month <= 8 ? 34 : 10) : 0 },
-    { item: 'circo', weight: state.config.circusEnabled && transport === 'comboio' && !state.visitors.some(v=>v.kind==='circo') ? 4 : 0 },
+    { item: 'circo', weight: state.config.circusEnabled && transport !== 'barco' && !state.visitors.some(v=>v.kind==='circo') ? 4 : 0 },
     { item: 'feirante', weight: state.clock.day <= 7 ? 10 : 3 },
     { item: 'musico', weight: 6 },
     { item: 'emigrante', weight: month === 8 || month === 12 ? 22 : 3 },
@@ -49,16 +71,16 @@ export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', fo
   const host = kind === 'parente' || kind === 'emigrante' || kind === 'noivo' ? pickOne(state, alive) : null
   const lastName = host && kind === 'parente' ? host.lastName : pickOne(state, SURNAMES)
   const stayDays = kind === 'circo' ? nextInt(state,2,4) : kind === 'turista' ? nextInt(state,2,7) : kind === 'tecnico' ? nextInt(state,1,3) : nextInt(state,3,14)
-  const arrivalLoc = transport === 'comboio' ? 'estacao_comboio' : 'cais'
+  const arrivalLoc = visitorArrivalLocationId(transport)
   const loc = state.locations.find(l => l.id === arrivalLoc)
   state.counters.visitor += 1
   const visitor: Visitor = {
     id: `vis_${state.counters.visitor}`, name: `${firstName} ${lastName}`, firstName, lastName, gender,
     age: nextInt(state, kind==='turista'?18:22, 72), kind,
     origin: kind === 'emigrante' ? pickOne(state, ['França','Suíça','Luxemburgo','Alemanha']) : pickOne(state, ORIGINS),
-    reason: kind==='parente' ? `visitar ${host?.name ?? 'a família'}` : kind==='circo' ? 'espetáculos na praça' : kind==='turista' ? 'férias e praia' : kind==='emigrante' ? 'férias na terra' : kind==='tecnico' ? 'tratar de um serviço' : kind==='feirante' ? 'feira mensal' : kind==='musico' ? 'tocar na praça' : 'conhecer a família',
+    reason: kind==='parente' ? `visitar ${host?.name ?? 'a família'}` : kind==='circo' ? 'espetáculos na praça' : kind==='turista' ? (state.locations.some((l) => l.id === 'praia') ? 'férias e praia' : 'conhecer a aldeia') : kind==='emigrante' ? 'férias na terra' : kind==='tecnico' ? (state.services.some((sv) => !sv.permanentlyClosed) ? 'tratar de um serviço' : 'visitar a aldeia') : kind==='feirante' ? 'feira mensal' : kind==='musico' ? 'tocar na praça' : 'conhecer a família',
     transport, arrivalTick: state.clock.totalTicks, departureTick: state.clock.totalTicks + stayDays*24,
-    hostResidentId: host?.id ?? null, lodgingLocationId: host?.homeId ?? 'cafe',
+    hostResidentId: host?.id ?? null, lodgingLocationId: host?.homeId ?? 'praca',
     locationId: arrivalLoc, x: loc?.doorX ?? 30, y: loc?.doorY ?? 21,
     money: nextInt(state, 80, 600), spent: 0,
     temperament: pickOne(state, ['calmo','alegre','sociavel','reservado','impulsivo'] as const),
@@ -66,10 +88,10 @@ export function spawnVisitor(state: WorldState, transport: 'comboio'|'barco', fo
   }
   state.visitors.push(visitor)
   assignLodging(state, visitor)
-  const transportLabel = transport === 'comboio' ? 'comboio' : 'barco'
+  const transportLabel = transport
   const title = kind === 'circo' ? '🎪 O circo chegou à praça!' : `${visitor.name} chegou de ${transportLabel}`
   addDiaryEntry(state, { category:'visitante', title,
-    text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus==='anfitriao' ? `Dorme em casa de ${host?.name ?? 'família'}.` : visitor.lodgingStatus==='hospedado' ? 'Ficou hospedado na pensão da aldeia.' : 'Não encontrou alojamento livre e pode partir mais cedo.'}`,
+    text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin} de ${transportLabel}${transport === 'carrinha' ? ' pela estrada' : ''}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus==='anfitriao' ? `Dorme em casa de ${host?.name ?? 'família'}.` : visitor.lodgingStatus==='hospedado' ? 'Ficou hospedado na pensão da aldeia.' : 'Não encontrou alojamento livre e pode partir mais cedo.'}`,
     residentIds: host ? [host.id] : [], locationId: kind==='circo' ? 'praca' : arrivalLoc, isMilestone: kind==='circo' })
   state.recentNews.unshift(title); state.recentNews = state.recentNews.slice(0,8)
   if (host) addMemory(state, host, { type:'familia', summary:`${visitor.name} chegou de ${visitor.origin} para ${visitor.reason}.`, importance:7, valence:6, locationId: arrivalLoc })
@@ -136,7 +158,8 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
   for (const a of arrivals) {
     if (hour !== a.hour) continue
     if (state.weather.isSevereStorm) {
-      if (chance(state,0.5)) addDiaryEntry(state,{category:'visitante',title:a.transport==='barco'?'Barco cancelado pelo temporal':'Comboio atrasado pelo temporal',text:`O mau tempo perturbou as chegadas a ${state.villageName}.`,locationId:a.transport==='barco'?'cais':'estacao_comboio'})
+      const real = resolveVisitorTransport(state, a.transport)
+      if (real !== 'carrinha' && chance(state,0.5)) addDiaryEntry(state,{category:'visitante',title:real==='barco'?'Barco cancelado pelo temporal':'Comboio atrasado pelo temporal',text:`O mau tempo perturbou as chegadas a ${state.villageName}.`,locationId:visitorArrivalLocationId(real)})
       continue
     }
     if (chance(state, Math.min(0.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport)
@@ -144,9 +167,13 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
 
   for (const v of [...state.visitors]) {
     // destino diurno simples por tipo
-    v.locationId = hour >= 22 || hour < 7 ? v.lodgingLocationId
+    const wanted = hour >= 22 || hour < 7 ? v.lodgingLocationId
       : v.kind==='circo' ? 'praca' : v.kind==='turista' ? (state.weather.condition==='chuva'||state.weather.condition==='temporal'?'cafe':'praia')
       : v.kind==='feirante' ? 'mercado' : v.kind==='musico' ? 'praca' : v.kind==='tecnico' ? 'oficina_grafica' : (v.hostResidentId ? 'cafe' : 'praca')
+    // Sem praia/café/mercado/oficina ainda, o visitante fica na praça
+    // (ou onde dorme) — nunca num local que não existe no mapa.
+    v.locationId = state.locations.some((l) => l.id === wanted) ? wanted
+      : state.locations.some((l) => l.id === v.lodgingLocationId) ? v.lodgingLocationId : 'praca'
     const loc = state.locations.find(l=>l.id===v.locationId)
     if (loc) { v.x = loc.doorX; v.y = loc.doorY }
 
@@ -183,7 +210,7 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
       v.promiseToReturn = chance(state,0.55)
       addDiaryEntry(state,{category:'visitante',title:`${v.name} partiu de ${v.transport}`,
         text:`${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid??0)>0?` (inclui ${eur(v.lodgingPaid??0)} de alojamento)`:''}.${v.lodgingStatus==='sem_cama'?' Partiu desiludido por não ter encontrado cama na aldeia.':v.promiseToReturn?' Prometeu voltar — e deixou uma carta de agradecimento.':' A aldeia ficou um pouco mais vazia.'}`,
-        residentIds:host?[host.id]:[],locationId:v.transport==='comboio'?'estacao_comboio':'cais'})
+        residentIds:host?[host.id]:[],locationId:visitorArrivalLocationId(v.transport)})
       if (host) addMemory(state,host,{type:'social',summary:`${v.name} partiu para ${v.origin}${v.promiseToReturn?' e prometeu voltar':''}.`,importance:6,valence:-2})
     }
   }

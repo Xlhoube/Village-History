@@ -1,4 +1,4 @@
-import { Ship, TrainFront } from 'lucide-react'
+import { CarFront, Ship, TrainFront } from 'lucide-react'
 import { useState } from 'react'
 import { visitorKindLabel } from '../engine/visitors'
 import type { Visitor, WorldState } from '../types/simulation'
@@ -8,13 +8,20 @@ import { eur } from '../format'
 export function VisitorsPanel({ world }: { world: WorldState }) {
   const [selected, setSelected] = useState<Visitor | null>(null)
   const visitors = world.visitors ?? []
+  const hasStation = world.locations.some((l) => l.id === 'estacao_comboio')
+  const hasPier = world.locations.some((l) => l.id === 'cais' && l.type === 'cais')
+  const arrivalsText = hasStation && hasPier
+    ? 'Chegadas de comboio (09:00/15:00) e barco (11:00/17:00)'
+    : hasStation ? 'Chegadas de comboio (09:00/15:00) e de carrinha pela estrada'
+    : hasPier ? 'Chegadas de barco (11:00/17:00) e de carrinha pela estrada'
+    : 'Chegadas de carrinha pela estrada até à praça (ainda sem estação nem cais)'
   return (
     <div className="card">
       <div className="panel-header"><div>
         <h2 className="panel-title">Visitantes</h2>
-        <div className="panel-subtitle">Chegadas de comboio (09:00/15:00) e barco (11:00/17:00) · {visitors.length}/{world.config.maxVisitors} presentes · alojamento: {lodgingCapacity(world) > 0 ? `${lodgingOccupied(world)}/${lodgingCapacity(world)} quartos ocupados` : 'sem pensão na aldeia'}{visitors.some(v=>v.lodgingStatus==='sem_cama') ? ` · ⚠️ ${visitors.filter(v=>v.lodgingStatus==='sem_cama').length} sem cama` : ''}</div>
+        <div className="panel-subtitle">{arrivalsText} · {visitors.length}/{world.config.maxVisitors} presentes · alojamento: {lodgingCapacity(world) > 0 ? `${lodgingOccupied(world)}/${lodgingCapacity(world)} quartos ocupados` : 'sem pensão na aldeia'}{visitors.some(v=>v.lodgingStatus==='sem_cama') ? ` · ⚠️ ${visitors.filter(v=>v.lodgingStatus==='sem_cama').length} sem cama` : ''}</div>
       </div></div>
-      {visitors.length === 0 && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Sem visitantes agora. A aldeia aguarda o próximo comboio ou barco…</p>}
+      {visitors.length === 0 && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Sem visitantes agora. A aldeia aguarda a próxima chegada…</p>}
       {visitors.map(v => {
         const daysLeft = Math.max(0, Math.ceil((v.departureTick - world.clock.totalTicks)/24))
         const daysHere = Math.max(0, Math.floor((world.clock.totalTicks - v.arrivalTick)/24))
@@ -25,7 +32,7 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
               <div style={{fontSize:'0.72rem',color:'var(--text-secondary)'}}>
                 {visitorKindLabel(v.kind)} de {v.origin} · {v.reason} · há {daysHere}d, parte em {daysLeft}d{host?` · anfitrião: ${host.name}`:v.lodgingStatus==='hospedado'?' · 🛏️ hospedado na pensão':v.lodgingStatus==='sem_cama'?' · ⚠️ sem alojamento':''}
               </div></div>
-            <span className="badge">{v.transport==='comboio'?<TrainFront size={13}/>:<Ship size={13}/>} {v.transport}</span>
+            <span className="badge">{v.transport==='comboio'?<TrainFront size={13}/>:v.transport==='barco'?<Ship size={13}/>:<CarFront size={13}/>} {v.transport}</span>
           </button>
         )
       })}
