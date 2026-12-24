@@ -688,14 +688,44 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
 
 
 /**
- * Rede de caminhos da aldeia, gerada das posições REAIS dos edifícios
- * (cada aldeia tem layout próprio): cada local liga à praça e ao vizinho
- * mais próximo, com o traçado calculado por A* numa grelha de meio tile
- * que contorna edifícios fechados, a fonte da praça e o mar (costa).
- * Caminhos novos preferem seguir os já abertos (desconto de custo), por
- * isso formam-se ruas-tronco partilhadas em vez de uma teia de atalhos.
- * Os colonos andam por estes waypoints (findPath), logo nunca atravessam
- * telhados nem o mar para chegar a um edifício.
+ * Linhas das ruas do plano de lotes, derivadas da praça (valem para os
+ * três desenhos: base, espelho norte-sul e centro deslocado): ruas
+ * horizontais entre as fileiras de lotes e verticais no passeio oeste,
+ * a oeste da praça e na saída este (estação/paragem/utilidades).
+ */
+export function streetGridLines(locations: Location[]): { x: number[]; y: number[] } {
+  const praca = locations.find((l) => l.id === 'praca')
+  const px = praca?.x ?? 27, py = praca?.y ?? 17
+  const ph = praca?.h ?? 7
+  return {
+    x: [12.5, px - 3.5, 54.5],
+    y: [py - 10, py - 1.5, py + ph + 1, py + ph + 8.5],
+  }
+}
+
+/** A rede ainda tem troços diagonais longos (traçado antigo, anterior
+ *  às ruas direitas)? Serve para o servidor regenerar a rede uma vez. */
+export function hasDiagonalStreets(edges: PathEdge[]): boolean {
+  return edges.some((e) => e.waypoints.some((p, i) => {
+    if (i === 0) return false
+    const a = e.waypoints[i - 1]
+    return Math.abs(p.x - a.x) > 0.01 && Math.abs(p.y - a.y) > 0.01
+      && Math.hypot(p.x - a.x, p.y - a.y) > 1.5
+  }))
+}
+
+/**
+ * Rede de estradas e caminhos da aldeia, gerada das posições REAIS dos
+ * edifícios (cada aldeia tem layout próprio): cada local liga à praça e
+ * ao vizinho mais próximo, com o traçado calculado por A* ortogonal
+ * (só horizontal/vertical, penalização por virar) numa grelha de meio
+ * tile que contorna edifícios fechados, a fonte da praça e o mar
+ * (costa). Desde o plano de lotes (Silvio, 2026-12-24: «estradas e
+ * caminhos mais direitos») as ruas são direitas e alinhadas aos lotes:
+ * cantos a 90°, corredores de rua entre fileiras com desconto forte de
+ * custo e troços já abertos reutilizados — ruas-tronco partilhadas em
+ * vez de uma teia de atalhos diagonais. Os colonos andam por estes
+ * waypoints (findPath), logo nunca atravessam telhados nem o mar.
  */
 export function buildPathNetwork(
   locations: Location[], biome: BiomeId = 'costa', existing: PathEdge[] = [],
@@ -723,14 +753,14 @@ export function buildPathNetwork(
     obstacles.some((l) =>
       x > l.x - 1.35 && x < l.x + l.w + 1.35 && y > l.y - 1.35 && y < l.y + l.h + 1.35)
   // Ruas do plano de lotes: corredores definidos antes dos edifícios
-  // (passeio oeste, ruas horizontais entre fileiras, saída este). O A*
-  // prefere-os, por isso os caminhos formam ruas a sério entre lotes
-  // em vez de atalhos diagonais entre prédios.
-  const STREET_Y = [7, 15.5, 25, 32.5]
-  const STREET_X = [12.5, 23.5, 54.5]
+  // (passeio oeste, ruas horizontais entre fileiras, saída este),
+  // derivados da praça para acompanharem o desenho da aldeia. O A*
+  // prefere-os fortemente, por isso os caminhos formam ruas direitas
+  // entre lotes em vez de atalhos entre prédios.
+  const streets = streetGridLines(locations)
   const onStreet = (x: number, y: number): boolean =>
-    STREET_Y.some((sy) => Math.abs(y - sy) <= 0.75)
-    || STREET_X.some((sx) => Math.abs(x - sx) <= 0.75)
+    streets.y.some((sy) => Math.abs(y - sy) <= 0.75)
+    || streets.x.some((sx) => Math.abs(x - sx) <= 0.75)
 
   // Grelhas pré-calculadas: o A* consulta células, não a lista de edifícios.
   const blockedGrid = new Uint8Array(GW * GH)
@@ -748,17 +778,26 @@ export function buildPathNetwork(
    *  seguinte até o A* encontrar saída. */
   const approachCandidates = (loc: Location, toward: GridPoint): GridPoint[] => {
     if (loc.type === 'praca' && fountain) {
-      const base = Math.atan2(toward.y - fountain.cy, toward.x - fountain.cx)
-      return [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, Math.PI].map((off) => ({
-        x: fountain.cx + Math.cos(base + off) * 3.1,
-        y: fountain.cy + Math.sin(base + off) * 2.4,
-      })).filter((c) => !blocked(c.x, c.y))
+      // Chegadas em cruz à volta da fonte (norte/sul/este/oeste),
+      // alinhadas com as ruas — nada de anel diagonal à volta dela.
+      const cross = [
+        { x: fountain.cx, y: fountain.cy - 2.5 },
+        { x: fountain.cx, y: fountain.cy + 2.5 },
+        { x: fountain.cx - 3.5, y: fountain.cy },
+        { x: fountain.cx + 3.5, y: fountain.cy },
+      ]
+      return cross
+        .filter((c) => !blocked(c.x, c.y))
+        .sort((a, b) => Math.hypot(a.x - toward.x, a.y - toward.y)
+          - Math.hypot(b.x - toward.x, b.y - toward.y))
     }
     if (loc.isOutdoor && loc.type !== 'cemiterio' && loc.type !== 'pesca' && loc.type !== 'cais') {
       return [{ x: loc.doorX, y: loc.doorY }]
     }
-    const x0 = loc.x - 0.9, x1 = loc.x + loc.w + 0.9
-    const y0 = loc.y - 0.9, y1 = loc.y + loc.h + 0.9
+    // Margem de 1 tile: candidatos sobre a grelha de meio tile, para o
+    // troço da porta à rua sair direito (horizontal ou vertical).
+    const x0 = loc.x - 1, x1 = loc.x + loc.w + 1
+    const y0 = loc.y - 1, y1 = loc.y + loc.h + 1
     const candidates: GridPoint[] = []
     for (let x = x0; x <= x1; x += 0.5) { candidates.push({ x, y: y0 }, { x, y: y1 }) }
     for (let y = y0; y <= y1; y += 0.5) { candidates.push({ x: x0, y }, { x: x1, y }) }
@@ -795,16 +834,22 @@ export function buildPathNetwork(
     }
   }
 
+  // A* ortogonal: só passos horizontais/verticais e penalização por
+  // mudar de direção — o traçado sai em ruas direitas com cantos a
+  // 90°, nunca em escadinhas nem diagonais. Estado = célula + direção
+  // de chegada (4), para a penalização de viragem ser exata.
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+  const TURN_PENALTY = 0.45
   const astar = (from: GridPoint, to: GridPoint): GridPoint[] | null => {
     const sx = Math.round(from.x / STEP), sy = Math.round(from.y / STEP)
     const tx = Math.round(to.x / STEP), ty = Math.round(to.y / STEP)
-    const start = sy * GW + sx, goal = ty * GW + tx
-    const gScore = new Float64Array(GW * GH).fill(Infinity)
-    const prev = new Int32Array(GW * GH).fill(-1)
-    const closed = new Uint8Array(GW * GH)
-    // heap binário simples por f-score
+    const goalCell = ty * GW + tx
+    const N = GW * GH * 4
+    const gScore = new Float64Array(N).fill(Infinity)
+    const fScore = new Float64Array(N).fill(Infinity)
+    const prev = new Int32Array(N).fill(-1)
+    const closed = new Uint8Array(N)
     const heap: number[] = []
-    const fScore = new Float64Array(GW * GH).fill(Infinity)
     const push = (n: number) => {
       heap.push(n)
       let i = heap.length - 1
@@ -833,42 +878,52 @@ export function buildPathNetwork(
       }
       return top
     }
-    gScore[start] = 0
-    fScore[start] = Math.hypot(tx - sx, ty - sy) * STEP
-    push(start)
+    // Heurística admissível: Manhattan ao preço mais barato por tile
+    // (rua já aberta), sem contar viragens.
+    const heuristic = (cx: number, cy: number) =>
+      (Math.abs(tx - cx) + Math.abs(ty - cy)) * STEP * 0.3
+    for (let d = 0; d < 4; d++) {
+      const s0 = (sy * GW + sx) * 4 + d
+      gScore[s0] = 0
+      fScore[s0] = heuristic(sx, sy)
+      push(s0)
+    }
+    let goalState = -1
     while (heap.length > 0) {
       const cur = pop()
-      if (cur === goal) break
       if (closed[cur]) continue
       closed[cur] = 1
-      const cx = cur % GW, cy = Math.floor(cur / GW)
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        if (dx === 0 && dy === 0) continue
-        const nx = cx + dx, ny = cy + dy
+      const cell = Math.floor(cur / 4)
+      const dir = cur % 4
+      if (cell === goalCell) { goalState = cur; break }
+      const cx = cell % GW, cy = Math.floor(cell / GW)
+      for (let d = 0; d < 4; d++) {
+        const nx = cx + DIRS[d][0], ny = cy + DIRS[d][1]
         if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue
-        const n = ny * GW + nx
+        const nCell = ny * GW + nx
+        if (nCell !== goalCell && blockedGrid[nCell]) continue
+        const n = nCell * 4 + d
         if (closed[n]) continue
-        if (n !== goal && blockedGrid[n]) continue
-        // sem cortar esquinas na diagonal através de paredes
-        if (dx !== 0 && dy !== 0
-          && (blockedGrid[cy * GW + cx + dx] || blockedGrid[(cy + dy) * GW + cx])) continue
-        let cost = Math.hypot(dx, dy) * STEP
-        if (served.has(n)) cost *= 0.42
-        else if (streetGrid[n]) cost *= 0.55
-        else if (nearGrid[n]) cost *= 1.7
+        let cost = STEP
+        if (served.has(nCell)) cost *= 0.3
+        else if (streetGrid[nCell]) cost *= 0.38
+        else if (nearGrid[nCell]) cost *= 1.6
+        if (d !== dir) cost += TURN_PENALTY
         const g = gScore[cur] + cost
         if (g < gScore[n]) {
           gScore[n] = g
           prev[n] = cur
-          fScore[n] = g + Math.hypot(tx - nx, ty - ny) * STEP * 0.99
+          fScore[n] = g + heuristic(nx, ny)
           push(n)
         }
       }
     }
-    if (!Number.isFinite(gScore[goal])) return null
+    if (goalState === -1) return null
     const pts: GridPoint[] = []
-    for (let cur = goal; cur !== -1; cur = prev[cur]) {
-      pts.unshift({ x: (cur % GW) * STEP, y: Math.floor(cur / GW) * STEP })
+    for (let cur = goalState; cur !== -1; cur = prev[cur]) {
+      const cell = Math.floor(cur / 4)
+      const pt = { x: (cell % GW) * STEP, y: Math.floor(cell / GW) * STEP }
+      if (!pts.length || pts[0].x !== pt.x || pts[0].y !== pt.y) pts.unshift(pt)
     }
     return pts
   }
@@ -883,16 +938,74 @@ export function buildPathNetwork(
     return true
   }
 
-  /** Simplifica a polilinha da grelha: atalhos em linha reta onde é livre. */
+  /**
+   * Simplifica a polilinha da grelha SEM criar diagonais: funde troços
+   * colineares e substitui escadinhas por um único canto a 90° (L)
+   * sempre que os dois troços do L estão livres e não alongam o
+   * caminho. O resultado são ruas direitas: troços horizontais e
+   * verticais longos, alinhados aos lotes.
+   */
   const simplify = (pts: GridPoint[]): GridPoint[] => {
-    if (pts.length <= 2) return pts
-    const out: GridPoint[] = [pts[0]]
-    let i = 0
-    while (i < pts.length - 1) {
-      let j = pts.length - 1
-      while (j > i + 1 && !segmentFree(pts[i], pts[j])) j--
-      out.push(pts[j])
-      i = j
+    // 1) Sem duplicados nem pontos colineares intermédios.
+    let out: GridPoint[] = []
+    for (const pt of pts) {
+      const last = out[out.length - 1]
+      if (last && Math.abs(last.x - pt.x) < 0.001 && Math.abs(last.y - pt.y) < 0.001) continue
+      out.push(pt)
+      while (out.length >= 3) {
+        const a = out[out.length - 3], b = out[out.length - 2], c = out[out.length - 1]
+        const collinear = (Math.abs(a.x - b.x) < 0.001 && Math.abs(b.x - c.x) < 0.001)
+          || (Math.abs(a.y - b.y) < 0.001 && Math.abs(b.y - c.y) < 0.001)
+        if (!collinear) break
+        out.splice(out.length - 2, 1)
+      }
+    }
+    // 2) Atalhos em L: de pts[i] a pts[j] por um canto, se livre e sem
+    //    alongar (comprimento Manhattan <= troço atual). Maior salto
+    //    primeiro, repetir até não haver mais cantos para endireitar.
+    const segLen = (a: GridPoint, b: GridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+    let changed = true
+    while (changed && out.length > 2) {
+      changed = false
+      outer: for (let i = 0; i < out.length - 2; i++) {
+        let current = 0
+        for (let j = i + 2; j < out.length; j++) {
+          current += segLen(out[j - 1], out[j])
+          const a = out[i], b = out[j]
+          if (Math.abs(a.x - b.x) < 0.001 || Math.abs(a.y - b.y) < 0.001) {
+            if (segmentFree(a, b)) { out.splice(i + 1, j - i - 1); changed = true; break outer }
+            continue
+          }
+          if (segLen(a, b) > current + 0.001) continue
+          for (const corner of [{ x: b.x, y: a.y }, { x: a.x, y: b.y }]) {
+            if (segmentFree(a, corner) && segmentFree(corner, b)) {
+              out.splice(i + 1, j - i - 1, corner)
+              changed = true
+              break outer
+            }
+          }
+        }
+      }
+    }
+    return out
+  }
+
+  /**
+   * Garante que nenhum troço final é diagonal: onde a porta/ponto de
+   * chegada não está alinhado com a rua, insere o canto a 90° (o que
+   * estiver livre). Só fica diagonal se os dois cantos estiverem
+   * tapados (bolsa fechada) — aí o troço curto é o mal menor.
+   */
+  const orthogonalize = (pts: GridPoint[]): GridPoint[] => {
+    const out: GridPoint[] = []
+    for (const pt of pts) {
+      const last = out[out.length - 1]
+      if (last && Math.abs(last.x - pt.x) > 0.001 && Math.abs(last.y - pt.y) > 0.001) {
+        const corners = [{ x: pt.x, y: last.y }, { x: last.x, y: pt.y }]
+        const corner = corners.find((c) => segmentFree(last, c) && segmentFree(c, pt))
+        if (corner) out.push(corner)
+      }
+      if (!last || Math.abs(last.x - pt.x) > 0.001 || Math.abs(last.y - pt.y) > 0.001) out.push(pt)
     }
     return out
   }
@@ -918,7 +1031,7 @@ export function buildPathNetwork(
       }
     }
     if (!raw) raw = [start, end]
-    const waypoints = simplify([start, ...raw.slice(1, -1), end])
+    const waypoints = orthogonalize(simplify([start, ...raw.slice(1, -1), end]))
       .map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }))
     let distance = 0
     for (let i = 1; i < waypoints.length; i++) {

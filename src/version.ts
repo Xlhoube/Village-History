@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.24.105'
+export const APP_VERSION = '2026.12.24.106'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Todas as aldeias existentes são reorganizadas para o plano de lotes ao abrir/atualizar: comércio à volta da praça, casas nas fileiras de habitação, saúde e escola juntas, cemitério ao lado da igreja, estação e paragem de autocarro juntas na saída este, horta afastada e apartamentos nas pontas norte e sul. Ninguém perde a casa nem o trabalho — moradores, serviços e história ficam os mesmos, só o mapa fica arrumado, com ruas e respiro entre edifícios. Vale também para as aldeias no servidor.',
+    'Estradas e caminhos direitos, alinhados ao plano de lotes: as ruas passam a ser horizontais e verticais com cantos a 90°, entre as fileiras de lotes, em vez de atalhos diagonais entre edifícios. Vale para todas as aldeias — ao abrir/atualizar, a rede de caminhos é regenerada direita (também nas aldeias no servidor), sem mexer em casas, moradores nem serviços. Os habitantes andam pelas ruas novas.',
   ],
 }

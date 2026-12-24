@@ -11,7 +11,7 @@ import {
   declutterLabels, isIndoorBuilding, locationDepthY, personHiddenInside, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
   transitionDuration, wrapBubbleText, type BubbleRect, type Pt,
 } from './layout'
-import { advanceRoute, clamp, createMotion, damp, smoothPathPoints, startTimedTransition, stepMotion, type VisualMotion } from './motion'
+import { advanceRoute, clamp, createMotion, damp, startTimedTransition, stepMotion, type VisualMotion } from './motion'
 import {
   buildingSpriteOffsetY, drawResidentSprite, drawStreetLamp, drawTrain, drawTree,
   drawVisitorSprite, getBuildingSprite,
@@ -1155,27 +1155,38 @@ export class VillageCanvasController {
   }
 
   private drawPaths(ctx: CanvasRenderingContext2D, world: WorldState): void {
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    // Ruas direitas: troços horizontais/verticais desenhados como
+    // estão, com cantos a 90° — sem suavização que arredonde as
+    // esquinas nem corte pelos lotes.
+    ctx.lineCap = 'square'; ctx.lineJoin = 'miter'
     const passes: [string, number][] = [['rgba(120,100,75,0.55)', 17], ['#d8c9ae', 14], ['#ece1cc', 9]]
     for (const [color, width] of passes) {
       ctx.strokeStyle = color; ctx.lineWidth = width
       for (const edge of world.edges) {
         if (edge.waypoints.length < 2) continue
-        const pts = smoothPathPoints(edge.waypoints.map((p) => ({ x: p.x * TILE_SIZE, y: p.y * TILE_SIZE })), 7)
         ctx.beginPath()
-        ctx.moveTo(pts[0].x, pts[0].y)
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+        ctx.moveTo(edge.waypoints[0].x * TILE_SIZE, edge.waypoints[0].y * TILE_SIZE)
+        for (let i = 1; i < edge.waypoints.length; i++) {
+          ctx.lineTo(edge.waypoints[i].x * TILE_SIZE, edge.waypoints[i].y * TILE_SIZE)
+        }
         ctx.stroke()
       }
     }
-    // pedras da calçada
+    // pedras da calçada, espaçadas ao longo de cada troço direito
     ctx.fillStyle = 'rgba(150,130,100,0.35)'
     for (const edge of world.edges) {
-      const pts = smoothPathPoints(edge.waypoints.map((p) => ({ x: p.x * TILE_SIZE, y: p.y * TILE_SIZE })), 4)
-      pts.forEach((p, i) => {
-        if (i % 2) return
-        ctx.beginPath(); ctx.arc(p.x + (hash(i * 31 + p.x) - 0.5) * 7, p.y + (hash(i * 37 + p.y) - 0.5) * 7, 1.5, 0, Math.PI * 2); ctx.fill()
-      })
+      for (let i = 1; i < edge.waypoints.length; i++) {
+        const a = edge.waypoints[i - 1], b = edge.waypoints[i]
+        const len = Math.hypot(b.x - a.x, b.y - a.y)
+        const steps = Math.floor(len / 0.8)
+        for (let k = 1; k < steps; k++) {
+          const x = (a.x + ((b.x - a.x) * k) / steps) * TILE_SIZE
+          const y = (a.y + ((b.y - a.y) * k) / steps) * TILE_SIZE
+          ctx.beginPath()
+          ctx.arc(x + (hash(k * 31 + x) - 0.5) * 7, y + (hash(k * 37 + y) - 0.5) * 7, 1.5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
     }
   }
 

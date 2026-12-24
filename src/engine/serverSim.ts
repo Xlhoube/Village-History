@@ -22,8 +22,8 @@ import { ensureWallPosts } from './wall'
 import { backfillAchievements } from './achievements'
 import { addDiaryEntry } from './diary'
 import {
-  buildPathNetwork, layoutFingerprint, reorganizeLocationsToLotPlan,
-  snapPeopleToMovedLocations,
+  buildPathNetwork, hasDiagonalStreets, layoutFingerprint,
+  reorganizeLocationsToLotPlan, snapPeopleToMovedLocations,
 } from '../world/locations'
 import { stepTicks } from './simulation'
 
@@ -94,6 +94,14 @@ export function advanceVillageOnServer(
       if (seedAssigned || reorganized.moved > 0) {
         state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations)
       }
+    }
+    // Ruas direitas também no servidor: rede antiga com troços
+    // diagonais é regenerada uma vez, mesmo sem edifícios movidos.
+    if (reorganized.moved === 0 && Array.isArray(state.edges)
+      && hasDiagonalStreets(state.edges)) {
+      state.edges = buildPathNetwork(
+        state.locations, state.villageProfile?.biome ?? state.config?.biome ?? 'costa',
+      )
     }
     if (reorganized.moved > 0) {
       snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.residents ?? [])

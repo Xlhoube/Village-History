@@ -848,7 +848,8 @@ function buildScene(
   let pathGroup: THREE.Group | null = null
   let pathKey = ''
   const buildPaths = (world: WorldState) => {
-    const key = world.edges.map((e) => `${e.from}>${e.to}:${e.waypoints.length}`).join('|')
+    const key = world.edges.map((e) =>
+      `${e.from}>${e.to}:${e.waypoints.map((p) => `${p.x},${p.y}`).join(';')}`).join('|')
     if (key === pathKey) return
     pathKey = key
     if (pathGroup) { scene.remove(pathGroup); disposeGroup(T, pathGroup) }
