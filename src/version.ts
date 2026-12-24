@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.24.107'
+export const APP_VERSION = '2026.12.24.108'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'Avenida central e hierarquia de estradas: eixo cívico curto e direito da praça para este, com o edifício da Junta a fechar a ponta este (árvores e bancos nas bermas) e a praça na outra ponta. A faixa da avenida é reservada — nenhum edifício nasce nem fica em cima dela nem das estradas: casas e serviços que estavam na faixa mudaram para os lotes ao lado, sem perder moradores nem serviços, e saves antigos ganham o edifício da Junta. Ruas principais direitas e largas (passeio oeste, rua da estação) e vielas estreitas entre casas, com cantos suaves no mapa 2D.',
+    'Instalar a app outra vez: quem desinstalou e abriu o link não via pop-up nenhum, porque o Chrome suprime o pedido de instalação durante algum tempo depois de desinstalar e o botão ficava escondido no Menu. Agora aparece um aviso próprio no fundo do ecrã, na página de entrada e no jogo: com pedido do Chrome, o botão «Instalar app» abre-o; sem pedido, mostra as instruções do menu ⋮ (Instalar app / Adicionar ao ecrã principal) ou de abrir no Chrome. «Agora não» adia o aviso por 7 dias e, com a app instalada, ele nunca aparece.',
   ],
 }

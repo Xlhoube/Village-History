@@ -1,5 +1,7 @@
 /* PWA: instalação + pop-up de nova versão.
-   - Captura o beforeinstallprompt para o botão «Instalar app».
+   - Captura o beforeinstallprompt para o botão «Instalar app» e para
+     o pop-up de instalação (InstallBanner), que aparece mesmo quando
+     o Chrome não dispara o pedido (ex.: logo após desinstalar).
    - Regista o service worker e verifica atualizações periodicamente e ao
      voltar à aba. Quando há versão nova (service worker à espera e/ou
      /version.json diferente), mostra um pop-up com as novidades e os
@@ -49,6 +51,23 @@ export function isIos(): boolean {
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 }
 
+/* Adiar o pop-up de instalação («Agora não»): não volta durante
+   7 dias. Sem registo anterior (ex.: acabou de desinstalar e abriu o
+   link), o pop-up aparece logo. */
+export const INSTALL_SNOOZE_KEY = 'aldeia-viva-instalar-adiado-ate'
+export const INSTALL_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
+
+export function isInstallSnoozed(now: number = Date.now()): boolean {
+  try {
+    const until = Number(localStorage.getItem(INSTALL_SNOOZE_KEY) ?? 0)
+    return Number.isFinite(until) && until > now
+  } catch { return false }
+}
+
+export function snoozeInstall(now: number = Date.now()): void {
+  try { localStorage.setItem(INSTALL_SNOOZE_KEY, String(now + INSTALL_SNOOZE_MS)) } catch { /* ignore */ }
+}
+
 export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
   if (!deferredPrompt) return 'unavailable'
   const evt = deferredPrompt
@@ -70,6 +89,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('appinstalled', () => {
     installed = true
     deferredPrompt = null
+    try { localStorage.removeItem(INSTALL_SNOOZE_KEY) } catch { /* ignore */ }
     notify()
   })
 }

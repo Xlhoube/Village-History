@@ -7,6 +7,7 @@ import { CemeteryPanel } from './components/CemeteryPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
+import { InstallBanner } from './components/InstallBanner'
 import {
   AmbientSoundEngine, ambientSceneFor, readAmbientPrefs, storeAmbientPrefs,
   AMBIENT_PREFS_KEY, LEGACY_MUSIC_PREFS_KEY,
@@ -851,6 +852,7 @@ export function App() {
 
   if (showLanding) {
     return (
+      <>
       <LandingPage
         world={world}
         hasSave={hasSave}
@@ -869,6 +871,8 @@ export function App() {
         onDeleteVillage={handleDeleteVillage}
         notice={notice}
       />
+      <InstallBanner />
+      </>
     )
   }
 
@@ -1324,6 +1328,7 @@ export function App() {
             </div>
         </Modal>
       )}
+      <InstallBanner />
     </div>
   )
 }

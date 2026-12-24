@@ -47,8 +47,9 @@ export function InstallButton() {
             pwaBrowser() === 'chrome' ? (
               <>
                 No menu do Chrome (<strong>⋮</strong>) escolhe <strong>Instalar app</strong> ou{' '}
-                <strong>Adicionar ao ecrã principal</strong>. Se a opção não aparecer, fecha e
-                reabre esta página no Chrome e tenta outra vez.
+                <strong>Adicionar ao ecrã principal</strong>. O Chrome nem sempre mostra o
+                pop-up de instalação, sobretudo logo depois de desinstalar a app — o menu
+                funciona na mesma.
               </>
             ) : (
               <>
