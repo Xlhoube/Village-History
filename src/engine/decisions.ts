@@ -258,7 +258,8 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   const foundingCard = (): DecisionCard | null => {
     const need = foundingNeed(state)
     if (!need || !canPropose(`novo_servico:${need.businessId}`, 400)) return null
-    const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy)
+    const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy
+      && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed))
     const b = NEW_BUSINESSES.find((x) => x.id === need.businessId)
     if (!founder || !b) return null
     const essential = isEssentialBusiness(b.id)
@@ -353,8 +354,14 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       }
     }
   }
+  // 1a2) Fundação: o serviço que falta aos colonos (mercado, padaria…)
+  // vem antes do alojamento de visitantes — primeiro quem cá vive.
+  if (!card && !essential && fNeed) card = foundingCard()
+
   // 1b) Alojamento: visitantes/turistas sem cama (problema detetado nos dados)
-  if (!card) {
+  // Com um serviço de fundação à espera de orçamento, a Junta poupa
+  // para ele em vez de o gastar numa pensão.
+  if (!card && !fNeed) {
     const lp = lodgingPressure(state)
     const problem = (state.villageProblems ?? []).find((p) => p.kind === 'alojamento' && p.severity >= 2)
       ?? detectVillageProblems(state).find((p) => p.kind === 'alojamento' && p.severity >= 2)
@@ -386,13 +393,15 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
   if (!card) {
     const qualified = living
       .filter((r) =>
-        r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150 &&
+        r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150
+        && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed) &&
         (r.education?.completedAreas ?? []).some((a) => nextBusinessAvailable(state, a)))
       // Quem acabou de se formar e está à procura de colocação propõe primeiro.
       .sort((a, b) =>
         Number(/à procura/.test(b.profession)) - Number(/à procura/.test(a.profession)) || a.age - b.age)[0]
     const founder = qualified ??
-      living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400)
+      living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400
+        && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed))
     const biz = founder
       ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ??
         nextBusinessAvailable(state)
@@ -454,8 +463,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       }
     }
   }
-  // 5) Obras na aldeia / festa na Praça
-  if (!card && (canPropose('obras', 350) || canPropose('festa', 180)) && chance(state, 0.16)) {
+  // 5) Obras na aldeia / festa na Praça — nunca a drenar o orçamento
+  // de um serviço de fundação que ainda falta aos colonos.
+  if (!card && !fNeed && (canPropose('obras', 350) || canPropose('festa', 180)) && chance(state, 0.16)) {
     const requester = pickOne(state, adults)
     if (chance(state, 0.6) ? canPropose('obras', 350) : !canPropose('festa', 180)) {
       card = {

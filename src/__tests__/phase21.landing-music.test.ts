@@ -3,6 +3,7 @@ import css from '../index.css?raw'
 import landing from '../components/LandingPage.tsx?raw'
 import setupMenu from '../components/SetupMenu.tsx?raw'
 import canvas from '../world/renderer/mapCanvas.ts?raw'
+import bubbles from '../world/renderer/bubbles.ts?raw'
 import villageMap from '../components/VillageMap.tsx?raw'
 import { describe, expect, it } from 'vitest'
 import { simulatedClockProgress } from '../engine/config'
@@ -32,7 +33,7 @@ describe('correções da verificação ao vivo', () => {
     expect(world.activeDialogues).toEqual([])
     // renderer: a dormir em casa não fica na rua; balões nunca à noite
     expect(canvas).toContain('insideBuilding')
-    expect(canvas).toContain("world.clock.hour >= 22 || world.clock.hour < 6")
+    expect(bubbles).toContain("world.clock.hour >= 22 || world.clock.hour < 6")
   })
 
   it('mapa vivo; zoom compacto; sem faixa azul', () => {

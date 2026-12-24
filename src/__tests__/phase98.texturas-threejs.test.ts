@@ -33,11 +33,11 @@ describe('phase98 texturas Three.js', () => {
 
   it('aplicadas no chão: relva, areia, terra dos caminhos, folha e água', () => {
     expect(three).toContain("texMat('relva', groundColors[biome]")
-    expect(three).toContain("texMat('areia', '#e8d29a', 2, 26, 1)")
+    expect(three).toContain("texMat('areia', '#e8d29a', 2, 64, 1)")
     expect(three).toContain("texMat('terra', '#e2cda2'")
     expect(three).toContain("texMat('folha', '#3d7d47', 3, 2)")
-    expect(three).toContain("waterTex = tex('agua', 3, 6)")
-    expect(three).toContain("waterTex = tex('agua', 1, 10)")
+    expect(three).toContain("waterTex = tex('agua', 20, 64)")
+    expect(three).toContain("waterTex = tex('agua', 1, 64)")
     expect(three).toContain('waterTex.offset.y')
   })
 

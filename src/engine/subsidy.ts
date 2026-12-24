@@ -161,6 +161,7 @@ export function transferServiceSale(state: WorldState, s: Service, buyer: Reside
   s.permanentlyClosed = false
   s.isOpen = true
   s.closedReason = null
+  for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== buyer.id)
   s.ownerId = buyer.id
   s.cash = Math.max(s.cash, 300)
   s.insolvencyDays = 0

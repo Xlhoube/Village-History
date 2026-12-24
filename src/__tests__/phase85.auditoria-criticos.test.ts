@@ -134,7 +134,7 @@ describe('auditoria críticos 3) propostas: essenciais, impagáveis, cooldown de
     }
     w.lastDecisionTick = -9999
     stepDecisions(w, true)
-    expect(w.diary.some((d) => d.title.includes('retirado por falta de orçamento'))).toBe(true)
+    expect(w.diary.some((d) => d.title.includes('a aguardar por falta de orçamento'))).toBe(true)
     expect(w.pendingDecision?.kind).toBe('ajuda_residente')
   })
 

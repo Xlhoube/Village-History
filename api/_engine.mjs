@@ -2701,6 +2701,10 @@ function nextBusinessAvailable(state, area) {
 function openNextBusiness(state, founder, businessId) {
 	const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state);
 	if (!nextBiz) return null;
+	const founderResident = state.residents.find((r) => r.id === founder.id);
+	if (founderResident && (!founderResident.alive || founderResident.emigrated)) return null;
+	if (state.services.some((sv) => sv.ownerId === founder.id && !sv.permanentlyClosed)) return null;
+	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== founder.id);
 	if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
 		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId);
 		if (template) {
@@ -2935,6 +2939,8 @@ var COURSES = [
 ];
 var courseOf = (area) => COURSES.find((c) => c.area === area);
 var areasForServiceType = (type) => COURSES.filter((c) => c.serviceTypes.includes(type)).map((c) => c.area);
+/** A escola existe mesmo? (aldeia de colonos pode ainda não a ter) */
+var hasSchool = (state) => state.services.some((sv) => sv.id === "srv_escola" && !sv.permanentlyClosed) && state.locations.some((l) => l.id === "escola");
 var isStudent = (r) => r.education?.stage === "basico" || r.education?.stage === "secundario" || r.education?.stage === "profissional";
 var isQualifiedFor = (r, type) => (r.education?.completedAreas ?? []).some((a) => courseOf(a).serviceTypes.includes(type));
 function g$1(r, masc, fem) {
@@ -3031,15 +3037,16 @@ function enrolInCourse(state, r, announce = true) {
 		startedAge: r.education?.startedAge ?? r.age,
 		completedAreas: r.education?.completedAreas ?? []
 	};
-	r.workplaceServiceId = "srv_escola";
+	const school = hasSchool(state);
+	r.workplaceServiceId = school ? "srv_escola" : null;
 	r.profession = `${g$1(r, "Estudante", "Estudante")} (${def.courseName.replace(/^Curso de /, "")})`;
 	if (announce) {
 		addDiaryEntry(state, {
 			category: "evolucao",
 			title: `${r.firstName} entrou no ${def.courseName}`,
-			text: `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.`,
+			text: school ? `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.` : `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, a estudar em casa enquanto a aldeia não tem escola. Só trabalha a tempo inteiro depois de se formar.`,
 			residentIds: [r.id],
-			locationId: "escola",
+			locationId: school ? "escola" : r.homeId,
 			isMilestone: true
 		});
 		addMemory(state, r, {
@@ -3047,7 +3054,7 @@ function enrolInCourse(state, r, announce = true) {
 			summary: `Comecei o ${def.courseName}. É o meu caminho para um ofício na aldeia.`,
 			importance: 7,
 			valence: 6,
-			locationId: "escola"
+			locationId: school ? "escola" : r.homeId
 		});
 	}
 }
@@ -3073,13 +3080,13 @@ function ensureEducation(state) {
 				progress: Math.round((r.age - 6) / 7 * 100),
 				completedAreas: edu?.completedAreas ?? []
 			};
-			r.workplaceServiceId = "srv_escola";
+			r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
 			if (!/estudante/i.test(r.profession)) r.profession = "Estudante";
 		} else if (r.age <= 18) {
 			if (!edu || edu.stage !== "secundario" && edu.stage !== "profissional") enrolInCourse(state, r, false);
 			else {
 				if (r.workplaceServiceId && r.workplaceServiceId !== "srv_escola") detachFromWork(state, r);
-				r.workplaceServiceId = "srv_escola";
+				r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
 			}
 		} else if (!edu || edu.stage === "basico" || edu.stage === "secundario" || edu.stage === "profissional") {
 			const area = edu?.courseArea ?? inferredArea(state, r);
@@ -3171,7 +3178,7 @@ function completeCourse(state, r) {
 		title: `${r.firstName} concluiu o ${def.courseName} 🎓`,
 		text: `${r.name} terminou o percurso académico e está ${g$1(r, "formado", "formada")} como ${r.education.qualification}. Para já, ${placement}.`,
 		residentIds: [r.id],
-		locationId: "escola",
+		locationId: hasSchool(state) ? "escola" : "praca",
 		isMilestone: true
 	});
 	addMemory(state, r, {
@@ -3179,7 +3186,7 @@ function completeCourse(state, r) {
 		summary: `Concluí o ${def.courseName}. Agora sou ${r.education.qualification?.toLowerCase()} a sério.`,
 		importance: 9,
 		valence: 9,
-		locationId: "escola"
+		locationId: hasSchool(state) ? "escola" : r.homeId
 	});
 }
 /** Preenche vagas de dono com formados e coloca formados desempregados. */
@@ -3569,17 +3576,17 @@ function makePost(state, r, tick, variant = 0) {
 	if (variant === 0 && refl) text = refl.text;
 	else if (variant === 1 && milestone) text = `Ainda penso nisto: ${milestone.title}. ${state.villageName} guarda bem as suas histórias.`;
 	else if (ev && variant === 2) text = `${ev.title} — quem mais está a acompanhar isto em ${state.villageName}?`;
-	else if (state.weather.condition === "chuva" || state.weather.condition === "temporal") text = `Chuva outra vez em ${state.villageName}. Café e conversa, é o remédio.`;
+	else if (state.weather.condition === "chuva" || state.weather.condition === "temporal") text = state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? `Chuva outra vez em ${state.villageName}. Café e conversa, é o remédio.` : `Chuva outra vez em ${state.villageName}. Conversa em casa, é o remédio.`;
 	else if (r.mood > 35) text = pickOne(state, [
 		`Bom dia, ${demonymOf(state)}! Hoje sinto-me capaz de tudo.`,
 		`${r.currentAction} — e de coração cheio.`,
 		"Há dias em que viver aqui sabe mesmo bem."
 	]);
-	else if (r.mood < -25) text = pickOne(state, ["Dia difícil. Um abraço a quem também anda em baixo.", "Preciso de mar, silêncio e tempo."]);
+	else if (r.mood < -25) text = pickOne(state, ["Dia difícil. Um abraço a quem também anda em baixo.", state.locations.some((l) => l.id === "praia") ? "Preciso de mar, silêncio e tempo." : "Preciso de silêncio e tempo."]);
 	else text = pickOne(state, [
 		`${r.currentAction}. A vida segue em ${state.villageName}.`,
-		"Alguém para um café mais logo?",
-		"O mar estava bonito hoje de manhã.",
+		state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Alguém para um café mais logo?" : "Alguém para uma conversa na praça mais logo?",
+		state.locations.some((l) => l.id === "praia") ? "O mar estava bonito hoje de manhã." : "A praça estava bonita hoje de manhã.",
 		`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`
 	]);
 	const friends = alive.filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25);
@@ -3589,7 +3596,7 @@ function makePost(state, r, tick, variant = 0) {
 			"Concordo!",
 			"Estou contigo.",
 			"😄",
-			"Aparece no café e falamos."
+			state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Aparece no café e falamos." : "Aparece na praça e falamos."
 		])
 	}));
 	return {
@@ -8832,28 +8839,31 @@ function celebrateMarriage(state, a, b) {
 		neuroticismo: -2.5,
 		extroversao: 1.5
 	}, state.config.traitDriftRate);
+	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
+	const place = church ? church.name : "praça da aldeia";
+	const placeId = church ? church.locationId : "praca";
 	addMemory(state, a, {
 		type: "romance",
-		summary: `Casei-me com ${b.firstName} na Igreja Matriz.`,
+		summary: `Casei-me com ${b.firstName} na ${place}.`,
 		importance: 10,
 		valence: 10,
 		relatedResidentId: b.id,
-		locationId: "igreja"
+		locationId: placeId
 	});
 	addMemory(state, b, {
 		type: "romance",
-		summary: `Casei-me com ${a.firstName} na Igreja Matriz.`,
+		summary: `Casei-me com ${a.firstName} na ${place}.`,
 		importance: 10,
 		valence: 10,
 		relatedResidentId: a.id,
-		locationId: "igreja"
+		locationId: placeId
 	});
 	addDiaryEntry(state, {
 		category: "casamento",
 		title: `Casamento de ${a.firstName} e ${b.firstName}`,
-		text: `Os sinos da Igreja Matriz tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.`,
+		text: church ? `Os sinos da ${church.name} tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.` : `Na praça da aldeia, entre os colonos, celebrou-se o casamento de ${a.name} e ${b.name} — a aldeia ainda não tem igreja.`,
 		residentIds: [a.id, b.id],
-		locationId: "igreja",
+		locationId: placeId,
 		isMilestone: true
 	});
 }
@@ -9663,6 +9673,12 @@ function decideNextAction(resident, state) {
 			});
 		}
 	}
+	if (isStudent(resident) && !services.some((sv) => sv.id === "srv_escola" && !sv.permanentlyClosed) && clock.weekday >= 1 && clock.weekday <= 5 && hour >= 9 && hour < 17) candidates.push({
+		locationId: resident.homeId,
+		action: "A estudar em casa (a aldeia ainda não tem escola)",
+		icon: "studying",
+		weight: 85
+	});
 	if (100 - n.fome > 35 && !isServiceAvailable(services, "srv_padaria") && !isServiceAvailable(services, "srv_cafe") && !isServiceAvailable(services, "srv_mercado")) candidates.push({
 		locationId: resident.homeId,
 		action: "A cozinhar e comer em casa",
@@ -11208,7 +11224,7 @@ function stepEconomy(state, newDay) {
 		}
 		const igreja = byId.get("srv_igreja");
 		if (igreja && clock.weekday === 0) igreja.cash += 65;
-		if (cafe && touristsBonus > 1) {
+		if (cafe && !cafe.permanentlyClosed && touristsBonus > 1) {
 			const touristSpend = nextInt(state, 20, 48);
 			cafe.cash += touristSpend;
 			cafe.dailyRevenue += touristSpend;
@@ -11938,7 +11954,7 @@ function stepLifecycle(state, newDay, newMonth) {
 			}
 		}
 		if (chance(state, .012)) {
-			const youngAdult = state.residents.find((r) => r.alive && !r.emigrated && !r.isClergy && r.age >= 20 && r.age <= 35 && (!r.workplaceServiceId || r.money < 180));
+			const youngAdult = state.residents.find((r) => r.alive && !r.emigrated && !r.isClergy && r.age >= 20 && r.age <= 35 && (!r.workplaceServiceId || r.money < 180) && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed));
 			if (youngAdult) {
 				const targetSrv = state.services.find((s) => !s.permanentlyClosed && s.id !== youngAdult.workplaceServiceId && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
 				if (targetSrv) {
@@ -11946,7 +11962,7 @@ function stepLifecycle(state, newDay, newMonth) {
 						const old = state.services.find((s) => s.id === youngAdult.workplaceServiceId);
 						if (old) old.employeeIds = old.employeeIds.filter((id) => id !== youngAdult.id);
 					}
-					targetSrv.employeeIds.push(youngAdult.id);
+					if (!targetSrv.employeeIds.includes(youngAdult.id)) targetSrv.employeeIds.push(youngAdult.id);
 					youngAdult.workplaceServiceId = targetSrv.id;
 					youngAdult.profession = `${g(youngAdult, "Colaborador", "Colaboradora")} (${targetSrv.name})`;
 					addDiaryEntry(state, {
@@ -11970,7 +11986,8 @@ function handleBirthday(state, r) {
 	applyAgingPersonalityDrift(r, state.config.traitDriftRate);
 	shiftMood(r, 12);
 	if (r.age === 6 && !r.workplaceServiceId) {
-		r.workplaceServiceId = "srv_escola";
+		const school = hasSchool(state);
+		r.workplaceServiceId = school ? "srv_escola" : null;
 		r.profession = "Estudante";
 		r.education = {
 			stage: "basico",
@@ -11979,10 +11996,10 @@ function handleBirthday(state, r) {
 		};
 		addDiaryEntry(state, {
 			category: "evolucao",
-			title: `${r.firstName} entrou na Escola Básica`,
-			text: `${r.name} começou a frequentar as aulas na escola da aldeia.`,
+			title: school ? `${r.firstName} entrou na Escola Básica` : `${r.firstName} começou o ensino básico em casa`,
+			text: school ? `${r.name} começou a frequentar as aulas na escola da aldeia.` : `${r.name} fez 6 anos e começou o ensino básico em casa — a aldeia ainda não tem escola.`,
 			residentIds: [r.id],
-			locationId: "escola",
+			locationId: school ? "escola" : r.homeId,
 			isMilestone: true
 		});
 	}
@@ -11996,6 +12013,7 @@ function handleBirthday(state, r) {
 			if (srv.ownerId === r.id) {
 				const heir = findSuccessor(state, srv, r.id) ?? findHeir(state, r);
 				if (heir) {
+					for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== heir.id);
 					srv.ownerId = heir.id;
 					heir.workplaceServiceId = srv.id;
 					heir.profession = `Responsável (${srv.name})`;
@@ -12045,6 +12063,7 @@ function assignAdultCareer(state, r) {
 		});
 		return;
 	}
+	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
 	const needsOwner = state.services.find((s) => !s.permanentlyClosed && !s.ownerId && s.type !== "igreja" && s.type !== "escola");
 	if (needsOwner) {
 		needsOwner.ownerId = r.id;
@@ -12052,7 +12071,20 @@ function assignAdultCareer(state, r) {
 		r.profession = `${g(r, "Gestor", "Gestora")} (${needsOwner.name})`;
 	} else {
 		const hiring = state.services.filter((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
-		const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services[0];
+		const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services.find((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola");
+		if (!chosen) {
+			r.workplaceServiceId = null;
+			r.profession = "A procurar trabalho";
+			addDiaryEntry(state, {
+				category: "evolucao",
+				title: `${r.firstName} procura trabalho`,
+				text: `${r.name} chegou à idade adulta, mas a aldeia ainda não tem serviços onde trabalhar — ajuda nas tarefas dos colonos enquanto espera que nasçam.`,
+				residentIds: [r.id],
+				locationId: r.homeId,
+				isMilestone: true
+			});
+			return;
+		}
 		chosen.employeeIds.push(r.id);
 		r.workplaceServiceId = chosen.id;
 		r.profession = `${g(r, "Colaborador", "Colaboradora")} (${chosen.name})`;
@@ -12459,6 +12491,22 @@ function repairServiceOwners(state) {
 		const r = byId.get(id);
 		return Boolean(r && r.alive && !r.emigrated);
 	};
+	for (const r of state.residents) {
+		const owned = state.services.filter((sv) => sv.ownerId === r.id && !sv.permanentlyClosed);
+		if (owned.length > 1) {
+			const keep = owned.find((sv) => sv.id === r.workplaceServiceId) ?? owned[0];
+			for (const sv of owned) if (sv.id !== keep.id) sv.ownerId = null;
+			r.workplaceServiceId = keep.id;
+		}
+		const listed = state.services.filter((sv) => sv.employeeIds.includes(r.id));
+		if (listed.length > 1) {
+			const keep = listed.find((sv) => sv.id === r.workplaceServiceId) ?? listed[0];
+			for (const sv of listed) if (sv.id !== keep.id) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
+		}
+		if (r.workplaceServiceId && !state.services.some((sv) => sv.id === r.workplaceServiceId && !sv.permanentlyClosed) && r.workplaceServiceId !== "srv_escola") r.workplaceServiceId = null;
+	}
+	const ownerIds = new Set(state.services.map((sv) => sv.ownerId).filter(Boolean));
+	for (const srv of state.services) srv.employeeIds = srv.employeeIds.filter((id) => !ownerIds.has(id));
 	for (const srv of state.services) {
 		srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))];
 		if (srv.permanentlyClosed) continue;
@@ -12507,6 +12555,7 @@ function handleDeath(state, r, cause) {
 		r.money = 0;
 	}
 	for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`;
+	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
 	if (r.partnerId) {
 		const partner = state.residents.find((x) => x.id === r.partnerId);
 		if (partner) {
@@ -12528,7 +12577,7 @@ function handleDeath(state, r, cause) {
 			} : { neuroticismo: 1.5 }, state.config.traitDriftRate);
 			addMemory(state, other, {
 				type: "luto",
-				summary: `Faleceu ${r.name} (${cause}). Fui ao funeral na Igreja Matriz.`,
+				summary: `Faleceu ${r.name} (${cause}). Fui ao funeral${church ? ` na ${church.name}` : " no cemitério da aldeia"}.`,
 				importance: isFamily ? 10 : 7,
 				valence: isFamily ? -10 : -6,
 				relatedResidentId: r.id,
@@ -12539,7 +12588,7 @@ function handleDeath(state, r, cause) {
 	addDiaryEntry(state, {
 		category: "morte",
 		title: `Falecimento de ${r.name}`,
-		text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. O funeral realizou-se na Igreja Matriz e Cemitério Paroquial.${inheritanceText}`,
+		text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. ${church ? `O funeral realizou-se na ${church.name} e no cemitério da aldeia.` : "A despedida fez-se no cemitério da aldeia — ainda não há igreja."}${inheritanceText}`,
 		residentIds: [r.id, ...heir ? [heir.id] : []],
 		locationId: "cemiterio",
 		isMilestone: true
@@ -12870,7 +12919,8 @@ function generateDailySummary(state, year, month, day) {
 	const notable = entries.filter((d) => d.isMilestone || d.category === "evento" || d.category === "relacao" || d.category === "destino" || d.category === "governo" || d.category === "economia" || d.category === "visitante").slice(0, 5).map((d) => d.title);
 	const holidayEntry = entries.find((d) => d.category === "evento" && d.title.startsWith("Hoje celebra-se "));
 	const holiday = holidayEntry ? holidayEntry.title.replace("Hoje celebra-se ", "") : null;
-	const weatherSummary = `${WEATHER_LABELS[state.weather.condition]}, ${Math.round(state.weather.temperature)}°C, vento ${Math.round(state.weather.windKmh)} km/h (${state.weather.source === "open-meteo" ? "tempo real de Valadares, ajustado à estação" : "simulado"})`;
+	const weatherPlace = state.config.weatherLocation?.name ?? state.villageName;
+	const weatherSummary = `${WEATHER_LABELS[state.weather.condition]}, ${Math.round(state.weather.temperature)}°C, vento ${Math.round(state.weather.windKmh)} km/h (${state.weather.source === "open-meteo" ? `tempo real de ${weatherPlace}, ajustado à estação` : "simulado"})`;
 	let headline = `Dia tranquilo em ${state.villageName}`;
 	if (deaths > 0) headline = entries.find((d) => d.category === "morte")?.title ?? headline;
 	else if (births > 0) headline = entries.find((d) => d.category === "nascimento" && d.title.startsWith("Nascimento"))?.title ?? headline;
@@ -12886,7 +12936,7 @@ function generateDailySummary(state, year, month, day) {
 	if (departures > 0) parts.push(`${departures} ${departures === 1 ? "partida" : "partidas"}`);
 	if (stayed > 0) parts.push(`${stayed} ${stayed === 1 ? "novo residente" : "novos residentes"}`);
 	const statsLine = `${living.length} residentes` + (visitorsNow > 0 ? ` e ${visitorsNow} ${visitorsNow === 1 ? "visitante" : "visitantes"} na aldeia` : "") + ` · ${openServices} ${openServices === 1 ? "serviço em funcionamento" : "serviços em funcionamento"}` + (cashCirculation > 0 ? ` · ${eur(cashCirculation)} circularam nos serviços` : "") + (sick > 0 ? ` · ${sick} ${sick === 1 ? "doente" : "doentes"}` : "") + (conversations > 0 ? ` · ${conversations} ${conversations === 1 ? "conversa registada" : "conversas registadas"}` : "");
-	const narrative = (parts.length > 0 ? `Marcado por ${parts.join(", ")}. ` : "") + `${statsLine}. Tempo: ${weatherSummary}. ` + (notable.length > 0 ? `Destaques: ${notable.join(" · ")}.` : "A rotina seguiu serena entre o mar, o café e a praça.");
+	const narrative = (parts.length > 0 ? `Marcado por ${parts.join(", ")}. ` : "") + `${statsLine}. Tempo: ${weatherSummary}. ` + (notable.length > 0 ? `Destaques: ${notable.join(" · ")}.` : `A rotina seguiu serena${state.locations.some((l) => l.id === "praia") ? " entre o mar" : ""}${state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? ", o café" : ""} e a praça.`);
 	state.counters.summary += 1;
 	const summary = {
 		id: `sum_${state.counters.summary}`,
@@ -12927,9 +12977,9 @@ function generateWeeklyNewspaper(state) {
 		dateRange: `Semana até ${generationForTicks(clock.totalTicks).label} · ${String(clock.day).padStart(2, "0")}/${String(clock.month).padStart(2, "0")}/${clock.year}`,
 		villageName: state.villageName,
 		leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
-		leadBody: milestone ? milestone.text : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
-		highlights: highlights.length > 0 ? highlights : ["Semana sem sobressaltos: comércio abastecido e bom ambiente no café."],
-		weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === "open-meteo" ? " (tempo real de Valadares, ajustado à estação simulada)" : ""}.`,
+		leadBody: milestone ? milestone.text : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso${openCount > 0 ? " entre os serviços locais e" : " com"} o convívio na praça${state.services.some((sv) => sv.type === "pesca" && !sv.permanentlyClosed) ? " e o trabalho do mar" : ""}.`,
+		highlights: highlights.length > 0 ? highlights : [openCount > 0 ? "Semana sem sobressaltos: serviços a funcionar e bom ambiente na praça." : "Semana sem sobressaltos: os colonos a tratar da terra e da praça."],
+		weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === "open-meteo" ? ` (tempo real de ${state.config.weatherLocation?.name ?? state.villageName}, ajustado à estação simulada)` : ""}.`,
 		economyNote: `Riqueza média por ${demonymOf(state).replace(/s$/, "")}: ${eur(avgWealth)} · Serviços existentes: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? .08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${eur(state.government.lastTaxReport.total)}, ${state.government.lastTaxReport.exempt} isentos)` : ""} · Orçamento da Junta: ${eur(state.government.budget)} · Satisfação fiscal: ${state.government.taxSatisfaction ?? "—"}%.` : ".")
 	};
 	state.newspapers.unshift(edition);
@@ -13164,7 +13214,25 @@ function seasonFactor(state) {
 	if (state.weather.condition === "temporal") f *= .35;
 	return f;
 }
-function spawnVisitor(state, transport, forcedKind) {
+/**
+* Transporte que existe mesmo nesta aldeia: comboio só com estação,
+* barco só com cais de passageiros. Sem nenhum dos dois (aldeia de
+* colonos), quem vem chega de carrinha pela estrada até à praça —
+* nunca «de comboio» para uma estação que ainda não nasceu.
+* (Auditoria da madrugada, 24 dez: visitantes chegavam/partiam de
+* comboio e barco em aldeias sem estação nem cais, e passavam o dia
+* em praia/café/mercado inexistentes.)
+*/
+function resolveVisitorTransport(state, requested) {
+	if (requested === "comboio" && state.locations.some((l) => l.id === "estacao_comboio")) return "comboio";
+	if (requested === "barco" && state.locations.some((l) => l.id === "cais" && l.type === "cais")) return "barco";
+	return "carrinha";
+}
+function visitorArrivalLocationId(transport) {
+	return transport === "comboio" ? "estacao_comboio" : transport === "barco" ? "cais" : "praca";
+}
+function spawnVisitor(state, requestedTransport, forcedKind) {
+	const transport = resolveVisitorTransport(state, requestedTransport);
 	if (state.visitors.length >= state.config.maxVisitors) return null;
 	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
 	if (!alive.length) return null;
@@ -13180,7 +13248,7 @@ function spawnVisitor(state, transport, forcedKind) {
 		},
 		{
 			item: "circo",
-			weight: state.config.circusEnabled && transport === "comboio" && !state.visitors.some((v) => v.kind === "circo") ? 4 : 0
+			weight: state.config.circusEnabled && transport !== "barco" && !state.visitors.some((v) => v.kind === "circo") ? 4 : 0
 		},
 		{
 			item: "feirante",
@@ -13209,7 +13277,7 @@ function spawnVisitor(state, transport, forcedKind) {
 	const host = kind === "parente" || kind === "emigrante" || kind === "noivo" ? pickOne(state, alive) : null;
 	const lastName = host && kind === "parente" ? host.lastName : pickOne(state, SURNAMES$1);
 	const stayDays = kind === "circo" ? nextInt(state, 2, 4) : kind === "turista" ? nextInt(state, 2, 7) : kind === "tecnico" ? nextInt(state, 1, 3) : nextInt(state, 3, 14);
-	const arrivalLoc = transport === "comboio" ? "estacao_comboio" : "cais";
+	const arrivalLoc = visitorArrivalLocationId(transport);
 	const loc = state.locations.find((l) => l.id === arrivalLoc);
 	state.counters.visitor += 1;
 	const visitor = {
@@ -13226,12 +13294,12 @@ function spawnVisitor(state, transport, forcedKind) {
 			"Luxemburgo",
 			"Alemanha"
 		]) : pickOne(state, ORIGINS),
-		reason: kind === "parente" ? `visitar ${host?.name ?? "a família"}` : kind === "circo" ? "espetáculos na praça" : kind === "turista" ? "férias e praia" : kind === "emigrante" ? "férias na terra" : kind === "tecnico" ? "tratar de um serviço" : kind === "feirante" ? "feira mensal" : kind === "musico" ? "tocar na praça" : "conhecer a família",
+		reason: kind === "parente" ? `visitar ${host?.name ?? "a família"}` : kind === "circo" ? "espetáculos na praça" : kind === "turista" ? state.locations.some((l) => l.id === "praia") ? "férias e praia" : "conhecer a aldeia" : kind === "emigrante" ? "férias na terra" : kind === "tecnico" ? state.services.some((sv) => !sv.permanentlyClosed) ? "tratar de um serviço" : "visitar a aldeia" : kind === "feirante" ? "feira mensal" : kind === "musico" ? "tocar na praça" : "conhecer a família",
 		transport,
 		arrivalTick: state.clock.totalTicks,
 		departureTick: state.clock.totalTicks + stayDays * 24,
 		hostResidentId: host?.id ?? null,
-		lodgingLocationId: host?.homeId ?? "cafe",
+		lodgingLocationId: host?.homeId ?? "praca",
 		locationId: arrivalLoc,
 		x: loc?.doorX ?? 30,
 		y: loc?.doorY ?? 21,
@@ -13250,12 +13318,12 @@ function spawnVisitor(state, transport, forcedKind) {
 	};
 	state.visitors.push(visitor);
 	assignLodging(state, visitor);
-	const transportLabel = transport === "comboio" ? "comboio" : "barco";
+	const transportLabel = transport;
 	const title = kind === "circo" ? "🎪 O circo chegou à praça!" : `${visitor.name} chegou de ${transportLabel}`;
 	addDiaryEntry(state, {
 		category: "visitante",
 		title,
-		text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus === "anfitriao" ? `Dorme em casa de ${host?.name ?? "família"}.` : visitor.lodgingStatus === "hospedado" ? "Ficou hospedado na pensão da aldeia." : "Não encontrou alojamento livre e pode partir mais cedo."}`,
+		text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin} de ${transportLabel}${transport === "carrinha" ? " pela estrada" : ""}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus === "anfitriao" ? `Dorme em casa de ${host?.name ?? "família"}.` : visitor.lodgingStatus === "hospedado" ? "Ficou hospedado na pensão da aldeia." : "Não encontrou alojamento livre e pode partir mais cedo."}`,
 		residentIds: host ? [host.id] : [],
 		locationId: kind === "circo" ? "praca" : arrivalLoc,
 		isMilestone: kind === "circo"
@@ -13425,18 +13493,20 @@ function stepVisitors(state, _newDay) {
 	]) {
 		if (hour !== a.hour) continue;
 		if (state.weather.isSevereStorm) {
-			if (chance(state, .5)) addDiaryEntry(state, {
+			const real = resolveVisitorTransport(state, a.transport);
+			if (real !== "carrinha" && chance(state, .5)) addDiaryEntry(state, {
 				category: "visitante",
-				title: a.transport === "barco" ? "Barco cancelado pelo temporal" : "Comboio atrasado pelo temporal",
+				title: real === "barco" ? "Barco cancelado pelo temporal" : "Comboio atrasado pelo temporal",
 				text: `O mau tempo perturbou as chegadas a ${state.villageName}.`,
-				locationId: a.transport === "barco" ? "cais" : "estacao_comboio"
+				locationId: visitorArrivalLocationId(real)
 			});
 			continue;
 		}
 		if (chance(state, Math.min(.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport);
 	}
 	for (const v of [...state.visitors]) {
-		v.locationId = hour >= 22 || hour < 7 ? v.lodgingLocationId : v.kind === "circo" ? "praca" : v.kind === "turista" ? state.weather.condition === "chuva" || state.weather.condition === "temporal" ? "cafe" : "praia" : v.kind === "feirante" ? "mercado" : v.kind === "musico" ? "praca" : v.kind === "tecnico" ? "oficina_grafica" : v.hostResidentId ? "cafe" : "praca";
+		const wanted = hour >= 22 || hour < 7 ? v.lodgingLocationId : v.kind === "circo" ? "praca" : v.kind === "turista" ? state.weather.condition === "chuva" || state.weather.condition === "temporal" ? "cafe" : "praia" : v.kind === "feirante" ? "mercado" : v.kind === "musico" ? "praca" : v.kind === "tecnico" ? "oficina_grafica" : v.hostResidentId ? "cafe" : "praca";
+		v.locationId = state.locations.some((l) => l.id === wanted) ? wanted : state.locations.some((l) => l.id === v.lodgingLocationId) ? v.lodgingLocationId : "praca";
 		const loc = state.locations.find((l) => l.id === v.locationId);
 		if (loc) {
 			v.x = loc.doorX;
@@ -13506,7 +13576,7 @@ function stepVisitors(state, _newDay) {
 				title: `${v.name} partiu de ${v.transport}`,
 				text: `${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid ?? 0) > 0 ? ` (inclui ${eur(v.lodgingPaid ?? 0)} de alojamento)` : ""}.${v.lodgingStatus === "sem_cama" ? " Partiu desiludido por não ter encontrado cama na aldeia." : v.promiseToReturn ? " Prometeu voltar — e deixou uma carta de agradecimento." : " A aldeia ficou um pouco mais vazia."}`,
 				residentIds: host ? [host.id] : [],
-				locationId: v.transport === "comboio" ? "estacao_comboio" : "cais"
+				locationId: visitorArrivalLocationId(v.transport)
 			});
 			if (host) addMemory(state, host, {
 				type: "social",
@@ -13536,6 +13606,7 @@ function detectVillageProblems(state) {
 	const living = state.residents.filter((r) => r.alive && !r.emigrated);
 	const adults = living.filter((r) => r.age >= 18 && r.age < 65);
 	const children = living.filter((r) => r.age < 13);
+	const littleOnes = living.filter((r) => r.age < 6);
 	const elderly = living.filter((r) => r.age >= 65);
 	const lp = lodgingPressure(state);
 	if (lp.pressured) out.push(draft("alojamento", lp.withoutBed >= 2 || lp.capacity === 0 ? 3 : 2, "Visitantes sem alojamento", lp.capacity === 0 ? `${state.villageName} recebe visitantes e turistas mas não tem pensão nem alojamento local: quem não tem família na aldeia fica sem cama, reclama e parte mais cedo.` : `Alojamento esgotado: ${lp.occupied}/${lp.capacity} quartos ocupados e ${lp.withoutBed} visitante(s) sem cama.`, "visitantes sem cama", Math.max(lp.withoutBed, visitorsWithoutBed(state).length), 0));
@@ -13551,12 +13622,12 @@ function detectVillageProblems(state) {
 	].includes(s.type));
 	const seeking = adults.filter((r) => !r.workplaceServiceId && /à procura|desempregad/i.test(r.profession));
 	if (ownerless.length > 0) out.push(draft("vagas_profissionais", ownerless.length >= 2 ? 3 : 2, "Serviços sem responsável", `${ownerless.map((s) => s.name).join(", ")} sem dono/responsável — é preciso formar ou atrair profissionais.`, "serviços sem responsável", ownerless.length, 0));
-	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy);
+	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy && !/^colon[oa]$/i.test(r.profession));
 	if (adults.length >= 6 && unemployed.length / adults.length >= .25) out.push(draft("desemprego", unemployed.length / adults.length >= .4 ? 3 : 2, "Desemprego elevado", `${unemployed.length} de ${adults.length} adultos sem trabalho (${Math.round(unemployed.length / adults.length * 100)}%). Novos serviços ou obras criariam emprego.`, "adultos sem trabalho %", unemployed.length / adults.length * 100, 25));
 	else if (seeking.length >= 2) out.push(draft("desemprego", 1, "Formados à procura de colocação", `${seeking.length} habitantes formados aguardam colocação na sua área.`, "à procura de colocação", seeking.length, 2));
 	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
-	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — vão a Gaia buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
-	if (children.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${children.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <13", children.length, 3, "_creche"));
+	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
+	if (littleOnes.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <6", littleOnes.length, 3, "_creche"));
 	for (const s of state.services) {
 		if (s.permanentlyClosed || !s.isOpen) continue;
 		const staff = 1 + s.employeeIds.length;
@@ -14606,7 +14677,7 @@ function stepDecisions(state, newDay) {
 	const foundingCard = () => {
 		const need = foundingNeed(state);
 		if (!need || !canPropose(`novo_servico:${need.businessId}`, 400)) return null;
-		const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy);
+		const founder = living.find((r) => r.age >= 18 && r.age <= 60 && !r.workplaceServiceId && !r.isClergy && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed));
 		const b = NEW_BUSINESSES.find((x) => x.id === need.businessId);
 		if (!founder || !b) return null;
 		const essential = isEssentialBusiness(b.id);
@@ -14717,7 +14788,8 @@ function stepDecisions(state, newDay) {
 			};
 		}
 	}
-	if (!card) {
+	if (!card && !essential && fNeed) card = foundingCard();
+	if (!card && !fNeed) {
 		const lp = lodgingPressure(state);
 		const problem = (state.villageProblems ?? []).find((p) => p.kind === "alojamento" && p.severity >= 2) ?? detectVillageProblems(state).find((p) => p.kind === "alojamento" && p.severity >= 2);
 		if (problem && lp.pressured) {
@@ -14748,8 +14820,8 @@ function stepDecisions(state, newDay) {
 	}
 	if (!card && !essential) card = foundingCard();
 	if (!card) {
-		const qualified = living.filter((r) => r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150 && (r.education?.completedAreas ?? []).some((a) => nextBusinessAvailable(state, a))).sort((a, b) => Number(/à procura/.test(b.profession)) - Number(/à procura/.test(a.profession)) || a.age - b.age)[0];
-		const founder = qualified ?? living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400);
+		const qualified = living.filter((r) => r.age >= 18 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 150 && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed) && (r.education?.completedAreas ?? []).some((a) => nextBusinessAvailable(state, a))).sort((a, b) => Number(/à procura/.test(b.profession)) - Number(/à procura/.test(a.profession)) || a.age - b.age)[0];
+		const founder = qualified ?? living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 400 && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed));
 		const biz = founder ? (founder.education?.completedAreas ?? []).map((a) => nextBusinessAvailable(state, a)).find(Boolean) ?? nextBusinessAvailable(state) : null;
 		if (biz && founder && canPropose(`novo_servico:${biz.id}`, 700) && living.length >= (qualified ? 12 : 16)) {
 			const formed = (founder.education?.completedAreas ?? []).includes(biz.area);
@@ -14828,7 +14900,7 @@ function stepDecisions(state, newDay) {
 			rejectConsequence: `${poor.firstName} continua quase sem dinheiro, com ânimo em queda; a rede familiar/social pode aguentar, mas o pedido tende a voltar.`
 		};
 	}
-	if (!card && (canPropose("obras", 350) || canPropose("festa", 180)) && chance(state, .16)) {
+	if (!card && !fNeed && (canPropose("obras", 350) || canPropose("festa", 180)) && chance(state, .16)) {
 		const requester = pickOne(state, adults);
 		if (chance(state, .6) ? canPropose("obras", 350) : !canPropose("festa", 180)) card = {
 			...base,
@@ -14838,7 +14910,7 @@ function stepDecisions(state, newDay) {
 			requesterName: requester.name,
 			budgetCost: 350,
 			title: "Obras de melhoramento na Praça e passeios",
-			body: `${requester.name} propõe obras da Junta: reparar passeios, bancos e iluminação da Praça da Aldeia.`,
+			body: `${requester.name} propõe obras da Junta: reparar passeios e bancos${state.services.some((sv) => sv.id === "srv_luz" && !sv.permanentlyClosed) ? " e a iluminação" : ""} da Praça da Aldeia.`,
 			approveLabel: "Aprovar as obras",
 			rejectLabel: "Adiar",
 			facts: [`População que beneficia: ${living.length} habitantes.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)} (as obras são ${Math.round(350 / Math.max(1, ensureGovernment(state).budget) * 100)}% do saldo).`],
@@ -14853,7 +14925,7 @@ function stepDecisions(state, newDay) {
 			requesterName: requester.name,
 			budgetCost: 180,
 			title: "Festa da aldeia na Praça",
-			body: `${requester.name} pede apoio da Junta para uma festa na Praça da Aldeia, com música e bancas dos serviços.`,
+			body: `${requester.name} pede apoio da Junta para uma festa na Praça da Aldeia, com música${state.services.some((sv) => !sv.permanentlyClosed) ? " e bancas dos serviços" : " e bancas dos colonos"}.`,
 			approveLabel: "Aprovar a festa",
 			rejectLabel: "Recusar",
 			facts: [`População: ${living.length} habitantes; visitantes agora: ${state.visitors?.length ?? 0}.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
@@ -14923,13 +14995,22 @@ function representWaitingRequest(state) {
 	return false;
 }
 // src/engine/social.ts
-var PROMISES = [
-	"mais bancos e sombra na praça",
-	"apoiar a pesca e o mercado",
-	"festas populares todo o ano",
-	"arranjar os caminhos para a praia",
-	"um café com preços justos para todos"
-];
+function promisesFor(state) {
+	const has = (id) => state.services.some((sv) => sv.id === id && !sv.permanentlyClosed);
+	const out = [
+		"mais bancos e sombra na praça",
+		"festas populares todo o ano",
+		"caminhos e passeios arranjados"
+	];
+	if (has("srv_pesca") && has("srv_mercado")) out.push("apoiar a pesca e o mercado");
+	else if (has("srv_mercado")) out.push("apoiar o mercado da aldeia");
+	if (state.locations.some((l) => l.id === "praia")) out.push("arranjar os caminhos para a praia");
+	if (has("srv_cafe")) out.push("um café com preços justos para todos");
+	if (!has("srv_agua")) out.push("água canalizada para todas as casas");
+	if (!has("srv_luz")) out.push("luz nas ruas e nas casas");
+	if (!has("srv_saude")) out.push("um posto de saúde na aldeia");
+	return out;
+}
 function stepSocial(state, newDay) {
 	if (!newDay) return;
 	const alive = state.residents.filter((r) => r.alive && !r.emigrated);
@@ -14947,7 +15028,7 @@ function stepSocial(state, newDay) {
 		addDiaryEntry(state, {
 			category: "evento",
 			title: `🎂 Aniversário de ${r.firstName} (${r.age} anos)`,
-			text: guests.length ? `${guests.map((g) => g.firstName).join(", ")} juntaram-se na praça para cantar os parabéns a ${r.name}.` : `${r.name} celebrou o aniversário em família, com bolo da padaria.`,
+			text: guests.length ? `${guests.map((g) => g.firstName).join(", ")} juntaram-se na praça para cantar os parabéns a ${r.name}.` : `${r.name} celebrou o aniversário em família${state.services.some((sv) => sv.id === "srv_padaria" && !sv.permanentlyClosed) ? ", com bolo da padaria" : ""}.`,
 			residentIds: [r.id, ...guests.map((g) => g.id)],
 			locationId: "praca"
 		});
@@ -14993,7 +15074,7 @@ function stepSocial(state, newDay) {
 			state.campaign = {
 				year: state.clock.year,
 				candidateIds: cands.map((c) => c.id),
-				promises: Object.fromEntries(cands.map((c) => [c.id, pickOne(state, PROMISES)]))
+				promises: Object.fromEntries(cands.map((c) => [c.id, pickOne(state, promisesFor(state))]))
 			};
 			addDiaryEntry(state, {
 				category: "evento",
@@ -15430,6 +15511,8 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	}) : createInitialResidents(locations, clock.year, 14);
 	if (setup) {
 		for (const loc of locations) if (loc.type === "casa") loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id);
+		const colonistIds = new Set(residents.map((r) => r.id));
+		for (const r of residents) for (const targetId of Object.keys(r.relationships)) if (!colonistIds.has(targetId)) delete r.relationships[targetId];
 	}
 	const services = setup ? [] : createInitialServices(residents, biome);
 	for (const svc of services) {
@@ -15533,7 +15616,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		}
 	};
 	const ze = state.residents.find((r) => r.firstName === "Zé Manel");
-	if (ze) addMemory(state, ze, {
+	if (ze && locations.some((l) => l.id === "pesca")) addMemory(state, ze, {
 		type: "trabalho",
 		summary: "A última madrugada no mar rendeu bom robalo fresco.",
 		importance: 6,
@@ -15541,7 +15624,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		locationId: "pesca"
 	});
 	const antonio = state.residents.find((r) => r.firstName === "António");
-	if (antonio) addMemory(state, antonio, {
+	if (antonio && locations.some((l) => l.id === "cafe")) addMemory(state, antonio, {
 		type: "social",
 		summary: "A esplanada do Café Atlântico encheu no fim de semana passado.",
 		importance: 5,

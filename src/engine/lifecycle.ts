@@ -219,6 +219,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
       if (srv.ownerId === r.id) {
         const heir = findSuccessor(state, srv, r.id) ?? findHeir(state, r)
         if (heir) {
+          for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== heir.id)
           srv.ownerId = heir.id
           heir.workplaceServiceId = srv.id
           heir.profession = `Responsável (${srv.name})`

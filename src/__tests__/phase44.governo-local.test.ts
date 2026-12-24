@@ -42,7 +42,7 @@ describe('Governo Local substitui Mão do Destino', () => {
       w.residents.push(clone)
     }
     for (const h of w.locations.filter((l) => l.type === 'casa')) h.capacity = 20
-    const founder = w.residents.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy)!
+    const founder = w.residents.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !w.services.some((sv) => sv.ownerId === r.id))!
     founder.workplaceServiceId = null
     founder.money = 900
     w.services.forEach((s) => { s.cash = 999; s.insolvencyDays = 0 })
