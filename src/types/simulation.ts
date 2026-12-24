@@ -854,7 +854,9 @@ export interface VillageExchange {
   good?: string
   quantity?: number
   price?: number
-  transport?: 'comboio' | 'barco' | 'autocarro'
+  transport?: 'comboio' | 'barco' | 'autocarro' | 'carrinha'
+  /** comercio: quem produziu (serviço e trabalhadores reais) */
+  originName?: string
   /** migracao: retrato do habitante que se muda (com memória/família) */
   resident?: Resident
   /** ideia/rumor: texto partilhado */

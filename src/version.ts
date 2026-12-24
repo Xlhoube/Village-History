@@ -2,7 +2,7 @@
    Em cada deploy com novidades: subir APP_VERSION aqui E em
    public/version.json (mesma versão e notas) — é esse ficheiro que as
    versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.24.94'
+export const APP_VERSION = '2026.12.24.95'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,6 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    'A aldeia passa a ter cemitério sempre — também nas aldeias de colonos e em saves antigos, num lote afastado da praça. Toca nele no mapa para consultar os mortos: lápides com anos, idade, profissão, causa da morte, família e chegada, e toque para abrir a ficha completa. As campas no mapa são as reais: cemitério vazio, sem lápides.',
+    'O comércio entre aldeias deixou de inventar: sem pescador (ou queijaria/celeiro/serraria) com gente a trabalhar, não há produção nem exportação do bem — o stock inicial dos colonos é provisão, não peixe pescado por ninguém. O transporte também é o que existe: comboio só com estação, barco só com cais, autocarro só com o serviço aberto; sem nada disto, a carga vai de carrinha pela estrada. E o diário da exportação diz quem produziu, por exemplo «pescado por Zé Manel (Pesca do Zé Manel)».',
   ],
 }

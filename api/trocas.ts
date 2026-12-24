@@ -68,8 +68,8 @@ export function parseExchangeInput(raw: unknown): ExchangeInput | null {
     const price = Math.round(raw.price)
     if (quantity < 1 || quantity > MAX_QUANTITY) return null
     if (price < 1 || price > MAX_PRICE) return null
-    const transport = ['comboio', 'barco', 'autocarro'].includes(raw.transport as string)
-      ? raw.transport : 'autocarro'
+    const transport = ['comboio', 'barco', 'autocarro', 'carrinha'].includes(raw.transport as string)
+      ? raw.transport : 'carrinha'
     return {
       kind, toVillageId: raw.toVillageId,
       payload: { good, quantity, price, transport },
@@ -84,8 +84,8 @@ export function parseExchangeInput(raw: unknown): ExchangeInput | null {
     if (!isFiniteNumber(resident.money) || resident.money < 0 || resident.money > 100000) return null
     if (JSON.stringify(resident).length > 60_000) return null
     // Sem campos perigosos/objetos estranhos: só dados do residente.
-    const transport = ['comboio', 'barco', 'autocarro'].includes(raw.transport as string)
-      ? raw.transport : 'autocarro'
+    const transport = ['comboio', 'barco', 'autocarro', 'carrinha'].includes(raw.transport as string)
+      ? raw.transport : 'carrinha'
     return {
       kind, toVillageId: raw.toVillageId,
       payload: { resident, transport },

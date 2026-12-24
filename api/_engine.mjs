@@ -15031,7 +15031,55 @@ function transportBetween(from, to) {
 	if (from === "montanha" || to === "montanha") return "comboio";
 	return "autocarro";
 }
-var transportLabel = (t) => t === "comboio" ? "de comboio" : t === "barco" ? "de barco" : "de autocarro";
+var transportLabel = (t) => t === "comboio" ? "de comboio" : t === "barco" ? "de barco" : t === "autocarro" ? "de autocarro" : "de carrinha pela estrada";
+/**
+* Transporte que existe mesmo nesta aldeia: comboio só com estação,
+* barco só com cais (e parceira costeira), autocarro só com o serviço
+* aberto. Sem nada disto, a carga/pessoa vai de carrinha pela estrada
+* — nunca «de comboio» numa aldeia sem estação.
+*/
+function realTransport(state, toBiome) {
+	const preferred = transportBetween(ensureVillageProfile(state).biome, toBiome);
+	const hasStation = state.locations.some((l) => l.id === "estacao_comboio");
+	const hasPier = state.locations.some((l) => l.id === "cais" && l.type === "cais");
+	const hasBus = state.services.some((sv) => sv.id === "srv_autocarro" && !sv.permanentlyClosed);
+	if (preferred === "comboio" && hasStation) return "comboio";
+	if (preferred === "barco" && hasPier) return "barco";
+	if (hasBus) return "autocarro";
+	if (hasStation) return "comboio";
+	if (hasPier && toBiome === "costa") return "barco";
+	return "carrinha";
+}
+/** Transporte anunciado por outra aldeia, corrigido ao que cá existe. */
+function plausibleArrivalTransport(state, announced) {
+	if (announced === "comboio" && !state.locations.some((l) => l.id === "estacao_comboio")) return "carrinha";
+	if (announced === "barco" && !state.locations.some((l) => l.id === "cais" && l.type === "cais")) return "carrinha";
+	if (announced === "autocarro" && !state.services.some((sv) => sv.id === "srv_autocarro" && !sv.permanentlyClosed)) return "carrinha";
+	return announced ?? "carrinha";
+}
+/**
+* Quem produz mesmo um bem: o serviço primário do bioma (pesca na
+* costa, queijaria/celeiro/serraria fora dela) com dono/funcionários
+* vivos. Turismo nasce da pensão/café. Sem serviço ou sem gente,
+* não há produção nem exportação — o stock inicial dos colonos é
+* provisão trazida, não peixe pescado por ninguém.
+*/
+function producerOf(state, good) {
+	if (!ensureVillageProfile(state).specialties.includes(good)) return null;
+	const serviceIds = good === "turismo" ? ["srv_pensao", "srv_cafe"] : ["srv_pesca"];
+	for (const id of serviceIds) {
+		const svc = state.services.find((sv) => sv.id === id && !sv.permanentlyClosed);
+		if (!svc) continue;
+		const workerIds = [svc.ownerId, ...svc.employeeIds ?? []].filter((x) => Boolean(x));
+		const workerNames = [...new Set(workerIds)].map((id2) => state.residents.find((r) => r.id === id2)).filter((r) => r && r.alive && !r.emigrated).map((r) => r.name);
+		if (workerNames.length > 0) return {
+			serviceName: svc.name,
+			workerNames
+		};
+	}
+	return null;
+}
+var originText = (good, producer) => good === "peixe" || good === "marisco" ? `pescado por ${producer.workerNames.join(" e ")} (${producer.serviceName})` : `produzido por ${producer.workerNames.join(" e ")} (${producer.serviceName})`;
 /** Preço com escassez: bem em falta na recetora vale mais. */
 function tradePrice(good, quantity, buyerLacks, sellerSurplus) {
 	const base = GOODS[good]?.basePrice ?? 3;
@@ -15129,7 +15177,12 @@ function stepInterVillage(state, newDay) {
 	const profile = ensureVillageProfile(state);
 	const iv = ensureInterVillage(state);
 	const pop = Math.max(1, aliveResidents(state).length);
-	for (const good of profile.specialties) profile.resources[good] = Math.min(400, (profile.resources[good] ?? 0) + Math.round(pop * .9));
+	for (const good of profile.specialties) {
+		const producer = producerOf(state, good);
+		if (!producer) continue;
+		const perDay = Math.min(30, producer.workerNames.length * 7);
+		profile.resources[good] = Math.min(400, (profile.resources[good] ?? 0) + perDay);
+	}
 	for (const good of Object.keys(GOODS)) {
 		const have = profile.resources[good] ?? 0;
 		if (have <= 0) continue;
@@ -15163,6 +15216,8 @@ function planOutgoingExchanges(state, partners) {
 	const others = partners.filter((p) => p.id !== profile.id);
 	if (others.length === 0) return drafts;
 	if (iv.lastTradeDayKey !== today) outer: for (const good of profile.specialties) {
+		const producer = producerOf(state, good);
+		if (!producer) continue;
 		const stock = profile.resources[good] ?? 0;
 		if (stock < 70) continue;
 		for (const partner of others) {
@@ -15180,7 +15235,8 @@ function planOutgoingExchanges(state, partners) {
 				good,
 				quantity,
 				price: tradePrice(good, quantity, true, stock),
-				transport: transportBetween(profile.biome, partner.biome),
+				transport: realTransport(state, partner.biome),
+				originName: originText(good, producer),
 				createdTick: state.clock.totalTicks
 			});
 			break outer;
@@ -15199,7 +15255,7 @@ function planOutgoingExchanges(state, partners) {
 			toVillageId: destination.id,
 			toVillageName: destination.name,
 			resident: structuredClone(candidate),
-			transport: transportBetween(profile.biome, destination.biome),
+			transport: realTransport(state, destination.biome),
 			createdTick: state.clock.totalTicks
 		});
 	}
@@ -15234,6 +15290,8 @@ function applyOutgoingSent(state, draft, exchangeId) {
 	const iv = ensureInterVillage(state);
 	const today = dayKey(state);
 	if (draft.kind === "comercio" && draft.good && draft.quantity) {
+		const producer = producerOf(state, draft.good);
+		if (!producer || (profile.resources[draft.good] ?? 0) < draft.quantity) return;
 		profile.resources[draft.good] = Math.max(0, (profile.resources[draft.good] ?? 0) - draft.quantity);
 		iv.lastTradeDayKey = today;
 		if (exchangeId.startsWith("local_") && draft.price) {
@@ -15243,7 +15301,7 @@ function applyOutgoingSent(state, draft, exchangeId) {
 			recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade);
 			iv.totalTradeRevenue += draft.price;
 		}
-		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? "autocarro")} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`;
+		const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good}, ${originText(draft.good, producer)}, ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`;
 		logExchange(state, text);
 		addDiaryEntry(state, {
 			category: "economia",
@@ -15258,7 +15316,7 @@ function applyOutgoingSent(state, draft, exchangeId) {
 			const succession = emigrateResident(state, resident, draft.toVillageName);
 			iv.lastMigrationDayKey = today;
 			iv.migrantsOut += 1;
-			const text = `${resident.name} partiu ${transportLabel(draft.transport ?? "autocarro")} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(" ")}` : ""}`;
+			const text = `${resident.name} partiu ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(" ")}` : ""}`;
 			logExchange(state, text);
 			addDiaryEntry(state, {
 				category: "relacao",

@@ -57,7 +57,81 @@ export function transportBetween(
 }
 
 const transportLabel = (t: string) =>
-  t === 'comboio' ? 'de comboio' : t === 'barco' ? 'de barco' : 'de autocarro'
+  t === 'comboio' ? 'de comboio'
+  : t === 'barco' ? 'de barco'
+  : t === 'autocarro' ? 'de autocarro'
+  : 'de carrinha pela estrada'
+
+export type RealTransport = 'comboio' | 'barco' | 'autocarro' | 'carrinha'
+
+/**
+ * Transporte que existe mesmo nesta aldeia: comboio só com estação,
+ * barco só com cais (e parceira costeira), autocarro só com o serviço
+ * aberto. Sem nada disto, a carga/pessoa vai de carrinha pela estrada
+ * — nunca «de comboio» numa aldeia sem estação.
+ */
+export function realTransport(
+  state: WorldState, toBiome: BiomeId,
+): RealTransport {
+  const preferred = transportBetween(ensureVillageProfile(state).biome, toBiome)
+  const hasStation = state.locations.some((l) => l.id === 'estacao_comboio')
+  const hasPier = state.locations.some((l) => l.id === 'cais' && l.type === 'cais')
+  const hasBus = state.services.some(
+    (sv) => sv.id === 'srv_autocarro' && !sv.permanentlyClosed)
+  if (preferred === 'comboio' && hasStation) return 'comboio'
+  if (preferred === 'barco' && hasPier) return 'barco'
+  if (hasBus) return 'autocarro'
+  if (hasStation) return 'comboio'
+  if (hasPier && toBiome === 'costa') return 'barco'
+  return 'carrinha'
+}
+
+/** Transporte anunciado por outra aldeia, corrigido ao que cá existe. */
+function plausibleArrivalTransport(
+  state: WorldState, announced: string | undefined,
+): RealTransport {
+  if (announced === 'comboio' &&
+      !state.locations.some((l) => l.id === 'estacao_comboio')) return 'carrinha'
+  if (announced === 'barco' &&
+      !state.locations.some((l) => l.id === 'cais' && l.type === 'cais')) return 'carrinha'
+  if (announced === 'autocarro' &&
+      !state.services.some((sv) => sv.id === 'srv_autocarro' && !sv.permanentlyClosed)) {
+    return 'carrinha'
+  }
+  return (announced as RealTransport) ?? 'carrinha'
+}
+
+export interface Producer { serviceName: string; workerNames: string[] }
+
+/**
+ * Quem produz mesmo um bem: o serviço primário do bioma (pesca na
+ * costa, queijaria/celeiro/serraria fora dela) com dono/funcionários
+ * vivos. Turismo nasce da pensão/café. Sem serviço ou sem gente,
+ * não há produção nem exportação — o stock inicial dos colonos é
+ * provisão trazida, não peixe pescado por ninguém.
+ */
+export function producerOf(state: WorldState, good: string): Producer | null {
+  const profile = ensureVillageProfile(state)
+  if (!profile.specialties.includes(good)) return null
+  const serviceIds = good === 'turismo' ? ['srv_pensao', 'srv_cafe'] : ['srv_pesca']
+  for (const id of serviceIds) {
+    const svc = state.services.find((sv) => sv.id === id && !sv.permanentlyClosed)
+    if (!svc) continue
+    const workerIds = [svc.ownerId, ...(svc.employeeIds ?? [])]
+      .filter((x): x is string => Boolean(x))
+    const workerNames = [...new Set(workerIds)]
+      .map((id2) => state.residents.find((r) => r.id === id2))
+      .filter((r) => r && r.alive && !r.emigrated)
+      .map((r) => r!.name)
+    if (workerNames.length > 0) return { serviceName: svc.name, workerNames }
+  }
+  return null
+}
+
+const originText = (good: string, producer: Producer): string =>
+  good === 'peixe' || good === 'marisco'
+    ? `pescado por ${producer.workerNames.join(' e ')} (${producer.serviceName})`
+    : `produzido por ${producer.workerNames.join(' e ')} (${producer.serviceName})`
 
 /** Preço com escassez: bem em falta na recetora vale mais. */
 export function tradePrice(
@@ -166,9 +240,13 @@ export function stepInterVillage(state: WorldState, newDay: boolean): void {
   const iv = ensureInterVillage(state)
   const pop = Math.max(1, aliveResidents(state).length)
 
-  // Produção das especialidades, consumo do que falta e do resto.
+  // Produção das especialidades só onde há serviço e gente a trabalhar
+  // (sem pescador não nasce peixe); consumo do que falta e do resto.
   for (const good of profile.specialties) {
-    profile.resources[good] = Math.min(400, (profile.resources[good] ?? 0) + Math.round(pop * 0.9))
+    const producer = producerOf(state, good)
+    if (!producer) continue
+    const perDay = Math.min(30, producer.workerNames.length * 7)
+    profile.resources[good] = Math.min(400, (profile.resources[good] ?? 0) + perDay)
   }
   for (const good of Object.keys(GOODS)) {
     const have = profile.resources[good] ?? 0
@@ -222,6 +300,8 @@ export function planOutgoingExchanges(
   // 1) Comércio: exportar excedente de especialidade para quem lhe falta.
   if (iv.lastTradeDayKey !== today) {
     outer: for (const good of profile.specialties) {
+      const producer = producerOf(state, good)
+      if (!producer) continue
       const stock = profile.resources[good] ?? 0
       if (stock < 70) continue
       for (const partner of others) {
@@ -236,7 +316,8 @@ export function planOutgoingExchanges(
           toVillageId: partner.id, toVillageName: partner.name,
           good, quantity,
           price: tradePrice(good, quantity, true, stock),
-          transport: transportBetween(profile.biome, partner.biome),
+          transport: realTransport(state, partner.biome),
+          originName: originText(good, producer),
           createdTick: state.clock.totalTicks,
         })
         break outer
@@ -268,7 +349,7 @@ export function planOutgoingExchanges(
         fromBiome: profile.biome,
         toVillageId: destination.id, toVillageName: destination.name,
         resident: structuredClone(candidate),
-        transport: transportBetween(profile.biome, destination.biome),
+        transport: realTransport(state, destination.biome),
         createdTick: state.clock.totalTicks,
       })
     }
@@ -309,6 +390,10 @@ export function applyOutgoingSent(
   const today = dayKey(state)
 
   if (draft.kind === 'comercio' && draft.good && draft.quantity) {
+    // Rascunho velho sem produtor real (ou stock entretanto gasto) não
+    // sai: nada de exportar peixe que ninguém pescou.
+    const producer = producerOf(state, draft.good)
+    if (!producer || (profile.resources[draft.good] ?? 0) < draft.quantity) return
     profile.resources[draft.good] = Math.max(
       0, (profile.resources[draft.good] ?? 0) - draft.quantity)
     iv.lastTradeDayKey = today
@@ -322,7 +407,7 @@ export function applyOutgoingSent(
       recordLedger(state, `Exportação para ${draft.toVillageName}`, gov.budget - beforeTrade)
       iv.totalTradeRevenue += draft.price
     }
-    const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good} ${transportLabel(draft.transport ?? 'autocarro')} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`
+    const text = `${state.villageName} enviou ${draft.quantity} de ${GOODS[draft.good]?.label ?? draft.good}, ${originText(draft.good, producer)}, ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para ${draft.toVillageName} (${eur(draft.price ?? 0)}).`
     logExchange(state, text)
     addDiaryEntry(state, {
       category: 'economia',
@@ -340,7 +425,7 @@ export function applyOutgoingSent(
       const succession = emigrateResident(state, resident, draft.toVillageName)
       iv.lastMigrationDayKey = today
       iv.migrantsOut += 1
-      const text = `${resident.name} partiu ${transportLabel(draft.transport ?? 'autocarro')} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(' ')}` : ''}`
+      const text = `${resident.name} partiu ${transportLabel(plausibleArrivalTransport(state, draft.transport))} para viver em ${draft.toVillageName}, levando memórias e saudades de ${state.villageName}.${succession.length ? ` ${succession.join(' ')}` : ''}`
       logExchange(state, text)
       addDiaryEntry(state, {
         category: 'relacao', title: `${resident.firstName} mudou-se para ${draft.toVillageName}`,
@@ -386,7 +471,7 @@ export function applyIncomingExchange(
       recordLedger(state, `Importação de ${exchange.fromVillageName}`, -exchange.price)
       profile.resources[exchange.good] = stock + exchange.quantity
       iv.totalTradeSpent += exchange.price
-      const text = `Chegou ${transportLabel(exchange.transport ?? 'autocarro')} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${eur(exchange.price)}.`
+      const text = `Chegou ${transportLabel(plausibleArrivalTransport(state, exchange.transport))} de ${exchange.fromVillageName}: ${exchange.quantity} de ${GOODS[exchange.good]?.label ?? exchange.good} por ${eur(exchange.price)}.`
       logExchange(state, text)
       addDiaryEntry(state, {
         category: 'economia',
@@ -431,7 +516,7 @@ export function applyIncomingExchange(
       newcomer.currentAction = `Acabou de chegar de ${exchange.fromVillageName}`
       newcomer.arrival = makeArrival(state, {
         kind: 'migracao', origin: exchange.fromVillageName,
-        transport: transportLabel(exchange.transport ?? 'autocarro'),
+        transport: transportLabel(plausibleArrivalTransport(state, exchange.transport)),
         reason: 'em busca de vida nova',
         homeName: house?.name,
       })
@@ -449,7 +534,7 @@ export function applyIncomingExchange(
       newcomer.mood = Math.min(100, newcomer.mood + 10)
       state.residents.push(newcomer)
       iv.migrantsIn += 1
-      const text = `${newcomer.name} veio viver para ${state.villageName}, vindo de ${exchange.fromVillageName} ${transportLabel(exchange.transport ?? 'autocarro')}. Traz memórias, família longe e vontade de recomeçar.`
+      const text = `${newcomer.name} veio viver para ${state.villageName}, vindo de ${exchange.fromVillageName} ${transportLabel(plausibleArrivalTransport(state, exchange.transport))}. Traz memórias, família longe e vontade de recomeçar.`
       logExchange(state, text)
       addDiaryEntry(state, {
         category: 'relacao',
