@@ -32,6 +32,7 @@ import { AMBIENT_SCENE_LABELS, ambientSceneFor } from '../engine/ambientSound'
 import { isPracaFestivalActive } from '../engine/festival'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
+import { APP_VERSION } from '../version'
 
 interface TopBarProps {
   world: WorldState
@@ -259,6 +260,7 @@ export function TopBar({
                   <span>Importar</span>
                   <span className="menu-item-meta">Abrir JSON</span>
                 </button>
+                <span className="menu-item-meta" style={{ padding: '2px 10px' }}>Aldeia Viva v{APP_VERSION}</span>
               </div>
             </div>
           )}

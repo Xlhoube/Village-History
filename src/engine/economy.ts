@@ -294,7 +294,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
     const igreja = byId.get('srv_igreja')
     if (igreja && clock.weekday === 0) igreja.cash += 65 // donativos de domingo
-    if (cafe && touristsBonus > 1) {
+    if (cafe && !cafe.permanentlyClosed && touristsBonus > 1) {
       const touristSpend = nextInt(state, 20, 48)
       cafe.cash += touristSpend
       cafe.dailyRevenue += touristSpend

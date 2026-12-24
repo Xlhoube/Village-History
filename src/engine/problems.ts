@@ -24,6 +24,7 @@ export function detectVillageProblems(state: WorldState): Draft[] {
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
   const adults = living.filter((r) => r.age >= 18 && r.age < 65)
   const children = living.filter((r) => r.age < 13)
+  const littleOnes = living.filter((r) => r.age < 6)
   const elderly = living.filter((r) => r.age >= 65)
 
   // Alojamento de visitantes/turistas
@@ -65,7 +66,10 @@ export function detectVillageProblems(state: WorldState): Draft[] {
   }
 
   // Desemprego
-  const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy)
+  // Colonos de uma aldeia em fundação trabalham a terra/subsistência:
+  // sem serviço ainda não é desemprego, é a aldeia a nascer.
+  const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy
+    && !/^colon[oa]$/i.test(r.profession))
   if (adults.length >= 6 && unemployed.length / adults.length >= 0.25) {
     out.push(draft('desemprego', unemployed.length / adults.length >= 0.4 ? 3 : 2,
       'Desemprego elevado',
@@ -81,13 +85,13 @@ export function detectVillageProblems(state: WorldState): Draft[] {
   const has = (id: string) => state.services.some((s) => s.id === id && !s.permanentlyClosed)
   if (elderly.length >= 3 && !has('srv_farmacia')) {
     out.push(draft('servico_em_falta', 2, 'Falta uma farmácia',
-      `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — vão a Gaia buscar medicamentos.`,
+      `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`,
       'habitantes 65+', elderly.length, 3, '_farmacia'))
   }
-  if (children.length >= 3 && !has('srv_creche')) {
+  if (littleOnes.length >= 3 && !has('srv_creche')) {
     out.push(draft('servico_em_falta', 1, 'Falta uma creche',
-      `${children.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`,
-      'crianças <13', children.length, 3, '_creche'))
+      `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`,
+      'crianças <6', littleOnes.length, 3, '_creche'))
   }
 
   // Serviços sobrelotados / filas (clientes de hoje por funcionário)

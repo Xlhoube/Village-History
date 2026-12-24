@@ -35,7 +35,8 @@ export function generateDailySummary(state: WorldState, year: number, month: num
   // A festividade do dia resumido vem do diário (o relógio já avançou para o dia seguinte)
   const holidayEntry = entries.find((d) => d.category === 'evento' && d.title.startsWith('Hoje celebra-se '))
   const holiday = holidayEntry ? holidayEntry.title.replace('Hoje celebra-se ', '') : null
-  const weatherSummary = `${WEATHER_LABELS[state.weather.condition]}, ${Math.round(state.weather.temperature)}°C, vento ${Math.round(state.weather.windKmh)} km/h (${state.weather.source === 'open-meteo' ? 'tempo real de Valadares, ajustado à estação' : 'simulado'})`
+  const weatherPlace = state.config.weatherLocation?.name ?? state.villageName
+  const weatherSummary = `${WEATHER_LABELS[state.weather.condition]}, ${Math.round(state.weather.temperature)}°C, vento ${Math.round(state.weather.windKmh)} km/h (${state.weather.source === 'open-meteo' ? `tempo real de ${weatherPlace}, ajustado à estação` : 'simulado'})`
 
   let headline = `Dia tranquilo em ${state.villageName}`
   if (deaths > 0) headline = entries.find((d) => d.category === 'morte')?.title ?? headline
@@ -62,7 +63,7 @@ export function generateDailySummary(state: WorldState, year: number, month: num
   const narrative =
     (parts.length > 0 ? `Marcado por ${parts.join(', ')}. ` : '') +
     `${statsLine}. Tempo: ${weatherSummary}. ` +
-    (notable.length > 0 ? `Destaques: ${notable.join(' · ')}.` : 'A rotina seguiu serena entre o mar, o café e a praça.')
+    (notable.length > 0 ? `Destaques: ${notable.join(' · ')}.` : `A rotina seguiu serena${state.locations.some((l) => l.id === 'praia') ? ' entre o mar' : ''}${state.services.some((sv) => sv.id === 'srv_cafe' && !sv.permanentlyClosed) ? ', o café' : ''} e a praça.`)
 
   state.counters.summary += 1
   const summary: DailySummary = {
@@ -115,12 +116,12 @@ export function generateWeeklyNewspaper(state: WorldState): NewspaperEdition {
     leadHeadline: milestone ? milestone.title : `A vida segue firme em ${state.villageName}`,
     leadBody: milestone
       ? milestone.text
-      : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso entre o comércio local, a pesca e o convívio na praça.`,
+      : `Com ${living.length} ${demonymOf(state)} ativos e ${openCount} serviços em funcionamento, a comunidade manteve o pulso${openCount > 0 ? ' entre os serviços locais e' : ' com'} o convívio na praça${state.services.some((sv) => sv.type === 'pesca' && !sv.permanentlyClosed) ? ' e o trabalho do mar' : ''}.`,
     highlights:
       highlights.length > 0
         ? highlights
-        : ['Semana sem sobressaltos: comércio abastecido e bom ambiente no café.'],
-    weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === 'open-meteo' ? ' (tempo real de Valadares, ajustado à estação simulada)' : ''}.`,
+        : [openCount > 0 ? 'Semana sem sobressaltos: serviços a funcionar e bom ambiente na praça.' : 'Semana sem sobressaltos: os colonos a tratar da terra e da praça.'],
+    weatherNote: `Tempo em ${state.villageName}: ${WEATHER_LABELS[state.weather.condition]}, cerca de ${Math.round(state.weather.temperature)}°C e vento de ${Math.round(state.weather.windKmh)} km/h${state.weather.source === 'open-meteo' ? ` (tempo real de ${state.config.weatherLocation?.name ?? state.villageName}, ajustado à estação simulada)` : ''}.`,
     economyNote: `Riqueza média por ${demonymOf(state).replace(/s$/, '')}: ${eur(avgWealth)} · Serviços existentes: ${openCount} · Visitantes na aldeia: ${state.visitors?.length ?? 0}` + (state.government ? ` · Imposto local: ${Math.round((state.government.taxRate ?? 0.08) * 100)}%${state.government.lastTaxReport ? ` (última cobrança: ${eur(state.government.lastTaxReport.total)}, ${state.government.lastTaxReport.exempt} isentos)` : ''} · Orçamento da Junta: ${eur(state.government.budget)} · Satisfação fiscal: ${state.government.taxSatisfaction ?? '—'}%.` : '.'),
   }
 

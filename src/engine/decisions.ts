@@ -461,7 +461,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       card = {
         ...base, kind: 'obras', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 350,
         title: 'Obras de melhoramento na Praça e passeios',
-        body: `${requester.name} propõe obras da Junta: reparar passeios, bancos e iluminação da Praça da Aldeia.`,
+        body: `${requester.name} propõe obras da Junta: reparar passeios e bancos${state.services.some((sv) => sv.id === 'srv_luz' && !sv.permanentlyClosed) ? ' e a iluminação' : ''} da Praça da Aldeia.`,
         approveLabel: 'Aprovar as obras', rejectLabel: 'Adiar',
         facts: [`População que beneficia: ${living.length} habitantes.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)} (as obras são ${Math.round(350/Math.max(1,ensureGovernment(state).budget)*100)}% do saldo).`],
         consequence: 'A aldeia fica mais bonita e toda a gente ganha ânimo. Custa 350€ do orçamento.',
@@ -471,7 +471,7 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       card = {
         ...base, kind: 'festa', targetId: requester.id, requesterId: requester.id, requesterName: requester.name, budgetCost: 180,
         title: 'Festa da aldeia na Praça',
-        body: `${requester.name} pede apoio da Junta para uma festa na Praça da Aldeia, com música e bancas dos serviços.`,
+        body: `${requester.name} pede apoio da Junta para uma festa na Praça da Aldeia, com música${state.services.some((sv) => !sv.permanentlyClosed) ? ' e bancas dos serviços' : ' e bancas dos colonos'}.`,
         approveLabel: 'Aprovar a festa', rejectLabel: 'Recusar',
         facts: [`População: ${living.length} habitantes; visitantes agora: ${state.visitors?.length ?? 0}.`, `Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`],
         consequence: 'Festa na Praça e serviços animados. Custa 180€ do orçamento.',
