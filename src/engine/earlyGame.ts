@@ -15,6 +15,7 @@ import {
 import { shiftMood } from '../agents/personality'
 import { buildPathNetwork, COMMUNITY_GARDEN_ID, ensureCommunityGardenLocation } from '../world/locations'
 import { eur } from '../format'
+import { triggerEvent } from './events'
 
 export const EARLY_OBJECTIVE_DAYS = 7
 export const EARLY_WINDOW_DAYS = 14
@@ -323,9 +324,14 @@ export const EARLY_CHOICES: EarlyChoiceDef[] = [
     consequenceA: 'Música, bancas e ânimo em alta para toda a aldeia.',
     consequenceB: 'Convívio na mesma, sem gastar orçamento.',
     apply: (state, a) => {
-      allMood(state, a ? 8 : 4)
+      // Festa a sério, não só ânimo: evento ativo enfeita a praça no
+      // mapa, toca som de festa e puxa os habitantes para lá.
+      const ev = triggerEvent(state, 'festa')
       for (const r of living(state)) clampNeed(r, 'socializacao', a ? 8 : 5)
-      return a ? 'A praça encheu-se para a primeira festa da aldeia.' : 'Houve serão na praça, cada um com o seu farnel.'
+      if (!ev || /adiad/i.test(ev.title)) {
+        return 'O temporal obrigou a adiar a primeira festa da praça.'
+      }
+      return a ? 'A praça encheu-se para a primeira festa da aldeia — bandeirinhas, bancas e toda a gente a festejar.' : 'Houve serão na praça, cada um com o seu farnel — bandeirinhas e convívio até tarde.'
     },
   },
   {

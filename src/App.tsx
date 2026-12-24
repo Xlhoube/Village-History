@@ -30,6 +30,7 @@ import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
 import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from './engine/government'
 import { earlyObjectiveView } from './engine/earlyGame'
+import { isPracaFestivalActive } from './engine/festival'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
@@ -608,7 +609,7 @@ export function App() {
     const circus = w.visitors.some((v) => v.kind === 'circo')
     return ambientSceneFor({
       hour: w.clock.hour,
-      festival: Boolean(w.clock.activeHoliday && !w.clock.holidayPostponed),
+      festival: isPracaFestivalActive(w),
       wedding,
       circus,
     })

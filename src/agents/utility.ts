@@ -7,6 +7,7 @@ import { locationMemoryBiasMap } from './memory'
 import { updateMoodFromState } from './personality'
 import { adBoostFactor } from '../engine/billboards'
 import { isStudent } from '../engine/education'
+import { isPracaFestivalActive, pracaFestivalTitle } from '../engine/festival'
 
 interface ActionCandidate {
   locationId: string
@@ -278,7 +279,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   // 6. Praça / Jardim (convívio e festas da aldeia)
   // As festas da aldeia são na Praça: feriado ou festa popular ativa
   // puxa toda a gente para lá (não para a praia/café/casa).
-  const festaNaPraca = (clock.activeHoliday && !clock.holidayPostponed) || state.activeEvents?.some((e) => e.type === 'festa')
+  const festaNaPraca = isPracaFestivalActive(state)
   if (hour >= 9 && hour < 22 && !weather.isSevereStorm) {
     const holidayBoost = festaNaPraca ? 240 : 0
     const plazaWeight =
@@ -290,7 +291,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
       biasFor('praca')
     candidates.push({
       locationId: 'praca',
-      action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday ?? 'a festa popular'} na Praça da Aldeia` : weather.condition === 'chuva' ? 'De passagem pela praça, a fugir da chuva' : 'A apanhar ar na praça',
+      action: holidayBoost > 0 ? `A festejar ${pracaFestivalTitle(state) ?? 'a festa popular'} na Praça da Aldeia` : weather.condition === 'chuva' ? 'De passagem pela praça, a fugir da chuva' : 'A apanhar ar na praça',
       icon: 'socializing',
       weight: Math.max(3, plazaWeight),
     })

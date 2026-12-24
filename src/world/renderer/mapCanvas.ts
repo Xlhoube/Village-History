@@ -4,6 +4,7 @@
 
 import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { mapReducedMotion } from '../../engine/motionPref'
+import { isPracaFestivalActive } from '../../engine/festival'
 import { findPath } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, doorPointForLocation, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
@@ -1341,8 +1342,9 @@ export class VillageCanvasController {
     const t = this.reducedMotion ? 0 : now
     const praca = world.locations.find((l) => l.id === 'praca')
     if (praca) {
-      // decorações de festa
-      if (world.clock.activeHoliday && !world.clock.holidayPostponed) {
+      // 🎉 decorações de festa: feriado OU festa da Junta/arranque —
+      // a festa tem de se ver na praça, não só no diário.
+      if (isPracaFestivalActive(world)) {
         const x = praca.x * TILE_SIZE, y = praca.y * TILE_SIZE, w = praca.w * TILE_SIZE, h = praca.h * TILE_SIZE
         const deco = world.clock.holidayDecoration
         const colors = deco === 'natal' ? ['#b91c1c', '#15803d', '#facc15', '#ffffff']
@@ -1364,6 +1366,39 @@ export class VillageCanvasController {
             ctx.closePath(); ctx.fill()
           }
         }
+        // palco do arraial (norte) com colunas, bancas aos lados
+        ctx.fillStyle = '#7a5a38'
+        ctx.fillRect(x + w / 2 - 34, y + 14, 68, 16)
+        ctx.fillStyle = colors[0]
+        ctx.fillRect(x + w / 2 - 34, y + 6, 68, 9)
+        ctx.fillStyle = '#2e3438'
+        ctx.fillRect(x + w / 2 - 44, y + 12, 8, 18)
+        ctx.fillRect(x + w / 2 + 36, y + 12, 8, 18)
+        for (const [sx, ci] of [[x + 8, 1], [x + w - 40, 3]] as [number, number][]) {
+          ctx.fillStyle = '#a06a3e'
+          ctx.fillRect(sx, y + h / 2, 32, 14)
+          ctx.fillStyle = colors[ci % colors.length]
+          ctx.beginPath()
+          ctx.moveTo(sx - 3, y + h / 2); ctx.lineTo(sx + 16, y + h / 2 - 13); ctx.lineTo(sx + 35, y + h / 2)
+          ctx.closePath(); ctx.fill()
+        }
+        // balões nos cantos + confetti a cair (parado se movimento calmo)
+        for (const [bx, by] of [[x + 12, y + 16], [x + w - 12, y + 16], [x + 12, y + h - 14], [x + w - 12, y + h - 14]] as [number, number][]) {
+          for (let b = 0; b < 3; b++) {
+            ctx.fillStyle = colors[b % colors.length]
+            ctx.beginPath()
+            ctx.ellipse(bx + (b - 1) * 8, by - 8 - (b % 2) * 5 + Math.sin(t / 500 + b + bx) * 1.6, 5.5, 7, 0, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+        for (let i = 0; i < 26; i++) {
+          const cxp = x + 8 + hash(i * 31) * (w - 16)
+          const cyp = y + ((hash(i * 17) * h + t / 28) % h)
+          ctx.fillStyle = colors[i % colors.length]
+          ctx.globalAlpha = 0.85
+          ctx.fillRect(cxp, cyp, 3.2, 2)
+        }
+        ctx.globalAlpha = 1
         if (deco === 'natal') {
           const tx = x + w - 24, ty = y + h / 2
           drawTree(ctx, tx, ty + 12, 2, 'inverno', now, this.reducedMotion)

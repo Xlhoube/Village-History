@@ -18,6 +18,7 @@ import { CanvasMap } from './CanvasMap'
 import { bubbleVisibilityForZoom, mapBubbles, type MapBubble } from '../world/renderer/bubbles'
 import { mapGrowth } from '../world/renderer/growth'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
+import { isPracaFestivalActive } from '../engine/festival'
 
 interface Props {
   world: WorldState
@@ -1030,6 +1031,7 @@ function buildScene(
       + '#' + world.services.map((s) => `${s.id}:${s.isOpen ? 1 : 0}`).join('|')
       + '#horta:' + (mapGrowth(world).communityGarden ? '1' : '0')
       + '#campas:' + Math.min(24, world.residents.filter((r) => !r.alive).length)
+      + '#festa:' + (isPracaFestivalActive(world) ? (world.clock.holidayDecoration ?? 'popular') : '-')
     if (key === buildingKey) return
     buildingKey = key
     if (buildingGroup) { scene.remove(buildingGroup); disposeGroup(T, buildingGroup) }
@@ -1107,6 +1109,111 @@ function buildScene(
         flagStripe.position.set(0.25, 0, 0); flagGroup.add(flagStripe)
         g.add(flagGroup)
         flagMeshes.push(flagGroup)
+        // 🎉 Festa na praça VISÍVEL: bandeirinhas entre postes, cordões
+        // de luzes, palco, bancas e balões — feriado ou festa da Junta/
+        // arranque. Sem festa, nada disto existe (nada de fantasma).
+        if (isPracaFestivalActive(world)) {
+          const deco = world.clock.holidayDecoration
+          const festaColors = deco === 'natal' ? ['#b91c1c', '#15803d', '#facc15', '#ffffff']
+            : deco === 'carnaval' ? ['#ec4899', '#f59e0b', '#3b82f6', '#10b981']
+            : deco === 'pascoa' ? ['#f9a8d4', '#fde047', '#a7f3d0', '#c4b5fd']
+            : ['#e11d48', '#f59e0b', '#2563eb', '#10b981', '#9333ea']
+          const rx = Math.max(loc.w, loc.h) * 0.58
+          const corners: [number, number][] = [[-rx, -rx * 0.78], [rx, -rx * 0.78], [rx, rx * 0.78], [-rx, rx * 0.78]]
+          for (const [px, pz] of corners) {
+            const pole = cyl(0.06, 0.08, 4.6, '#8a6844', 'madeira', 8)
+            pole.position.set(px, 2.3, pz); g.add(pole)
+            // cacho de balões no topo de cada poste
+            for (let b = 0; b < 3; b++) {
+              const balloon = ball(0.34, festaColors[(b + Math.round(px)) % festaColors.length])
+              balloon.scale.y = 1.18
+              balloon.position.set(px + (b - 1) * 0.42, 4.95 + (b % 2) * 0.3, pz + (b % 2 ? 0.25 : -0.2))
+              g.add(balloon)
+            }
+          }
+          // grinaldas de bandeirinhas + cordão de luzes entre postes
+          // (e diagonais para o centro, por cima da fonte)
+          const spans: [[number, number], [number, number]][] = [
+            [corners[0], corners[1]], [corners[1], corners[2]],
+            [corners[2], corners[3]], [corners[3], corners[0]],
+            [corners[0], [0, 0]], [corners[2], [0, 0]],
+          ]
+          let bulbIdx = 0
+          for (const [[ax, az], [bx, bz]] of spans) {
+            const ay = 4.55, by = (bx === 0 && bz === 0) ? 5.6 : 4.55
+            g.add(cable(ax, ay, az, bx, by, bz))
+            const nFlags = 9
+            for (let i = 1; i < nFlags; i++) {
+              const u = i / nFlags
+              const sag = Math.sin(u * Math.PI) * 0.55
+              const fx = ax + (bx - ax) * u, fz = az + (bz - az) * u
+              const fy = ay + (by - ay) * u - sag
+              const pennant = new T.Mesh(
+                new T.ConeGeometry(0.3, 0.62, 4),
+                mat(festaColors[(i + bulbIdx) % festaColors.length]),
+              )
+              pennant.scale.z = 0.18
+              pennant.rotation.x = Math.PI
+              pennant.rotation.y = Math.atan2(bx - ax, bz - az)
+              pennant.position.set(fx, fy - 0.3, fz)
+              pennant.castShadow = true
+              g.add(pennant)
+              if (i % 2 === 0) {
+                const bulb = new T.Mesh(new T.SphereGeometry(0.13, 10, 8),
+                  new T.MeshStandardMaterial({
+                    color: festaColors[bulbIdx % festaColors.length],
+                    emissive: festaColors[bulbIdx % festaColors.length],
+                    emissiveIntensity: 0.55,
+                  }))
+                bulb.position.set(fx, fy - 0.72, fz)
+                g.add(bulb)
+                lampLights.push(bulb) // acendem a sério ao cair da noite
+                bulbIdx++
+              }
+            }
+          }
+          // palco do arraial no lado norte, com colunas de som
+          const stage = box(4.6, 0.55, 2.2, '#7a5a38', 'madeira')
+          stage.position.set(0, 0.28, -rx * 0.72); g.add(stage)
+          const backdrop = box(4.6, 2.6, 0.18, festaColors[0])
+          backdrop.position.set(0, 1.85, -rx * 0.72 - 1.05); g.add(backdrop)
+          const stageRoof = roofPrism(4.9, 0.8, 2.6, festaColors[2])
+          stageRoof.position.set(0, 3.15, -rx * 0.72); g.add(stageRoof)
+          for (const sx of [-2.75, 2.75]) {
+            const speaker = box(0.65, 1.5, 0.65, '#2e3438')
+            speaker.position.set(sx, 0.75, -rx * 0.72 + 0.5); g.add(speaker)
+            const cone = cyl(0.24, 0.3, 0.12, '#565f68', undefined, 12)
+            cone.rotation.x = Math.PI / 2
+            cone.position.set(sx, 1.05, -rx * 0.72 + 0.86); g.add(cone)
+          }
+          // bancas da festa dos dois lados, toldos às cores
+          for (const [sx, sz, ci] of [[-rx * 0.92, 0.4, 1], [rx * 0.92, 0.4, 3], [-rx * 0.92, rx * 0.55, 4]] as [number, number, number][]) {
+            const stall = box(1.9, 1.0, 1.1, '#a06a3e', 'madeira')
+            stall.position.set(sx, 0.5, sz); g.add(stall)
+            const canopy = roofPrism(2.2, 0.55, 1.5, festaColors[ci % festaColors.length])
+            canopy.position.set(sx, 1.95, sz); g.add(canopy)
+            for (const dx of [-0.85, 0.85]) {
+              const post = cyl(0.05, 0.05, 2.0, '#8a6844', 'madeira', 8)
+              post.position.set(sx + dx, 1.0, sz + 0.55); g.add(post)
+            }
+            for (let f = 0; f < 4; f++) {
+              const treat = ball(0.16, festaColors[(ci + f) % festaColors.length])
+              treat.position.set(sx - 0.6 + f * 0.4, 1.12, sz + 0.25)
+              g.add(treat)
+            }
+          }
+          if (deco === 'natal') {
+            const trunk = cyl(0.16, 0.22, 0.9, '#6b4a2f', 'madeira', 8)
+            trunk.position.set(rx * 0.72, 0.45, -rx * 0.55); g.add(trunk)
+            for (let i = 0; i < 3; i++) {
+              const tier = new T.Mesh(new T.ConeGeometry(1.5 - i * 0.38, 1.7, 12), mat('#2f6b3a', 0.95))
+              tier.position.set(rx * 0.72, 1.5 + i * 1.05, -rx * 0.55)
+              tier.castShadow = true; g.add(tier)
+            }
+            const star = ball(0.26, '#facc15')
+            star.position.set(rx * 0.72, 4.35, -rx * 0.55); g.add(star)
+          }
+        }
       } else if (loc.type === 'horta') {
         // horta comunitária no seu lote próprio afastado da aldeia:
         // leiras com culturas, vedação e placa (nunca em cima da praça)
@@ -2646,7 +2753,7 @@ function buildScene(
     const world = hooks.getWorld()
     const p = hooks.getProps()
 
-    const worldKey = `${world.clock.totalTicks}:${world.locations.length}:${world.residents.length}:${world.visitors?.length ?? 0}:${world.services.map((s) => s.isOpen ? 1 : 0).join('')}`
+    const worldKey = `${world.clock.totalTicks}:${world.locations.length}:${world.residents.length}:${world.visitors?.length ?? 0}:${world.services.map((s) => s.isOpen ? 1 : 0).join('')}:${isPracaFestivalActive(world) ? 'festa' : '-'}`
     if (worldKey !== lastWorldKey) {
       lastWorldKey = worldKey
       buildPaths(world)
@@ -2842,6 +2949,7 @@ function buildScene(
     }
 
     // pessoas: andar pelas ruas, passear no local, dormir de noite
+    const festaAtiva = isPracaFestivalActive(world)
     for (const [id, agent] of agents) {
       const pos = agent.group.position
       let target: { x: number; z: number } | null = null
@@ -2878,16 +2986,25 @@ function buildScene(
         }
       }
       // andar: pernas/braços a balançar + saltinho; parado: respirar
-      agent.phase += dt * (agent.moving ? 10.5 : 2.2)
-      const swing = agent.moving && !reduced ? Math.sin(agent.phase) * 0.62 : 0
+      // Na praça em festa, quem lá está dança: braços no ar, saltinhos
+      // e balanço — a festa vê-se nas pessoas, não só na decoração.
+      const dancing = festaAtiva && agent.locId === 'praca' && !agent.sleeping && !agent.inside && !reduced
+      agent.phase += dt * (agent.moving ? 10.5 : dancing ? 7.5 : 2.2)
+      const swing = agent.moving && !reduced ? Math.sin(agent.phase) * 0.62
+        : dancing ? Math.sin(agent.phase) * 0.45 : 0
       agent.legL.rotation.x += (swing - agent.legL.rotation.x) * Math.min(1, dt * 14)
       agent.legR.rotation.x += (-swing - agent.legR.rotation.x) * Math.min(1, dt * 14)
-      agent.armL.rotation.x += (-swing * 0.8 - agent.armL.rotation.x) * Math.min(1, dt * 14)
-      agent.armR.rotation.x += (swing * 0.8 - agent.armR.rotation.x) * Math.min(1, dt * 14)
+      const armSwing = dancing && !agent.moving
+        ? Math.PI + Math.sin(agent.phase) * 0.55 // braços levantados a dançar
+        : -swing * 0.8
+      agent.armL.rotation.x += (armSwing - agent.armL.rotation.x) * Math.min(1, dt * 10)
+      agent.armR.rotation.x += ((dancing && !agent.moving ? Math.PI - Math.sin(agent.phase) * 0.55 : swing * 0.8) - agent.armR.rotation.x) * Math.min(1, dt * 10)
       agent.body.position.y = agent.moving && !reduced
         ? Math.abs(Math.sin(agent.phase)) * 0.09
+        : dancing ? Math.abs(Math.sin(agent.phase)) * 0.16
         : Math.sin(agent.phase) * 0.018
-      agent.body.rotation.z = agent.sleeping ? 0.06 : 0
+      agent.body.rotation.z = agent.sleeping ? 0.06
+        : dancing && !agent.moving ? Math.sin(agent.phase) * 0.14 : 0
       const lean = agent.moving && !reduced ? 0.08 : 0
       agent.body.rotation.x += (lean - agent.body.rotation.x) * Math.min(1, dt * 8)
       // Dentro de um edifício fechado (chegou à porta): desaparece do

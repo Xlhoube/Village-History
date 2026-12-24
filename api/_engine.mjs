@@ -9520,6 +9520,19 @@ function stepBillboards(state, newDay) {
 		state.todayCashCirculation = Math.round((state.todayCashCirculation + extra) * 100) / 100;
 	}
 }
+// src/engine/festival.ts
+function pracaFestivalEvent(world) {
+	return world.activeEvents?.find((e) => e.type === "festa" && !/adiad/i.test(e.title)) ?? null;
+}
+function isPracaFestivalActive(world) {
+	if (world.clock.activeHoliday && !world.clock.holidayPostponed) return true;
+	return pracaFestivalEvent(world) !== null;
+}
+/** Nome da festa a mostrar («Festa Popular na Praça», feriado…). */
+function pracaFestivalTitle(world) {
+	if (world.clock.activeHoliday && !world.clock.holidayPostponed) return world.clock.activeHoliday;
+	return pracaFestivalEvent(world)?.title ?? null;
+}
 // src/agents/utility.ts
 /** Atualiza o decaimento/recuperação horária das 8 necessidades do residente */
 function updateNeeds(resident, state) {
@@ -9687,13 +9700,13 @@ function decideNextAction(resident, state) {
 			weight: beachWeight
 		});
 	}
-	const festaNaPraca = clock.activeHoliday && !clock.holidayPostponed || state.activeEvents?.some((e) => e.type === "festa");
+	const festaNaPraca = isPracaFestivalActive(state);
 	if (hour >= 9 && hour < 22 && !weather.isSevereStorm) {
 		const holidayBoost = festaNaPraca ? 240 : 0;
 		const plazaWeight = 18 + (100 - n.socializacao) * .45 + p.extroversao * .25 + holidayBoost - (weather.condition === "chuva" ? 28 : 0) + biasFor("praca");
 		candidates.push({
 			locationId: "praca",
-			action: holidayBoost > 0 ? `A festejar ${clock.activeHoliday ?? "a festa popular"} na Praça da Aldeia` : weather.condition === "chuva" ? "De passagem pela praça, a fugir da chuva" : "A apanhar ar na praça",
+			action: holidayBoost > 0 ? `A festejar ${pracaFestivalTitle(state) ?? "a festa popular"} na Praça da Aldeia` : weather.condition === "chuva" ? "De passagem pela praça, a fugir da chuva" : "A apanhar ar na praça",
 			icon: "socializing",
 			weight: Math.max(3, plazaWeight)
 		});
@@ -14303,9 +14316,10 @@ var EARLY_CHOICES = [
 		consequenceA: "Música, bancas e ânimo em alta para toda a aldeia.",
 		consequenceB: "Convívio na mesma, sem gastar orçamento.",
 		apply: (state, a) => {
-			allMood(state, a ? 8 : 4);
+			const ev = triggerEvent(state, "festa");
 			for (const r of living(state)) clampNeed(r, "socializacao", a ? 8 : 5);
-			return a ? "A praça encheu-se para a primeira festa da aldeia." : "Houve serão na praça, cada um com o seu farnel.";
+			if (!ev || /adiad/i.test(ev.title)) return "O temporal obrigou a adiar a primeira festa da praça.";
+			return a ? "A praça encheu-se para a primeira festa da aldeia — bandeirinhas, bancas e toda a gente a festejar." : "Houve serão na praça, cada um com o seu farnel — bandeirinhas e convívio até tarde.";
 		}
 	},
 	{

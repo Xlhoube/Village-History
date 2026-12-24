@@ -29,6 +29,7 @@ import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
 import type { AmbientPrefs } from '../engine/ambientSound'
 import { AMBIENT_SCENE_LABELS, ambientSceneFor } from '../engine/ambientSound'
+import { isPracaFestivalActive } from '../engine/festival'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 
@@ -98,7 +99,7 @@ export function TopBar({
   const simClock = simulatedClockProgress(world, nowMs)
   const soundScene = ambientSceneFor({
     hour: clock.hour,
-    festival: Boolean(clock.activeHoliday && !clock.holidayPostponed),
+    festival: isPracaFestivalActive(world),
     wedding: world.diary.some((d) => d.category === 'casamento'
       && d.day === clock.day && d.month === clock.month && d.year === clock.year),
     circus: world.visitors.some((v) => v.kind === 'circo'),
