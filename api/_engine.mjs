@@ -1062,6 +1062,17 @@ var FIXED = /* @__PURE__ */ new Set([
 	"cais",
 	"praca"
 ]);
+/** Corredor reservado da avenida central: faixa horizontal pelo meio
+*  da aldeia, do passeio oeste (x 12,5) à saída este (estação, x 56),
+*  com a praça a atravessá-la como espaço aberto e a Junta a fechar
+*  a ponta este. Nenhum edifício pode sobrepor esta faixa — lotes,
+*  reorganização e terrenos livres contornam-na sempre. */
+var AVENUE_CORRIDOR = {
+	x: 12.5,
+	y: 20,
+	w: 43.5,
+	h: 2
+};
 var LOT = (id, zone, x, y, w, h, doorX, doorY) => ({
 	id,
 	zone,
@@ -1081,13 +1092,14 @@ var BASE_LOTS = [
 	LOT("cafe", "comercio", 25, 26, 5, 4, 27, 26),
 	LOT("igreja", "igreja-cemiterio", 32, 26, 6, 6, 35, 26),
 	LOT("cemiterio", "igreja-cemiterio", 39, 26, 6, 6, 39, 29),
-	LOT("centro_saude", "servicos-publicos", 41, 10, 6, 5, 44, 15),
-	LOT("escola", "servicos-publicos", 48, 10, 7, 5, 51, 15),
+	LOT("centro_saude", "servicos-publicos", 41, 9, 6, 5, 44, 14),
+	LOT("escola", "servicos-publicos", 48, 9, 7, 5, 51, 14),
+	LOT("junta", "junta", 47, 15, 7, 5, 50, 20),
 	LOT("oficina_grafica", "trabalho", 47, 26, 7, 5, 50, 26),
 	LOT("deposito_agua", "utilidades", 56, 8, 5, 4, 56, 10),
 	LOT("posto_luz", "utilidades", 56, 14, 5, 4, 56, 16),
-	LOT("estacao_comboio", "transportes", 56, 20, 6, 4, 56, 22),
-	LOT("paragem_autocarro", "transportes", 56, 26, 5, 3, 56, 27),
+	LOT("estacao_comboio", "transportes", 56, 23, 6, 4, 56, 24),
+	LOT("paragem_autocarro", "transportes", 56, 29, 5, 3, 56, 30),
 	LOT("horta_comunitaria", "horta", 42, 33, 6, 4, 42, 35),
 	LOT("lote_apartamentos_norte", "apartamentos", 56, 1, 6, 5, 56, 3),
 	LOT("lote_apartamentos_sul", "apartamentos", 56, 35, 6, 5, 56, 37),
@@ -1099,8 +1111,8 @@ var BASE_LOTS = [
 	LOT("lote_casa_6", "habitacao", 48, 2, 4, 4, 50, 6),
 	LOT("lote_casa_7", "habitacao", 15, 9, 4, 4, 19, 11),
 	LOT("lote_casa_8", "habitacao", 15, 27, 4, 4, 19, 29),
-	LOT("lote_casa_9", "habitacao", 42, 17, 4, 4, 42, 19),
-	LOT("lote_casa_10", "habitacao", 48, 17, 4, 4, 48, 19),
+	LOT("lote_casa_9", "habitacao", 42, 16, 4, 4, 42, 18),
+	LOT("lote_casa_10", "habitacao", 15, 15, 4, 4, 19, 17),
 	LOT("lote_casa_11", "habitacao", 14, 36, 4, 4, 16, 36),
 	LOT("lote_casa_12", "habitacao", 20, 36, 4, 4, 22, 36),
 	LOT("lote_casa_13", "habitacao", 27, 36, 4, 4, 29, 36),
@@ -1146,6 +1158,38 @@ var rectsOverlap = (a, b, margin = 0) => a.x - margin < b.x + b.w && a.x + a.w +
 function findFreeApartmentTip(locations, layoutSeed) {
 	for (const lot of villageLotPlan(layoutSeed).filter((l) => l.zone === "apartamentos")) if (!locations.some((l) => rectsOverlap(lot, l))) return lot;
 	return null;
+}
+/** O retângulo invade a faixa reservada da avenida central? A praça
+*  é a única exceção (espaço aberto atravessado pela avenida). */
+function overlapsAvenue(rect) {
+	return rectsOverlap(rect, AVENUE_CORRIDOR);
+}
+var JUNTA_ID = "junta";
+/** Edifício da Junta: existe sempre (também na fundação — é a sede
+*  do Governo Local, não um serviço), a fechar a ponta este da
+*  avenida central, com a praça na outra ponta. Saves antigos sem
+*  ele ganham-no no lote; quem o tiver fora do sítio é levado para
+*  lá pela reorganização da migração. */
+function ensureJuntaLocation(locations, layoutSeed) {
+	if (locations.some((l) => l.id === "junta")) return false;
+	const lot = villageLotPlan(layoutSeed).find((l) => l.id === JUNTA_ID);
+	locations.push({
+		id: JUNTA_ID,
+		name: "Edifício da Junta",
+		type: "junta",
+		x: lot.x,
+		y: lot.y,
+		w: lot.w,
+		h: lot.h,
+		doorX: lot.doorX,
+		doorY: lot.doorY,
+		capacity: 20,
+		facadeColor: "#f3ead6",
+		accentColor: "#2e5e4e",
+		isOutdoor: false,
+		description: "Sede do Governo Local, a fechar a avenida central com a praça na outra ponta: é aqui que os pedidos dos habitantes são apresentados e deliberados."
+	});
+	return true;
 }
 /** Locais de paisagem que nunca se mexem (oeste: mar/bioma). */
 var LANDSCAPE_IDS = /* @__PURE__ */ new Set([
@@ -1208,6 +1252,7 @@ function reorganizeLocationsToLotPlan(locations, layoutSeed) {
 				};
 				if (placed.some((p) => rectsOverlap(rect, p, margin))) continue;
 				if (plan.some((l) => rectsOverlap(rect, l))) continue;
+				if (overlapsAvenue(rect)) continue;
 				const score = Math.hypot(x - loc.x, y - loc.y);
 				if (!best || score < best.score) best = {
 					x,
@@ -1279,7 +1324,7 @@ function reorganizeLocationsToLotPlan(locations, layoutSeed) {
 	}
 	for (const loc of locations) {
 		if (handled.has(loc.id)) continue;
-		applyRect(loc, placed.some((p) => rectsOverlap(loc, p)) || plan.some((l) => rectsOverlap(loc, l)) ? freePlotFor(loc) : {
+		applyRect(loc, placed.some((p) => rectsOverlap(loc, p)) || plan.some((l) => rectsOverlap(loc, l)) || overlapsAvenue(loc) ? freePlotFor(loc) : {
 			x: loc.x,
 			y: loc.y,
 			w: loc.w,
@@ -1364,12 +1409,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "cafe",
 			name: "Café Atlântico",
 			type: "cafe",
-			x: 18,
-			y: 19,
+			x: 25,
+			y: 26,
 			w: 5,
 			h: 4,
-			doorX: 20,
-			doorY: 23,
+			doorX: 27,
+			doorY: 26,
 			capacity: 16,
 			serviceId: "srv_cafe",
 			facadeColor: "#e8dec8",
@@ -1415,12 +1460,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "igreja",
 			name: "Igreja Matriz",
 			type: "igreja",
-			x: 28,
-			y: 28,
+			x: 32,
+			y: 26,
 			w: 6,
 			h: 6,
-			doorX: 31,
-			doorY: 28,
+			doorX: 35,
+			doorY: 26,
 			capacity: 30,
 			serviceId: "srv_igreja",
 			facadeColor: "#faf7f2",
@@ -1432,12 +1477,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "cemiterio",
 			name: "Cemitério Paroquial",
 			type: "cemiterio",
-			x: 37,
-			y: 31,
+			x: 39,
+			y: 26,
 			w: 6,
 			h: 6,
-			doorX: 37,
-			doorY: 33,
+			doorX: 39,
+			doorY: 29,
 			capacity: 18,
 			isOutdoor: true,
 			description: "Espaço sereno de ciprestes onde a aldeia recorda os seus antepassados."
@@ -1446,12 +1491,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "escola",
 			name: "Escola Básica",
 			type: "escola",
-			x: 42,
-			y: 8,
+			x: 48,
+			y: 9,
 			w: 7,
 			h: 5,
-			doorX: 45,
-			doorY: 13,
+			doorX: 51,
+			doorY: 14,
 			capacity: 18,
 			serviceId: "srv_escola",
 			facadeColor: "#f5efe6",
@@ -1463,12 +1508,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "centro_saude",
 			name: "Centro de Saúde",
 			type: "centro_saude",
-			x: 44,
-			y: 19,
+			x: 41,
+			y: 9,
 			w: 6,
 			h: 5,
 			doorX: 44,
-			doorY: 21,
+			doorY: 14,
 			capacity: 12,
 			serviceId: "srv_saude",
 			facadeColor: "#f7fafc",
@@ -1480,12 +1525,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "oficina_grafica",
 			name: "Oficina Gráfica Gaia",
 			type: "oficina_grafica",
-			x: 52,
-			y: 18,
+			x: 47,
+			y: 26,
 			w: 7,
 			h: 5,
-			doorX: 52,
-			doorY: 21,
+			doorX: 50,
+			doorY: 26,
 			capacity: 12,
 			serviceId: "srv_grafica",
 			facadeColor: "#dfd8cd",
@@ -1497,12 +1542,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "paragem_autocarro",
 			name: "Paragem para Gaia",
 			type: "paragem_autocarro",
-			x: 53,
-			y: 28,
+			x: 56,
+			y: 29,
 			w: 5,
 			h: 3,
-			doorX: 53,
-			doorY: 29,
+			doorX: 56,
+			doorY: 30,
 			capacity: 12,
 			serviceId: "srv_autocarro",
 			isOutdoor: true,
@@ -1513,11 +1558,11 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			name: "Estação de Valadares",
 			type: "estacao_comboio",
 			x: 56,
-			y: 24,
+			y: 23,
 			w: 6,
 			h: 4,
 			doorX: 56,
-			doorY: 26,
+			doorY: 24,
 			capacity: 20,
 			isOutdoor: false,
 			facadeColor: "#e9e2d4",
@@ -1537,6 +1582,22 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			capacity: 16,
 			isOutdoor: true,
 			description: "Barcos de passageiros; chegadas às 11:00 e 17:00, suspensos com temporal."
+		},
+		{
+			id: "junta",
+			name: "Edifício da Junta",
+			type: "junta",
+			x: 47,
+			y: 15,
+			w: 7,
+			h: 5,
+			doorX: 50,
+			doorY: 20,
+			capacity: 20,
+			facadeColor: "#f3ead6",
+			accentColor: "#2e5e4e",
+			isOutdoor: false,
+			description: "Sede do Governo Local, a fechar a avenida central com a praça na outra ponta: é aqui que os pedidos dos habitantes são apresentados e deliberados."
 		},
 		{
 			id: "casa_1",
@@ -1632,12 +1693,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "casa_6",
 			name: "Casa do Pinhal",
 			type: "casa",
-			x: 45,
-			y: 30,
+			x: 41,
+			y: 36,
 			w: 4,
 			h: 4,
-			doorX: 47,
-			doorY: 30,
+			doorX: 43,
+			doorY: 36,
 			capacity: 5,
 			residentIds: [],
 			facadeColor: "#f5f0e6",
@@ -1650,12 +1711,12 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			id: "casa_7",
 			name: "Casa da Fonte",
 			type: "casa",
-			x: 52,
-			y: 9,
+			x: 48,
+			y: 2,
 			w: 4,
 			h: 4,
-			doorX: 52,
-			doorY: 11,
+			doorX: 50,
+			doorY: 6,
 			capacity: 4,
 			residentIds: [],
 			facadeColor: "#f9f3e7",
@@ -1747,6 +1808,8 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 * três desenhos: base, espelho norte-sul e centro deslocado): ruas
 * horizontais entre as fileiras de lotes e verticais no passeio oeste,
 * a oeste da praça e na saída este (estação/paragem/utilidades).
+* A avenida central (y 21, faixa reservada y 20–22) é a linha
+* principal: da praça à Junta/estação, direita e larga.
 */
 function streetGridLines(locations) {
 	const praca = locations.find((l) => l.id === "praca");
@@ -1761,6 +1824,7 @@ function streetGridLines(locations) {
 		y: [
 			py - 10,
 			py - 1.5,
+			21,
 			py + ph + 1,
 			py + ph + 8.5
 		]
@@ -1808,13 +1872,16 @@ function buildPathNetwork(locations, biome = "costa", existing = []) {
 	const nearWall = (x, y) => obstacles.some((l) => x > l.x - 1.35 && x < l.x + l.w + 1.35 && y > l.y - 1.35 && y < l.y + l.h + 1.35);
 	const streets = streetGridLines(locations);
 	const onStreet = (x, y) => streets.y.some((sy) => Math.abs(y - sy) <= .75) || streets.x.some((sx) => Math.abs(x - sx) <= .75);
+	const onAvenue = (x, y) => Math.abs(y - 21) <= .75 && x >= AVENUE_CORRIDOR.x && x <= AVENUE_CORRIDOR.x + AVENUE_CORRIDOR.w;
 	const blockedGrid = /* @__PURE__ */ new Uint8Array(10965);
 	const nearGrid = /* @__PURE__ */ new Uint8Array(10965);
 	const streetGrid = /* @__PURE__ */ new Uint8Array(10965);
+	const avenueGrid = /* @__PURE__ */ new Uint8Array(10965);
 	for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
 		if (blocked(gx * STEP, gy * STEP)) blockedGrid[gy * GW + gx] = 1;
 		else if (nearWall(gx * STEP, gy * STEP)) nearGrid[gy * GW + gx] = 1;
 		if (onStreet(gx * STEP, gy * STEP)) streetGrid[gy * GW + gx] = 1;
+		if (onAvenue(gx * STEP, gy * STEP)) avenueGrid[gy * GW + gx] = 1;
 	}
 	/** Pontos de chegada ao caminho: fora do edifício, junto à porta,
 	*  ordenados por preferência. Vários candidatos porque o melhor pode
@@ -1960,7 +2027,8 @@ function buildPathNetwork(locations, biome = "costa", existing = []) {
 				const n = nCell * 4 + d;
 				if (closed[n]) continue;
 				let cost = STEP;
-				if (served.has(nCell)) cost *= .3;
+				if (avenueGrid[nCell]) cost *= .22;
+				else if (served.has(nCell)) cost *= .3;
 				else if (streetGrid[nCell]) cost *= .38;
 				else if (nearGrid[nCell]) cost *= 1.6;
 				if (d !== dir) cost += TURN_PENALTY;
@@ -2376,6 +2444,12 @@ function ensureCemeteryLocation(locations, layoutSeed) {
 		if (dist < 13) continue;
 		const edge = Math.min(y - 1, 41 - (y + 6), 63 - (x + 6));
 		if (edge > 6) continue;
+		if (overlapsAvenue({
+			x,
+			y,
+			w: 6,
+			h: 6
+		})) continue;
 		if (locations.some((l) => l.id !== "cemiterio" && overlaps(x, y, l, 1.2))) continue;
 		if (reserved.some((r) => overlaps(x, y, r, .5))) continue;
 		const score = Math.min(dist, 26) * 2 - edge * 1.8 + rand() * 7;
@@ -2444,6 +2518,12 @@ function findCommunityGardenPlot(locations, layoutSeed) {
 		if (distPraca < 15) continue;
 		const edge = Math.min(y - 1, 41 - (y + 4), 63 - (x + 6));
 		if (edge > 5) continue;
+		if (overlapsAvenue({
+			x,
+			y,
+			w: 6,
+			h: 4
+		})) continue;
 		if (locations.some((l) => l.id !== "horta_comunitaria" && overlaps(x, y, l, 1.5))) continue;
 		if (reserved.some((r) => overlaps(x, y, r, .5))) continue;
 		let clearance = 1e400;
@@ -2527,6 +2607,7 @@ function findFreePlot(locations, w, h, layoutSeed, prefer) {
 				h
 			};
 			if (locations.some((l) => rectsOverlap(rect, l, 1))) continue;
+			if (overlapsAvenue(rect)) continue;
 			if (respectReserved && reserved.some((l) => rectsOverlap(rect, l))) continue;
 			return {
 				x: c.x,
@@ -16025,10 +16106,14 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 		"praca",
 		"casa_1",
 		"casa_2",
-		"cemiterio"
+		"cemiterio",
+		"junta"
 	];
 	const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations;
-	if (setup) ensureCemeteryLocation(locations, layoutSeed);
+	if (setup) {
+		ensureCemeteryLocation(locations, layoutSeed);
+		ensureJuntaLocation(locations, layoutSeed);
+	}
 	const edges = setup ? buildPathNetwork(locations, biome) : all.edges;
 	const everyone = createInitialResidents(all.locations, clock.year, 14);
 	const colonistAges = {
@@ -16316,13 +16401,15 @@ function advanceVillageOnServer(state, nowMs, maxTicks = 744) {
 			for (let i = 0; i < identity.length; i++) h = Math.imul(h ^ identity.charCodeAt(i), 16777619);
 			return (h >>> 0) % 1e5 + 1;
 		})();
+		const juntaCreated = ensureJuntaLocation(state.locations, seed);
 		const reorganized = reorganizeLocationsToLotPlan(state.locations, seed);
+		if (juntaCreated && reorganized.moved === 0) reorganized.movedIds.push("junta");
 		if (state.villageProfile) {
 			const seedAssigned = state.villageProfile.layoutSeed === void 0;
 			state.villageProfile.layoutSeed ??= seed;
-			if (seedAssigned || reorganized.moved > 0) state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations);
+			if (seedAssigned || juntaCreated || reorganized.moved > 0) state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations);
 		}
-		if (reorganized.moved === 0 && Array.isArray(state.edges) && hasDiagonalStreets(state.edges)) state.edges = buildPathNetwork(state.locations, state.villageProfile?.biome ?? state.config?.biome ?? "costa");
+		if (reorganized.moved === 0 && Array.isArray(state.edges) && (juntaCreated || hasDiagonalStreets(state.edges))) state.edges = buildPathNetwork(state.locations, state.villageProfile?.biome ?? state.config?.biome ?? "costa");
 		if (reorganized.moved > 0) {
 			snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.residents ?? []);
 			snapPeopleToMovedLocations(state.locations, reorganized.movedIds, state.visitors ?? []);
@@ -16334,7 +16421,7 @@ function advanceVillageOnServer(state, nowMs, maxTicks = 744) {
 			addDiaryEntry(state, {
 				category: "evolucao",
 				title: "Aldeia reorganizada por lotes",
-				text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+				text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este, apartamentos nas pontas e a Junta a fechar a avenida central com a praça na outra ponta — nenhum edifício em cima das estradas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
 				locationId: "praca",
 				isMilestone: true
 			});

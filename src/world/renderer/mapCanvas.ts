@@ -5,7 +5,7 @@
 import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { mapReducedMotion } from '../../engine/motionPref'
 import { isPracaFestivalActive } from '../../engine/festival'
-import { findPath } from '../locations'
+import { findPath, roadClassOfSegment, type RoadClass } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, doorPointForLocation, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
   declutterLabels, isIndoorBuilding, locationDepthY, personHiddenInside, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
@@ -1155,21 +1155,55 @@ export class VillageCanvasController {
   }
 
   private drawPaths(ctx: CanvasRenderingContext2D, world: WorldState): void {
-    // Ruas direitas: troços horizontais/verticais desenhados como
-    // estão, com cantos a 90° — sem suavização que arredonde as
-    // esquinas nem corte pelos lotes.
-    ctx.lineCap = 'square'; ctx.lineJoin = 'miter'
-    const passes: [string, number][] = [['rgba(120,100,75,0.55)', 17], ['#d8c9ae', 14], ['#ece1cc', 9]]
-    for (const [color, width] of passes) {
-      ctx.strokeStyle = color; ctx.lineWidth = width
-      for (const edge of world.edges) {
-        if (edge.waypoints.length < 2) continue
-        ctx.beginPath()
-        ctx.moveTo(edge.waypoints[0].x * TILE_SIZE, edge.waypoints[0].y * TILE_SIZE)
-        for (let i = 1; i < edge.waypoints.length; i++) {
-          ctx.lineTo(edge.waypoints[i].x * TILE_SIZE, edge.waypoints[i].y * TILE_SIZE)
+    // Hierarquia de estradas: avenida central larga e direita, ruas
+    // principais direitas com cantos a 90° e vielas estreitas entre
+    // casas com cantos suaves (curva curta no canto, sem cortar
+    // lotes nem passar por cima de edifícios).
+    const styles: Record<RoadClass, [string, number][]> = {
+      avenida: [['rgba(110,88,60,0.6)', 27], ['#dcc7a0', 23], ['#f0e4c8', 15]],
+      principal: [['rgba(120,100,75,0.55)', 19], ['#d8c9ae', 16], ['#ece1cc', 10]],
+      viela: [['rgba(130,112,84,0.45)', 12], ['#e6dbc2', 9.5], ['#f2ead6', 6]],
+    }
+    const traceEdge = (edge: WorldState['edges'][number], cls: RoadClass) => {
+      const pts = edge.waypoints
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x * TILE_SIZE, pts[0].y * TILE_SIZE)
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i]
+        if (roadClassOfSegment(a, b, world.locations) !== cls) {
+          ctx.moveTo(b.x * TILE_SIZE, b.y * TILE_SIZE)
+          continue
         }
-        ctx.stroke()
+        if (cls === 'viela' && i < pts.length - 1) {
+          // canto suave: curva quadrática curta a caminho do próximo
+          // troço, só dentro do quadrado do canto (fora dos edifícios)
+          const c = pts[i + 1]
+          const r = Math.min(0.4, Math.hypot(b.x - a.x, b.y - a.y) / 2,
+            Math.hypot(c.x - b.x, c.y - b.y) / 2)
+          const ux = Math.sign(b.x - a.x), uy = Math.sign(b.y - a.y)
+          ctx.lineTo((b.x - ux * r) * TILE_SIZE, (b.y - uy * r) * TILE_SIZE)
+          ctx.quadraticCurveTo(b.x * TILE_SIZE, b.y * TILE_SIZE,
+            (b.x + Math.sign(c.x - b.x) * r) * TILE_SIZE,
+            (b.y + Math.sign(c.y - b.y) * r) * TILE_SIZE)
+          // o troço seguinte continua daqui (moveTo implícito no lineTo)
+          pts[i] = { x: b.x + Math.sign(c.x - b.x) * r, y: b.y + Math.sign(c.y - b.y) * r }
+        } else {
+          ctx.lineTo(b.x * TILE_SIZE, b.y * TILE_SIZE)
+        }
+      }
+      ctx.stroke()
+    }
+    ctx.lineCap = 'square'; ctx.lineJoin = 'miter'
+    for (const cls of ['viela', 'principal', 'avenida'] as RoadClass[]) {
+      for (const [color, width] of styles[cls]) {
+        ctx.strokeStyle = color; ctx.lineWidth = width
+        ctx.lineCap = cls === 'viela' ? 'round' : 'square'
+        ctx.lineJoin = cls === 'viela' ? 'round' : 'miter'
+        for (const edge of world.edges) {
+          if (edge.waypoints.length < 2) continue
+          // cópia: o canto suave ajusta pontos sem tocar na rede real
+          traceEdge({ ...edge, waypoints: edge.waypoints.map((p) => ({ ...p })) }, cls)
+        }
       }
     }
     // pedras da calçada, espaçadas ao longo de cada troço direito

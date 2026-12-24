@@ -9,7 +9,7 @@ describe('fundação por colonos', () => {
     const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9), 'Pinhal Novo', setup)
     expect(s.residents).toHaveLength(4)
     expect(s.residents.filter((r) => r.isMarried)).toHaveLength(4)
-    expect(s.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'praca'])
+    expect(s.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'junta', 'praca'])
     expect(s.services).toHaveLength(0)
     expect(s.government?.budget).toBe(2400)
     expect(s.villageProfile?.founding).toBeTruthy()

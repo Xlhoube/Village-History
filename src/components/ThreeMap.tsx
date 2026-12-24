@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
-import { findPath } from '../world/locations'
+import { AVENUE_Y, findPath, roadClassOfSegment } from '../world/locations'
 import { anchorForLocation, doorPointForLocation, isIndoorBuilding } from '../world/renderer/layout'
 import { ambientPlan, animalSpots } from '../world/renderer/ambient'
 import { boatPhaseAt, busPhaseAt, trainPhaseAt, type VehiclePhase } from '../world/renderer/vehicles'
@@ -854,19 +854,48 @@ function buildScene(
     pathKey = key
     if (pathGroup) { scene.remove(pathGroup); disposeGroup(T, pathGroup) }
     pathGroup = new T.Group()
+    // Hierarquia de estradas: avenida central larga, principais
+    // médias e direitas, vielas estreitas entre casas.
+    const ROAD_STYLE = {
+      avenida: { width: 1.95, color: '#dcc7a0', y: 0.02 },
+      principal: { width: 1.3, color: '#e2cda2', y: 0.016 },
+      viela: { width: 0.82, color: '#eadfc6', y: 0.012 },
+    } as const
     for (const edge of world.edges) {
       const pts = edge.waypoints
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1]
         const len = Math.hypot(b.x - a.x, b.y - a.y)
         if (len < 0.05) continue
-        const seg = new T.Mesh(new T.PlaneGeometry(len + 0.9, 0.95),
-          texMat('terra', '#e2cda2', Math.max(1, Math.min(8, Math.round(len / 1.6))), 1, 1))
+        const style = ROAD_STYLE[roadClassOfSegment(a, b, world.locations)]
+        const seg = new T.Mesh(new T.PlaneGeometry(len + style.width * 0.9, style.width),
+          texMat('terra', style.color, Math.max(1, Math.min(8, Math.round(len / 1.6))), 1, 1))
         seg.rotation.x = -Math.PI / 2
         seg.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x)
-        seg.position.set(gx((a.x + b.x) / 2), 0.015, gz((a.y + b.y) / 2))
+        seg.position.set(gx((a.x + b.x) / 2), style.y, gz((a.y + b.y) / 2))
         seg.receiveShadow = true
         pathGroup.add(seg)
+      }
+    }
+    // Avenida central arborizada: árvores e bancos alternados nas
+    // bermas, da praça à Junta — nunca dentro de um edifício.
+    const praca = world.locations.find((l) => l.id === 'praca')
+    const junta = world.locations.find((l) => l.id === 'junta')
+    if (praca && junta) {
+      const x0 = praca.x + praca.w + 1.5
+      const x1 = junta.x + junta.w - 0.5
+      let n = 0
+      for (let x = x0; x <= x1; x += 3.6, n++) {
+        const y = AVENUE_Y + (n % 2 === 0 ? -1.55 : 1.55)
+        const insideBuilding = world.locations.some((l) => !l.isOutdoor
+          && x > l.x - 0.4 && x < l.x + l.w + 0.4 && y > l.y - 0.4 && y < l.y + l.h + 0.4)
+        if (insideBuilding) continue
+        const trunk = box(0.2, 1.1, 0.2, '#8a6544', 'madeira')
+        trunk.position.set(gx(x), 0.55, gz(y)); pathGroup.add(trunk)
+        const canopy = new T.Mesh(new T.SphereGeometry(0.95, 10, 8), mat('#5d8a4e', 0.95))
+        canopy.position.set(gx(x), 1.75, gz(y)); canopy.castShadow = true; pathGroup.add(canopy)
+        const bench = box(1.15, 0.12, 0.42, '#7a5a41', 'madeira')
+        bench.position.set(gx(x + 1.1), 0.42, gz(y)); pathGroup.add(bench)
       }
     }
     scene.add(pathGroup)
@@ -1621,7 +1650,7 @@ function buildScene(
         const floors = isApartment ? (loc.floors ?? 4) : loc.type === 'igreja' ? 2 : 1
         const bw = Math.max(2.2, loc.w * 0.82)
         const bd = Math.max(2.0, loc.h * 0.82)
-        const bh = isApartment ? floors * 1.55 : loc.type === 'igreja' ? 4.4 : 2.5 + hash01(loc.x * 3 + loc.y) * 0.7
+        const bh = isApartment ? floors * 1.55 : loc.type === 'igreja' ? 4.4 : loc.type === 'junta' ? 3.7 : 2.5 + hash01(loc.x * 3 + loc.y) * 0.7
         const facade = loc.facadeColor ?? (loc.type === 'igreja' ? '#f6f1e4' : '#f3e9d4')
         const bodyMesh = box(bw, bh, bd, facade, 'parede')
         bodyMesh.position.y = bh / 2
@@ -1735,7 +1764,7 @@ function buildScene(
         })
         windowMats.push(winMat)
         const cols = Math.max(2, Math.floor(bw / 1.5))
-        const rows = isApartment ? floors : loc.type === 'escola' ? 2 : 1
+        const rows = isApartment ? floors : loc.type === 'escola' || loc.type === 'junta' ? 2 : 1
         for (let r = 0; r < rows; r++) {
           for (let cIdx = 0; cIdx < cols; cIdx++) {
             const wx = -bw / 2 + (cIdx + 0.5) * (bw / cols)
@@ -1794,9 +1823,10 @@ function buildScene(
           centro_saude: ['✚', 'rgba(192,57,43,0.96)'],
           oficina_grafica: ['🖨️', 'rgba(90,74,138,0.94)'],
           igreja: ['⛪', 'rgba(138,74,58,0.94)'],
+          junta: ['🏛️', 'rgba(46,94,78,0.96)'],
         }
-        if (svc) {
-          const sign = box(Math.min(bw * 0.8, 3.4), 0.55, 0.12, open ? '#2f7d4f' : '#8a4a42')
+        if (svc || loc.type === 'junta') {
+          const sign = box(Math.min(bw * 0.8, 3.4), 0.55, 0.12, loc.type === 'junta' ? '#2e5e4e' : open ? '#2f7d4f' : '#8a4a42')
           sign.position.set(0, bh - 0.38, bd / 2 + 0.12)
           g.add(sign)
           const sym = SERVICE_SYMBOL[loc.type]
@@ -1976,7 +2006,8 @@ function buildScene(
         const labelY = loc.type === 'igreja' ? 8.2
           : loc.type === 'agua' || loc.type === 'luz' ? 6.9
             : loc.type === 'praca' ? 6.0
-              : loc.type === 'estacao_comboio' ? 5.0
+              : loc.type === 'junta' ? 6.1
+            : loc.type === 'estacao_comboio' ? 5.0
                 : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.9
                   : loc.type === 'horta' ? 3.1
                     : ['cais', 'pesca', 'praia', 'cemiterio', 'paragem_autocarro'].includes(loc.type) ? 4.1

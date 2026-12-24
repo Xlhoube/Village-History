@@ -103,6 +103,7 @@ export type LocationType =
   | 'agua'
   | 'luz'
   | 'horta'
+  | 'junta'
 
 /** Ponto de coordenadas na grelha lógica do mapa */
 export interface GridPoint {

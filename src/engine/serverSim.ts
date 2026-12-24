@@ -22,7 +22,7 @@ import { ensureWallPosts } from './wall'
 import { backfillAchievements } from './achievements'
 import { addDiaryEntry } from './diary'
 import {
-  buildPathNetwork, hasDiagonalStreets, layoutFingerprint,
+  buildPathNetwork, ensureJuntaLocation, hasDiagonalStreets, layoutFingerprint,
   reorganizeLocationsToLotPlan, snapPeopleToMovedLocations,
 } from '../world/locations'
 import { stepTicks } from './simulation'
@@ -87,18 +87,20 @@ export function advanceVillageOnServer(
       }
       return (h >>> 0) % 100000 + 1
     })()
+    const juntaCreated = ensureJuntaLocation(state.locations, seed)
     const reorganized = reorganizeLocationsToLotPlan(state.locations, seed)
+    if (juntaCreated && reorganized.moved === 0) reorganized.movedIds.push('junta')
     if (state.villageProfile) {
       const seedAssigned = state.villageProfile.layoutSeed === undefined
       state.villageProfile.layoutSeed ??= seed
-      if (seedAssigned || reorganized.moved > 0) {
+      if (seedAssigned || juntaCreated || reorganized.moved > 0) {
         state.villageProfile.layoutFingerprint = layoutFingerprint(state.locations)
       }
     }
     // Ruas direitas também no servidor: rede antiga com troços
     // diagonais é regenerada uma vez, mesmo sem edifícios movidos.
     if (reorganized.moved === 0 && Array.isArray(state.edges)
-      && hasDiagonalStreets(state.edges)) {
+      && (juntaCreated || hasDiagonalStreets(state.edges))) {
       state.edges = buildPathNetwork(
         state.locations, state.villageProfile?.biome ?? state.config?.biome ?? 'costa',
       )
@@ -116,7 +118,7 @@ export function advanceVillageOnServer(
       addDiaryEntry(state, {
         category: 'evolucao',
         title: 'Aldeia reorganizada por lotes',
-        text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+        text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este, apartamentos nas pontas e a Junta a fechar a avenida central com a praça na outra ponta — nenhum edifício em cima das estradas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
         locationId: 'praca', isMilestone: true,
       })
     }

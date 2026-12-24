@@ -3,7 +3,7 @@
 import { openDB } from 'idb'
 import type { WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, normalizeLegacyTimeState, normalizeSimulationConfig, WORLD_SCHEMA_VERSION } from './config'
-import { buildPathNetwork, COMMUNITY_GARDEN_ID, createInitialLocations, ensureCemeteryLocation, ensureCommunityGardenLocation, layoutFingerprint, reorganizeLocationsToLotPlan, snapPeopleToMovedLocations } from '../world/locations'
+import { buildPathNetwork, COMMUNITY_GARDEN_ID, createInitialLocations, ensureCemeteryLocation, ensureCommunityGardenLocation, ensureJuntaLocation, layoutFingerprint, reorganizeLocationsToLotPlan, snapPeopleToMovedLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
 import { baselineSkill } from '../agents/skills'
 import { ensureWallPosts } from './wall'
@@ -281,7 +281,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
       || (raw.diary ?? []).some((d) => d.text?.includes('horta comunitária nasceu')
         || (d.title?.includes('Horta comunitária') && d.title?.includes('opção A')))
     locations = locations.filter((l) =>
-      l.id === 'praca' || l.id === 'cemiterio' || serviceLocIds.has(l.id) || homeIds.has(l.id) ||
+      l.id === 'praca' || l.id === 'cemiterio' || l.id === 'junta' || serviceLocIds.has(l.id) || homeIds.has(l.id) ||
       (gardenPaid && l.id === COMMUNITY_GARDEN_ID) ||
       // casas legítimas: as 2 iniciais ou construídas já na era da aldeia
       // (as do template clássico têm builtYear antigo e ninguém lá mora)
@@ -293,6 +293,8 @@ export function migrateWorldState(raw: WorldState): WorldState {
     if (gardenPaid) ensureCommunityGardenLocation(locations, raw.villageProfile?.layoutSeed)
     // Cemitério existe sempre: saves de fundação antigos ganham o lote.
     ensureCemeteryLocation(locations, raw.villageProfile?.layoutSeed)
+    // Junta também: saves antigos ganham o edifício na ponta da avenida.
+    ensureJuntaLocation(locations, raw.villageProfile?.layoutSeed)
     const kept = new Set(locations.map((l) => l.id))
     edges = edges.filter((e) => kept.has(e.from) && kept.has(e.to))
     for (const r of residents) {
@@ -320,6 +322,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
     }
     return (h >>> 0) % 100000 + 1
   })()
+  ensureJuntaLocation(locations, layoutSeed)
   const reorganized = reorganizeLocationsToLotPlan(locations, layoutSeed)
   if (reorganized.moved > 0) {
     snapPeopleToMovedLocations(locations, reorganized.movedIds, residents)
@@ -444,7 +447,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
       day: migrated.clock.day, hour: migrated.clock.hour,
       category: 'evolucao',
       title: 'Aldeia reorganizada por lotes',
-      text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este e apartamentos nas pontas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
+      text: `A Junta reorganizou a aldeia pelo plano de lotes: ${reorganized.moved} edifício(s) mudaram para o lote da sua zona — comércio à volta da praça, casas nas fileiras de habitação, cemitério ao lado da igreja, estação e paragem juntas na saída este, apartamentos nas pontas e a Junta a fechar a avenida central com a praça na outra ponta — nenhum edifício em cima das estradas. Ninguém perdeu a casa nem o trabalho: moradores e serviços ficaram os mesmos, só o mapa ficou arrumado, com ruas e respiro entre edifícios.`,
       residentIds: [], locationId: 'praca', isMilestone: true,
     })
   }

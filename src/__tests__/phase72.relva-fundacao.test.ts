@@ -10,10 +10,10 @@ describe('fundação não nasce completa em nenhum caminho', () => {
   it('migração local/nuvem/importação não repõe edifícios da aldeia clássica', () => {
     const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9), 'Pinhal Novo', setup)
     const migrated = migrateWorldState(clone(s))
-    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'praca'])
+    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'junta', 'praca'])
     expect(migrated.services).toHaveLength(0)
     expect(migrated.residents).toHaveLength(4)
-    expect(migrated.edges.every((e) => ['casa_1', 'casa_2', 'cemiterio', 'praca'].includes(e.from) && ['casa_1', 'casa_2', 'cemiterio', 'praca'].includes(e.to))).toBe(true)
+    expect(migrated.edges.every((e) => ['casa_1', 'casa_2', 'cemiterio', 'junta', 'praca'].includes(e.from) && ['casa_1', 'casa_2', 'cemiterio', 'junta', 'praca'].includes(e.to))).toBe(true)
   })
 
   it('repara save de fundação já contaminado com edifícios sem serviço', () => {
@@ -26,7 +26,7 @@ describe('fundação não nasce completa em nenhum caminho', () => {
     broken.residents[0].locationId = 'cafe'
     broken.residents[0].targetLocationId = 'padaria'
     const migrated = migrateWorldState(broken)
-    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'praca'])
+    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'junta', 'praca'])
     expect(migrated.residents[0].locationId).toBe(migrated.residents[0].homeId)
     expect(migrated.residents[0].targetLocationId).toBe(migrated.residents[0].homeId)
   })
@@ -46,7 +46,7 @@ describe('fundação não nasce completa em nenhum caminho', () => {
       todayCustomerIds: [], totalCustomers: 0, insolvencyDays: 0, permanentlyClosed: false,
     } as never)
     const migrated = migrateWorldState(grown)
-    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'casa_3', 'cemiterio', 'mercado', 'praca'])
+    expect(migrated.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'casa_3', 'cemiterio', 'junta', 'mercado', 'praca'])
   })
 
   it('aldeia clássica continua a receber localizações em falta na migração', () => {
