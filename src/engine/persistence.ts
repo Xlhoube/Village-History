@@ -372,6 +372,19 @@ export function migrateWorldState(raw: WorldState): WorldState {
   // Pausa/velocidade antigas saem do save; se estava pausada, retoma
   // dos minutos congelados sem catch-up retroativo nem perda de progresso.
   repairDuplicateResidentIds(migrated) // ids duplicados + contadores + nomes de casa
+  // Relações para quem não existe na aldeia (colonos filtrados de
+  // saves antigos) saem — ninguém é amigo de um fantasma.
+  {
+    const peopleIds = new Set([
+      ...migrated.residents.map((r) => r.id),
+      ...(migrated.visitors ?? []).map((v) => v.id),
+    ])
+    for (const r of migrated.residents) {
+      for (const targetId of Object.keys(r.relationships ?? {})) {
+        if (!peopleIds.has(targetId)) delete r.relationships[targetId]
+      }
+    }
+  }
   // Visitantes de saves antigos: comboio sem estação / barco sem cais
   // passam a carrinha pela estrada, e ninguém fica num local que já
   // não existe no mapa (praia/café de uma aldeia de colonos).

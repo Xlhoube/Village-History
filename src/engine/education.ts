@@ -48,6 +48,11 @@ export const COURSES: CourseDef[] = [
 export const courseOf = (area: CourseArea): CourseDef => COURSES.find((c) => c.area === area)!
 export const areasForServiceType = (type: ServiceType): CourseArea[] =>
   COURSES.filter((c) => c.serviceTypes.includes(type)).map((c) => c.area)
+/** A escola existe mesmo? (aldeia de colonos pode ainda não a ter) */
+export const hasSchool = (state: WorldState): boolean =>
+  state.services.some((sv) => sv.id === 'srv_escola' && !sv.permanentlyClosed)
+  && state.locations.some((l) => l.id === 'escola')
+
 export const isStudent = (r: Resident): boolean =>
   r.education?.stage === 'basico' || r.education?.stage === 'secundario' || r.education?.stage === 'profissional'
 export const isQualifiedFor = (r: Resident, type: ServiceType): boolean =>
@@ -152,21 +157,26 @@ export function enrolInCourse(state: WorldState, r: Resident, announce = true): 
     startedAge: r.education?.startedAge ?? r.age,
     completedAreas: r.education?.completedAreas ?? [],
   }
-  r.workplaceServiceId = 'srv_escola'
+  // Sem escola na aldeia, o percurso continua em casa — ninguém
+  // «frequenta» um edifício que ainda não nasceu.
+  const school = hasSchool(state)
+  r.workplaceServiceId = school ? 'srv_escola' : null
   r.profession = `${g(r, 'Estudante', 'Estudante')} (${def.courseName.replace(/^Curso de /, '')})`
   if (announce) {
     addDiaryEntry(state, {
       category: 'evolucao',
       title: `${r.firstName} entrou no ${def.courseName}`,
-      text: `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.`,
+      text: school
+        ? `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.`
+        : `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, a estudar em casa enquanto a aldeia não tem escola. Só trabalha a tempo inteiro depois de se formar.`,
       residentIds: [r.id],
-      locationId: 'escola',
+      locationId: school ? 'escola' : r.homeId,
       isMilestone: true,
     })
     addMemory(state, r, {
       type: 'trabalho',
       summary: `Comecei o ${def.courseName}. É o meu caminho para um ofício na aldeia.`,
-      importance: 7, valence: 6, locationId: 'escola',
+      importance: 7, valence: 6, locationId: school ? 'escola' : r.homeId,
     })
   }
 }
@@ -190,7 +200,7 @@ export function ensureEducation(state: WorldState): void {
         progress: Math.round(((r.age - 6) / 7) * 100),
         completedAreas: edu?.completedAreas ?? [],
       }
-      r.workplaceServiceId = 'srv_escola'
+      r.workplaceServiceId = hasSchool(state) ? 'srv_escola' : null
       if (!/estudante/i.test(r.profession)) r.profession = 'Estudante'
     } else if (r.age <= 18) {
       if (!edu || (edu.stage !== 'secundario' && edu.stage !== 'profissional')) {
@@ -199,7 +209,7 @@ export function ensureEducation(state: WorldState): void {
         // Mesmo já matriculado, garante que não ficou empregado tempo inteiro.
         const workingElsewhere = r.workplaceServiceId && r.workplaceServiceId !== 'srv_escola'
         if (workingElsewhere) detachFromWork(state, r)
-        r.workplaceServiceId = 'srv_escola'
+        r.workplaceServiceId = hasSchool(state) ? 'srv_escola' : null
       }
     } else if (!edu || edu.stage === 'basico' || edu.stage === 'secundario' || edu.stage === 'profissional') {
       // Adulto: concluiu o percurso; qualificação do ofício que exerce.
@@ -304,13 +314,13 @@ function completeCourse(state: WorldState, r: Resident): void {
     title: `${r.firstName} concluiu o ${def.courseName} 🎓`,
     text: `${r.name} terminou o percurso académico e está ${g(r, 'formado', 'formada')} como ${r.education.qualification}. Para já, ${placement}.`,
     residentIds: [r.id],
-    locationId: 'escola',
+    locationId: hasSchool(state) ? 'escola' : 'praca',
     isMilestone: true,
   })
   addMemory(state, r, {
     type: 'trabalho',
     summary: `Concluí o ${def.courseName}. Agora sou ${r.education.qualification?.toLowerCase()} a sério.`,
-    importance: 9, valence: 9, locationId: 'escola',
+    importance: 9, valence: 9, locationId: hasSchool(state) ? 'escola' : r.homeId,
   })
 }
 

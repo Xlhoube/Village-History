@@ -210,6 +210,18 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     }
   }
 
+  // 2a. Estudar em casa: aluno numa aldeia ainda sem escola não
+  // frequenta um edifício fantasma — estuda em casa em horário letivo.
+  if (isStudent(resident) && !services.some((sv) => sv.id === 'srv_escola' && !sv.permanentlyClosed)
+    && clock.weekday >= 1 && clock.weekday <= 5 && hour >= 9 && hour < 17) {
+    candidates.push({
+      locationId: resident.homeId,
+      action: 'A estudar em casa (a aldeia ainda não tem escola)',
+      icon: 'studying',
+      weight: 85,
+    })
+  }
+
   // 2b. Comer em casa (despensa dos colonos) quando não há onde comer fora
   if ((100 - n.fome) > 35 && !isServiceAvailable(services, 'srv_padaria') && !isServiceAvailable(services, 'srv_cafe') && !isServiceAvailable(services, 'srv_mercado')) {
     candidates.push({

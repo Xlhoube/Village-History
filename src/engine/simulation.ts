@@ -96,6 +96,14 @@ export function createInitialWorld(
     for (const loc of locations) {
       if (loc.type === 'casa') loc.residentIds = residents.filter((r) => r.homeId === loc.id).map((r) => r.id)
     }
+    // Os colonos nascem dos residentes clássicos filtrados: sem podar,
+    // traziam relações para pessoas que não vieram fundar a aldeia.
+    const colonistIds = new Set(residents.map((r) => r.id))
+    for (const r of residents) {
+      for (const targetId of Object.keys(r.relationships)) {
+        if (!colonistIds.has(targetId)) delete r.relationships[targetId]
+      }
+    }
   }
   const services = setup ? [] : createInitialServices(residents, biome)
   // Aldeia clássica já nasce a funcionar: faturas/financiamento do mês
@@ -194,7 +202,7 @@ export function createInitialWorld(
   }
 
   const ze = state.residents.find((r) => r.firstName === 'Zé Manel')
-  if (ze) {
+  if (ze && locations.some((l) => l.id === 'pesca')) {
     addMemory(state, ze, {
       type: 'trabalho',
       summary: 'A última madrugada no mar rendeu bom robalo fresco.',
@@ -204,7 +212,7 @@ export function createInitialWorld(
     })
   }
   const antonio = state.residents.find((r) => r.firstName === 'António')
-  if (antonio) {
+  if (antonio && locations.some((l) => l.id === 'cafe')) {
     addMemory(state, antonio, {
       type: 'social',
       summary: 'A esplanada do Café Atlântico encheu no fim de semana passado.',

@@ -180,29 +180,38 @@ export function celebrateMarriage(state: WorldState, a: Resident, b: Resident): 
   driftPersonality(a, { amabilidade: 2, neuroticismo: -2.5, extroversao: 1.5 }, state.config.traitDriftRate)
   driftPersonality(b, { amabilidade: 2, neuroticismo: -2.5, extroversao: 1.5 }, state.config.traitDriftRate)
 
+  // Sem igreja na aldeia, o casamento celebra-se na praça — nada de
+  // sinos de uma Igreja Matriz que ainda não nasceu.
+  const church = state.services.find((sv) => sv.id === 'srv_igreja' && !sv.permanentlyClosed
+    && state.locations.some((l) => l.id === sv.locationId))
+  const place = church ? church.name : 'praça da aldeia'
+  const placeId = church ? church.locationId : 'praca'
+
   addMemory(state, a, {
     type: 'romance',
-    summary: `Casei-me com ${b.firstName} na Igreja Matriz.`,
+    summary: `Casei-me com ${b.firstName} na ${place}.`,
     importance: 10,
     valence: 10,
     relatedResidentId: b.id,
-    locationId: 'igreja',
+    locationId: placeId,
   })
   addMemory(state, b, {
     type: 'romance',
-    summary: `Casei-me com ${a.firstName} na Igreja Matriz.`,
+    summary: `Casei-me com ${a.firstName} na ${place}.`,
     importance: 10,
     valence: 10,
     relatedResidentId: a.id,
-    locationId: 'igreja',
+    locationId: placeId,
   })
 
   addDiaryEntry(state, {
     category: 'casamento',
     title: `Casamento de ${a.firstName} e ${b.firstName}`,
-    text: `Os sinos da Igreja Matriz tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.`,
+    text: church
+      ? `Os sinos da ${church.name} tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.`
+      : `Na praça da aldeia, entre os colonos, celebrou-se o casamento de ${a.name} e ${b.name} — a aldeia ainda não tem igreja.`,
     residentIds: [a.id, b.id],
-    locationId: 'igreja',
+    locationId: placeId,
     isMilestone: true,
   })
 }

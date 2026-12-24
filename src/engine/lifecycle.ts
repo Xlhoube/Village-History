@@ -8,7 +8,7 @@ import { applyAgingPersonalityDrift, driftPersonality, shiftMood } from '../agen
 import { adjustRelationship } from '../agents/relationships'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne } from './prng'
-import { assignGraduateCareer, enrolInCourse, findSuccessor, isStudent } from './education'
+import { assignGraduateCareer, enrolInCourse, findSuccessor, hasSchool, isStudent } from './education'
 import { eur } from '../format'
 import { makeArrival, originFor, transportFor } from './arrivals'
 import { buildPathNetwork, ensureCemeteryLocation } from '../world/locations'
@@ -175,17 +175,21 @@ function handleBirthday(state: WorldState, r: Resident): void {
   applyAgingPersonalityDrift(r, state.config.traitDriftRate)
   shiftMood(r, 12)
 
-  // Transição para a escola (aos 6 anos)
+  // Transição para a escola (aos 6 anos) — só há Escola Básica se ela
+  // já existir; numa aldeia de colonos sem escola, aprende em casa.
   if (r.age === 6 && !r.workplaceServiceId) {
-    r.workplaceServiceId = 'srv_escola'
+    const school = hasSchool(state)
+    r.workplaceServiceId = school ? 'srv_escola' : null
     r.profession = 'Estudante'
     r.education = { stage: 'basico', progress: 0, completedAreas: r.education?.completedAreas ?? [] }
     addDiaryEntry(state, {
       category: 'evolucao',
-      title: `${r.firstName} entrou na Escola Básica`,
-      text: `${r.name} começou a frequentar as aulas na escola da aldeia.`,
+      title: school ? `${r.firstName} entrou na Escola Básica` : `${r.firstName} começou o ensino básico em casa`,
+      text: school
+        ? `${r.name} começou a frequentar as aulas na escola da aldeia.`
+        : `${r.name} fez 6 anos e começou o ensino básico em casa — a aldeia ainda não tem escola.`,
       residentIds: [r.id],
-      locationId: 'escola',
+      locationId: school ? 'escola' : r.homeId,
       isMilestone: true,
     })
   }
@@ -276,7 +280,20 @@ function assignAdultCareer(state: WorldState, r: Resident): void {
     const hiring = state.services.filter(
       (s) => !s.permanentlyClosed && s.type !== 'igreja' && s.type !== 'escola' && s.employeeIds.length < 3
     )
-    const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services[0]
+    const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services.find((s) => !s.permanentlyClosed && s.type !== 'igreja' && s.type !== 'escola')
+    if (!chosen) {
+      r.workplaceServiceId = null
+      r.profession = 'A procurar trabalho'
+      addDiaryEntry(state, {
+        category: 'evolucao',
+        title: `${r.firstName} procura trabalho`,
+        text: `${r.name} chegou à idade adulta, mas a aldeia ainda não tem serviços onde trabalhar — ajuda nas tarefas dos colonos enquanto espera que nasçam.`,
+        residentIds: [r.id],
+        locationId: r.homeId,
+        isMilestone: true,
+      })
+      return
+    }
     chosen.employeeIds.push(r.id)
     r.workplaceServiceId = chosen.id
     r.profession = `${g(r, 'Colaborador', 'Colaboradora')} (${chosen.name})`
@@ -761,6 +778,9 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   // Sai de casa/funcionário/dono com sucessão (formado > herdeiro adulto).
   for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`
 
+  const church = state.services.find((sv) => sv.id === 'srv_igreja' && !sv.permanentlyClosed
+    && state.locations.some((l) => l.id === sv.locationId))
+
   if (r.partnerId) {
     const partner = state.residents.find((x) => x.id === r.partnerId)
     if (partner) {
@@ -784,7 +804,7 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
       )
       addMemory(state, other, {
         type: 'luto',
-        summary: `Faleceu ${r.name} (${cause}). Fui ao funeral na Igreja Matriz.`,
+        summary: `Faleceu ${r.name} (${cause}). Fui ao funeral${church ? ` na ${church.name}` : ' no cemitério da aldeia'}.`,
         importance: isFamily ? 10 : 7,
         valence: isFamily ? -10 : -6,
         relatedResidentId: r.id,
@@ -799,7 +819,7 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   addDiaryEntry(state, {
     category: 'morte',
     title: `Falecimento de ${r.name}`,
-    text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. O funeral realizou-se na Igreja Matriz e Cemitério Paroquial.${inheritanceText}`,
+    text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. ${church ? `O funeral realizou-se na ${church.name} e no cemitério da aldeia.` : 'A despedida fez-se no cemitério da aldeia — ainda não há igreja.'}${inheritanceText}`,
     residentIds: [r.id, ...(heir ? [heir.id] : [])],
     locationId: 'cemiterio',
     isMilestone: true,
