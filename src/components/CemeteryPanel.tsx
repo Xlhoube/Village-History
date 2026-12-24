@@ -1,0 +1,86 @@
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import type { Location, WorldState } from '../types/simulation'
+import { deceasedResidents, familyNames, graveLabel } from '../engine/cemetery'
+
+interface CemeteryPanelProps {
+  location: Location
+  world: WorldState
+  onClose: () => void
+  onSelectResident: (id: string) => void
+}
+
+/** Cemitério: consultar os mortos da aldeia e a sua informação.
+ *  Tocar numa lápide abre a ficha completa do falecido. */
+export function CemeteryPanel({ location, world, onClose, onSelectResident }: CemeteryPanelProps) {
+  const [query, setQuery] = useState('')
+  const dead = deceasedResidents(world).filter((r) =>
+    !query || r.name.toLowerCase().includes(query.toLowerCase())
+    || r.profession.toLowerCase().includes(query.toLowerCase())
+    || (r.deathCause ?? '').toLowerCase().includes(query.toLowerCase()))
+  const total = deceasedResidents(world).length
+
+  return (
+    <aside className="side-panel" id="cemetery-panel">
+      <div className="panel-header">
+        <div style={{ flex: 1 }}>
+          <h2 className="panel-title">🪦 {location.name}</h2>
+          <div className="panel-subtitle">
+            {total === 0
+              ? 'Ainda ninguém está sepultado aqui.'
+              : `${total} ${total === 1 ? 'pessoa sepultada' : 'pessoas sepultadas'} em ${world.villageName}. Toca numa lápide para ver a ficha completa.`}
+          </div>
+        </div>
+        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar cemitério" aria-label="Fechar cemitério">
+          <X size={15} />
+        </button>
+      </div>
+
+      {total > 0 && (
+        <input
+          type="text"
+          className="input"
+          placeholder="Pesquisar falecido, profissão ou causa…"
+          aria-label="Pesquisar no cemitério"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{ width: '100%', marginBottom: 10 }}
+        />
+      )}
+
+      {dead.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
+          {total === 0
+            ? `O cemitério de ${world.villageName} está vazio — que assim continue por muito tempo. 🌿`
+            : 'Nenhum falecido corresponde à pesquisa.'}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {dead.map((r) => {
+            const family = familyNames(world, r)
+            return (
+              <button
+                type="button"
+                key={r.id}
+                className="card card-button"
+                onClick={() => onSelectResident(r.id)}
+                aria-label={`Ver ficha de ${r.name}`}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                  <strong>† {r.name}</strong>
+                  <span className="badge closed">{graveLabel(r)}</span>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
+                  <div>{r.profession}{r.deathCause ? ` · causa: ${r.deathCause}` : ''}</div>
+                  {family.length > 0 && <div>👨‍👩‍👧 {family.join(' · ')}</div>}
+                  {r.arrival && <div>🧭 Chegou de {r.arrival.origin} — {r.arrival.reason}</div>}
+                  {r.lifeGoal && <div>🎯 Objetivo de vida: {r.lifeGoal}</div>}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </aside>
+  )
+}

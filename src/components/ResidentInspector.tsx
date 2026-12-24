@@ -95,7 +95,7 @@ export function ResidentInspector({
                       : resident.age < 6 ? 'Ainda sem idade escolar' : resident.age <= 18 ? 'Em idade escolar' : 'Sem formação registada'}
               </>
             )}
-            {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.deathYear})`}
+            {!resident.alive && ` · ${resident.gender === 'F' ? 'Falecida' : 'Falecido'} (${resident.birthYear}–${resident.deathYear})${resident.deathCause ? ` · causa: ${resident.deathCause}` : ''} · 🪦 Cemitério`}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
             <span className="badge blue">{temperamentLabel(resident)}</span>

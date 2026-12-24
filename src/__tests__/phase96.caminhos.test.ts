@@ -57,10 +57,10 @@ describe('lógica dos caminhos', () => {
     }
   })
 
-  it('fundação: praça + 2 casas ligadas por caminhos que contornam', () => {
+  it('fundação: praça + 2 casas + cemitério ligados por caminhos que contornam', () => {
     const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9), 'Maré Nova',
       { villageName: 'Maré Nova', biome: 'costa', demonym: 'marenovenses' })
-    expect(s.edges).toHaveLength(2)
+    expect(s.edges).toHaveLength(3)
     expect(s.edges.every((e) => e.to === 'praca' && e.waypoints.length >= 2)).toBe(true)
   })
 

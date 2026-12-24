@@ -11,6 +11,7 @@ import { chance, nextInt, pickOne } from './prng'
 import { assignGraduateCareer, enrolInCourse, findSuccessor, isStudent } from './education'
 import { eur } from '../format'
 import { makeArrival, originFor, transportFor } from './arrivals'
+import { buildPathNetwork, ensureCemeteryLocation } from '../world/locations'
 
 const FEMALE_NAMES = [
   'Matilde', 'Leonor', 'Carolina', 'Clara', 'Margarida', 'Alice', 'Joana', 'Marta', 'Diana', 'Catarina', 'Laura', 'Rita',
@@ -746,6 +747,9 @@ export function handleDeath(state: WorldState, r: Resident, cause: string): void
   r.currentAction = g(r, 'Falecido', 'Falecida')
   r.statusIcon = 'none'
   r.locationId = 'cemiterio'
+  if (ensureCemeteryLocation(state.locations, state.villageProfile?.layoutSeed)) {
+    state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
+  }
 
   const heir = findHeir(state, r)
   let inheritanceText = ''

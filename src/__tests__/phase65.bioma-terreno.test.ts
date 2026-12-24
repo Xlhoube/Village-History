@@ -9,7 +9,7 @@ describe('phase65 terreno respeita o bioma', () => {
     expect(w.villageProfile?.biome).toBe('floresta')
     expect(w.locations.some((l) => l.type === 'praia' || l.type === 'cais')).toBe(false)
     // Fundação por colonos: só praça e 2 casas, sem serviços nem mar.
-    expect(w.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'praca'])
+    expect(w.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'praca'])
     expect(w.services).toHaveLength(0)
     expect(w.residents.some((r) => r.profession === 'Pescador')).toBe(false)
   })

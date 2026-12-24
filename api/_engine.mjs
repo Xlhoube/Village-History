@@ -1906,6 +1906,65 @@ var NEW_HOUSE_SLOTS = [
 		connectTo: "igreja"
 	}
 ];
+var CEMETERY_ID = "cemiterio";
+/** Cemitério: existe sempre (também na fundação e em saves antigos),
+*  num lote reservado afastado da praça, sem sobrepor edifícios.
+*  É onde se consultam os mortos da aldeia. */
+function ensureCemeteryLocation(locations, layoutSeed) {
+	const existing = locations.find((l) => l.id === CEMETERY_ID);
+	const praca = locations.find((l) => l.id === "praca");
+	const pcx = praca ? praca.x + praca.w / 2 : 30;
+	const pcy = praca ? praca.y + praca.h / 2 : 21;
+	const clashing = existing && locations.some((l) => l.id !== "cemiterio" && existing.x < l.x + l.w && existing.x + existing.w > l.x && existing.y < l.y + l.h && existing.y + existing.h > l.y);
+	const tooClose = existing && Math.hypot(existing.x + existing.w / 2 - pcx, existing.y + existing.h / 2 - pcy) < 11;
+	if (existing && !clashing && !tooClose) return false;
+	const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x43454d49);
+	const reserved = [{
+		x: 42.5,
+		y: 36.2,
+		w: 10.5,
+		h: 4.6
+	}, {
+		x: 54,
+		y: 33.4,
+		w: 9.2,
+		h: 7.4
+	}];
+	const overlaps = (x, y, r, m) => x - m < r.x + r.w && x + 6 + m > r.x && y - m < r.y + r.h && y + 6 + m > r.y;
+	let best = null;
+	for (let x = 14; x + 6 <= 63; x++) for (let y = 1; y + 6 <= 41; y++) {
+		const dist = Math.hypot(x + 3 - pcx, y + 3 - pcy);
+		if (dist < 13) continue;
+		const edge = Math.min(y - 1, 41 - (y + 6), 63 - (x + 6));
+		if (edge > 6) continue;
+		if (locations.some((l) => l.id !== "cemiterio" && overlaps(x, y, l, 1.2))) continue;
+		if (reserved.some((r) => overlaps(x, y, r, .5))) continue;
+		const score = Math.min(dist, 26) * 2 - edge * 1.8 + rand() * 7;
+		if (!best || score > best.score) best = {
+			x,
+			y,
+			score
+		};
+	}
+	if (!best) return false;
+	const cem = {
+		id: CEMETERY_ID,
+		name: "Cemitério",
+		type: "cemiterio",
+		x: best.x,
+		y: best.y,
+		w: 6,
+		h: 6,
+		doorX: pcx < best.x + 3 ? best.x : best.x + 6,
+		doorY: best.y + 3,
+		capacity: 40,
+		isOutdoor: true,
+		description: "Espaço sereno de ciprestes onde a aldeia recorda os seus mortos. Toca para consultar quem cá está sepultado e a sua história."
+	};
+	if (existing) Object.assign(existing, cem);
+	else locations.push(cem);
+	return true;
+}
 var COMMUNITY_GARDEN_ID = "horta_comunitaria";
 /** Lote próprio da horta comunitária: afastado da praça e do casario,
 *  junto a uma margem do mapa (norte, sul ou este — nunca no mar/praia
@@ -12392,6 +12451,7 @@ function handleDeath(state, r, cause) {
 	r.currentAction = g(r, "Falecido", "Falecida");
 	r.statusIcon = "none";
 	r.locationId = "cemiterio";
+	if (ensureCemeteryLocation(state.locations, state.villageProfile?.layoutSeed)) state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 	const heir = findHeir(state, r);
 	let inheritanceText = "";
 	if (heir && r.money > 0) {
@@ -15235,9 +15295,11 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	const foundingIds = [
 		"praca",
 		"casa_1",
-		"casa_2"
+		"casa_2",
+		"cemiterio"
 	];
 	const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations;
+	if (setup) ensureCemeteryLocation(locations, layoutSeed);
 	const edges = setup ? buildPathNetwork(locations, biome) : all.edges;
 	const everyone = createInitialResidents(all.locations, clock.year, 14);
 	const colonistAges = {

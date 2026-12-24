@@ -8,7 +8,7 @@ import { stepDialogues } from '../agents/dialogue'
 import { addMemory, ensureReflections, reflectWeekly } from '../agents/memory'
 import { decayRelationships } from '../agents/relationships'
 import { decideNextAction, updateNeeds } from '../agents/utility'
-import { buildPathNetwork, createInitialLocations, layoutFingerprint } from '../world/locations'
+import { buildPathNetwork, createInitialLocations, ensureCemeteryLocation, layoutFingerprint } from '../world/locations'
 import { generateNeighborVillages, uniqueLayoutSeed } from './neighbors'
 import { createInitialServices } from '../world/services'
 import { advanceClock, createInitialClock } from './clock'
@@ -71,11 +71,12 @@ export function createInitialWorld(
     ? uniqueLayoutSeed(seed ^ (biome.length * 2654435761), biome, known)
     : { layoutSeed: undefined as number | undefined, fingerprint: '' }
   const all = createInitialLocations(layoutSeed, biome)
-  // Fundação por colonos (só aldeias novas via setup): praça/centro e
-  // 2 casas, sem serviços — o resto nasce por necessidade. Sem setup
+  // Fundação por colonos (só aldeias novas via setup): praça/centro,
+  // 2 casas e o cemitério (lote reservado), sem serviços — o resto nasce por necessidade. Sem setup
   // (aldeia clássica/testes/saves) fica tudo como sempre esteve.
-  const foundingIds = ['praca', 'casa_1', 'casa_2']
+  const foundingIds = ['praca', 'casa_1', 'casa_2', 'cemiterio']
   const locations = setup ? all.locations.filter((l) => foundingIds.includes(l.id)) : all.locations
+  if (setup) ensureCemeteryLocation(locations, layoutSeed)
   const edges = setup ? buildPathNetwork(locations, biome) : all.edges
   const everyone = createInitialResidents(all.locations, clock.year, 14)
   const colonistAges: Record<string, number> = { res_1: 31, res_2: 29, res_4: 34, res_5: 32 }

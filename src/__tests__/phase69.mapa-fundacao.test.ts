@@ -5,9 +5,9 @@ import { mapGrowth } from '../world/renderer/growth'
 const setup = { villageName: 'Maré Nova', biome: 'costa' as const, demonym: 'marenovenses' }
 
 describe('mapa de fundação por fases', () => {
-  it('dia 1: só praça e 2 casas — sem campo, painéis, candeeiros nem passeio', () => {
+  it('dia 1: praça, 2 casas e cemitério — sem campo, painéis, candeeiros nem passeio', () => {
     const s = createInitialWorld({}, 42, new Date(2026, 5, 1, 9), 'Maré Nova', setup)
-    expect(s.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'praca'])
+    expect(s.locations.map((l) => l.id).sort()).toEqual(['casa_1', 'casa_2', 'cemiterio', 'praca'])
     const g = mapGrowth(s)
     expect(g.phase).toBe(0)
     expect(g.lamps).toBe(0)
@@ -19,7 +19,7 @@ describe('mapa de fundação por fases', () => {
     expect(g.umbrellas).toBe(false)
     expect(g.trails).toBe(false)
     // caminhos nascem dos edifícios: cada casa ligada à praça
-    expect(s.edges).toHaveLength(2)
+    expect(s.edges).toHaveLength(3)
     expect(s.edges.every((e) => e.to === 'praca')).toBe(true)
   })
 

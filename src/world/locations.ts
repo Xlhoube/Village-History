@@ -790,6 +790,60 @@ const NEW_HOUSE_SLOTS: { x: number; y: number; doorX: number; doorY: number; con
   { x: 28, y: 36, doorX: 30, doorY: 36, connectTo: 'igreja' },
 ]
 
+
+export const CEMETERY_ID = 'cemiterio'
+export const CEMETERY_W = 6
+export const CEMETERY_H = 6
+
+/** Cemitério: existe sempre (também na fundação e em saves antigos),
+ *  num lote reservado afastado da praça, sem sobrepor edifícios.
+ *  É onde se consultam os mortos da aldeia. */
+export function ensureCemeteryLocation(
+  locations: Location[], layoutSeed?: number,
+): boolean {
+  const existing = locations.find((l) => l.id === CEMETERY_ID)
+  const praca = locations.find((l) => l.id === 'praca')
+  const pcx = praca ? praca.x + praca.w / 2 : 30
+  const pcy = praca ? praca.y + praca.h / 2 : 21
+  const clashing = existing && locations.some((l) => l.id !== CEMETERY_ID
+    && existing.x < l.x + l.w && existing.x + existing.w > l.x
+    && existing.y < l.y + l.h && existing.y + existing.h > l.y)
+  const tooClose = existing
+    && Math.hypot(existing.x + existing.w / 2 - pcx, existing.y + existing.h / 2 - pcy) < 11
+  if (existing && !clashing && !tooClose) return false
+  const rand = mulberry32((layoutSeed ?? 20250501) ^ 0x43454d49)
+  const reserved = [
+    { x: 42.5, y: 36.2, w: 10.5, h: 4.6 },
+    { x: 54, y: 33.4, w: 9.2, h: 7.4 },
+  ]
+  const overlaps = (x: number, y: number, r: { x: number; y: number; w: number; h: number }, m: number) =>
+    x - m < r.x + r.w && x + CEMETERY_W + m > r.x && y - m < r.y + r.h && y + CEMETERY_H + m > r.y
+  let best: { x: number; y: number; score: number } | null = null
+  for (let x = 14; x + CEMETERY_W <= 63; x++) {
+    for (let y = 1; y + CEMETERY_H <= 41; y++) {
+      const dist = Math.hypot(x + CEMETERY_W / 2 - pcx, y + CEMETERY_H / 2 - pcy)
+      if (dist < 13) continue
+      const edge = Math.min(y - 1, 41 - (y + CEMETERY_H), 63 - (x + CEMETERY_W))
+      if (edge > 6) continue
+      if (locations.some((l) => l.id !== CEMETERY_ID && overlaps(x, y, l, 1.2))) continue
+      if (reserved.some((r) => overlaps(x, y, r, 0.5))) continue
+      const score = Math.min(dist, 26) * 2 - edge * 1.8 + rand() * 7
+      if (!best || score > best.score) best = { x, y, score }
+    }
+  }
+  if (!best) return false
+  const cem: Location = {
+    id: CEMETERY_ID, name: 'Cemitério', type: 'cemiterio',
+    x: best.x, y: best.y, w: CEMETERY_W, h: CEMETERY_H,
+    doorX: pcx < best.x + CEMETERY_W / 2 ? best.x : best.x + CEMETERY_W,
+    doorY: best.y + CEMETERY_H / 2, capacity: 40, isOutdoor: true,
+    description: 'Espaço sereno de ciprestes onde a aldeia recorda os seus mortos. Toca para consultar quem cá está sepultado e a sua história.',
+  }
+  if (existing) Object.assign(existing, cem)
+  else locations.push(cem)
+  return true
+}
+
 export const COMMUNITY_GARDEN_ID = 'horta_comunitaria'
 export const COMMUNITY_GARDEN_W = 6
 export const COMMUNITY_GARDEN_H = 4

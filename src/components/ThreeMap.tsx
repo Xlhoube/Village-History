@@ -1029,6 +1029,7 @@ function buildScene(
       `${l.id}:${l.x},${l.y},${l.w},${l.h},${l.housingKind ?? ''},${l.floors ?? ''}`).join('|')
       + '#' + world.services.map((s) => `${s.id}:${s.isOpen ? 1 : 0}`).join('|')
       + '#horta:' + (mapGrowth(world).communityGarden ? '1' : '0')
+      + '#campas:' + Math.min(24, world.residents.filter((r) => !r.alive).length)
     if (key === buildingKey) return
     buildingKey = key
     if (buildingGroup) { scene.remove(buildingGroup); disposeGroup(T, buildingGroup) }
@@ -1232,10 +1233,11 @@ function buildScene(
         }
       } else if (loc.type === 'cemiterio') {
         const lawn = box(loc.w, 0.12, loc.h, '#8cab74', 'relva'); lawn.position.y = 0.06; g.add(lawn)
-        for (let i = 0; i < 8; i++) {
+        const graves = Math.min(24, world.residents.filter((r) => !r.alive).length)
+        for (let i = 0; i < graves; i++) {
           const stone = box(0.42, 0.75 + hash01(i * 3) * 0.3, 0.12, '#d3d8dc', 'pedra')
           stone.position.set(-loc.w / 2 + 0.8 + (i % 4) * (loc.w - 1.6) / 3, 0.45,
-            -loc.h / 2 + 1 + Math.floor(i / 4) * (loc.h - 2))
+            -loc.h / 2 + 0.9 + Math.floor(i / 4) * ((loc.h - 1.8) / Math.max(1, Math.ceil(graves / 4) - 1 || 1)))
           g.add(stone)
         }
         const cypress = new T.Mesh(new T.ConeGeometry(0.55, 3.4, 8), texMat('folha', '#356b3e', 3, 3))
@@ -1246,7 +1248,7 @@ function buildScene(
         // caminho central + cruzes em algumas campas
         const path = box(1.1, 0.06, loc.h - 0.6, '#d8cdb6', 'pedra')
         path.position.set(0, 0.14, 0); g.add(path)
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < Math.min(4, graves); i++) {
           const cxp = (i % 2 ? 1 : -1) * (loc.w / 4 + 0.5)
           const czp = -loc.h / 2 + 1.4 + Math.floor(i / 2) * (loc.h - 2.8)
           const cv = box(0.11, 0.95, 0.11, '#e8e4da', 'pedra'); cv.position.set(cxp, 0.6, czp); g.add(cv)

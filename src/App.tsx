@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from './components/Modal'
 import { ResidentInspector } from './components/ResidentInspector'
 import { ServiceInspector } from './components/ServiceInspector'
+import { CemeteryPanel } from './components/CemeteryPanel'
 import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
@@ -1065,6 +1066,13 @@ export function App() {
                 }
                 onSelectResident={handleSelectResident}
                 onSelectLocation={handleSelectLocation}
+              />
+            ) : selectedLocation?.type === 'cemiterio' ? (
+              <CemeteryPanel
+                location={selectedLocation}
+                world={world}
+                onClose={() => setSelectedLocationId(null)}
+                onSelectResident={handleSelectResident}
               />
             ) : selectedLocation ? (
               <ServiceInspector
