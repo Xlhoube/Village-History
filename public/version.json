@@ -1,1 +1,1 @@
-{"version": "2026.12.25.113", "notes": ["🧭 Visitar aldeias mais fiável: abre logo ao primeiro clique, inclui aldeias recém-fundadas, mostra erros com botão de repetir e recupera automaticamente após atualizações."]}
+{"version": "2026.12.25.114", "notes": ["👨‍👩‍👧 Genealogia corrigida: remove relações familiares fantasma em aldeias de colonos (como um colono adulto aparecer como filho do casal fundador) e valida idades entre pais e filhos."]}

@@ -1,7 +1,7 @@
 // Persistência local fiável: IndexedDB (idb) + espelho síncrono localStorage + migração v1→v2 + Exportar/Importar JSON
 
 import { openDB } from 'idb'
-import type { WorldState } from '../types/simulation'
+import type { Resident, WorldState } from '../types/simulation'
 import { DEFAULT_CONFIG, DEFAULT_VILLAGE_NAME, MAP_HEIGHT, MAP_WIDTH, normalizeLegacyTimeState, normalizeSimulationConfig, WORLD_SCHEMA_VERSION } from './config'
 import { buildPathNetwork, COMMUNITY_GARDEN_ID, createInitialLocations, ensureCemeteryLocation, ensureCommunityGardenLocation, ensureJuntaLocation, layoutFingerprint, reorganizeLocationsToLotPlan, snapPeopleToMovedLocations } from '../world/locations'
 import { ensureReflections } from '../agents/memory'
@@ -192,9 +192,23 @@ export function repairPregnancyAndFamilyLinks(state: WorldState): void {
     }
   }
   const byId = new Map(state.residents.map((r) => [r.id, r]))
+  const plausibleParentChild = (parent: Resident, child: Resident): boolean => {
+    if (Number.isFinite(parent.birthYear) && Number.isFinite(child.birthYear)) {
+      return child.birthYear - parent.birthYear >= 14
+    }
+    return parent.age - child.age >= 14
+  }
   for (const r of state.residents) {
-    r.parentIds = [...new Set((r.parentIds ?? []).filter((id) => id !== r.id && byId.has(id)))]
-    r.childIds = [...new Set((r.childIds ?? []).filter((id) => id !== r.id && byId.has(id)))]
+    r.parentIds = [...new Set((r.parentIds ?? []).filter((id) => {
+      if (id === r.id) return false
+      const parent = byId.get(id)
+      return Boolean(parent && plausibleParentChild(parent, r))
+    }))]
+    r.childIds = [...new Set((r.childIds ?? []).filter((id) => {
+      if (id === r.id) return false
+      const child = byId.get(id)
+      return Boolean(child && plausibleParentChild(r, child))
+    }))]
   }
   for (const r of state.residents) {
     for (const pid of r.parentIds) {
@@ -204,6 +218,32 @@ export function repairPregnancyAndFamilyLinks(state: WorldState): void {
     for (const cid of r.childIds) {
       const child = byId.get(cid)!
       if (!child.parentIds.includes(r.id)) child.parentIds.push(r.id)
+    }
+  }
+  // Relações órfãs ou com familyRole fantasma (ex.: saves fundados antes da
+  // poda guardavam res_4/res_5 -> res_6 como «filha»; quando chegava o 1.º
+  // colono adulto com id res_6, passava a aparecer como filho de 26 anos).
+  for (const r of state.residents) {
+    if (!r.relationships) continue
+    for (const [targetId, rel] of Object.entries(r.relationships)) {
+      const target = byId.get(targetId)
+      if (!target || targetId === r.id) {
+        delete r.relationships[targetId]
+        continue
+      }
+      if (!rel?.familyRole) continue
+      const invalidChild = (rel.familyRole === 'filho' || rel.familyRole === 'filha') && !r.childIds.includes(targetId)
+      const invalidParent = (rel.familyRole === 'pai' || rel.familyRole === 'mae') && !r.parentIds.includes(targetId)
+      const invalidSpouse = rel.familyRole === 'conjuge' && r.partnerId !== targetId
+      if (invalidChild || invalidParent) {
+        if (!target.relationships?.[r.id]) {
+          delete r.relationships[targetId]
+        } else {
+          delete rel.familyRole
+        }
+      } else if (invalidSpouse) {
+        delete rel.familyRole
+      }
     }
   }
 }
