@@ -5,7 +5,8 @@
 import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { mapReducedMotion } from '../../engine/motionPref'
 import { isPracaFestivalActive } from '../../engine/festival'
-import { findPath, roadClassOfSegment, type RoadClass } from '../locations'
+import { avenueGarlandXs, CHRISTMAS_LIGHT_COLORS, CHRISTMAS_STAR, CHRISTMAS_TREE_GREEN, christmasTreeSpot, isChristmasSeason } from '../../engine/christmas'
+import { AVENUE_Y, findPath, roadClassOfSegment, type RoadClass } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, doorPointForLocation, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
   declutterLabels, isIndoorBuilding, locationDepthY, personHiddenInside, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
@@ -1447,7 +1448,7 @@ export class VillageCanvasController {
           ctx.fillRect(cxp, cyp, 3.2, 2)
         }
         ctx.globalAlpha = 1
-        if (deco === 'natal') {
+        if (deco === 'natal' && !isChristmasSeason()) {
           const tx = x + w - 24, ty = y + h / 2
           drawTree(ctx, tx, ty + 12, 2, 'inverno', now, this.reducedMotion)
           for (let i = 0; i < 9; i++) {
@@ -1456,6 +1457,49 @@ export class VillageCanvasController {
           }
           ctx.fillStyle = '#facc15'
           ctx.beginPath(); ctx.arc(tx, ty - 27, 3.4, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+      // 🎄 Natal (1 dez–6 jan, data real): árvore com luzes e estrela
+      // na praça + grinaldas quentes a atravessar a avenida até à
+      // Junta — também na aldeia que já existe, sem save novo.
+      if (isChristmasSeason()) {
+        const spot = christmasTreeSpot(praca)
+        const tx = spot.x * TILE_SIZE, ty = (spot.y + 1.1) * TILE_SIZE
+        ctx.fillStyle = 'rgba(20,40,30,0.22)'
+        ctx.beginPath(); ctx.ellipse(tx + 3, ty + 2, 17, 5, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = '#6b4a2f'; ctx.fillRect(tx - 2.5, ty - 9, 5, 10)
+        ctx.fillStyle = CHRISTMAS_TREE_GREEN
+        for (let i = 0; i < 3; i++) {
+          const half = 19 - i * 5, baseY = ty - 6 - i * 15
+          ctx.beginPath()
+          ctx.moveTo(tx - half, baseY); ctx.lineTo(tx + half, baseY); ctx.lineTo(tx, baseY - 21)
+          ctx.closePath(); ctx.fill()
+        }
+        for (let i = 0; i < 12; i++) {
+          ctx.fillStyle = CHRISTMAS_LIGHT_COLORS[i % CHRISTMAS_LIGHT_COLORS.length]
+          ctx.beginPath()
+          ctx.arc(tx - 12 + hash(i * 13) * 24, ty - 12 - hash(i * 17) * 38, 2.2, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.fillStyle = CHRISTMAS_STAR
+        ctx.beginPath(); ctx.arc(tx, ty - 58, 3.8, 0, Math.PI * 2); ctx.fill()
+        for (const [dx, c] of [[-15, '#b91c1c'], [11, '#2563a6']] as [number, string][]) {
+          ctx.fillStyle = c; ctx.fillRect(tx + dx, ty - 3, 8, 6)
+          ctx.fillStyle = '#fff3d6'; ctx.fillRect(tx + dx + 3, ty - 3, 2, 6)
+        }
+        for (const gx2 of avenueGarlandXs(world.locations)) {
+          const x2 = gx2 * TILE_SIZE
+          const yN = (AVENUE_Y - 1.55) * TILE_SIZE, yS = (AVENUE_Y + 1.55) * TILE_SIZE
+          ctx.strokeStyle = 'rgba(90,70,50,0.65)'; ctx.lineWidth = 1.2
+          ctx.beginPath(); ctx.moveTo(x2, yN)
+          ctx.quadraticCurveTo(x2 + 7, (yN + yS) / 2, x2, yS); ctx.stroke()
+          for (let i = 1; i < 7; i++) {
+            const u = i / 7
+            ctx.fillStyle = CHRISTMAS_LIGHT_COLORS[i % CHRISTMAS_LIGHT_COLORS.length]
+            ctx.beginPath()
+            ctx.arc(x2 + Math.sin(u * Math.PI) * 7, yN + (yS - yN) * u, 2.3, 0, Math.PI * 2)
+            ctx.fill()
+          }
         }
       }
       if (lightsOn) {

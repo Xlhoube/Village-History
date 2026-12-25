@@ -19,6 +19,7 @@ import { bubbleVisibilityForZoom, mapBubbles, type MapBubble } from '../world/re
 import { mapGrowth } from '../world/renderer/growth'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 import { isPracaFestivalActive } from '../engine/festival'
+import { avenueGarlandXs, CHRISTMAS_LIGHT_COLORS, CHRISTMAS_STAR, CHRISTMAS_TREE_GREEN, christmasTreeSpot, isChristmasSeason } from '../engine/christmas'
 import { MAP_PALETTE, mapLightIntensities } from '../world/renderer/palette'
 
 interface Props {
@@ -845,6 +846,7 @@ function buildScene(
   const buildPaths = (world: WorldState) => {
     const key = world.edges.map((e) =>
       `${e.from}>${e.to}:${e.waypoints.map((p) => `${p.x},${p.y}`).join(';')}`).join('|')
+      + '#natal:' + (isChristmasSeason() ? '1' : '0')
     if (key === pathKey) return
     pathKey = key
     if (pathGroup) { scene.remove(pathGroup); disposeGroup(T, pathGroup) }
@@ -891,6 +893,28 @@ function buildScene(
         canopy.position.set(gx(x), 1.75, gz(y)); canopy.castShadow = true; pathGroup.add(canopy)
         const bench = box(1.15, 0.12, 0.42, '#7a5a41', 'madeira')
         bench.position.set(gx(x + 1.1), 0.42, gz(y)); pathGroup.add(bench)
+      }
+      // 🎄 Natal (1 dez–6 jan, data real): grinaldas de luzes quentes
+      // a atravessar a avenida, da praça à Junta — postes nas bermas,
+      // nada em cima da estrada. Estático e leve: sem trabalho por frame.
+      if (isChristmasSeason()) {
+        for (const x of avenueGarlandXs(world.locations)) {
+          const zN = gz(AVENUE_Y - 1.55), zS = gz(AVENUE_Y + 1.55)
+          for (const z of [zN, zS]) {
+            const pole = cyl(0.06, 0.08, 3.6, '#8a6844', 'madeira', 8)
+            pole.position.set(gx(x), 1.8, z); pathGroup.add(pole)
+          }
+          pathGroup.add(cable(gx(x), 3.55, zN, gx(x), 3.55, zS))
+          for (let i = 1; i < 7; i++) {
+            const u = i / 7
+            const sag = Math.sin(u * Math.PI) * 0.55
+            const color = CHRISTMAS_LIGHT_COLORS[i % CHRISTMAS_LIGHT_COLORS.length]
+            const bulb = new T.Mesh(new T.SphereGeometry(0.14, 10, 8),
+              new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.95 }))
+            bulb.position.set(gx(x), 3.55 - sag - 0.18, zN + (zS - zN) * u)
+            pathGroup.add(bulb)
+          }
+        }
       }
     }
     scene.add(pathGroup)
@@ -1057,6 +1081,7 @@ function buildScene(
       + '#horta:' + (mapGrowth(world).communityGarden ? '1' : '0')
       + '#campas:' + Math.min(24, world.residents.filter((r) => !r.alive).length)
       + '#festa:' + (isPracaFestivalActive(world) ? (world.clock.holidayDecoration ?? 'popular') : '-')
+      + '#natal:' + (isChristmasSeason() ? '1' : '0')
     if (key === buildingKey) return
     buildingKey = key
     if (buildingGroup) { scene.remove(buildingGroup); disposeGroup(T, buildingGroup) }
@@ -1134,6 +1159,43 @@ function buildScene(
         flagStripe.position.set(0.25, 0, 0); flagGroup.add(flagStripe)
         g.add(flagGroup)
         flagMeshes.push(flagGroup)
+        // 🎄 Árvore de Natal da época (1 dez–6 jan, data real): na
+        // praça da aldeia que já existe, sem save novo — copa em
+        // andares, luzinhas quentes, estrela e prendinhas ao pé.
+        if (isChristmasSeason()) {
+          const spot = christmasTreeSpot(loc)
+          const tx = spot.x - (loc.x + loc.w / 2), tz = spot.y - (loc.y + loc.h / 2)
+          const trunk = cyl(0.16, 0.24, 0.9, '#6b4a2f', 'madeira', 8)
+          trunk.position.set(tx, 0.45, tz); g.add(trunk)
+          for (let i = 0; i < 3; i++) {
+            const tier = new T.Mesh(
+              new T.ConeGeometry(1.15 - i * 0.3, 1.8, 12), mat(CHRISTMAS_TREE_GREEN, 0.95))
+            tier.position.set(tx, 1.6 + i * 1.1, tz)
+            tier.castShadow = true; g.add(tier)
+          }
+          for (let i = 0; i < 14; i++) {
+            const a = i * 2.4, hgt = 1.15 + (i % 5) * 0.62
+            const rr = Math.max(0.28, 1.02 - (hgt - 1.15) * 0.24)
+            const color = CHRISTMAS_LIGHT_COLORS[i % CHRISTMAS_LIGHT_COLORS.length]
+            const bulb = new T.Mesh(new T.SphereGeometry(0.11, 10, 8),
+              new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1 }))
+            bulb.position.set(tx + Math.cos(a) * rr, hgt, tz + Math.sin(a) * rr)
+            g.add(bulb)
+          }
+          const star = new T.Mesh(new T.OctahedronGeometry(0.34),
+            new T.MeshStandardMaterial({
+              color: CHRISTMAS_STAR, emissive: CHRISTMAS_STAR, emissiveIntensity: 1.1,
+            }))
+          star.position.set(tx, 4.75, tz); g.add(star)
+          for (const [dx, dz, c] of [[-0.85, 0.55, '#b91c1c'], [0.8, 0.6, '#2563a6'], [0.1, 0.95, '#e0a938']] as [number, number, string][]) {
+            const gift = box(0.5, 0.38, 0.5, c)
+            gift.position.set(tx + dx, 0.19, tz + dz); gift.rotation.y = dx
+            g.add(gift)
+            const ribbon = box(0.54, 0.1, 0.14, '#fff3d6')
+            ribbon.position.set(tx + dx, 0.4, tz + dz); ribbon.rotation.y = dx
+            g.add(ribbon)
+          }
+        }
         // 🎉 Festa na praça VISÍVEL: bandeirinhas entre postes, cordões
         // de luzes, palco, bancas e balões — feriado ou festa da Junta/
         // arranque. Sem festa, nada disto existe (nada de fantasma).
@@ -1227,7 +1289,7 @@ function buildScene(
               g.add(treat)
             }
           }
-          if (deco === 'natal') {
+          if (deco === 'natal' && !isChristmasSeason()) {
             const trunk = cyl(0.16, 0.22, 0.9, '#6b4a2f', 'madeira', 8)
             trunk.position.set(rx * 0.72, 0.45, -rx * 0.55); g.add(trunk)
             for (let i = 0; i < 3; i++) {
@@ -1829,6 +1891,22 @@ function buildScene(
             const badge = symbolSign(sym[0], sym[1])
             badge.position.set(-Math.min(bw * 0.8, 3.4) / 2 - 0.55, bh - 0.38, bd / 2 + 0.35)
             g.add(badge)
+          }
+        }
+        // 🎄 Junta de Natal: grinalda de luzes quentes na fachada
+        // (as janelas já acendem à noite via windowMats).
+        if (loc.type === 'junta' && isChristmasSeason()) {
+          g.add(cable(-bw / 2 + 0.3, bh - 0.78, bd / 2 + 0.24, bw / 2 - 0.3, bh - 0.78, bd / 2 + 0.24))
+          for (let i = 0; i < 9; i++) {
+            const u = i / 8
+            const color = CHRISTMAS_LIGHT_COLORS[i % CHRISTMAS_LIGHT_COLORS.length]
+            const bulb = new T.Mesh(new T.SphereGeometry(0.12, 10, 8),
+              new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1 }))
+            bulb.position.set(
+              -bw / 2 + 0.3 + (bw - 0.6) * u,
+              bh - 0.78 - Math.sin(u * Math.PI) * 0.5 - 0.16,
+              bd / 2 + 0.24)
+            g.add(bulb)
           }
         }
         // ---- identidade de cada serviço / casa, à porta
