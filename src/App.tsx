@@ -8,6 +8,7 @@ import { TopBar } from './components/TopBar'
 import { VillageMap } from './components/VillageMap'
 import { LandingPage } from './components/LandingPage'
 import { InstallBanner } from './components/InstallBanner'
+import { VisitNeighborsModal } from './components/VisitNeighborsModal'
 import {
   AmbientSoundEngine, ambientSceneFor, readAmbientPrefs, storeAmbientPrefs,
   AMBIENT_PREFS_KEY, LEGACY_MUSIC_PREFS_KEY,
@@ -61,7 +62,6 @@ const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) =
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
-const VisitNeighborsModal = lazy(() => import('./components/VisitNeighborsModal').then((m) => ({ default: m.VisitNeighborsModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -1216,10 +1216,10 @@ export function App() {
       )}
 
       {visitNeighborsOpen && (
-        <Suspense fallback={null}><VisitNeighborsModal
+        <VisitNeighborsModal
           ownVillageId={world.villageProfile?.id ?? null}
           onClose={() => setVisitNeighborsOpen(false)}
-        /></Suspense>
+        />
       )}
 
       {governmentOpen && (

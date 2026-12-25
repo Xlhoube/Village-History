@@ -163,19 +163,20 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 export interface CloudListResult {
   configured: boolean
   villages: CloudVillageSummary[]
+  error?: string
 }
 
 export async function listCloudVillages(): Promise<CloudListResult> {
   try {
     const res = await apiFetch('/api/aldeias')
-    if (!res.ok) return { configured: false, villages: [] }
+    if (!res.ok) return { configured: false, villages: [], error: `http_${res.status}` }
     const data = (await res.json()) as Partial<CloudListResult>
     return {
       configured: data.configured === true,
       villages: Array.isArray(data.villages) ? data.villages : [],
     }
   } catch {
-    return { configured: false, villages: [] }
+    return { configured: false, villages: [], error: 'network' }
   }
 }
 

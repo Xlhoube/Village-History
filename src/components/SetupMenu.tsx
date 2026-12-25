@@ -103,6 +103,8 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
   // ficam as vizinhas procedurais como antes.
   const [cloudVillages, setCloudVillages] = useState<CloudVillageSummary[]>([])
   const [cloudConfigured, setCloudConfigured] = useState<boolean | null>(null)
+  const [cloudError, setCloudError] = useState<string | null>(null)
+  const [visitError, setVisitError] = useState<string | null>(null)
   const [linkCode, setLinkCode] = useState('')
   const [linkError, setLinkError] = useState<string | null>(null)
   const [linking, setLinking] = useState(false)
@@ -113,11 +115,16 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
     catch { setCopied(false) }
     window.setTimeout(() => setCopied(false), 2500)
   }
-  useEffect(() => {
-    let alive = true
-    void listCloudVillages().then((result) => {
-      if (!alive) return
+  const loadCloudList = async () => {
+    setCloudError(null)
+    try {
+      const result = await listCloudVillages()
       setCloudConfigured(result.configured)
+      if (result.error) {
+        setCloudVillages([])
+        setCloudError('Não foi possível contactar a rede de aldeias agora.')
+        return
+      }
       // Sem duplicadas (ex.: vários «Valadares» de aparelhos de teste):
       // uma por nome+bioma, a de maior população; no máximo 8 cartões.
       const byKey = new Map<string, CloudVillageSummary>()
@@ -128,12 +135,50 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
         if (!prev || v.population > prev.population) byKey.set(key, v)
       }
       setCloudVillages([...byKey.values()].slice(0, 8))
+    } catch {
+      setCloudConfigured(false)
+      setCloudVillages([])
+      setCloudError('Não foi possível contactar a rede de aldeias agora.')
+    }
+  }
+  useEffect(() => {
+    let alive = true
+    void listCloudVillages().then((result) => {
+      if (!alive) return
+      setCloudConfigured(result.configured)
+      if (result.error) {
+        setCloudVillages([])
+        setCloudError('Não foi possível contactar a rede de aldeias agora.')
+        return
+      }
+      setCloudError(null)
+      // Sem duplicadas (ex.: vários «Valadares» de aparelhos de teste):
+      // uma por nome+bioma, a de maior população; no máximo 8 cartões.
+      const byKey = new Map<string, CloudVillageSummary>()
+      for (const v of result.villages) {
+        if (v.id === currentVillageId) continue
+        const key = `${v.name.trim().toLowerCase()}|${v.biome}`
+        const prev = byKey.get(key)
+        if (!prev || v.population > prev.population) byKey.set(key, v)
+      }
+      setCloudVillages([...byKey.values()].slice(0, 8))
+    }).catch(() => {
+      if (!alive) return
+      setCloudConfigured(false)
+      setCloudVillages([])
+      setCloudError('Não foi possível contactar a rede de aldeias agora.')
     })
     return () => { alive = false }
   }, [currentVillageId])
   const visitCloud = async (summary: CloudVillageSummary) => {
-    const village = await fetchCloudVillageVisit(summary.id)
-    if (village) setVisiting(village)
+    setVisitError(null)
+    try {
+      const village = await fetchCloudVillageVisit(summary.id)
+      if (village) setVisiting(village)
+      else setVisitError('Não foi possível abrir esta aldeia agora. Tenta outra vez.')
+    } catch {
+      setVisitError('Não foi possível abrir esta aldeia agora. Tenta outra vez.')
+    }
   }
   const [authMode, setAuthMode] = useState<'entrar' | 'registar' | 'recuperar'>('entrar')
   const [authEmail, setAuthEmail] = useState('')
@@ -579,6 +624,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
         className="setup-main-panel">
       <fieldset className="setup-neighbors">
         <legend>🧭 Aldeias vizinhas — visitar (só leitura)</legend>
+        {visitError && (
+          <p className="setup-note" role="alert" style={{ color: 'var(--perigo)' }}>
+            {visitError}
+          </p>
+        )}
         {cloudVillages.length > 0 ? (
           <>
             <div className="setup-grid">
@@ -596,6 +646,14 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
           </>
         ) : (
           <>
+            {cloudError && (
+              <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <span className="setup-note" style={{ color: 'var(--perigo)', margin: 0 }}>{cloudError}</span>
+                <button type="button" className="btn" onClick={() => { void loadCloudList() }}>
+                  Tentar novamente
+                </button>
+              </div>
+            )}
             <div className="setup-grid">
               {neighbors.map((n) => (
                 <button key={n.id} type="button" className="setup-card"
@@ -608,9 +666,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
               ))}
             </div>
             <p className="setup-note">
-              {cloudConfigured
-                ? 'Ainda não há outras aldeias reais na rede — a tua será das primeiras. Entretanto, visita as vizinhas da região.'
-                : 'Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.'}
+              {cloudError
+                ? 'Entretanto, podes visitar as vizinhas da região.'
+                : cloudConfigured
+                  ? 'Ainda não há outras aldeias reais na rede — a tua será das primeiras. Entretanto, visita as vizinhas da região.'
+                  : 'Cada aldeia tem um desenho único, gerado só para ela — nenhuma é igual a outra. Espreita o mapa, o mural e o jornal delas.'}
             </p>
           </>
         )}

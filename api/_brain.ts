@@ -398,7 +398,13 @@ export function isRequestAllowed(req: ApiRequest, config: BrainConfig): boolean 
     return true
   }
   const origin = headerValue(req, 'origin') ?? headerValue(req, 'referer')
-  if (!origin) return false
+  if (!origin) {
+    return (
+      req.method === 'GET' &&
+      headerValue(req, 'sec-fetch-site')?.toLowerCase() === 'same-origin' &&
+      headerValue(req, 'host') !== null
+    )
+  }
   if (config.allowedOrigins.includes(origin)) return true
   try {
     const originHost = new URL(origin).host
