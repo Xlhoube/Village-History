@@ -19,6 +19,7 @@ import { foundingNeed } from './founding'
 import { bestBuyerCandidate, closeAndListForSale, publicOpinionOnSubsidy, recordSubsidyOutcome, subsidyEligibility, transferServiceSale, PUBLIC_SERVICES, SUBSIDY_MAX_IN_WINDOW } from './subsidy'
 import { activeLoanFor, createJuntaLoan, isEssentialBusiness, loanDailyPayment, loanTermsText, settleLoanOnSale, stepLoanRepayments, LOAN_DAYS } from './loans'
 import { applyEarlyChoice, checkEarlyObjective, ensureEarlyGame, isEarlyGame, nextEarlyChoiceCard } from './earlyGame'
+import { computeAssemblyPreview, executeAutonomousVote, inferPlatformForResident, stepAutonomousTaxPolicy, stepImpeachmentCheck, stepOutcomeEvaluations } from './autonomy'
 
 const PROPOSAL_COOLDOWN_TICKS = 24 * 7 // uma deliberação por semana simulada
 const PROPOSAL_DEADLINE_TICKS = 24 * 5 // 5 dias para responder
@@ -71,6 +72,10 @@ function postToWall(state: WorldState, author: Resident, text: string): void {
 }
 
 function presentProposal(state: WorldState, card: DecisionCard): void {
+  card.voteTick ??= state.clock.totalTicks + (card.kind === 'evento_inicial' ? 30 : 36)
+  if (!card.publicOpinion) {
+    card.publicOpinion = computeAssemblyPreview(state, card)
+  }
   state.pendingDecision = card
   registerGovernmentRequest(state, card) // entra na lista: por aprovar
   const president = juntaPresident(state)
@@ -129,7 +134,11 @@ export function subsidyDiagnosis(state: WorldState, s: import('../types/simulati
 }
 
 export function stepDecisions(state: WorldState, newDay: boolean): void {
-  ensureGovernment(state)
+  const gov = ensureGovernment(state)
+  if (!gov.presidentPlatform) {
+    const pres = juntaPresident(state)
+    if (pres) gov.presidentPlatform = inferPlatformForResident(state, pres)
+  }
   ensureEarlyGame(state)
   checkEarlyObjective(state)
   stepGovernmentSuccession(state, newDay) // sucessão diária do presidente
@@ -172,6 +181,9 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
         locationId: 'praca',
       })
     }
+    stepOutcomeEvaluations(state)
+    stepAutonomousTaxPolicy(state)
+    stepImpeachmentCheck(state, newDay)
   }
   if (state.pendingDecision && state.clock.totalTicks > state.pendingDecision.expiresTick) {
     const card = state.pendingDecision
@@ -217,6 +229,13 @@ export function stepDecisions(state: WorldState, newDay: boolean): void {
       residentIds: card.requesterId ? [card.requesterId] : [],
       locationId: 'praca',
     })
+  }
+  if (
+    state.pendingDecision &&
+    gov.autonomyMode !== false &&
+    state.clock.totalTicks >= (state.pendingDecision.voteTick ?? state.pendingDecision.tick + 36)
+  ) {
+    executeAutonomousVote(state, resolveDecision)
   }
   if (state.pendingDecision) return
   // Pedido «a aguardar» (sem resposta ou reconstruído de save antigo)

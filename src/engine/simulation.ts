@@ -327,7 +327,7 @@ export function stepTick(state: WorldState): void {
       category: 'tempo',
       title: `Temporal aproximou-se de ${state.villageName}`,
       text: `O céu carregou-se sobre o Atlântico com vento de ${Math.round(state.weather.windKmh)} km/h e chuva intensa.`,
-      locationId: 'praia',
+      locationId: state.locations.some((l) => l.id === 'praia') ? 'praia' : 'praca',
     })
   }
 

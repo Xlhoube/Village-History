@@ -256,6 +256,13 @@ export function ensureGovernment(state: WorldState): GovernmentState {
     }
   }
   if (state.pendingDecision) registerGovernmentRequest(state, state.pendingDecision)
+  gov.autonomyMode ??= true
+  gov.presidentApproval ??= 60
+  gov.presidentGoodDecisions ??= 0
+  gov.presidentBadDecisions ??= 0
+  gov.impeachedIds ??= []
+  gov.autonomousVotes ??= []
+  gov.electionHistory ??= []
   juntaPresident(state)
   return state.government
 }
@@ -456,6 +463,18 @@ export function setTaxRate(state: WorldState, rate: number): { ok: boolean; mess
     message: deltaPoints > 0
       ? `Imposto local sobe para ${Math.round(next * 100)}% — mais orçamento para obras e pedidos, mas a aldeia resmunga.`
       : `Imposto local desce para ${Math.round(next * 100)}% — a aldeia agradece, o orçamento aperta.`,
+  }
+}
+
+/** Ativa ou desativa a autonomia total dos habitantes na governação da Junta. */
+export function setAutonomyMode(state: WorldState, enabled: boolean): { ok: boolean; message: string } {
+  const gov = ensureGovernment(state)
+  gov.autonomyMode = enabled
+  return {
+    ok: true,
+    message: enabled
+      ? 'Autonomia total ativada: os habitantes debatem e votam pedidos e impostos por conta própria.'
+      : 'Modo manual ativado: podes deliberar diretamente sobre os pedidos da Junta.',
   }
 }
 

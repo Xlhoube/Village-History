@@ -20,7 +20,7 @@ import {
   REAL_MS_PER_SIMULATED_HOUR,
 } from './config'
 import { resolveDecision, resolveGovernmentRequest, snoozeGovernmentRequest } from './decisions'
-import { setTaxRate } from './government'
+import { setAutonomyMode, setTaxRate } from './government'
 import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
@@ -169,6 +169,10 @@ export class SimulationBridge {
   setTaxRate(rate:number):void{
     if(this.worker) this.worker.postMessage({type:'SET_TAX_RATE',rate})
     else if(this.fallbackWorld){const r=setTaxRate(this.fallbackWorld,rate);this.onState({...this.fallbackWorld},null,r.message)}
+  }
+  setAutonomyMode(enabled:boolean):void{
+    if(this.worker) this.worker.postMessage({type:'SET_AUTONOMY_MODE',enabled})
+    else if(this.fallbackWorld){const r=setAutonomyMode(this.fallbackWorld,enabled);this.onState({...this.fallbackWorld},null,r.message)}
   }
   resolveDecision(approve:boolean,requestId?:string):void{
     if(this.worker) this.worker.postMessage({type:'RESOLVE_DECISION',approve,requestId})

@@ -899,6 +899,7 @@ export function App() {
   // na lista do Governo, só não aparece aqui nem é reapresentado.
   const pendingSnoozed = !!world.pendingDecision && (world.government?.requests ?? [])
     .some((r) => r.id === world.pendingDecision!.id && r.noticeSnoozedTick != null)
+  const autonomyOn = world.government?.autonomyMode !== false
   const visiblePending = pendingSnoozed ? null : world.pendingDecision
 
   return (
@@ -963,7 +964,7 @@ export function App() {
         )
       })()}
 
-      {visiblePending && (
+      {!autonomyOn && visiblePending && (
         <section className="card junta-request" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
           <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
           <h2 className="panel-title">{visiblePending.title}</h2>
@@ -977,7 +978,7 @@ export function App() {
           </div>
         </section>
       )}
-      {!visiblePending && (() => {
+      {!autonomyOn && !visiblePending && (() => {
         const waiting = (world.government?.requests ?? []).find((r) => (r.status === 'aguardar' || r.status === 'por_aprovar') && r.noticeSnoozedTick == null)
         return waiting ? (
           <section className="card junta-request" role="alert" aria-label="Pedido a aguardar resposta da Junta" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
@@ -1226,6 +1227,7 @@ export function App() {
           world={world}
           onResolve={(approve: boolean, requestId?: string) => bridgeRef.current?.resolveDecision(approve, requestId)}
           onSetTaxRate={(rate: number) => bridgeRef.current?.setTaxRate(rate)}
+          onSetAutonomyMode={(enabled: boolean) => bridgeRef.current?.setAutonomyMode(enabled)}
           onClose={() => setGovernmentOpen(false)}
         /></Suspense>
       )}
@@ -1291,7 +1293,11 @@ export function App() {
                 Dias calmos em {world.villageName}: sem nascimentos, casamentos ou despedidas.
                 Agora são {String(world.clock.hour).padStart(2,'0')}:00, com {world.residents.filter(r=>r.alive&&!r.emigrated).length} residentes
                 e {world.services.filter(x=>x.isOpen&&!x.permanentlyClosed).length} serviços abertos neste momento.
-                {world.pendingDecision ? ` Há um pedido à Junta à espera da tua deliberação: «${world.pendingDecision.title}».` : ' Sem pedidos pendentes na Junta.'}
+                {autonomyOn
+                  ? ' Os habitantes gerem a Junta em autonomia total.'
+                  : world.pendingDecision
+                    ? ` Há um pedido à Junta à espera da tua deliberação: «${world.pendingDecision.title}».`
+                    : ' Sem pedidos pendentes na Junta.'}
                 {world.newspapers[0] ? ` Última Gazeta: «${world.newspapers[0].leadHeadline}».` : ''}
               </p>
             )}

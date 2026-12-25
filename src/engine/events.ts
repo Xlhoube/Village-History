@@ -5,7 +5,8 @@ import { addMemory } from '../agents/memory'
 import { shiftMood } from '../agents/personality'
 import { addDiaryEntry } from './diary'
 import { chance, nextInt, pickOne, weightedPick } from './prng'
-import { electionDue, ensureGovernment, recordElectionWinner } from './government'
+import { electionDue, ensureGovernment } from './government'
+import { runDemocraticElection } from './autonomy'
 
 const liveService = (state: WorldState, id: string) =>
   state.services.find((sv) => sv.id === id && !sv.permanentlyClosed)
@@ -224,16 +225,14 @@ export function triggerEvent(state: WorldState, type: VillageEventType): Village
       break
     }
     case 'eleicoes_junta': {
-      const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25)
-      if (adults.length === 0) return null
-      const pool=(state.campaign?.candidateIds?.length?adults.filter(a=>state.campaign!.candidateIds.includes(a.id)):adults)
-      const winner=weightedPick(state,(pool.length?pool:adults).map(a=>({item:a,weight:10+a.personality.amabilidade/4+Object.values(a.relationships).reduce((x,r)=>x+Math.max(0,r.friendship),0)/20})))
-      recordElectionWinner(state, winner.id)
+      const outcome = runDemocraticElection(state, 'eleicao')
+      if (!outcome) return null
+      const { winner, record } = outcome
       ev = {
         id,
         type,
         title: `Eleições para a Junta: ${winner.firstName} venceu`,
-        description: `${winner.name} foi eleito(a) representante da Junta de Freguesia de ${state.villageName}.`,
+        description: `${record.summary} Participação eleitoral: ${record.turnoutPct}% (${record.totalVoters} eleitores).`,
         startTick,
         durationTicks: 36,
         remainingTicks: 36,

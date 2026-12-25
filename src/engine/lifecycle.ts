@@ -382,13 +382,20 @@ export function spawnBaby(state: WorldState, mother: Resident, father?: Resident
     workplaceServiceId: null,
     money: 0,
     mood: 40,
-    personality: {
-      abertura: nextInt(state, 35, 85),
-      conscienciosidade: nextInt(state, 35, 80),
-      extroversao: nextInt(state, 35, 85),
-      amabilidade: nextInt(state, 45, 90),
-      neuroticismo: nextInt(state, 25, 65),
-    },
+    personality: (() => {
+      const inheritTrait = (key: keyof Resident['personality'], min: number, max: number) => {
+        const rand = nextInt(state, min, max)
+        const parentAvg = father ? (mother.personality[key] + father.personality[key]) / 2 : mother.personality[key]
+        return Math.max(15, Math.min(95, Math.round(parentAvg * 0.4 + rand * 0.6)))
+      }
+      return {
+        abertura: inheritTrait('abertura', 35, 85),
+        conscienciosidade: inheritTrait('conscienciosidade', 35, 80),
+        extroversao: inheritTrait('extroversao', 35, 85),
+        amabilidade: inheritTrait('amabilidade', 45, 90),
+        neuroticismo: inheritTrait('neuroticismo', 25, 65),
+      }
+    })(),
     temperament: 'alegre',
     values: ['Família', 'Afecto'],
     likes: ['Colo dos pais', 'Som das ondas'],

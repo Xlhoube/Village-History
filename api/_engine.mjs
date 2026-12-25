@@ -393,6 +393,13 @@ function ensureGovernment(state) {
 		}
 	}
 	if (state.pendingDecision) registerGovernmentRequest(state, state.pendingDecision);
+	gov.autonomyMode ??= true;
+	gov.presidentApproval ??= 60;
+	gov.presidentGoodDecisions ??= 0;
+	gov.presidentBadDecisions ??= 0;
+	gov.impeachedIds ??= [];
+	gov.autonomousVotes ??= [];
+	gov.electionHistory ??= [];
 	juntaPresident(state);
 	return state.government;
 }
@@ -587,6 +594,24 @@ function taxLines(state, rateOverride) {
 		residents,
 		services,
 		exempt
+	};
+}
+/** Altera a taxa (5–15%). Subir custa popularidade; descer ganha-a. */
+function setTaxRate(state, rate) {
+	const gov = ensureGovernment(state);
+	const next = clampTaxRate(rate);
+	const prev = gov.taxRate ?? .08;
+	if (next === prev) return {
+		ok: true,
+		message: `Taxa de imposto local mantida nos ${Math.round(next * 100)}%.`
+	};
+	gov.taxRate = next;
+	const deltaPoints = Math.round((next - prev) * 100);
+	gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? 70) - deltaPoints * 3)));
+	for (const r of state.residents) if (r.alive && !r.emigrated && !isResidentTaxExempt(r)) shiftMood(r, deltaPoints > 0 ? -Math.min(6, deltaPoints * 1.5) : Math.min(4, -deltaPoints));
+	return {
+		ok: true,
+		message: deltaPoints > 0 ? `Imposto local sobe para ${Math.round(next * 100)}% — mais orçamento para obras e pedidos, mas a aldeia resmunga.` : `Imposto local desce para ${Math.round(next * 100)}% — a aldeia agradece, o orçamento aperta.`
 	};
 }
 /** Cobrança mensal do imposto local. Devolve o relatório, ou null se já cobrado este mês. */
@@ -2927,6 +2952,40 @@ function bestBuyerCandidate(state, s) {
 		previousScore
 	};
 }
+/** Transfere o serviço vendido: comprador paga, metade ao antigo dono, metade à Junta. */
+function transferServiceSale(state, s, buyer) {
+	const sale = s.forSale;
+	const paid = sale.price;
+	buyer.money -= paid;
+	const previous = state.residents.find((r) => r.id === sale.previousOwnerId && r.alive);
+	let juntaShare = paid - Math.round(paid / 2);
+	if (state.government) {
+		const beforeSale = state.government.budget;
+		state.government.budget = Math.min(5e3, state.government.budget + juntaShare);
+		juntaShare = state.government.budget - beforeSale;
+		recordLedger(state, `Venda de ${s.name} (parte da Junta)`, juntaShare);
+	}
+	if (previous) previous.money += paid - juntaShare;
+	s.forSale = null;
+	s.permanentlyClosed = false;
+	s.isOpen = true;
+	s.closedReason = null;
+	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== buyer.id);
+	s.ownerId = buyer.id;
+	s.insolvencyDays = 0;
+	for (const item of Object.values(s.stock ?? {})) item.quantity = Math.max(item.quantity, Math.ceil(item.maxQuantity / 2));
+	buyer.workplaceServiceId = s.id;
+	buyer.profession = `${buyer.gender === "F" ? "Dona" : "Dono"} (${s.name})`;
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `${s.name} vendido e reaberto`,
+		text: `${buyer.name} adquiriu ${s.name} por ${eur(paid)} em proposta aprovada pela Junta e reabriu portas com nova gestão.`,
+		residentIds: [buyer.id],
+		locationId: s.locationId,
+		isMilestone: true
+	});
+	return `${s.name} vendido a ${buyer.name} por ${eur(paid)} e reaberto com nova gestão.`;
+}
 // src/engine/evolution.ts
 var NEW_HOUSE_NAMES = [
 	"Casa do Mar",
@@ -3240,6 +3299,14 @@ function buildNewHouse(state, slot) {
 	});
 }
 var APARTMENT_COST = 1800;
+var APARTMENT_NAMES = [
+	"Edifício Horizonte",
+	"Edifício das Camélias",
+	"Edifício Atlântico",
+	"Edifício da Praça",
+	"Edifício do Largo",
+	"Edifício Maré Alta"
+];
 /** Casa candidata a demolição quando já não há terreno para moradias:
 *  a moradia mais antiga (desempate: menos moradores), nunca um prédio
 *  já existente. Null se todas as habitações já forem apartamentos. */
@@ -3267,6 +3334,92 @@ function apartmentCandidate(state) {
 	const houses = state.locations.filter((l) => l.type === "casa" && l.housingKind !== "apartamentos");
 	if (houses.length === 0) return null;
 	return [...houses].sort((a, b) => (a.builtYear ?? 9999) - (b.builtYear ?? 9999) || (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) || a.id.localeCompare(b.id))[0];
+}
+/** Demole a moradia antiga e ergue um prédio de apartamentos no mesmo
+*  lote. O id, a posição, os caminhos e os moradores mantêm-se: quem lá
+*  vivia é realojado numa fração do prédio, sem perder casa nem história
+*  (nome antigo e ano ficam registados na descrição e no diário).
+*  Regra dura: só com TODOS os lotes de habitação esgotados — havendo
+*  um lote livre, constrói-se moradia nova, nunca se demole. */
+function buildApartments(state, targetId) {
+	if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null;
+	const seed = state.villageProfile?.layoutSeed;
+	if (seed !== void 0) {
+		const tip = findFreeApartmentTip(state.locations, seed);
+		if (!tip || targetId !== tip.id && !targetId.startsWith("lote_apartamentos")) return null;
+		const ponta = tip.id.endsWith("_norte") ? "ponta norte" : "ponta sul";
+		const taken = new Set(state.locations.map((l) => l.name));
+		const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
+		const loc = {
+			id: `predio_${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`,
+			name,
+			type: "casa",
+			x: tip.x,
+			y: tip.y,
+			w: tip.w,
+			h: tip.h,
+			doorX: tip.doorX,
+			doorY: tip.doorY,
+			capacity: 20,
+			residentIds: [],
+			housingKind: "apartamentos",
+			floors: 4,
+			units: 4,
+			apartmentYear: state.clock.year,
+			builtYear: state.clock.year,
+			facadeColor: "#f7f3eb",
+			accentColor: "#b7791f",
+			isOutdoor: false,
+			description: `Prédio de 4 pisos e 4 frações na ${ponta} da aldeia, erguido em ${state.clock.year} quando os lotes de habitação se esgotaram — nas pontas, para não tapar as vistas do centro nem do mar.`
+		};
+		state.locations.push(loc);
+		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `Apartamentos inaugurados: ${name}`,
+			text: `Com os lotes de habitação todos esgotados, a aldeia cresceu em altura na ${ponta}: nasceu o ${name}, com 4 pisos e 4 frações para vários agregados, sem demolir casa nenhuma nem tapar as vistas.`,
+			locationId: loc.id,
+			residentIds: [],
+			isMilestone: true
+		});
+		return {
+			location: loc,
+			oldName: `lote da ${ponta}`,
+			residentIds: [],
+			capacityBefore: 0,
+			capacityAfter: loc.capacity
+		};
+	}
+	const loc = state.locations.find((l) => l.id === targetId && l.type === "casa");
+	if (!loc || loc.housingKind === "apartamentos") return null;
+	const oldName = loc.name;
+	const capacityBefore = loc.capacity;
+	const residentIds = [...loc.residentIds ?? []];
+	const taken = new Set(state.locations.map((l) => l.name));
+	const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
+	loc.name = name;
+	loc.housingKind = "apartamentos";
+	loc.floors = 4;
+	loc.units = 4;
+	loc.apartmentYear = state.clock.year;
+	loc.replacedHouseName = oldName;
+	loc.capacity = Math.max(20, capacityBefore + 12);
+	loc.description = `Prédio de 4 pisos e 4 frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ""}. Com os lotes destinados a habitação todos esgotados, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`;
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `Apartamentos inaugurados: ${name}`,
+		text: `Com os lotes de habitação todos esgotados, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: 4 pisos, 4 frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
+		locationId: loc.id,
+		residentIds,
+		isMilestone: true
+	});
+	return {
+		location: loc,
+		oldName,
+		residentIds,
+		capacityBefore,
+		capacityAfter: loc.capacity
+	};
 }
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 function nextBusinessAvailable(state, area) {
@@ -11963,6 +12116,792 @@ function registerCustomer(service, residentId) {
 	if (!service.todayCustomerIds.includes(residentId)) service.todayCustomerIds.push(residentId);
 	service.totalCustomers += 1;
 }
+// src/engine/autonomy.ts
+var ESSENTIAL_BUSINESSES$1 = /* @__PURE__ */ new Set([
+	"srv_agua",
+	"srv_luz",
+	"srv_saude"
+]);
+var TAX_STEPS = [
+	.05,
+	.08,
+	.1,
+	.12,
+	.15
+];
+var PLATFORM_LABELS = {
+	social: {
+		name: "Proteção Social",
+		short: "Social",
+		description: "Prioriza saúde, habitação, apoio social e serviços públicos."
+	},
+	empreendedor: {
+		name: "Iniciativa & Comércio",
+		short: "Comércio",
+		description: "Aposta em novos negócios, alojamento e impostos baixos."
+	},
+	austeridade: {
+		name: "Contas Certas",
+		short: "Austeridade",
+		description: "Protege o orçamento da Junta e evita despesas arriscadas."
+	},
+	comunitario: {
+		name: "Vida Comunitária",
+		short: "Comunitário",
+		description: "Investe na praça, festas, cultura e coesão da aldeia."
+	}
+};
+var DEFAULT_PROMISES = {
+	social: "garantir casa, saúde e apoio a quem mais precisa",
+	empreendedor: "estimular o comércio local e aliviar impostos",
+	austeridade: "equilibrar as contas da Junta e evitar dívidas",
+	comunitario: "dar mais vida à praça, festas e convívio"
+};
+function stableHash(str) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < str.length; i++) {
+		h ^= str.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return h >>> 0;
+}
+function wallPost(state, author, text) {
+	state.wallPosts ??= [];
+	state.wallPosts.unshift({
+		id: `wall_auto_${state.clock.totalTicks}_${author.id}`,
+		tick: state.clock.totalTicks,
+		residentId: author.id,
+		residentName: author.name,
+		text,
+		mood: Math.round(author.mood),
+		likes: 2,
+		comments: []
+	});
+	state.wallPosts = state.wallPosts.slice(0, 60);
+}
+function livingAdults(state) {
+	return state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
+}
+/** Deduz a plataforma política natural de um residente a partir dos seus traços Big Five e situação. */
+function inferPlatformForResident(state, r) {
+	const ownsService = state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed);
+	const scores = {
+		social: r.personality.amabilidade * 1.15 + (r.money < 180 ? 18 : 0) + (r.isClergy ? 12 : 0),
+		empreendedor: r.personality.abertura * .85 + r.personality.extroversao * .55 + (ownsService ? 24 : 0) + (r.money >= 500 ? 14 : 0),
+		austeridade: r.personality.conscienciosidade * 1.2 + r.personality.neuroticismo * .25 - (r.money < 100 ? 10 : 0),
+		comunitario: r.personality.extroversao * .9 + r.personality.amabilidade * .55 + r.personality.abertura * .35
+	};
+	let best = "comunitario";
+	let bestScore = -1e400;
+	for (const key of [
+		"social",
+		"empreendedor",
+		"austeridade",
+		"comunitario"
+	]) if (scores[key] > bestScore) {
+		bestScore = scores[key];
+		best = key;
+	}
+	return best;
+}
+/** Coeficiente de Gini (0 = igualdade total, 1 = concentração máxima) sobre adultos vivos. */
+function computeGini(state) {
+	const values = livingAdults(state).map((r) => Math.max(0, r.money)).sort((a, b) => a - b);
+	const n = values.length;
+	if (n <= 1) return 0;
+	const total = values.reduce((a, b) => a + b, 0);
+	if (total <= 0) return 0;
+	let weighted = 0;
+	for (let i = 0; i < n; i++) weighted += (i + 1) * values[i];
+	const gini = 2 * weighted / (n * total) - (n + 1) / n;
+	return Math.round(clamp(gini, 0, 1) * 1e3) / 1e3;
+}
+function housingOccupancyPct(state) {
+	const capacity = state.locations.filter((l) => l.type === "casa").reduce((a, h) => a + Math.max(0, h.capacity), 0);
+	if (capacity <= 0) return 0;
+	const occupied = state.residents.filter((r) => r.alive && !r.emigrated).length;
+	return Math.round(occupied / capacity * 100);
+}
+/** Capta as métricas reais da aldeia antes de aplicar uma decisão coletiva. */
+function captureBaseline(state, targetId) {
+	const gov = ensureGovernment(state);
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const avgHappiness = living.length ? Math.round(living.reduce((a, r) => a + clamp(50 + r.mood / 2, 0, 100), 0) / living.length) : 50;
+	const avgHealth = living.length ? Math.round(living.reduce((a, r) => a + r.needs.saude, 0) / living.length) : 50;
+	const sickCount = living.filter((r) => r.isSick).length;
+	const openServices = state.services.filter((sv) => sv.isOpen && !sv.permanentlyClosed).length;
+	const targetService = targetId ? state.services.find((sv) => sv.id === targetId) : void 0;
+	const targetResident = targetId ? state.residents.find((r) => r.id === targetId) : void 0;
+	return {
+		budget: Math.round(gov.budget * 100) / 100,
+		avgHappiness,
+		avgHealth,
+		sickCount,
+		openServices,
+		housingOccupancyPct: housingOccupancyPct(state),
+		targetServiceCash: targetService ? Math.round(targetService.cash * 100) / 100 : void 0,
+		targetResidentMoney: targetResident ? Math.round(targetResident.money * 100) / 100 : void 0,
+		gini: computeGini(state)
+	};
+}
+function presidentPlatformOf(state) {
+	const gov = ensureGovernment(state);
+	if (gov.presidentPlatform) return gov.presidentPlatform;
+	const president = juntaPresident(state);
+	const platform = president ? inferPlatformForResident(state, president) : "comunitario";
+	gov.presidentPlatform = platform;
+	return platform;
+}
+function presidentStanceForCard(state, card, platform) {
+	const gov = ensureGovernment(state);
+	const cost = card.budgetCost ?? 0;
+	const ratio = gov.budget > 0 ? cost / gov.budget : 1;
+	if (card.businessId && ESSENTIAL_BUSINESSES$1.has(card.businessId)) return "sim";
+	switch (card.kind) {
+		case "evento_inicial": {
+			const rejectCost = card.rejectBudgetCost ?? 0;
+			if (platform === "austeridade") return cost <= rejectCost ? "sim" : "nao";
+			return "sim";
+		}
+		case "subsidio_servico":
+			if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) return "nao";
+			return platform === "austeridade" && ratio > .35 ? "nao" : "sim";
+		case "nova_casa":
+		case "apartamentos": return platform === "austeridade" && housingOccupancyPct(state) < 82 ? "nao" : "sim";
+		case "ajuda_residente": return platform === "social" || platform === "comunitario" || ratio < .2 ? "sim" : "nao";
+		case "novo_servico":
+		case "alojamento":
+		case "compra_servico": return platform === "empreendedor" || ratio < .55 ? "sim" : "nao";
+		case "obras":
+		case "festa":
+			if (platform === "austeridade" && gov.budget < 900) return "nao";
+			return platform === "comunitario" || gov.budget >= 500 ? "sim" : "nao";
+		default: return ratio < .45 ? "sim" : "nao";
+	}
+}
+/** Avalia como um habitante vota individualmente numa proposta. */
+function evaluateCitizenVote(state, voter, card, president, presidentStance, jitter) {
+	const gov = ensureGovernment(state);
+	const cost = card.budgetCost ?? 0;
+	const budgetRatio = gov.budget > 0 ? cost / gov.budget : 1;
+	const occupancy = housingOccupancyPct(state);
+	const friendshipWithRequester = card.requesterId ? voter.relationships[card.requesterId]?.friendship ?? 0 : 0;
+	const friendshipWithPresident = president && president.id !== voter.id ? voter.relationships[president.id]?.friendship ?? 0 : 0;
+	const isRequester = voter.id === card.requesterId;
+	let score = 0;
+	let reason = "Avaliei o impacto para a aldeia.";
+	if (card.businessId && ESSENTIAL_BUSINESSES$1.has(card.businessId)) {
+		score = 48 + (voter.personality.conscienciosidade - 50) * .2;
+		reason = "A aldeia precisa deste serviço essencial.";
+	} else if (card.kind === "nova_casa" || card.kind === "apartamentos") {
+		score = occupancy >= 85 ? 35 : occupancy >= 70 ? 14 : -10;
+		if (budgetRatio > .6) score -= voter.personality.conscienciosidade / 100 * 28;
+		if (isRequester) score += 25;
+		reason = occupancy >= 85 ? "As casas estão cheias — precisamos de mais espaço." : budgetRatio > .6 ? "O custo pesa demasiado no orçamento da Junta." : "Pode ajudar a atrair mais famílias.";
+	} else if (card.kind === "subsidio_servico") {
+		const svc = state.services.find((s) => s.id === card.targetId);
+		const isConnected = svc && (svc.ownerId === voter.id || svc.employeeIds.includes(voter.id));
+		if (card.publicOpinion) {
+			const total = Math.max(1, card.publicOpinion.support + card.publicOpinion.oppose);
+			score = (card.publicOpinion.support - card.publicOpinion.oppose) / total * 55;
+		} else score = 5;
+		if (isConnected) {
+			score += 40;
+			reason = "O meu trabalho depende deste negócio.";
+		} else if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) reason = "Não faz sentido apoiar sem sinais de recuperação.";
+		else reason = "Vale a pena salvar um serviço útil da aldeia.";
+	} else if (card.kind === "compra_servico") {
+		score = 25 + (voter.personality.abertura - 50) * .3 + friendshipWithRequester * .2;
+		if (isRequester) score += 25;
+		reason = "Reabrir o espaço devolve movimento à aldeia.";
+	} else if (card.kind === "novo_servico" || card.kind === "alojamento") {
+		score = 12 + (voter.personality.abertura - 45) * .35 + (voter.personality.extroversao - 45) * .2 + friendshipWithRequester * .22;
+		if (budgetRatio > .65) score -= voter.personality.conscienciosidade / 100 * 24;
+		if (isRequester) score += 30;
+		reason = budgetRatio > .65 ? "A ideia é boa, mas o orçamento fica muito apertado." : "Mais serviços trazem emprego e vida local.";
+	} else if (card.kind === "ajuda_residente") {
+		score = (voter.personality.amabilidade - 45) * .8 + friendshipWithRequester * .35 - (budgetRatio > .4 ? 18 : 0);
+		if (voter.id === card.targetId) score += 35;
+		reason = score >= 0 ? "Devemos apoiar quem está em dificuldade." : "A Junta deve ser prudente nos apoios diretos.";
+	} else if (card.kind === "obras" || card.kind === "festa") {
+		const moodBoost = voter.mood < 15 ? 16 : 0;
+		score = 6 + (voter.personality.extroversao - 45) * .4 + (voter.personality.abertura - 50) * .25 + moodBoost;
+		if (gov.budget < 600) score -= voter.personality.conscienciosidade / 100 * 32;
+		reason = gov.budget < 600 ? "Agora é preferível poupar para prioridades maiores." : card.kind === "festa" ? "A aldeia merece convívio e animação na praça." : "Renovar a praça melhora o dia a dia de todos.";
+	} else if (card.kind === "evento_inicial") {
+		const diffCost = (card.rejectBudgetCost ?? 0) - cost;
+		score = (voter.personality.abertura - voter.personality.conscienciosidade) * .45 + diffCost * .08;
+		reason = score >= 0 ? "Prefiro a opção A para este momento da aldeia." : "A opção B parece mais sensata para a nossa realidade.";
+	}
+	if (president && voter.id !== president.id) {
+		const influence = ((gov.presidentApproval ?? 60) - 50) / 100 * 14 + friendshipWithPresident / 100 * 8;
+		score += presidentStance === "sim" ? influence : -influence;
+	}
+	if (card.kind !== "evento_inicial" && gov.budget < cost) {
+		score -= 35;
+		reason = "A Junta não tem verba suficiente neste momento.";
+	}
+	score = clamp(score + jitter, -100, 100);
+	return {
+		stance: score >= 8 ? "sim" : score <= -8 ? "nao" : "abstencao",
+		score,
+		reason
+	};
+}
+/** Pré-visualização determinística da opinião da Assembleia (não muta o PRNG). */
+function computeAssemblyPreview(state, card) {
+	const adults = livingAdults(state);
+	const president = juntaPresident(state);
+	const presStance = presidentStanceForCard(state, card, presidentPlatformOf(state));
+	let support = 0;
+	let oppose = 0;
+	let undecided = 0;
+	const reasons = [];
+	for (const r of adults) {
+		const out = evaluateCitizenVote(state, r, card, president, presStance, stableHash(`${card.id}:${r.id}`) % 17 - 8);
+		if (out.stance === "sim") support += 1;
+		else if (out.stance === "nao") oppose += 1;
+		else undecided += 1;
+		if (reasons.length < 4 && out.stance !== "abstencao") reasons.push({
+			residentName: r.firstName,
+			stance: out.stance === "sim" ? "apoia" : "opoe-se",
+			text: out.reason
+		});
+	}
+	const decided = support + oppose;
+	return {
+		support,
+		oppose,
+		undecided,
+		supportPct: decided > 0 ? Math.round(support / decided * 100) : 50,
+		reasons
+	};
+}
+/** Executa a votação autónoma da Assembleia sobre o pedido pendente. */
+function executeAutonomousVote(state, resolver) {
+	const card = state.pendingDecision;
+	if (!card) return null;
+	const gov = ensureGovernment(state);
+	const adults = livingAdults(state);
+	if (adults.length === 0) return null;
+	const president = juntaPresident(state);
+	const presStance = presidentStanceForCard(state, card, presidentPlatformOf(state));
+	let votesFor = 0;
+	let votesAgainst = 0;
+	let abstentions = 0;
+	const votedForIds = [];
+	const votedAgainstIds = [];
+	const voices = [];
+	for (const voter of adults) {
+		const out = evaluateCitizenVote(state, voter, card, president, presStance, nextInt(state, -14, 14));
+		if (out.stance === "sim") {
+			votesFor += 1;
+			votedForIds.push(voter.id);
+			voices.push({
+				residentName: voter.firstName,
+				stance: "sim",
+				reason: out.reason,
+				mag: Math.abs(out.score)
+			});
+		} else if (out.stance === "nao") {
+			votesAgainst += 1;
+			votedAgainstIds.push(voter.id);
+			voices.push({
+				residentName: voter.firstName,
+				stance: "nao",
+				reason: out.reason,
+				mag: Math.abs(out.score)
+			});
+		} else abstentions += 1;
+	}
+	let approved = votesFor > votesAgainst;
+	if (votesFor === votesAgainst) approved = presStance === "sim";
+	let actualCost = card.budgetCost ?? 0;
+	let decision = approved ? "aprovado" : "recusado";
+	if (card.kind === "evento_inicial") {
+		const costA = card.budgetCost ?? 0;
+		const costB = card.rejectBudgetCost ?? 0;
+		if (approved && gov.budget < costA && gov.budget >= costB) approved = false;
+		else if (!approved && gov.budget < costB && gov.budget >= costA) approved = true;
+		decision = approved ? "opcao_a" : "opcao_b";
+		actualCost = approved ? costA : costB;
+	} else if (approved && gov.budget < actualCost) {
+		approved = false;
+		decision = "recusado";
+		actualCost = 0;
+	} else if (!approved) actualCost = 0;
+	const baseline = captureBaseline(state, card.targetId);
+	if (!resolver(state, approved).ok) return null;
+	const turnoutPct = Math.round((votesFor + votesAgainst) / Math.max(1, adults.length) * 100);
+	const topVoices = voices.sort((a, b) => b.mag - a.mag).slice(0, 3).map(({ residentName, stance, reason }) => ({
+		residentName,
+		stance,
+		reason
+	}));
+	const winners = new Set(approved ? votedForIds : votedAgainstIds);
+	for (const voter of adults) shiftMood(voter, winners.has(voter.id) ? 2 : -1);
+	const evalDays = card.kind === "festa" || card.kind === "obras" || card.kind === "evento_inicial" ? 5 : 10;
+	const outcomeLabel = decision === "opcao_a" ? "Opção A escolhida" : decision === "opcao_b" ? "Opção B escolhida" : approved ? "Aprovado" : "Recusado";
+	const record = {
+		id: `vote_${card.id}_${state.clock.totalTicks}`,
+		tick: state.clock.totalTicks,
+		title: card.title,
+		kind: card.kind,
+		decision,
+		cost: actualCost,
+		votesFor,
+		votesAgainst,
+		abstentions,
+		turnoutPct,
+		presidentId: president?.id ?? null,
+		presidentName: president?.name ?? "Conselho da Aldeia",
+		presidentStance: presStance,
+		summary: `${outcomeLabel} pela Assembleia (${votesFor} a favor, ${votesAgainst} contra, ${abstentions} abstenções).`,
+		topVoices,
+		targetId: card.targetId,
+		businessId: card.businessId,
+		baseline,
+		evaluateAfterTick: state.clock.totalTicks + 24 * evalDays
+	};
+	gov.autonomousVotes = [record, ...gov.autonomousVotes ?? []].slice(0, 30);
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `Assembleia decidiu: ${outcomeLabel} — ${card.title}`,
+		text: `${record.summary} ${topVoices[0] ? `${topVoices[0].residentName}: «${topVoices[0].reason}»` : ""} Os efeitos serão avaliados pela aldeia daqui a ${evalDays} dias.`,
+		residentIds: president ? [president.id] : [],
+		locationId: "praca"
+	});
+	if (president) wallPost(state, president, `Assembleia encerrada: «${card.title}» — ${outcomeLabel} (${votesFor}×${votesAgainst}). Assumimos o resultado juntos!`);
+	return record;
+}
+/** Revisão fiscal autónoma: os habitantes votam subidas ou descidas da taxa de imposto. */
+function stepAutonomousTaxPolicy(state) {
+	const gov = ensureGovernment(state);
+	if (gov.autonomyMode === false) return null;
+	if (state.clock.totalTicks - (gov.lastTaxReviewTick ?? -9999) < 336) return null;
+	const currentRate = gov.taxRate ?? .08;
+	const idx = TAX_STEPS.reduce((best, r, i) => Math.abs(r - currentRate) < Math.abs(TAX_STEPS[best] - currentRate) ? i : best, 1);
+	let proposedRate = null;
+	let motive = "";
+	if (gov.budget < 450 && idx < TAX_STEPS.length - 2) {
+		proposedRate = TAX_STEPS[idx + 1];
+		motive = `Orçamento apertado (${eur(gov.budget)}): reforçar receita local.`;
+	} else if ((gov.budget > 2200 || (gov.taxSatisfaction ?? 70) < 48 && gov.budget > 1200) && idx > 0) {
+		proposedRate = TAX_STEPS[idx - 1];
+		motive = `Orçamento folgado (${eur(gov.budget)}): aliviar a carga fiscal.`;
+	}
+	if (proposedRate === null) return null;
+	gov.lastTaxReviewTick = state.clock.totalTicks;
+	const adults = livingAdults(state);
+	if (adults.length === 0) return null;
+	const president = juntaPresident(state);
+	const platform = presidentPlatformOf(state);
+	const raising = proposedRate > currentRate;
+	const presStance = raising ? platform === "empreendedor" ? "nao" : "sim" : platform === "austeridade" && gov.budget < 1800 ? "nao" : "sim";
+	let votesFor = 0;
+	let votesAgainst = 0;
+	let abstentions = 0;
+	const voices = [];
+	for (const r of adults) {
+		let score = raising ? (gov.budget < 300 ? 28 : 10) + (r.personality.conscienciosidade - 50) * .45 + (r.personality.amabilidade - 50) * .25 - (r.money > 300 ? 14 : 0) : 22 + (r.money > 200 ? 14 : 4) - (r.personality.conscienciosidade - 50) * .2;
+		const influence = ((gov.presidentApproval ?? 60) - 50) / 100 * 10;
+		score += presStance === "sim" ? influence : -influence;
+		score += nextInt(state, -12, 12);
+		if (score >= 8) {
+			votesFor += 1;
+			voices.push({
+				residentName: r.firstName,
+				stance: "sim",
+				reason: raising ? "Precisamos de proteger as contas da Junta." : "As contas permitem baixar os impostos.",
+				mag: Math.abs(score)
+			});
+		} else if (score <= -8) {
+			votesAgainst += 1;
+			voices.push({
+				residentName: r.firstName,
+				stance: "nao",
+				reason: raising ? "Os impostos já pesam demasiado no bolso." : "Prefiro manter uma reserva segura na Junta.",
+				mag: Math.abs(score)
+			});
+		} else abstentions += 1;
+	}
+	const approved = votesFor > votesAgainst;
+	const baseline = captureBaseline(state);
+	if (approved) setTaxRate(state, proposedRate);
+	const title = `Imposto local: ${Math.round(currentRate * 100)}% → ${Math.round(proposedRate * 100)}%`;
+	const record = {
+		id: `vote_tax_${state.clock.totalTicks}`,
+		tick: state.clock.totalTicks,
+		title,
+		kind: "imposto",
+		decision: approved ? "aprovado" : "recusado",
+		cost: 0,
+		votesFor,
+		votesAgainst,
+		abstentions,
+		turnoutPct: Math.round((votesFor + votesAgainst) / Math.max(1, adults.length) * 100),
+		presidentId: president?.id ?? null,
+		presidentName: president?.name ?? "Conselho da Aldeia",
+		presidentStance: presStance,
+		summary: approved ? `Alteração aprovada (${votesFor}×${votesAgainst}). ${motive}` : `Alteração recusada (${votesFor}×${votesAgainst}): taxa mantida nos ${Math.round(currentRate * 100)}%.`,
+		topVoices: voices.sort((a, b) => b.mag - a.mag).slice(0, 3).map(({ residentName, stance, reason }) => ({
+			residentName,
+			stance,
+			reason
+		})),
+		baseline,
+		evaluateAfterTick: state.clock.totalTicks + 240
+	};
+	gov.autonomousVotes = [record, ...gov.autonomousVotes ?? []].slice(0, 30);
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `Votação fiscal: ${title}`,
+		text: record.summary,
+		residentIds: president ? [president.id] : [],
+		locationId: "praca"
+	});
+	return record;
+}
+/** Avalia resultados reais das decisões tomadas e ajusta a aprovação do Presidente. */
+function stepOutcomeEvaluations(state) {
+	const gov = ensureGovernment(state);
+	const pending = (gov.autonomousVotes ?? []).filter((v) => !v.evaluation && state.clock.totalTicks >= v.evaluateAfterTick);
+	if (pending.length === 0) return;
+	const adults = livingAdults(state);
+	const currentPresidentId = juntaPresident(state)?.id ?? null;
+	for (const rec of pending) {
+		const now = captureBaseline(state, rec.targetId);
+		let verdict = "misto";
+		let summary = "";
+		const didApprove = rec.decision === "aprovado" || rec.decision === "opcao_a";
+		if (rec.kind === "subsidio_servico") {
+			const svc = state.services.find((s) => s.id === rec.targetId);
+			if (didApprove) {
+				if (svc && !svc.permanentlyClosed && !svc.forSale && svc.cash >= 60) {
+					verdict = "sucesso";
+					summary = `${svc.name} manteve-se aberto e recuperou caixa (${eur(svc.cash)}).`;
+				} else if (!svc || svc.permanentlyClosed || svc.forSale || svc.insolvencyDays >= 2 || svc.cash < 30) {
+					verdict = "falha";
+					summary = `Apesar do empréstimo, ${svc?.name ?? "o serviço"} continuou em dificuldades graves.`;
+				} else summary = `${svc.name} continua aberto, mas ainda com margem estreita (${eur(svc.cash)}).`;
+			} else if (svc && !svc.permanentlyClosed && svc.cash >= 60 || now.avgHappiness >= rec.baseline.avgHappiness - 3 && now.budget >= 400) {
+				verdict = "sucesso";
+				summary = "A aldeia poupou verba e a comunidade manteve estabilidade.";
+			} else if (now.avgHappiness <= rec.baseline.avgHappiness - 5) {
+				verdict = "falha";
+				summary = "A recusa agravou o descontentamento na aldeia.";
+			} else summary = "Impacto equilibrado após recusar o apoio financeiro.";
+		} else if (rec.kind === "nova_casa" || rec.kind === "apartamentos") {
+			if (didApprove) {
+				if (now.housingOccupancyPct < rec.baseline.housingOccupancyPct || now.budget >= 350) {
+					verdict = "sucesso";
+					summary = `Habitação aliviada (${now.housingOccupancyPct}% ocupação) com contas controladas.`;
+				} else if (now.budget < 150) {
+					verdict = "falha";
+					summary = `A obra deixou a tesouraria da Junta muito frágil (${eur(now.budget)}).`;
+				} else summary = "Nova habitação concluída, mas o orçamento ficou curto.";
+			} else if (now.housingOccupancyPct >= 95) {
+				verdict = "falha";
+				summary = `Sem novas casas, a pressão habitacional subiu para ${now.housingOccupancyPct}%.`;
+			} else if (now.housingOccupancyPct < 85) {
+				verdict = "sucesso";
+				summary = "Adiar a obra preservou verba sem agravar a lotação.";
+			} else summary = "Pressão habitacional moderada após adiar a licença.";
+		} else if (rec.kind === "novo_servico" || rec.kind === "alojamento" || rec.kind === "compra_servico") {
+			const svc = rec.businessId ? state.services.find((s) => s.id === rec.businessId) : rec.targetId ? state.services.find((s) => s.id === rec.targetId) : void 0;
+			if (didApprove) {
+				if (svc && !svc.permanentlyClosed && (svc.cash >= 50 || svc.totalCustomers > 0)) {
+					verdict = "sucesso";
+					summary = `${svc.name} abriu e está a servir a comunidade.`;
+				} else if (svc && (svc.permanentlyClosed || svc.insolvencyDays >= 2)) {
+					verdict = "falha";
+					summary = `${svc.name} não aguentou os primeiros tempos após a abertura.`;
+				} else summary = "O novo serviço ainda está a ganhar ritmo na aldeia.";
+			} else if (now.avgHappiness < rec.baseline.avgHappiness - 4) {
+				verdict = "falha";
+				summary = "A falta do novo serviço pesou no ânimo dos habitantes.";
+			} else summary = "A aldeia manteve o rumo sem abrir este negócio.";
+		} else if (rec.kind === "ajuda_residente") {
+			const target = state.residents.find((r) => r.id === rec.targetId);
+			if (didApprove) {
+				if (target && target.alive && !target.emigrated && target.money >= 30) {
+					verdict = "sucesso";
+					summary = `${target.firstName} estabilizou as suas finanças (${eur(target.money)}).`;
+				} else if (!target || target.emigrated || target.money < 15) {
+					verdict = "falha";
+					summary = "O apoio não chegou para inverter a fragilidade económica.";
+				} else summary = "A situação melhorou ligeiramente, mas continua sensível.";
+			} else if (!target || target.emigrated || target.money < 10) {
+				verdict = "falha";
+				summary = "Sem apoio, a situação agravou-se.";
+			} else summary = "O habitante procurou recuperar por conta própria.";
+		} else if (rec.kind === "imposto") {
+			if (now.budget >= 400 && now.avgHappiness >= rec.baseline.avgHappiness - 3) {
+				verdict = "sucesso";
+				summary = `Equilíbrio fiscal positivo (${eur(now.budget)} em caixa, bem-estar ${now.avgHappiness}%).`;
+			} else if (now.avgHappiness < rec.baseline.avgHappiness - 5 || now.budget < 250) {
+				verdict = "falha";
+				summary = "A política fiscal deixou sinais de desgaste na aldeia.";
+			} else summary = "Impacto fiscal moderado até ao momento.";
+		} else if (rec.decision !== "recusado") {
+			if (now.avgHappiness >= rec.baseline.avgHappiness && now.budget >= 250) {
+				verdict = "sucesso";
+				summary = `O ânimo da aldeia manteve-se sólido (${now.avgHappiness}%) e o saldo é seguro (${eur(now.budget)}).`;
+			} else if (now.budget < 200 || now.avgHappiness < rec.baseline.avgHappiness - 4) {
+				verdict = "falha";
+				summary = `A escolha deixou o orçamento ou o ânimo mais fraco (${eur(now.budget)}, ${now.avgHappiness}%).`;
+			} else summary = "Efeito moderado após a iniciativa comunitária.";
+		} else if (now.budget >= rec.baseline.budget) {
+			verdict = "sucesso";
+			summary = "A prudência reforçou o orçamento da Junta.";
+		} else summary = "Pouco impacto visível após a recusa.";
+		const presidentBackedWinner = didApprove === (rec.presidentStance === "sim");
+		const approvalDelta = verdict === "sucesso" ? presidentBackedWinner ? 7 : 3 : verdict === "falha" ? presidentBackedWinner ? -11 : -5 : 1;
+		rec.evaluation = {
+			tick: state.clock.totalTicks,
+			verdict,
+			summary,
+			approvalDelta
+		};
+		if (currentPresidentId && (!rec.presidentId || rec.presidentId === currentPresidentId)) {
+			gov.presidentApproval = clamp((gov.presidentApproval ?? 60) + approvalDelta, 5, 98);
+			if (verdict === "sucesso") gov.presidentGoodDecisions = (gov.presidentGoodDecisions ?? 0) + 1;
+			if (verdict === "falha") gov.presidentBadDecisions = (gov.presidentBadDecisions ?? 0) + 1;
+		}
+		const memoryText = verdict === "sucesso" ? `A nossa escolha em «${rec.title}» deu bons frutos: ${summary}` : verdict === "falha" ? `A escolha em «${rec.title}» falhou — assumimos o erro: ${summary}` : `Avaliámos «${rec.title}»: ${summary}`;
+		const valence = verdict === "sucesso" ? 6 : verdict === "falha" ? -6 : 0;
+		for (const r of adults.slice(0, 3)) addMemory(state, r, {
+			type: "evento",
+			summary: memoryText,
+			importance: verdict === "misto" ? 4 : 6,
+			valence,
+			locationId: "praca"
+		});
+		const pres = juntaPresident(state);
+		if (pres && verdict !== "misto") wallPost(state, pres, verdict === "sucesso" ? `Balanço positivo de «${rec.title}»: ${summary} Obrigado à aldeia pela confiança!` : `Assumo o balanço difícil de «${rec.title}»: ${summary} Vamos corrigir o rumo.`);
+		addDiaryEntry(state, {
+			category: "governo",
+			title: `Balanço (${verdict === "sucesso" ? "sucesso" : verdict === "falha" ? "falha" : "misto"}): ${rec.title}`,
+			text: `${summary} Aprovação do Presidente: ${approvalDelta >= 0 ? "+" : ""}${approvalDelta} pts (atual: ${gov.presidentApproval ?? 60}%).`,
+			residentIds: pres ? [pres.id] : [],
+			locationId: "praca"
+		});
+	}
+}
+/** Eleição democrática real com 2–4 candidatos, plataformas e responsabilização do incumbente. */
+function runDemocraticElection(state, kind = "eleicao") {
+	const gov = ensureGovernment(state);
+	const adults = livingAdults(state);
+	const eligible = adults.filter((r) => r.age >= 25);
+	if (eligible.length === 0) return null;
+	const impeached = new Set(gov.impeachedIds ?? []);
+	let pool = eligible.filter((r) => !impeached.has(r.id));
+	if (pool.length < 2) pool = eligible;
+	const campaignIds = state.campaign?.candidateIds ?? [];
+	const candidates = [];
+	const addCandidate = (r) => {
+		if (r && !candidates.some((c) => c.id === r.id) && candidates.length < 4) candidates.push(r);
+	};
+	for (const id of campaignIds) addCandidate(pool.find((r) => r.id === id));
+	const currentPres = state.juntaPresidentId ? pool.find((r) => r.id === state.juntaPresidentId) : void 0;
+	if (currentPres) addCandidate(currentPres);
+	const ranked = [...pool].sort((a, b) => b.personality.extroversao + b.personality.amabilidade + b.personality.conscienciosidade - (a.personality.extroversao + a.personality.amabilidade + a.personality.conscienciosidade));
+	for (const r of ranked) {
+		if (candidates.length >= Math.min(3, pool.length)) break;
+		addCandidate(r);
+	}
+	if (candidates.length < Math.min(4, pool.length)) for (const r of ranked) {
+		if (candidates.length >= Math.min(4, pool.length)) break;
+		const p = inferPlatformForResident(state, r);
+		if (!candidates.some((c) => inferPlatformForResident(state, c) === p)) addCandidate(r);
+	}
+	if (candidates.length === 0) return null;
+	const tally = /* @__PURE__ */ new Map();
+	const candPlatforms = /* @__PURE__ */ new Map();
+	for (const c of candidates) {
+		tally.set(c.id, 0);
+		candPlatforms.set(c.id, inferPlatformForResident(state, c));
+	}
+	const incumbentId = state.juntaPresidentId;
+	const approval = gov.presidentApproval ?? 60;
+	for (const voter of adults) {
+		const voterPlatform = inferPlatformForResident(state, voter);
+		let bestCand = candidates[0];
+		let bestScore = -1e400;
+		for (const c of candidates) {
+			const cPlatform = candPlatforms.get(c.id);
+			const friendship = voter.id === c.id ? 60 : voter.relationships[c.id]?.friendship ?? 0;
+			let score = (voterPlatform === cPlatform ? 22 : 0) + friendship * .45 + c.personality.amabilidade * .25 + c.personality.conscienciosidade * .2 + nextInt(state, -10, 10);
+			if (c.id === incumbentId) score += (approval - 55) * .9;
+			if (score > bestScore) {
+				bestScore = score;
+				bestCand = c;
+			}
+		}
+		tally.set(bestCand.id, (tally.get(bestCand.id) ?? 0) + 1);
+	}
+	const totalVotes = Math.max(1, [...tally.values()].reduce((a, b) => a + b, 0));
+	const results = candidates.map((c) => {
+		const votes = tally.get(c.id) ?? 0;
+		const platform = candPlatforms.get(c.id);
+		return {
+			residentId: c.id,
+			name: c.name,
+			platform,
+			votes,
+			votePct: Math.round(votes / totalVotes * 100),
+			promise: state.campaign?.promises?.[c.id] ?? DEFAULT_PROMISES[platform]
+		};
+	}).sort((a, b) => b.votes - a.votes);
+	const winnerResult = results[0];
+	const winner = candidates.find((c) => c.id === winnerResult.residentId);
+	const turnoutPct = clamp(72 + nextInt(state, 0, 24), 72, 96);
+	recordElectionWinner(state, winner.id);
+	gov.presidentPlatform = winnerResult.platform;
+	gov.presidentApproval = clamp(54 + Math.round((winnerResult.votePct - 45) * .4), 50, 76);
+	gov.presidentGoodDecisions = 0;
+	gov.presidentBadDecisions = 0;
+	gov.impeachedIds = [];
+	const runnerUp = results[1];
+	const summary = kind === "eleicao_antecipada" ? `${winner.name} (${PLATFORM_LABELS[winnerResult.platform].name}) venceu as eleições antecipadas com ${winnerResult.votePct}% dos votos${runnerUp ? `, à frente de ${runnerUp.name} (${runnerUp.votePct}%)` : ""}.` : `${winner.name} (${PLATFORM_LABELS[winnerResult.platform].name}) venceu com ${winnerResult.votePct}% dos votos${runnerUp ? `, à frente de ${runnerUp.name} (${runnerUp.votePct}%)` : ""}.`;
+	const record = {
+		id: `elec_${state.clock.year}_${state.clock.totalTicks}`,
+		tick: state.clock.totalTicks,
+		year: state.clock.year,
+		kind,
+		winnerId: winner.id,
+		winnerName: winner.name,
+		winnerPlatform: winnerResult.platform,
+		turnoutPct,
+		totalVoters: totalVotes,
+		candidates: results,
+		summary
+	};
+	gov.electionHistory = [record, ...gov.electionHistory ?? []].slice(0, 20);
+	return {
+		winner,
+		record
+	};
+}
+/** Moção de censura (destituição) contra o Presidente eleito. */
+function runImpeachmentMotion(state, reason) {
+	const gov = ensureGovernment(state);
+	const formerId = state.juntaPresidentId;
+	if (!formerId) return null;
+	const former = state.residents.find((r) => r.id === formerId && r.alive && !r.emigrated);
+	if (!former) return null;
+	const adults = livingAdults(state);
+	if (adults.length === 0) return null;
+	const approval = gov.presidentApproval ?? 35;
+	const bad = gov.presidentBadDecisions ?? 0;
+	let votesToRemove = 0;
+	let votesToKeep = 0;
+	for (const r of adults) {
+		if (r.id === former.id) {
+			votesToKeep += 1;
+			continue;
+		}
+		const friendship = r.relationships[former.id]?.friendship ?? 0;
+		if ((50 - approval) * 1.15 + bad * 8 - friendship * .25 + (r.mood < 0 ? 10 : 0) + nextInt(state, -10, 10) >= 6) votesToRemove += 1;
+		else votesToKeep += 1;
+	}
+	gov.lastImpeachmentTick = state.clock.totalTicks;
+	const turnoutPct = clamp(78 + nextInt(state, 0, 18), 78, 96);
+	if (votesToRemove > votesToKeep) {
+		gov.impeachedIds = [former.id];
+		state.juntaPresidentId = null;
+		gov.presidentElectedYear = null;
+		shiftMood(former, -16);
+		addMemory(state, former, {
+			type: "evento",
+			summary: "Fui destituído(a) da Junta por moção de censura dos habitantes.",
+			importance: 10,
+			valence: -9,
+			locationId: "praca"
+		});
+		const record = {
+			id: `impeach_${state.clock.totalTicks}`,
+			tick: state.clock.totalTicks,
+			year: state.clock.year,
+			kind: "mocao_censura",
+			winnerId: null,
+			winnerName: "Destituição aprovada",
+			turnoutPct,
+			totalVoters: votesToRemove + votesToKeep,
+			candidates: [],
+			summary: `${former.name} foi destituído(a) da Junta (${votesToRemove} para destituir × ${votesToKeep} para manter).${reason ? ` ${reason}` : ""}`,
+			impeachedPresidentName: former.name,
+			votesToRemove,
+			votesToKeep
+		};
+		gov.electionHistory = [record, ...gov.electionHistory ?? []].slice(0, 20);
+		addDiaryEntry(state, {
+			category: "governo",
+			title: `Destituição na Junta: ${former.firstName} afastado(a)`,
+			text: `${record.summary} Foram convocadas eleições antecipadas de imediato.`,
+			residentIds: [former.id],
+			locationId: "praca",
+			isMilestone: true
+		});
+		wallPost(state, former, `Aceito a decisão da aldeia: fui destituído(a) por ${votesToRemove}×${votesToKeep}. Desejo sucesso a quem se seguir.`);
+		const early = runDemocraticElection(state, "eleicao_antecipada");
+		if (early) {
+			shiftMood(early.winner, 18);
+			addMemory(state, early.winner, {
+				type: "evento",
+				summary: `Venci as eleições antecipadas em ${state.villageName}!`,
+				importance: 10,
+				valence: 9,
+				locationId: "praca"
+			});
+			addDiaryEntry(state, {
+				category: "evento",
+				title: `Eleições antecipadas: ${early.winner.firstName} venceu`,
+				text: early.record.summary,
+				residentIds: [early.winner.id],
+				locationId: "praca",
+				isMilestone: true
+			});
+		}
+		return record;
+	}
+	gov.presidentApproval = clamp(approval + 6, 5, 95);
+	const record = {
+		id: `impeach_${state.clock.totalTicks}`,
+		tick: state.clock.totalTicks,
+		year: state.clock.year,
+		kind: "mocao_censura",
+		winnerId: former.id,
+		winnerName: former.name,
+		turnoutPct,
+		totalVoters: votesToRemove + votesToKeep,
+		candidates: [],
+		summary: `Moção de censura chumbada: ${former.name} mantém-se em funções (${votesToKeep} para manter × ${votesToRemove} para destituir).`,
+		impeachedPresidentName: former.name,
+		votesToRemove,
+		votesToKeep
+	};
+	gov.electionHistory = [record, ...gov.electionHistory ?? []].slice(0, 20);
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `Moção de censura chumbada: ${former.firstName} continua`,
+		text: record.summary,
+		residentIds: [former.id],
+		locationId: "praca"
+	});
+	return record;
+}
+/** Verifica diariamente se há descontentamento suficiente para moção de censura. */
+function stepImpeachmentCheck(state, newDay) {
+	if (!newDay) return;
+	const gov = ensureGovernment(state);
+	if (gov.autonomyMode === false) return;
+	if (!state.juntaPresidentId) return;
+	if (state.clock.totalTicks - (gov.lastImpeachmentTick ?? -9999) < 600) return;
+	const approval = gov.presidentApproval ?? 60;
+	const bad = gov.presidentBadDecisions ?? 0;
+	if (approval <= 36 || bad >= 2 && approval <= 44) runImpeachmentMotion(state, `Aprovação popular em ${approval}% após ${bad} falha(s) avaliada(s).`);
+}
 // src/engine/events.ts
 var liveService = (state, id) => state.services.find((sv) => sv.id === id && !sv.permanentlyClosed);
 var biomeOf = (state) => state.villageProfile?.biome ?? state.config?.biome ?? "costa";
@@ -12171,19 +13110,14 @@ function triggerEvent(state, type) {
 			state.weather.durationLeft = 8;
 			break;
 		case "eleicoes_junta": {
-			const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 25);
-			if (adults.length === 0) return null;
-			const pool = state.campaign?.candidateIds?.length ? adults.filter((a) => state.campaign.candidateIds.includes(a.id)) : adults;
-			const winner = weightedPick(state, (pool.length ? pool : adults).map((a) => ({
-				item: a,
-				weight: 10 + a.personality.amabilidade / 4 + Object.values(a.relationships).reduce((x, r) => x + Math.max(0, r.friendship), 0) / 20
-			})));
-			recordElectionWinner(state, winner.id);
+			const outcome = runDemocraticElection(state, "eleicao");
+			if (!outcome) return null;
+			const { winner, record } = outcome;
 			ev = {
 				id,
 				type,
 				title: `Eleições para a Junta: ${winner.firstName} venceu`,
-				description: `${winner.name} foi eleito(a) representante da Junta de Freguesia de ${state.villageName}.`,
+				description: `${record.summary} Participação eleitoral: ${record.turnoutPct}% (${record.totalVoters} eleitores).`,
 				startTick,
 				durationTicks: 36,
 				remainingTicks: 36,
@@ -12765,13 +13699,20 @@ function spawnBaby(state, mother, father) {
 		workplaceServiceId: null,
 		money: 0,
 		mood: 40,
-		personality: {
-			abertura: nextInt(state, 35, 85),
-			conscienciosidade: nextInt(state, 35, 80),
-			extroversao: nextInt(state, 35, 85),
-			amabilidade: nextInt(state, 45, 90),
-			neuroticismo: nextInt(state, 25, 65)
-		},
+		personality: (() => {
+			const inheritTrait = (key, min, max) => {
+				const rand = nextInt(state, min, max);
+				const parentAvg = father ? (mother.personality[key] + father.personality[key]) / 2 : mother.personality[key];
+				return Math.max(15, Math.min(95, Math.round(parentAvg * .4 + rand * .6)));
+			};
+			return {
+				abertura: inheritTrait("abertura", 35, 85),
+				conscienciosidade: inheritTrait("conscienciosidade", 35, 80),
+				extroversao: inheritTrait("extroversao", 35, 85),
+				amabilidade: inheritTrait("amabilidade", 45, 90),
+				neuroticismo: inheritTrait("neuroticismo", 25, 65)
+			};
+		})(),
 		temperament: "alegre",
 		values: ["Família", "Afecto"],
 		likes: ["Colo dos pais", "Som das ondas"],
@@ -13586,6 +14527,8 @@ function generateWeeklyNewspaper(state) {
 	if (state.newspapers.length > 60) state.newspapers = state.newspapers.slice(0, 60);
 	return edition;
 }
+// src/engine/lodging.ts
+var LODGING_BUSINESS_ID = "srv_pensao";
 function ensureLodgingStats(state) {
 	state.lodgingStats ??= {
 		unmetVisitors: 0,
@@ -13742,6 +14685,44 @@ function lodgingPressure(state) {
 		withoutBed,
 		recentUnmet
 	};
+}
+/** Constrói a pensão (se não existir) ou amplia os quartos. Devolve descrição. */
+function buildOrExpandLodging(state, founder) {
+	ensureLodgingStats(state);
+	const existing = lodgingServices(state)[0];
+	if (existing) {
+		existing.lodgingRooms = (existing.lodgingRooms ?? 0) + 4;
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `${existing.name} ampliou o alojamento`,
+			text: `Com o apoio da Junta, ${existing.name} passa a ter ${existing.lodgingRooms} quartos para visitantes e turistas.`,
+			locationId: existing.locationId,
+			isMilestone: true
+		});
+		for (const v of visitorsWithoutBed(state)) {
+			if (lodgingOccupied(state, existing.id) >= (existing.lodgingRooms ?? 0)) break;
+			if (v.money >= nightlyRate(existing, state)) {
+				v.lodgingStatus = "hospedado";
+				v.lodgingServiceId = existing.id;
+				v.lodgingLocationId = existing.locationId;
+				v.comfort = 80;
+			}
+		}
+		return `${existing.name} ampliada para ${existing.lodgingRooms} quartos.`;
+	}
+	const service = openNextBusiness(state, founder, LODGING_BUSINESS_ID);
+	if (!service) return null;
+	service.lodgingRooms = 6;
+	for (const v of visitorsWithoutBed(state)) {
+		if (lodgingOccupied(state, service.id) >= 6) break;
+		if (v.money >= nightlyRate(service, state)) {
+			v.lodgingStatus = "hospedado";
+			v.lodgingServiceId = service.id;
+			v.lodgingLocationId = service.locationId;
+			v.comfort = 80;
+		}
+	}
+	return `Abriu ${service.name} com 6 quartos para visitantes.`;
 }
 // src/engine/visitors.ts
 var FEMALE = [
@@ -14688,6 +15669,9 @@ var LOAN_CASH_FLOOR = 40;
 var round2 = (n) => Math.round(n * 100) / 100;
 var monthKey = (state) => `${state.clock.year}-${state.clock.month}`;
 var dayKey$1 = (state) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+function loanMonthlyPayment(principal) {
+	return Math.ceil(principal / 10);
+}
 function loanDailyPayment(principal) {
 	return Math.ceil(principal / 300 * 100) / 100;
 }
@@ -14696,6 +15680,29 @@ function loanTermsText(principal) {
 }
 function activeLoanFor(state, serviceId) {
 	return (ensureGovernment(state).loans ?? []).find((l) => l.serviceId === serviceId && (l.status === "ativo" || l.status === "incumprimento")) ?? null;
+}
+/** Cria o empréstimo (o dinheiro já saiu do orçamento na aprovação). */
+function createJuntaLoan(state, service, principal, borrowerName) {
+	const gov = ensureGovernment(state);
+	gov.loans ??= [];
+	const loan = {
+		id: `loan_${state.clock.totalTicks}_${service.id}`,
+		serviceId: service.id,
+		serviceName: service.name,
+		borrowerName: borrowerName ?? service.name,
+		principal: round2(principal),
+		outstanding: round2(principal),
+		monthlyPayment: loanMonthlyPayment(principal),
+		dailyPayment: loanDailyPayment(principal),
+		startTick: state.clock.totalTicks,
+		lastPaymentMonthKey: monthKey(state),
+		lastPaymentDayKey: dayKey$1(state),
+		missedPayments: 0,
+		status: "ativo"
+	};
+	gov.loans.unshift(loan);
+	gov.loans = gov.loans.slice(0, 40);
+	return loan;
 }
 /** Cobrança diária das prestações. Corre no virar do dia (newDay). */
 function stepLoanRepayments(state) {
@@ -14768,6 +15775,18 @@ function stepLoanRepayments(state) {
 		}
 	}
 	return report;
+}
+/** Na venda de um negócio com dívida, a parte da Junta abate no
+*  empréstimo; o que sobrar da dívida fica registado como perdoado
+*  (o novo dono começa limpo). Devolve texto para o diário/mensagem. */
+function settleLoanOnSale(state, serviceId, juntaShare) {
+	const loan = activeLoanFor(state, serviceId);
+	if (!loan) return null;
+	const abated = round2(Math.min(loan.outstanding, Math.max(0, juntaShare)));
+	const forgiven = round2(loan.outstanding - abated);
+	loan.outstanding = 0;
+	loan.status = "liquidado";
+	return forgiven > 0 ? `A dívida de ${loan.serviceName} à Junta foi abatida em ${eur(abated)} com a parte da Junta na venda; os restantes ${eur(forgiven)} ficaram perdoados e o novo dono começa sem dívida.` : `A dívida de ${loan.serviceName} à Junta (${eur(abated)}) foi liquidada com a parte da Junta na venda.`;
 }
 /** Inicializa (ou migra) o arranque guiado. Aldeias de colonos
 *  antigas, ainda sem serviços mínimos, ganham o objetivo a partir
@@ -15081,6 +16100,18 @@ function nextEarlyChoiceCard(state, requester) {
 		]
 	};
 }
+/** Aplica a escolha A/B e avança para o próximo evento. Devolve a
+*  frase do resultado para o diário/mensagem. */
+function applyEarlyChoice(state, card, choseA) {
+	const def = EARLY_CHOICES.find((d) => d.id === card.earlyEventId);
+	const founding = state.villageProfile?.founding;
+	if (founding && def) {
+		const idx = EARLY_CHOICES.indexOf(def);
+		founding.earlyChoiceIndex = Math.max(founding.earlyChoiceIndex ?? 0, idx + 1);
+	}
+	if (!def) return "A Junta deliberou o assunto do arranque.";
+	return def.apply(state, choseA);
+}
 // src/engine/decisions.ts
 var PROPOSAL_COOLDOWN_TICKS = 168;
 var PROPOSAL_DEADLINE_TICKS = 120;
@@ -15108,6 +16139,9 @@ function setProposalCooldown(state, card, ticks) {
 function proposalOnCooldown(state, key) {
 	return state.clock.totalTicks < (ensureGovernment(state).proposalCooldowns?.[key] ?? -1e400);
 }
+function rejectedCooldownTicks(card) {
+	return card.businessId && ESSENTIAL_BUSINESSES.includes(card.businessId) ? 168 : 720;
+}
 function postToWall(state, author, text) {
 	state.wallPosts ??= [];
 	state.wallPosts.unshift({
@@ -15123,6 +16157,8 @@ function postToWall(state, author, text) {
 	state.wallPosts = state.wallPosts.slice(0, 60);
 }
 function presentProposal(state, card) {
+	card.voteTick ??= state.clock.totalTicks + (card.kind === "evento_inicial" ? 30 : 36);
+	if (!card.publicOpinion) card.publicOpinion = computeAssemblyPreview(state, card);
 	state.pendingDecision = card;
 	registerGovernmentRequest(state, card);
 	const president = juntaPresident(state);
@@ -15177,7 +16213,11 @@ function subsidyDiagnosis(state, s) {
 	};
 }
 function stepDecisions(state, newDay) {
-	ensureGovernment(state);
+	const gov = ensureGovernment(state);
+	if (!gov.presidentPlatform) {
+		const pres = juntaPresident(state);
+		if (pres) gov.presidentPlatform = inferPlatformForResident(state, pres);
+	}
 	ensureEarlyGame(state);
 	checkEarlyObjective(state);
 	stepGovernmentSuccession(state, newDay);
@@ -15211,6 +16251,9 @@ function stepDecisions(state, newDay) {
 				locationId: "praca"
 			});
 		}
+		stepOutcomeEvaluations(state);
+		stepAutonomousTaxPolicy(state);
+		stepImpeachmentCheck(state, newDay);
 	}
 	if (state.pendingDecision && state.clock.totalTicks > state.pendingDecision.expiresTick) {
 		const card = state.pendingDecision;
@@ -15257,6 +16300,7 @@ function stepDecisions(state, newDay) {
 			locationId: "praca"
 		});
 	}
+	if (state.pendingDecision && gov.autonomyMode !== false && state.clock.totalTicks >= (state.pendingDecision.voteTick ?? state.pendingDecision.tick + 36)) executeAutonomousVote(state, resolveDecision);
 	if (state.pendingDecision) return;
 	if (representWaitingRequest(state)) return;
 	const fNeed = foundingNeed(state);
@@ -15614,6 +16658,212 @@ function representWaitingRequest(state) {
 		return true;
 	}
 	return false;
+}
+function resolveDecision(state, approve) {
+	const card = state.pendingDecision;
+	if (!card) return {
+		ok: false,
+		message: "Sem pedidos pendentes na Junta."
+	};
+	const gov = ensureGovernment(state);
+	const cost = card.budgetCost ?? 0;
+	const requester = state.residents.find((r) => r.id === card.requesterId);
+	if (approve && gov.budget < cost) return {
+		ok: false,
+		message: `Orçamento insuficiente: a Junta tem ${eur(gov.budget)} e o pedido custa ${eur(cost)}. O pedido continua à espera.`
+	};
+	if (card.kind === "evento_inicial") {
+		const chosenCost = approve ? cost : card.rejectBudgetCost ?? 0;
+		if (gov.budget < chosenCost) return {
+			ok: false,
+			message: `Orçamento insuficiente para a opção ${approve ? "A" : "B"}: a Junta tem ${eur(gov.budget)} e custa ${eur(chosenCost)}. Escolhe a outra opção.`
+		};
+		state.pendingDecision = null;
+		state.lastDecisionTick = state.clock.totalTicks;
+		gov.budget = Math.round((gov.budget - chosenCost) * 100) / 100;
+		if (chosenCost > 0) recordLedger(state, `${card.title} — opção ${approve ? "A" : "B"}`, -chosenCost);
+		recordGovernmentOutcome(state, `${card.title} (opção ${approve ? "A" : "B"})`, "aprovada", chosenCost, card);
+		const result = applyEarlyChoice(state, card, approve);
+		if (requester) {
+			shiftMood(requester, 4);
+			addMemory(state, requester, {
+				type: "evento",
+				summary: `A Junta escolheu a opção ${approve ? "A" : "B"} em «${card.title}».`,
+				importance: 5,
+				valence: 4,
+				locationId: "praca"
+			});
+			postToWall(state, requester, `A Junta deliberou «${card.title}»: opção ${approve ? "A" : "B"}. ${result}`);
+		}
+		addDiaryEntry(state, {
+			category: "governo",
+			title: `Arranque: ${card.title} — opção ${approve ? "A" : "B"}`,
+			text: `${result} Custo: ${eur(chosenCost)} do orçamento (saldo: ${eur(gov.budget)}).`,
+			residentIds: card.requesterId ? [card.requesterId] : [],
+			locationId: "praca"
+		});
+		return {
+			ok: true,
+			message: result
+		};
+	}
+	state.pendingDecision = null;
+	state.lastDecisionTick = state.clock.totalTicks;
+	if (!approve) {
+		setProposalCooldown(state, card, rejectedCooldownTicks(card));
+		recordGovernmentOutcome(state, card.title, "rejeitada", 0, card);
+		if (card.kind === "subsidio_servico") {
+			const s = state.services.find((x) => x.id === card.targetId);
+			if (s && !s.permanentlyClosed) {
+				recordSubsidyOutcome(state, s, "recusado");
+				if (card.publicOpinion && card.publicOpinion.oppose > card.publicOpinion.support) closeAndListForSale(state, s, `A Junta recusou o empréstimo e a consulta pública era maioritariamente contra (${card.publicOpinion.oppose} contra, ${card.publicOpinion.support} a favor): ${card.publicOpinion.reasons.filter((r) => r.stance === "opoe-se").map((r) => r.text).join("; ")}.`);
+			}
+		}
+		if (requester) {
+			shiftMood(requester, -6);
+			addMemory(state, requester, {
+				type: "evento",
+				summary: `A Junta recusou o meu pedido («${card.title}»).`,
+				importance: 6,
+				valence: -5,
+				locationId: "praca"
+			});
+			postToWall(state, requester, `A Junta recusou o meu pedido: «${card.title}». Paciência — volto a tentar.`);
+		}
+		addDiaryEntry(state, {
+			category: "governo",
+			title: `Junta recusou: ${card.title}`,
+			text: `Após deliberação, o pedido de ${card.requesterName ?? "um habitante"} foi recusado. O orçamento fica intacto (${eur(gov.budget)}).`,
+			residentIds: card.requesterId ? [card.requesterId] : [],
+			locationId: "praca"
+		});
+		return {
+			ok: true,
+			message: `Pedido recusado pela Junta: ${card.title}.`
+		};
+	}
+	gov.budget = Math.round((gov.budget - cost) * 100) / 100;
+	recordLedger(state, card.title, -cost);
+	if (gov.proposalCooldowns) delete gov.proposalCooldowns[proposalCooldownKey(card)];
+	recordGovernmentOutcome(state, card.title, "aprovada", cost, card);
+	let msg = "";
+	if (card.kind === "nova_casa") {
+		const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed);
+		if (slot) {
+			buildNewHouse(state, slot);
+			msg = "Licença aprovada: uma nova casa foi construída.";
+		} else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = "Não há terreno livre — o orçamento foi devolvido.";
+		}
+	} else if (card.kind === "apartamentos") {
+		const result = card.targetId && housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? buildApartments(state, card.targetId) : null;
+		if (result) {
+			msg = result.oldName.startsWith("lote da ponta") ? `Licença aprovada: nasceu o ${result.location.name} no ${result.oldName} (${result.location.units} frações, capacidade ${result.capacityAfter}), sem demolir casa nenhuma.` : `Licença aprovada: a antiga ${result.oldName} deu lugar ao ${result.location.name} (${result.location.units} frações, capacidade ${result.capacityBefore} → ${result.capacityAfter}); moradores realojados no prédio.`;
+			for (const id of result.residentIds) {
+				const r = state.residents.find((x) => x.id === id);
+				if (r) addMemory(state, r, {
+					type: "evento",
+					summary: `A nossa casa antiga (${result.oldName}) foi demolida e fomos realojados no ${result.location.name}, no mesmo lugar.`,
+					importance: 7,
+					valence: 3,
+					locationId: result.location.id
+				});
+			}
+		} else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? "Já não é possível construir apartamentos ali — o orçamento foi devolvido." : "Ainda há lotes de habitação livres: não se demole casa nenhuma para apartamentos. O orçamento foi devolvido e o próximo pedido será uma moradia nova.";
+		}
+	} else if (card.kind === "novo_servico") {
+		const founder = state.residents.find((r) => r.id === card.targetId);
+		const service = founder ? openNextBusiness(state, founder, card.businessId) : null;
+		if (service && !isEssentialBusiness(card.businessId)) {
+			createJuntaLoan(state, service, cost, founder?.name);
+			msg = `Licença aprovada: abriu ${service.name}! Os ${eur(cost)} da Junta são empréstimo sem juros — 300 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã.`;
+		} else if (service) msg = `Licença aprovada: abriu ${service.name}! Serviço essencial, apoio a fundo perdido.`;
+		else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = "Não foi possível abrir o serviço — orçamento devolvido.";
+		}
+	} else if (card.kind === "alojamento") {
+		const founder = state.residents.find((r) => r.id === card.requesterId) ?? requester;
+		const result = founder ? buildOrExpandLodging(state, founder) : null;
+		if (result) {
+			const lodging = state.services.find((x) => (x.lodgingRooms ?? 0) > 0 && !x.permanentlyClosed);
+			if (lodging) createJuntaLoan(state, lodging, cost, founder?.name);
+			msg = `Licença aprovada: ${result} Os ${eur(cost)} da Junta são empréstimo sem juros — 300 prestações diárias de ${eur(loanDailyPayment(cost))}.`;
+		} else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = "Não foi possível criar alojamento — orçamento devolvido.";
+		}
+	} else if (card.kind === "obras") {
+		for (const r of state.residents) if (r.alive && !r.emigrated) shiftMood(r, 3);
+		msg = "Obras aprovadas: Praça e passeios renovados.";
+	} else if (card.kind === "subsidio_servico") {
+		const s = state.services.find((x) => x.id === card.targetId);
+		if (s && !s.permanentlyClosed) {
+			s.cash = Math.round((s.cash + cost) * 100) / 100;
+			s.insolvencyDays = 0;
+			recordSubsidyOutcome(state, s, "aprovado", cost);
+			createJuntaLoan(state, s, cost, requester?.name);
+			msg = `Empréstimo de ${eur(cost)} entregue a ${s.name}: sem juros, 300 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã (cooldown de 60 dias; limite de 2 apoios em 180 dias).`;
+		} else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = "O negócio já não existe — orçamento devolvido, sem empréstimo.";
+		}
+	} else if (card.kind === "compra_servico") {
+		const s = state.services.find((x) => x.id === card.targetId);
+		const buyer = state.residents.find((x) => x.id === card.requesterId && x.alive && !x.emigrated);
+		if (s?.forSale && buyer) {
+			const juntaShare = Math.min(buyer.money, s.forSale.price) - Math.round(Math.min(buyer.money, s.forSale.price) / 2);
+			msg = transferServiceSale(state, s, buyer);
+			const settled = settleLoanOnSale(state, s.id, juntaShare);
+			if (settled) msg = `${msg} ${settled}`;
+		} else msg = "A venda já não está disponível.";
+	} else if (card.kind === "ajuda_residente") {
+		const r = state.residents.find((x) => x.id === card.targetId && x.alive && !x.emigrated);
+		if (r) {
+			r.money += cost;
+			shiftMood(r, 14);
+			msg = `Apoio de ${eur(cost)} entregue a ${r.firstName}.`;
+		} else {
+			gov.budget += cost;
+			recordLedger(state, `Devolução: ${card.title}`, cost);
+			msg = "A pessoa já não está na aldeia — orçamento devolvido.";
+		}
+	} else if (card.kind === "festa") {
+		triggerEvent(state, "festa");
+		msg = "Festa na Praça aprovada e apoiada pela Junta!";
+	}
+	if (requester && requester.alive && !requester.emigrated) {
+		shiftMood(requester, 10);
+		addMemory(state, requester, {
+			type: "evento",
+			summary: `A Junta aprovou o meu pedido («${card.title}»).`,
+			importance: 7,
+			valence: 7,
+			locationId: "praca"
+		});
+		postToWall(state, requester, `Boas notícias: a Junta aprovou o meu pedido — «${card.title}»! 🎉`);
+	}
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `Junta aprovou: ${card.title}`,
+		text: `${msg} Custo: ${eur(cost)} do orçamento (saldo: ${eur(gov.budget)}).`,
+		residentIds: card.requesterId ? [card.requesterId] : [],
+		locationId: "praca",
+		isMilestone: true
+	});
+	checkEarlyObjective(state);
+	return {
+		ok: true,
+		message: msg
+	};
 }
 // src/engine/social.ts
 function promisesFor(state) {
@@ -16331,7 +17581,7 @@ function stepTick(state) {
 		category: "tempo",
 		title: `Temporal aproximou-se de ${state.villageName}`,
 		text: `O céu carregou-se sobre o Atlântico com vento de ${Math.round(state.weather.windKmh)} km/h e chuva intensa.`,
-		locationId: "praia"
+		locationId: state.locations.some((l) => l.id === "praia") ? "praia" : "praca"
 	});
 	stepVisitors(state, newDay);
 	stepEvents(state, newDay);

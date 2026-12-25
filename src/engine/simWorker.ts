@@ -20,7 +20,7 @@ import {
   REAL_MS_PER_SIMULATED_HOUR,
 } from './config'
 import { resolveDecision, resolveGovernmentRequest, snoozeGovernmentRequest } from './decisions'
-import { setTaxRate } from './government'
+import { setAutonomyMode, setTaxRate } from './government'
 import { addCustomResident } from './lifecycle'
 import { applyRealWeatherToWorld, type RealWeatherReading } from './realWeather'
 import { applyOfflineCatchUp, createInitialWorld, stepTicks } from './simulation'
@@ -37,6 +37,7 @@ export type WorkerIncomingMessage =
   | { type: 'RESOLVE_DECISION'; approve: boolean; requestId?: string }
   | { type: 'SNOOZE_DECISION'; requestId?: string }
   | { type: 'SET_TAX_RATE'; rate: number }
+  | { type: 'SET_AUTONOMY_MODE'; enabled: boolean }
   | { type: 'APPLY_EXCHANGES'; partners: PartnerVillage[]; incoming: VillageExchange[]; sent: { draft: VillageExchange; exchangeId: string }[] }
 
 let world: WorldState | null = null
@@ -143,6 +144,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     case 'RESOLVE_DECISION': { if(!world) return; const r=msg.requestId?resolveGovernmentRequest(world,msg.requestId,msg.approve):resolveDecision(world,msg.approve); emitState(null,r.message); break }
     case 'SNOOZE_DECISION': { if(!world) return; const r=snoozeGovernmentRequest(world,msg.requestId); emitState(null,r.message); break }
     case 'SET_TAX_RATE': { if(!world) return; const r=setTaxRate(world,msg.rate); emitState(null,r.message); break }
+    case 'SET_AUTONOMY_MODE': { if(!world) return; const r=setAutonomyMode(world,msg.enabled); emitState(null,r.message); break }
     case 'APPLY_EXCHANGES': {
       if (!world) return
       setRealPartners(world, msg.partners)

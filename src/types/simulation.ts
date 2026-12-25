@@ -607,7 +607,76 @@ export interface PublicOpinion { support:number; oppose:number; undecided:number
 /** Pedido de um habitante ao Governo Local (Junta), para aprovar/rejeitar. */
 export interface DecisionCard { id:string; tick:number; expiresTick:number; title:string; body:string; approveLabel:string; rejectLabel:string; kind:ProposalKind; targetId?:string; cost:number; requesterId?:string; requesterName?:string; budgetCost?:number; consequence?:string; businessId?:string; facts?:string[]; rejectConsequence?:string; publicOpinion?:PublicOpinion;
   /** Evento inicial A/B: aprovar = opção A, recusar = opção B (ambas válidas). */
-  earlyEventId?:string; rejectBudgetCost?:number }
+  earlyEventId?:string; rejectBudgetCost?:number;
+  /** Tick em que a Assembleia da Aldeia vota autonomamente esta proposta. */
+  voteTick?:number }
+/** Orientação política/económica de um candidato ou Presidente da Junta. */
+export type PresidentPlatform = 'social' | 'empreendedor' | 'austeridade' | 'comunitario'
+/** Veredito real após avaliar os efeitos de uma decisão coletiva. */
+export type OutcomeVerdict = 'sucesso' | 'misto' | 'falha'
+export interface OutcomeBaseline {
+  budget: number
+  avgHappiness: number
+  avgHealth: number
+  sickCount: number
+  openServices: number
+  housingOccupancyPct: number
+  targetServiceCash?: number
+  targetResidentMoney?: number
+  gini: number
+}
+export interface OutcomeEvaluation {
+  tick: number
+  verdict: OutcomeVerdict
+  summary: string
+  approvalDelta: number
+}
+export interface AutonomousVoteRecord {
+  id: string
+  tick: number
+  title: string
+  kind: DecisionCard['kind'] | 'imposto'
+  decision: 'aprovado' | 'recusado' | 'opcao_a' | 'opcao_b'
+  cost: number
+  votesFor: number
+  votesAgainst: number
+  abstentions: number
+  turnoutPct: number
+  presidentId: string | null
+  presidentName: string
+  presidentStance: 'sim' | 'nao'
+  summary: string
+  topVoices: { residentName: string; stance: 'sim' | 'nao'; reason: string }[]
+  targetId?: string
+  businessId?: string
+  baseline: OutcomeBaseline
+  evaluateAfterTick: number
+  evaluation?: OutcomeEvaluation
+}
+export interface ElectionCandidateResult {
+  residentId: string
+  name: string
+  platform: PresidentPlatform
+  votes: number
+  votePct: number
+  promise?: string
+}
+export interface ElectionRecord {
+  id: string
+  tick: number
+  year: number
+  kind: 'eleicao' | 'eleicao_antecipada' | 'mocao_censura'
+  winnerId: string | null
+  winnerName: string
+  winnerPlatform?: PresidentPlatform
+  turnoutPct: number
+  totalVoters: number
+  candidates: ElectionCandidateResult[]
+  summary: string
+  impeachedPresidentName?: string
+  votesToRemove?: number
+  votesToKeep?: number
+}
 /** Governo Local: orçamento da Junta e registo de deliberações. */
 export interface TaxReport { monthKey:string; dayKey?:string; rate:number; residentTax:number; serviceTax:number; total:number; taxpayers:number; servicesTaxed:number; exempt:number; budgetAfter:number; satisfaction:number }
 export type GovernmentRequestStatus = 'por_aprovar'|'aprovado'|'aguardar'|'recusado'
@@ -636,6 +705,23 @@ export interface GovernmentState { budget:number; monthlyGrant:number; lastGrant
    *  fundação + transferência mensal + prémio do objetivo inicial.
    *  Cada entrada fica também no livro de caixa. */
   legislativeSubsidy?: { foundingGrant:number; totalReceived:number; lastMonthKey?:string; lastDayKey?:string; objectiveBonus?:number };
+  /** Autonomia total dos habitantes: true por omissão. */
+  autonomyMode?: boolean;
+  /** Plataforma eleitoral do atual Presidente da Junta. */
+  presidentPlatform?: PresidentPlatform;
+  /** Aprovação popular do Presidente (0–100%). */
+  presidentApproval?: number;
+  /** Contagem de decisões avaliadas como sucesso/falha no mandato atual. */
+  presidentGoodDecisions?: number;
+  presidentBadDecisions?: number;
+  /** IDs de presidentes destituídos (impedidos de recandidatura imediata). */
+  impeachedIds?: string[];
+  lastTaxReviewTick?: number;
+  lastImpeachmentTick?: number;
+  /** Registo das votações autónomas e respetiva avaliação real de resultados. */
+  autonomousVotes?: AutonomousVoteRecord[];
+  /** Histórico de eleições e moções de censura. */
+  electionHistory?: ElectionRecord[];
 }
 /** Empréstimo da Junta a um negócio: sem juros, prestação mensal da caixa. */
 export interface JuntaLoan { id:string; serviceId:string; serviceName:string; borrowerName:string; principal:number; outstanding:number; monthlyPayment:number; dailyPayment?:number; startTick:number; lastPaymentMonthKey:string; lastPaymentDayKey?:string; missedPayments:number; status:'ativo'|'liquidado'|'incumprimento' }
