@@ -2,12 +2,13 @@ import { useEffect, useRef, type ReactNode } from 'react'
 
 interface ModalProps {
   label: string
+  className?: string
   onClose: () => void
   children: ReactNode
 }
 
 /** Casca de modal acessível: Esc, foco inicial/contido/devolvido, scroll bloqueado. */
-export function Modal({ label, onClose, children }: ModalProps) {
+export function Modal({ label, className, onClose, children }: ModalProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   // onClose muda de identidade a cada render do pai (relógio da simulação);
   // guardá-lo num ref evita repetir o efeito — repetir focava o primeiro
@@ -58,7 +59,7 @@ export function Modal({ label, onClose, children }: ModalProps) {
     <div className="modal-backdrop" onClick={onClose}>
       <div
         ref={boxRef}
-        className="modal"
+        className={className ? `modal ${className}` : 'modal'}
         role="dialog"
         aria-modal="true"
         aria-label={label}

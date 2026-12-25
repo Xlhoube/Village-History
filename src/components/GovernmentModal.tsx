@@ -1,11 +1,37 @@
-import { Landmark, X } from 'lucide-react'
+import {
+  Building2,
+  ClipboardList,
+  Coins,
+  Landmark,
+  MessageSquareWarning,
+  Scale,
+  Users,
+  Vote,
+  Wallet,
+  X,
+} from 'lucide-react'
 import { useState } from 'react'
 import { eur } from '../format'
 import { Modal } from './Modal'
-import { ensureGovernment, estimateLocalTaxes, juntaPresident, legislativeSubsidyDaily, presidentLabelOf, serviceDailyAccount, utilityConnections, PUBLIC_DAILY_FUNDING, UTILITY_DAILY_TARIFF, UTILITY_BUILDING_DAILY_TARIFF, UTILITY_PROFIT_SHARE_RATE } from '../engine/government'
+import {
+  ensureGovernment,
+  estimateLocalTaxes,
+  juntaPresident,
+  legislativeSubsidyDaily,
+  presidentLabelOf,
+  serviceDailyAccount,
+  utilityConnections,
+  PUBLIC_DAILY_FUNDING,
+  UTILITY_DAILY_TARIFF,
+  UTILITY_BUILDING_DAILY_TARIFF,
+  UTILITY_PROFIT_SHARE_RATE,
+} from '../engine/government'
 import { PLATFORM_LABELS, computeGini, inferPlatformForResident } from '../engine/autonomy'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
+
+type GovTab = 'pedidos' | 'contas' | 'assembleia'
+type RequestFilter = 'todos' | 'ativos' | 'historico'
 
 interface GovernmentModalProps {
   world: WorldState
@@ -15,16 +41,28 @@ interface GovernmentModalProps {
   onClose: () => void
 }
 
-/** Governo Local simples: autonomia democrática, preocupações dos habitantes,
- *  saldo, entradas e saídas de dinheiro, pedidos e imposto. */
+function giniLabel(gini: number): string {
+  if (gini < 0.25) return 'Baixa'
+  if (gini < 0.4) return 'Moderada'
+  return 'Elevada'
+}
+
+/** Governo Local organizado por separadores (Pedidos, Contas e Assembleia),
+ *  com resumo no topo e destaque claro para o pedido que aguarda decisão. */
 export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyMode, onClose }: GovernmentModalProps) {
   const gov = ensureGovernment(world)
   const president = juntaPresident(world)
   const card = world.pendingDecision
+  const [activeTab, setActiveTab] = useState<GovTab>('pedidos')
+  const [requestFilter, setRequestFilter] = useState<RequestFilter>('todos')
   const [pendingRate, setPendingRate] = useState<number | null>(null)
+
   const autonomyOn = gov.autonomyMode !== false
   const approval = Math.round(gov.presidentApproval ?? 60)
-  const approvalColor = approval >= 60 ? '#2f855a' : approval >= 40 ? '#b7791f' : '#c53030'
+  const approvalVar = approval >= 60 ? 'var(--pinhal)' : approval >= 40 ? 'var(--ouro)' : 'var(--perigo)'
+  const approvalTextClass = approval >= 60 ? 'gov-pos' : approval >= 40 ? 'gov-warn' : 'gov-neg'
+  const censureRisk = Boolean(world.juntaPresidentId && approval < 40)
+
   const platform = gov.presidentPlatform ?? (president ? inferPlatformForResident(world, president) : 'comunitario')
   const platformInfo = PLATFORM_LABELS[platform]
   const gini = computeGini(world)
@@ -48,457 +86,756 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
       ]
   const entradas = ledger.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0)
   const saidas = -ledger.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0)
+  const population = world.residents.filter((r) => r.alive && !r.emigrated).length
+  const activeLoans = (gov.loans ?? []).filter((l) => l.status !== 'liquidado')
+
   const concerns = residentConcerns(world)
   const requests = [...(gov.requests ?? [])].sort((a, b) => {
     const rank = { por_aprovar: 0, aguardar: 1, aprovado: 2, recusado: 3 } as const
     return rank[a.status] - rank[b.status] || b.updatedTick - a.updatedTick
   })
+  const activeRequestsCount = requests.filter((r) => r.status === 'por_aprovar' || r.status === 'aguardar').length
+  const attentionCount = Math.max(card ? 1 : 0, activeRequestsCount)
+
+  const filteredRequests = requests.filter((r) => {
+    if (requestFilter === 'ativos') return r.status === 'por_aprovar' || r.status === 'aguardar'
+    if (requestFilter === 'historico') return r.status === 'aprovado' || r.status === 'recusado'
+    return true
+  })
+
   const statusBadge = {
-    por_aprovar: { label: '🟡 Por aprovar', color: '#975a16' },
-    aguardar: { label: '⏳ A aguardar', color: '#4a5568' },
-    aprovado: { label: '🟢 Aprovado', color: '#2f855a' },
-    recusado: { label: '🔴 Recusado', color: '#c53030' },
+    por_aprovar: { label: 'Por aprovar', cls: 'warn' },
+    aguardar: { label: 'A aguardar', cls: 'neutral' },
+    aprovado: { label: 'Aprovado', cls: 'pos' },
+    recusado: { label: 'Recusado', cls: 'neg' },
   } as const
+
   const findService = (type: string) => world.services.find((x) => x.type === type && !x.permanentlyClosed)
   const managerName = (type: string) => {
     const svc = findService(type)
     const owner = svc?.ownerId ? world.residents.find((r) => r.id === svc.ownerId) : null
     return svc ? (owner ? `gere ${owner.firstName}` : 'sem gestor') : 'ainda não existe'
   }
-  // Cartão curto de um serviço essencial: quem paga + conta corrente do mês.
+
+  // Cartão curto de um serviço essencial: quem paga + conta corrente do dia.
   const essentialCard = (icon: string, title: string, type: string, payerLine: string, footer: string) => {
     const svc = findService(type)
     const acc = svc ? serviceDailyAccount(svc) : null
     const conn = svc && (type === 'agua' || type === 'luz') ? utilityConnections(world, svc) : null
-    const row = (label: string, value: number, color?: string) => (
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-        <strong style={{ color, whiteSpace: 'nowrap' }}>{value > 0 ? '+' : value < 0 ? '−' : ''}{eur(Math.abs(value))}</strong>
+    const row = (label: string, value: number, cls?: string) => (
+      <div className="gov-essential-ledger-row">
+        <span className="gov-muted">{label}</span>
+        <strong className={`gov-num ${cls ?? ''}`}>{value > 0 ? '+' : value < 0 ? '−' : ''}{eur(Math.abs(value))}</strong>
       </div>
     )
     return (
-      <div key={type} style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 10, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <strong>{icon} {title}</strong>
-        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{payerLine}</span>
-        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-          {managerName(type)}{conn ? ` · ${conn.households + conn.buildings} clientes ligados${conn.arrears > 0 ? ` · ${eur(conn.arrears)} em atraso` : ''}` : ''}
-        </span>
+      <div key={type} className="gov-essential-card">
+        <span className="gov-essential-title">{icon} {title}</span>
+        <span className="gov-row-meta">{payerLine}</span>
+        {svc && (
+          <span className="gov-row-meta">
+            {managerName(type)}
+            {conn ? ` · ${conn.households + conn.buildings} clientes ligados${conn.arrears > 0 ? ` · ${eur(conn.arrears)} em atraso` : ''}` : ''}
+          </span>
+        )}
         {svc && acc ? (
-          <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Conta corrente — hoje</span>
-            {row('Entradas', acc.revenue, '#2f855a')}
-            {row('Despesas', -acc.expenses, '#c53030')}
-            {row('Resultado', acc.result, acc.result >= 0 ? '#2f855a' : '#c53030')}
+          <div className="gov-essential-ledger">
+            <span className="gov-metric-tile-label">Conta corrente — hoje</span>
+            {row('Entradas', acc.revenue, 'gov-pos')}
+            {row('Despesas', -acc.expenses, 'gov-neg')}
+            {row('Resultado', acc.result, acc.result >= 0 ? 'gov-pos' : 'gov-neg')}
           </div>
         ) : (
-          <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>Ainda não existe na aldeia.</span>
+          <span className="gov-row-meta">Ainda não existe na aldeia.</span>
         )}
-        <span style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginTop: 2 }}>{footer}</span>
+        <span className="gov-row-meta" style={{ marginTop: 2 }}>{footer}</span>
       </div>
     )
   }
 
+  const tabs: { id: GovTab; label: string; icon: typeof ClipboardList; badge?: number | string; badgeKind?: 'default' | 'warm' | 'alert' }[] = [
+    {
+      id: 'pedidos',
+      label: 'Pedidos',
+      icon: ClipboardList,
+      badge: attentionCount > 0 ? attentionCount : undefined,
+      badgeKind: card ? 'warm' : 'default',
+    },
+    {
+      id: 'contas',
+      label: 'Contas',
+      icon: Wallet,
+      badge: activeLoans.length > 0 ? activeLoans.length : undefined,
+    },
+    {
+      id: 'assembleia',
+      label: 'Assembleia',
+      icon: Vote,
+      badge: censureRisk ? '!' : undefined,
+      badgeKind: censureRisk ? 'alert' : 'default',
+    },
+  ]
+
+  const onTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = tabs.findIndex((t) => t.id === activeTab)
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      setActiveTab(tabs[(idx + 1) % tabs.length].id)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id)
+    }
+  }
+
   return (
-    <Modal label="Governo Local" onClose={onClose}>
+    <Modal label="Governo Local" className="gov-modal" onClose={onClose}>
       <div className="panel-header">
         <div>
-          <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Landmark size={18} color="#2f6f4e" /> Governo Local
+          <h2 className="panel-title gov-header-title">
+            <span className="gov-header-icon" aria-hidden="true">
+              <Landmark size={17} />
+            </span>
+            Governo Local
           </h2>
           <div className="panel-subtitle">
             Junta de {world.villageName}
             {president ? ` · ${presidentLabelOf(world)}: ${president.name}` : ''}
           </div>
         </div>
-        <button type="button" className="zoom-btn" aria-label="Fechar" onClick={onClose}>
-          <X size={15} />
+        <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" onClick={onClose}>
+          <X size={18} />
         </button>
       </div>
 
-      {/* Autonomia total & Presidente da Junta */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginBottom: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '0.95rem' }}>
-            {autonomyOn ? '🏛️ Autonomia total: Ativa' : '✋ Modo manual ativo'}
-          </strong>
-          {onSetAutonomyMode && (
-            <button
-              type="button"
-              className={autonomyOn ? 'btn' : 'btn primary'}
-              onClick={() => onSetAutonomyMode(!autonomyOn)}
-            >
-              {autonomyOn ? 'Passar a manual' : 'Ativar autonomia total'}
-            </button>
-          )}
+      {/* Resumo rápido sempre visível */}
+      <div className="gov-kpi-grid" aria-label="Resumo do Governo Local">
+        <div className="gov-kpi">
+          <span className="gov-kpi-label"><Coins size={13} aria-hidden="true" /> Saldo da Junta</span>
+          <span className="gov-kpi-value">{eur(gov.budget)}</span>
+          <span className="gov-kpi-sub">Imposto {Math.round(rate * 100)}% · ≈ {eur(est.total)}/dia</span>
         </div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-          {autonomyOn
-            ? 'Os habitantes debatem e votam pedidos e impostos, assumem sucessos e falhas, e elegem ou destituem o Presidente.'
-            : 'Estás a decidir manualmente os pedidos da Junta. Podes devolver a autonomia total aos habitantes quando quiseres.'}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: '0.84rem', borderTop: '1px solid var(--border, #e2e8f0)', paddingTop: 8 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <span>
-              <strong>{president ? `${presidentLabelOf(world)}: ${president.name}` : 'Junta sem presidente'}</strong>
-              <span style={{ color: 'var(--text-secondary)' }}> · {platformInfo.name}</span>
-            </span>
-            {gov.nextElectionYear ? (
-              <span style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
-                Próximas eleições: 12 out {gov.nextElectionYear}
-              </span>
-            ) : null}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: '0.8rem' }}>
-            <span>Aprovação popular: <strong style={{ color: approvalColor }}>{approval}%</strong></span>
-            <span style={{ color: 'var(--text-secondary)' }}>
-              ✅ {gov.presidentGoodDecisions ?? 0} sucessos · ❌ {gov.presidentBadDecisions ?? 0} falhas · Desigualdade (Gini): {gini.toFixed(2).replace('.', ',')}
-            </span>
-          </div>
+        <div className="gov-kpi">
+          <span className="gov-kpi-label"><Users size={13} aria-hidden="true" /> Aprovação popular</span>
+          <span className={`gov-kpi-value ${approvalTextClass}`}>{approval}%</span>
           <div
             role="progressbar"
             aria-valuenow={approval}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Aprovação popular do Presidente da Junta"
-            style={{ height: 8, borderRadius: 4, background: 'var(--border, #e2e8f0)', overflow: 'hidden' }}
+            className="gov-progress"
+            style={{ marginTop: 2 }}
           >
-            <div style={{ height: '100%', width: `${approval}%`, background: approvalColor, transition: 'width 0.3s' }} />
+            <div className="gov-progress-fill" style={{ width: `${approval}%`, background: approvalVar }} />
           </div>
-          {world.juntaPresidentId && approval < 40 && (
-            <div style={{ fontSize: '0.78rem', color: '#c53030', fontWeight: 600 }}>
-              ⚠️ Risco de Moção de Censura — os habitantes podem destituir o Presidente.
-            </div>
-          )}
+          <span className="gov-kpi-sub">{president ? platformInfo.short : 'Sem presidente'}</span>
+        </div>
+        <div className="gov-kpi">
+          <span className="gov-kpi-label"><ClipboardList size={13} aria-hidden="true" /> Pedidos ativos</span>
+          <span className="gov-kpi-value">{attentionCount}</span>
+          <span className="gov-kpi-sub">
+            {concerns.length === 0 ? 'Aldeia tranquila' : `${concerns.length} preocupaç${concerns.length === 1 ? 'ão' : 'ões'}`}
+          </span>
         </div>
       </div>
 
-      {/* Votações & Avaliações da Aldeia */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
-        <strong style={{ fontSize: '0.95rem' }}>🗳️ Votações & Avaliações da Aldeia</strong>
-        {votes.length === 0 ? (
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Ainda sem votações concluídas. Assim que um pedido for a Assembleia, o resultado e a avaliação real aparecem aqui.
+      {/* Modo de governação */}
+      <div className="gov-mode-strip">
+        <div className="gov-mode-info">
+          <div className="gov-mode-title">
+            <span className={`gov-pill ${autonomyOn ? 'pos' : 'warn'}`}>
+              {autonomyOn ? 'Autonomia total: Ativa' : 'Modo manual ativo'}
+            </span>
           </div>
-        ) : (
-          votes.slice(0, 6).map((v) => {
-            const decisionLabel = v.decision === 'opcao_a' ? 'Opção A' : v.decision === 'opcao_b' ? 'Opção B' : v.decision === 'aprovado' ? 'Aprovado' : 'Recusado'
-            const evalBadge = !v.evaluation
-              ? { label: '⏳ Em avaliação', color: '#4a5568' }
-              : v.evaluation.verdict === 'sucesso'
-                ? { label: '✅ Sucesso', color: '#2f855a' }
-                : v.evaluation.verdict === 'falha'
-                  ? { label: '❌ Falha', color: '#c53030' }
-                  : { label: '⚖️ Misto', color: '#975a16' }
-            return (
-              <div key={v.id} style={{ fontSize: '0.82rem', padding: '6px 0', borderTop: '1px solid var(--border, #e2e8f0)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span><strong>{v.title}</strong> · {decisionLabel}</span>
-                  <strong style={{ color: evalBadge.color, whiteSpace: 'nowrap' }}>{evalBadge.label}</strong>
-                </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
-                  👍 {v.votesFor} · 👎 {v.votesAgainst} · ⚪ {v.abstentions} · {v.turnoutPct}% participação
-                </div>
-                {v.evaluation ? (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    {v.evaluation.summary} ({v.evaluation.approvalDelta >= 0 ? '+' : ''}{v.evaluation.approvalDelta} pts aprovação)
-                  </div>
-                ) : v.topVoices[0] ? (
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
-                    «{v.topVoices[0].reason}» — {v.topVoices[0].residentName}
-                  </div>
-                ) : null}
-              </div>
-            )
-          })
+          <span className="gov-mode-desc">
+            {autonomyOn
+              ? 'A Assembleia vota pedidos e impostos e avalia o Presidente.'
+              : 'Decides manualmente os pedidos da Junta e a taxa de imposto.'}
+          </span>
+        </div>
+        {onSetAutonomyMode && (
+          <button
+            type="button"
+            className={autonomyOn ? 'btn' : 'btn primary'}
+            onClick={() => onSetAutonomyMode(!autonomyOn)}
+          >
+            {autonomyOn ? 'Passar a manual' : 'Ativar autonomia total'}
+          </button>
         )}
       </div>
 
-      {/* Eleições & Moções de Censura */}
-      {elections.length > 0 && (
-        <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
-          <strong style={{ fontSize: '0.95rem' }}>📜 Eleições & Moções de Censura</strong>
-          {elections.slice(0, 5).map((e) => (
-            <div key={e.id} style={{ fontSize: '0.8rem', padding: '5px 0', borderTop: '1px solid var(--border, #e2e8f0)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <strong>
-                {e.kind === 'mocao_censura'
-                  ? '⚖️ Moção de Censura'
-                  : e.kind === 'eleicao_antecipada'
-                    ? `🗳️ Eleições antecipadas (${e.year})`
-                    : `🗳️ Eleições (${e.year})`}
-              </strong>
-              <span style={{ color: 'var(--text-secondary)' }}>{e.summary}</span>
-              {e.candidates.length > 0 && (
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.76rem' }}>
-                  {e.candidates.map((c) => `${c.name} (${PLATFORM_LABELS[c.platform].short}): ${c.votePct}%`).join(' · ')} · {e.turnoutPct}% participação
+      {/* Navegação por 3 separadores */}
+      <div
+        className="gov-tabs"
+        role="tablist"
+        aria-label="Secções do Governo Local"
+        onKeyDown={onTabKeyDown}
+      >
+        {tabs.map((tab) => {
+          const Icon = tab.icon
+          const isActive = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              id={`gov-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`gov-panel-${tab.id}`}
+              className={`gov-tab${isActive ? ' active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <Icon size={15} aria-hidden="true" />
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span
+                  className={`gov-tab-badge${tab.badgeKind === 'alert' ? ' alert' : tab.badgeKind === 'warm' ? ' warm' : ''}`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Separador 1: Pedidos */}
+      {activeTab === 'pedidos' && (
+        <div
+          id="gov-panel-pedidos"
+          role="tabpanel"
+          aria-labelledby="gov-tab-pedidos"
+          className="gov-panel"
+        >
+          {/* Pedido pendente em destaque no topo */}
+          {card ? (
+            <section className="gov-section gov-section--featured" aria-label="Pedido pendente">
+              <div className="gov-section-head">
+                <h3 className="gov-section-title">{card.title}</h3>
+                <span className="gov-pill info">Prazo: {daysLeft} dia(s)</span>
+              </div>
+              <div className="gov-row-meta">
+                Pedido de <strong>{card.requesterName ?? 'um habitante'}</strong>
+                {' · '}
+                {card.kind === 'evento_inicial'
+                  ? `Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)}`
+                  : `Custo: ${eur(card.budgetCost ?? 0)}`}
+              </div>
+              <p className="gov-body-text">{card.body}</p>
+              {card.facts && card.facts.length > 0 && (
+                <ul className="gov-facts">
+                  {card.facts.map((f, i) => <li key={i}>{f}</li>)}
+                </ul>
+              )}
+              {card.publicOpinion && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div className="gov-row-meta">
+                    <span className="gov-pos"><strong>{card.publicOpinion.support}</strong> apoiam</span>
+                    {' · '}
+                    <span><strong>{card.publicOpinion.undecided}</strong> indecisos</span>
+                    {' · '}
+                    <span className="gov-neg"><strong>{card.publicOpinion.oppose}</strong> opõem-se</span>
+                  </div>
+                  <div aria-hidden="true" className="gov-split-bar">
+                    <div style={{ flex: card.publicOpinion.support, background: 'var(--pinhal)' }} />
+                    <div style={{ flex: card.publicOpinion.undecided, background: 'var(--border-strong)' }} />
+                    <div style={{ flex: card.publicOpinion.oppose, background: 'var(--perigo)' }} />
+                  </div>
                 </div>
               )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Preocupações dos habitantes: lista curta e direta */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
-        <strong style={{ fontSize: '0.95rem' }}>💬 Preocupações dos habitantes</strong>
-        {concerns.length === 0 ? (
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Sem preocupações de momento — os habitantes estão tranquilos.
-          </div>
-        ) : (
-          concerns.map((c) => (
-            <div key={c.id} style={{ display: 'flex', gap: 8, fontSize: '0.84rem' }}>
-              <span aria-hidden="true">{c.severity === 3 ? '🔴' : c.severity === 2 ? '🟠' : '🟡'}</span>
-              <span>
-                <strong>{c.title}.</strong>{' '}
-                <span style={{ color: 'var(--text-secondary)' }}>{c.detail}</span>
-              </span>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Lista de pedidos: nenhum se perde, cada um com o seu estado */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
-        <strong style={{ fontSize: '0.95rem' }}>📋 Pedidos à Junta</strong>
-        {requests.length === 0 ? (
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Ainda sem pedidos. Quando um habitante pedir alguma coisa, aparece aqui.
-          </div>
-        ) : (
-          requests.slice(0, 12).map((r) => {
-            const actionable = r.status === 'por_aprovar' || r.status === 'aguardar'
-            const blockedByOther = actionable && !!card && card.id !== r.id
-            const noBudget = actionable && gov.budget < r.cost
-            return (
-            <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', padding: '4px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                <span>
-                  <strong>{r.title}</strong>
-                  {r.requesterName ? <span style={{ color: 'var(--text-secondary)' }}> · {r.requesterName}</span> : null}
-                  {r.cost > 0 ? <span style={{ color: 'var(--text-secondary)' }}> · {eur(r.cost)}</span> : null}
-                  {r.note ? <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{r.note}</div> : null}
-                </span>
-                <strong style={{ color: statusBadge[r.status].color, whiteSpace: 'nowrap' }}>{statusBadge[r.status].label}</strong>
-              </div>
-              {!autonomyOn && actionable && (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {gov.budget < (card.budgetCost ?? 0) && (
+                <div className="gov-alert">
+                  Saldo insuficiente para aprovar agora.
+                </div>
+              )}
+              {autonomyOn ? (
+                <div className="gov-debate-note">
+                  <Vote size={14} aria-hidden="true" />
+                  Em debate na Assembleia — votação automática em ~{hoursToVote}h
+                </div>
+              ) : (
+                <div className="gov-actions">
                   <button
                     type="button"
                     className="btn primary"
-                    disabled={blockedByOther || noBudget}
-                    aria-label={`Aprovar pedido: ${r.title}`}
-                    onClick={() => onResolve(true, r.id)}
+                    disabled={gov.budget < (card.budgetCost ?? 0)}
+                    onClick={() => { onResolve(true); onClose() }}
                   >
-                    {r.kind === 'evento_inicial' && r.card ? r.card.approveLabel : 'Aprovar'}{r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
+                    {card.approveLabel}{(card.budgetCost ?? 0) > 0 ? ` (−${eur(card.budgetCost ?? 0)})` : ''}
                   </button>
                   <button
                     type="button"
                     className="btn"
-                    disabled={blockedByOther || (r.kind === 'evento_inicial' && gov.budget < (r.card?.rejectBudgetCost ?? 0))}
-                    aria-label={`Recusar pedido: ${r.title}`}
-                    onClick={() => onResolve(false, r.id)}
+                    disabled={card.kind === 'evento_inicial' && gov.budget < (card.rejectBudgetCost ?? 0)}
+                    onClick={() => { onResolve(false); onClose() }}
                   >
-                    {r.kind === 'evento_inicial' && r.card
-                      ? `${r.card.rejectLabel} (−${eur(r.card.rejectBudgetCost ?? 0)})`
-                      : 'Recusar'}
+                    {card.rejectLabel}{card.kind === 'evento_inicial' ? ` (−${eur(card.rejectBudgetCost ?? 0)})` : ''}
                   </button>
-                  {blockedByOther ? (
-                    <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Responde primeiro ao pedido atual, abaixo.</span>
-                  ) : noBudget ? (
-                    <span style={{ fontSize: '0.76rem', color: 'var(--terracota)' }}>Saldo insuficiente para {r.kind === 'evento_inicial' ? 'a opção A' : 'aprovar'} agora — podes {r.kind === 'evento_inicial' ? 'escolher a opção B' : 'recusar'} ou esperar.</span>
-                  ) : null}
+                </div>
+              )}
+            </section>
+          ) : (
+            <section className="gov-section">
+              <div className="gov-section-head">
+                <h3 className="gov-section-title">Decisão em curso</h3>
+                <span className="gov-pill neutral">Livre</span>
+              </div>
+              <p className="gov-empty">Sem pedidos pendentes.</p>
+            </section>
+          )}
+
+          {/* Preocupações dos habitantes */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <MessageSquareWarning size={15} aria-hidden="true" /> Preocupações dos habitantes
+              </h3>
+              {concerns.length > 0 && (
+                <span className="gov-pill warn">{concerns.length}</span>
+              )}
+            </div>
+            {concerns.length === 0 ? (
+              <p className="gov-empty">Sem preocupações de momento — os habitantes estão tranquilos.</p>
+            ) : (
+              <div>
+                {concerns.map((c) => (
+                  <div key={c.id} className="gov-row">
+                    <div className="gov-row-top">
+                      <strong>{c.title}</strong>
+                      <span className={`gov-pill ${c.severity === 3 ? 'neg' : c.severity === 2 ? 'warn' : 'info'}`}>
+                        {c.severity === 3 ? 'Alta' : c.severity === 2 ? 'Média' : 'Baixa'}
+                      </span>
+                    </div>
+                    <span className="gov-row-meta">{c.detail}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Pedidos à Junta com filtros */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <ClipboardList size={15} aria-hidden="true" /> Pedidos à Junta
+              </h3>
+              {requests.length > 0 && (
+                <div className="gov-filter-row" role="group" aria-label="Filtrar pedidos">
+                  {([
+                    { id: 'todos', label: `Todos (${requests.length})` },
+                    { id: 'ativos', label: `Ativos (${activeRequestsCount})` },
+                    { id: 'historico', label: `Histórico (${requests.length - activeRequestsCount})` },
+                  ] as const).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`gov-filter-btn${requestFilter === f.id ? ' active' : ''}`}
+                      aria-pressed={requestFilter === f.id}
+                      onClick={() => setRequestFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
-            )
-          })
-        )}
-      </div>
 
-      {/* Saldo + entradas/saídas */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
-          <strong style={{ fontSize: '1.05rem' }}>Conta corrente da Junta · Saldo da Junta: {eur(gov.budget)}</strong>
-          <span style={{ fontSize: '0.82rem' }}>
-            <span style={{ color: '#2f855a' }}>▲ Entradas {eur(entradas)}</span>
-            {' · '}
-            <span style={{ color: '#c53030' }}>▼ Saídas {eur(saidas)}</span>
-          </span>
-        </div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-          🏛️ Subsídio legislativo do Governo: {eur(legislativeSubsidyDaily(world.residents.filter((r) => r.alive && !r.emigrated).length))}/dia
-          {' '}(base + por habitante)
-          {(gov.legislativeSubsidy?.foundingGrant ?? 0) > 0
-            ? ` · instalação da fundação: ${eur(gov.legislativeSubsidy!.foundingGrant)}`
-            : ''}
-          {' '}· total recebido: {eur(gov.legislativeSubsidy?.totalReceived ?? 0)}
-          {(gov.legislativeSubsidy?.objectiveBonus ?? 0) > 0
-            ? ` (inclui prémio do objetivo inicial: ${eur(gov.legislativeSubsidy!.objectiveBonus!)})`
-            : ''}
-        </div>
-        {ledger.length === 0 ? (
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os dias; os pedidos aprovados saem daqui.
-          </div>
-        ) : (
-          <div>
-            {ledger.slice(0, 8).map((l, i) => (
-              <div
-                key={i}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '0.82rem', padding: '3px 0' }}
-              >
-                <span>{l.label}</span>
-                <strong style={{ color: l.amount > 0 ? '#2f855a' : '#c53030', whiteSpace: 'nowrap' }}>
-                  {l.amount > 0 ? '+' : '−'}{eur(Math.abs(l.amount))}
-                </strong>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Empréstimos a negócios: reembolso diário, essenciais a fundo perdido */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 10, fontSize: '0.84rem' }}>
-        <strong>🏦 Empréstimos a negócios</strong>
-        <span style={{ color: 'var(--text-secondary)' }}>
-          Construir ou salvar um negócio já não é subsídio: a Junta empresta sem juros e o negócio reembolsa todos os dias. Subsídio a fundo perdido é só para serviços essenciais (água, luz, saúde, educação).
-        </span>
-        {(gov.loans ?? []).filter((l) => l.status !== 'liquidado').length === 0 ? (
-          <span style={{ color: 'var(--text-secondary)' }}>Sem empréstimos por liquidar.</span>
-        ) : (
-          (gov.loans ?? []).filter((l) => l.status !== 'liquidado').slice(0, 8).map((l) => (
-            <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-              <span>
-                <strong>{l.serviceName}</strong>
-                <span style={{ color: 'var(--text-secondary)' }}> · prestação {eur(l.dailyPayment ?? l.monthlyPayment / 30)}/dia</span>
-                {l.missedPayments > 0 ? <span style={{ color: '#c53030' }}> · {l.missedPayments} dias em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}</span> : null}
-              </span>
-              <strong style={{ whiteSpace: 'nowrap' }}>deve {eur(l.outstanding)}</strong>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Serviços essenciais: um cartão curto por serviço, com a conta corrente do mês */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginBottom: 10, fontSize: '0.84rem' }}>
-        <strong>💧⚡ Água e luz: pagas por casa e por edifício</strong>
-        <strong>✚🎒 Saúde e educação: grátis</strong>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
-          {essentialCard('💧', 'Água', 'agua',
-            `Casa ${eur(UTILITY_DAILY_TARIFF.agua)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.agua)}/dia`,
-            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
-          {essentialCard('⚡', 'Luz', 'luz',
-            `Casa ${eur(UTILITY_DAILY_TARIFF.luz)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.luz)}/dia`,
-            `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
-          {essentialCard('✚', 'Saúde', 'centro_saude',
-            `Grátis para os habitantes · Junta paga ${eur(PUBLIC_DAILY_FUNDING.srv_saude)}/dia`,
-            'Sai da conta corrente da Junta (impostos), nas saídas acima.')}
-        </div>
-        <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-          Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_DAILY_FUNDING.srv_escola)}/dia dos impostos.
-        </span>
-      </div>
-
-      {/* Pedido pendente */}
-      {card ? (
-        <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginBottom: 10 }}>
-          <div>
-            <strong>🏛️ {card.title}</strong>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Pedido de {card.requesterName ?? 'um habitante'} · {card.kind === 'evento_inicial'
-                ? `Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)}`
-                : `Custo: ${eur(card.budgetCost ?? 0)}`} · Prazo: {daysLeft} dia(s)
-            </div>
-            <p style={{ fontSize: '0.84rem', margin: '6px 0' }}>{card.body}</p>
-            {card.facts && card.facts.length > 0 && (
-              <ul style={{ fontSize: '0.8rem', margin: '4px 0', paddingLeft: 18 }}>
-                {card.facts.map((f, i) => <li key={i}>{f}</li>)}
-              </ul>
-            )}
-            {card.publicOpinion && (
-              <div style={{ fontSize: '0.8rem' }}>
-                🗳️ {card.publicOpinion.support} apoiam · {card.publicOpinion.oppose} opõem-se · {card.publicOpinion.undecided} indecisos
-                <div aria-hidden="true" style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', margin: '6px 0' }}>
-                  <div style={{ flex: card.publicOpinion.support, background: '#2f855a' }} />
-                  <div style={{ flex: card.publicOpinion.undecided, background: '#a0aec0' }} />
-                  <div style={{ flex: card.publicOpinion.oppose, background: '#c53030' }} />
-                </div>
+            {requests.length === 0 ? (
+              <p className="gov-empty">Ainda sem pedidos. Quando um habitante pedir alguma coisa, aparece aqui.</p>
+            ) : filteredRequests.length === 0 ? (
+              <p className="gov-empty">Sem pedidos neste filtro.</p>
+            ) : (
+              <div>
+                {filteredRequests.slice(0, 12).map((r) => {
+                  const actionable = r.status === 'por_aprovar' || r.status === 'aguardar'
+                  const blockedByOther = actionable && !!card && card.id !== r.id
+                  const noBudget = actionable && gov.budget < r.cost
+                  return (
+                    <div key={r.id} className="gov-row">
+                      <div className="gov-row-top">
+                        <span>
+                          <strong>{r.title}</strong>
+                          {r.requesterName ? <span className="gov-muted"> · {r.requesterName}</span> : null}
+                          {r.cost > 0 ? <span className="gov-num gov-muted"> · {eur(r.cost)}</span> : null}
+                        </span>
+                        <span className={`gov-pill ${statusBadge[r.status].cls}`}>
+                          {statusBadge[r.status].label}
+                        </span>
+                      </div>
+                      {r.note ? <div className="gov-row-meta">{r.note}</div> : null}
+                      {!autonomyOn && actionable && (
+                        <div className="gov-actions" style={{ marginTop: 2 }}>
+                          <button
+                            type="button"
+                            className="btn primary"
+                            disabled={blockedByOther || noBudget}
+                            aria-label={`Aprovar pedido: ${r.title}`}
+                            onClick={() => onResolve(true, r.id)}
+                          >
+                            {r.kind === 'evento_inicial' && r.card ? r.card.approveLabel : 'Aprovar'}
+                            {r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={blockedByOther || (r.kind === 'evento_inicial' && gov.budget < (r.card?.rejectBudgetCost ?? 0))}
+                            aria-label={`Recusar pedido: ${r.title}`}
+                            onClick={() => onResolve(false, r.id)}
+                          >
+                            {r.kind === 'evento_inicial' && r.card
+                              ? `${r.card.rejectLabel} (−${eur(r.card.rejectBudgetCost ?? 0)})`
+                              : 'Recusar'}
+                          </button>
+                          {blockedByOther ? (
+                            <span className="gov-row-meta">Responde primeiro ao pedido em destaque acima.</span>
+                          ) : noBudget ? (
+                            <span className="gov-row-meta gov-neg">
+                              Saldo insuficiente para {r.kind === 'evento_inicial' ? 'a opção A' : 'aprovar'} agora — podes {r.kind === 'evento_inicial' ? 'escolher a opção B' : 'recusar'} ou esperar.
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             )}
-            {gov.budget < (card.budgetCost ?? 0) && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--terracota)' }}>
-                Saldo insuficiente para aprovar agora.
-              </div>
-            )}
-          </div>
-          {autonomyOn ? (
-            <div style={{ fontSize: '0.8rem', color: '#2f6f4e', fontWeight: 600 }}>
-              🗳️ Em debate na Assembleia — votação automática em ~{hoursToVote}h
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={gov.budget < (card.budgetCost ?? 0)}
-                onClick={() => { onResolve(true); onClose() }}
-              >
-                {card.approveLabel}{(card.budgetCost ?? 0) > 0 ? ` (−${eur(card.budgetCost ?? 0)})` : ''}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={card.kind === 'evento_inicial' && gov.budget < (card.rejectBudgetCost ?? 0)}
-                onClick={() => { onResolve(false); onClose() }}
-              >
-                {card.rejectLabel}{card.kind === 'evento_inicial' ? ` (−${eur(card.rejectBudgetCost ?? 0)})` : ''}
-              </button>
-            </div>
-          )}
+          </section>
         </div>
-      ) : (
-        <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-          Sem pedidos pendentes.
-        </p>
       )}
 
-      {/* Imposto: uma linha + taxa */}
-      <div className="list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <div style={{ fontSize: '0.84rem' }}>
-          <strong>🧾 Imposto local: {Math.round(rate * 100)}%</strong>
-          <span style={{ color: 'var(--text-secondary)' }}> · cobrança diária ≈ {eur(est.total)}/dia</span>
-        </div>
-        {autonomyOn ? (
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-            Ajustado autonomamente pela Assembleia conforme o orçamento e a vontade dos habitantes.
-          </div>
-        ) : (
-          <>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Taxa de imposto local">
-              {[0.05, 0.08, 0.1, 0.12, 0.15].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={Math.round(rate * 100) === Math.round(r * 100) ? 'btn primary' : 'btn'}
-                  aria-pressed={Math.round(rate * 100) === Math.round(r * 100)}
-                  onClick={() => setPendingRate(Math.round(rate * 100) === Math.round(r * 100) ? null : r)}
-                >
-                  {Math.round(r * 100)}%
-                </button>
-              ))}
+      {/* Separador 2: Contas */}
+      {activeTab === 'contas' && (
+        <div
+          id="gov-panel-contas"
+          role="tabpanel"
+          aria-labelledby="gov-tab-contas"
+          className="gov-panel"
+        >
+          {/* Conta corrente da Junta */}
+          <section className="gov-section">
+            <div className="gov-balance-summary">
+              <h3 className="gov-balance-total">Conta corrente da Junta · Saldo da Junta: <span className="gov-num">{eur(gov.budget)}</span></h3>
+              <span className="gov-balance-flows">
+                <span className="gov-pos gov-num">▲ Entradas {eur(entradas)}</span>
+                <span className="gov-neg gov-num">▼ Saídas {eur(saidas)}</span>
+              </span>
             </div>
-            {pendingRate !== null && (
-              <div role="alert" style={{ fontSize: '0.82rem' }}>
-                Mudar para <strong>{Math.round(pendingRate * 100)}%</strong>? Cobrança diária ≈ {eur(estimateLocalTaxes(world, pendingRate).total)}/dia.
-                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                  <button type="button" className="btn primary" onClick={() => { onSetTaxRate?.(pendingRate); setPendingRate(null) }}>Confirmar {Math.round(pendingRate*100)}%</button>
-                  <button type="button" className="btn" onClick={() => setPendingRate(null)}>Cancelar</button>
-                </div>
+            <div className="gov-subsidy-box">
+              <strong>Subsídio legislativo do Governo:</strong>{' '}
+              <span className="gov-num">{eur(legislativeSubsidyDaily(population))}/dia</span> (base + por habitante)
+              {(gov.legislativeSubsidy?.foundingGrant ?? 0) > 0
+                ? ` · instalação da fundação: ${eur(gov.legislativeSubsidy!.foundingGrant)}`
+                : ''}
+              {' · total recebido: '}<span className="gov-num">{eur(gov.legislativeSubsidy?.totalReceived ?? 0)}</span>
+              {(gov.legislativeSubsidy?.objectiveBonus ?? 0) > 0
+                ? ` (inclui prémio do objetivo inicial: ${eur(gov.legislativeSubsidy!.objectiveBonus!)})`
+                : ''}
+            </div>
+            {ledger.length === 0 ? (
+              <p className="gov-empty">
+                Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os dias; os pedidos aprovados saem daqui.
+              </p>
+            ) : (
+              <div>
+                {ledger.slice(0, 8).map((l, i) => (
+                  <div key={i} className="gov-ledger-row">
+                    <span>{l.label}</span>
+                    <strong className={`gov-num ${l.amount > 0 ? 'gov-pos' : 'gov-neg'}`}>
+                      {l.amount > 0 ? '+' : '−'}{eur(Math.abs(l.amount))}
+                    </strong>
+                  </div>
+                ))}
               </div>
             )}
-          </>
-        )}
-      </div>
+          </section>
+
+          {/* Imposto local */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Scale size={15} aria-hidden="true" /> Imposto local: <span className="gov-num">{Math.round(rate * 100)}%</span>
+              </h3>
+              <span className="gov-row-meta gov-num">cobrança diária ≈ {eur(est.total)}/dia</span>
+            </div>
+            {autonomyOn ? (
+              <p className="gov-section-note">
+                Ajustado autonomamente pela Assembleia conforme o orçamento e a vontade dos habitantes.
+              </p>
+            ) : (
+              <>
+                <div className="gov-tax-group" role="group" aria-label="Taxa de imposto local">
+                  {[0.05, 0.08, 0.1, 0.12, 0.15].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={Math.round(rate * 100) === Math.round(r * 100) ? 'btn primary' : 'btn'}
+                      aria-pressed={Math.round(rate * 100) === Math.round(r * 100)}
+                      onClick={() => setPendingRate(Math.round(rate * 100) === Math.round(r * 100) ? null : r)}
+                    >
+                      {Math.round(r * 100)}%
+                    </button>
+                  ))}
+                </div>
+                {pendingRate !== null && (
+                  <div role="alert" className="gov-confirm-box">
+                    <span>
+                      Mudar para <strong>{Math.round(pendingRate * 100)}%</strong>? Cobrança diária ≈{' '}
+                      <strong className="gov-num">{eur(estimateLocalTaxes(world, pendingRate).total)}/dia</strong>.
+                    </span>
+                    <div className="gov-actions">
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => { onSetTaxRate?.(pendingRate); setPendingRate(null) }}
+                      >
+                        Confirmar {Math.round(pendingRate*100)}%
+                      </button>
+                      <button type="button" className="btn" onClick={() => setPendingRate(null)}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* Serviços essenciais */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Building2 size={15} aria-hidden="true" /> Serviços essenciais
+              </h3>
+            </div>
+            <div className="gov-essential-rules">
+              <span className="gov-pill info">Água e luz: pagas por casa e por edifício</span>
+              <span className="gov-pill pos">Saúde e educação: grátis</span>
+            </div>
+            <div className="gov-essential-grid">
+              {essentialCard('💧', 'Água', 'agua',
+                `Casa ${eur(UTILITY_DAILY_TARIFF.agua)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.agua)}/dia`,
+                `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
+              {essentialCard('⚡', 'Luz', 'luz',
+                `Casa ${eur(UTILITY_DAILY_TARIFF.luz)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.luz)}/dia`,
+                `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
+              {essentialCard('✚', 'Saúde', 'centro_saude',
+                `Grátis para os habitantes · Junta paga ${eur(PUBLIC_DAILY_FUNDING.srv_saude)}/dia`,
+                'Sai da conta corrente da Junta (impostos), nas saídas acima.')}
+            </div>
+            <p className="gov-section-note">
+              Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_DAILY_FUNDING.srv_escola)}/dia dos impostos.
+            </p>
+          </section>
+
+          {/* Empréstimos a negócios */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Coins size={15} aria-hidden="true" /> Empréstimos a negócios
+              </h3>
+              {activeLoans.length > 0 && <span className="gov-pill info">{activeLoans.length} ativo(s)</span>}
+            </div>
+            <p className="gov-section-note">
+              Construir ou salvar um negócio é financiado sem juros com reembolso diário. Subsídio a fundo perdido aplica-se só a serviços essenciais (água, luz, saúde e educação).
+            </p>
+            {activeLoans.length === 0 ? (
+              <p className="gov-empty">Sem empréstimos por liquidar.</p>
+            ) : (
+              <div>
+                {activeLoans.slice(0, 8).map((l) => (
+                  <div key={l.id} className="gov-ledger-row">
+                    <span>
+                      <strong>{l.serviceName}</strong>
+                      <span className="gov-muted"> · prestação {eur(l.dailyPayment ?? l.monthlyPayment / 30)}/dia</span>
+                      {l.missedPayments > 0 ? (
+                        <span className="gov-neg">
+                          {' '}· {l.missedPayments} dias em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}
+                        </span>
+                      ) : null}
+                    </span>
+                    <strong className="gov-num">deve {eur(l.outstanding)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Separador 3: Assembleia */}
+      {activeTab === 'assembleia' && (
+        <div
+          id="gov-panel-assembleia"
+          role="tabpanel"
+          aria-labelledby="gov-tab-assembleia"
+          className="gov-panel"
+        >
+          {/* Presidente & Mandato */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Landmark size={15} aria-hidden="true" />{' '}
+                {president ? `${presidentLabelOf(world)}: ${president.name}` : 'Junta sem presidente'}
+              </h3>
+              {gov.nextElectionYear ? (
+                <span className="gov-pill info">Eleições: 12 out {gov.nextElectionYear}</span>
+              ) : null}
+            </div>
+            <p className="gov-section-note">
+              <strong>{platformInfo.name}:</strong> {platformInfo.description}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div className="gov-row-top" style={{ alignItems: 'center' }}>
+                <span className="gov-row-meta">Aprovação popular</span>
+                <strong className={`gov-num ${approvalTextClass}`}>{approval}%</strong>
+              </div>
+              <div className="gov-progress" aria-hidden="true">
+                <div className="gov-progress-fill" style={{ width: `${approval}%`, background: approvalVar }} />
+              </div>
+            </div>
+            <div className="gov-metrics-3">
+              <div className="gov-metric-tile">
+                <span className="gov-metric-tile-label">Sucessos</span>
+                <span className="gov-metric-tile-value gov-pos">{gov.presidentGoodDecisions ?? 0}</span>
+              </div>
+              <div className="gov-metric-tile">
+                <span className="gov-metric-tile-label">Falhas</span>
+                <span className="gov-metric-tile-value gov-neg">{gov.presidentBadDecisions ?? 0}</span>
+              </div>
+              <div className="gov-metric-tile">
+                <span className="gov-metric-tile-label">Desigualdade (Gini)</span>
+                <span className="gov-metric-tile-value">
+                  {gini.toFixed(2).replace('.', ',')}
+                  <span className="gov-row-meta" style={{ marginLeft: 5, fontWeight: 500 }}>({giniLabel(gini)})</span>
+                </span>
+              </div>
+            </div>
+            {censureRisk && (
+              <div className="gov-alert">
+                Risco de Moção de Censura — os habitantes podem destituir o Presidente.
+              </div>
+            )}
+            <p className="gov-section-note">
+              {autonomyOn
+                ? 'Os habitantes debatem e votam pedidos e impostos, assumem sucessos e falhas, e elegem ou destituem o Presidente.'
+                : 'Em modo manual decides os pedidos diretamente. Podes devolver a autonomia total à Assembleia quando quiseres.'}
+            </p>
+          </section>
+
+          {/* Votações & Avaliações da Aldeia */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Vote size={15} aria-hidden="true" /> Votações & Avaliações da Aldeia
+              </h3>
+              {votes.length > 0 && <span className="gov-pill neutral">{votes.length}</span>}
+            </div>
+            {votes.length === 0 ? (
+              <p className="gov-empty">
+                Ainda sem votações concluídas. Assim que um pedido for a Assembleia, o resultado e a avaliação real aparecem aqui.
+              </p>
+            ) : (
+              <div>
+                {votes.slice(0, 6).map((v) => {
+                  const decisionLabel =
+                    v.decision === 'opcao_a'
+                      ? 'Opção A'
+                      : v.decision === 'opcao_b'
+                        ? 'Opção B'
+                        : v.decision === 'aprovado'
+                          ? 'Aprovado'
+                          : 'Recusado'
+                  const evalBadge = !v.evaluation
+                    ? { label: 'Em avaliação', cls: 'neutral' }
+                    : v.evaluation.verdict === 'sucesso'
+                      ? { label: 'Sucesso', cls: 'pos' }
+                      : v.evaluation.verdict === 'falha'
+                        ? { label: 'Falha', cls: 'neg' }
+                        : { label: 'Misto', cls: 'warn' }
+                  const totalBallots = v.votesFor + v.votesAgainst + v.abstentions
+                  return (
+                    <div key={v.id} className="gov-row">
+                      <div className="gov-row-top">
+                        <span>
+                          <strong>{v.title}</strong>
+                          <span className="gov-muted"> · {decisionLabel}</span>
+                        </span>
+                        <span className={`gov-pill ${evalBadge.cls}`}>{evalBadge.label}</span>
+                      </div>
+                      {totalBallots > 0 && (
+                        <div aria-hidden="true" className="gov-split-bar" style={{ height: 6 }}>
+                          <div style={{ flex: v.votesFor, background: 'var(--pinhal)' }} />
+                          <div style={{ flex: v.abstentions, background: 'var(--border-strong)' }} />
+                          <div style={{ flex: v.votesAgainst, background: 'var(--perigo)' }} />
+                        </div>
+                      )}
+                      <div className="gov-row-meta">
+                        <span className="gov-pos">👍 {v.votesFor}</span>
+                        {' · '}
+                        <span className="gov-neg">👎 {v.votesAgainst}</span>
+                        {' · '}
+                        <span>⚪ {v.abstentions}</span>
+                        {' · '}
+                        <span>{v.turnoutPct}% participação</span>
+                      </div>
+                      {v.evaluation ? (
+                        <div className="gov-row-meta">
+                          {v.evaluation.summary}{' '}
+                          <span className={`gov-num ${v.evaluation.approvalDelta >= 0 ? 'gov-pos' : 'gov-neg'}`}>
+                            ({v.evaluation.approvalDelta >= 0 ? '+' : ''}{v.evaluation.approvalDelta} pts aprovação)
+                          </span>
+                        </div>
+                      ) : v.topVoices[0] ? (
+                        <div className="gov-row-quote">
+                          «{v.topVoices[0].reason}» — {v.topVoices[0].residentName}
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Eleições & Moções de Censura */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Scale size={15} aria-hidden="true" /> Eleições & Moções de Censura
+              </h3>
+            </div>
+            {elections.length === 0 ? (
+              <p className="gov-empty">
+                Ainda sem eleições registadas{gov.nextElectionYear ? ` — próximas previstas para 12 out ${gov.nextElectionYear}.` : '.'}
+              </p>
+            ) : (
+              <div>
+                {elections.slice(0, 5).map((e) => (
+                  <div key={e.id} className="gov-row">
+                    <div className="gov-row-top">
+                      <strong>
+                        {e.kind === 'mocao_censura'
+                          ? 'Moção de Censura'
+                          : e.kind === 'eleicao_antecipada'
+                            ? `Eleições antecipadas (${e.year})`
+                            : `Eleições (${e.year})`}
+                      </strong>
+                      <span className="gov-pill neutral">{e.turnoutPct}% participação</span>
+                    </div>
+                    <span className="gov-row-meta">{e.summary}</span>
+                    {e.candidates.length > 0 && (
+                      <div className="gov-row-meta">
+                        {e.candidates.map((c) => `${c.name} (${PLATFORM_LABELS[c.platform].short}): ${c.votePct}%`).join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </Modal>
   )
 }
