@@ -20,7 +20,6 @@ import {
   User,
   Volume2,
   VolumeX,
-  Waves,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -149,7 +148,11 @@ export function TopBar({
       <div className="topbar-main">
         <div className="brand-group">
           <div className="brand-mark" aria-hidden="true">
-            <Waves size={18} />
+            <img
+              src="/app-icon.jpg"
+              alt=""
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit', display: 'block' }}
+            />
           </div>
           <div className="brand-text">
             <h1 className="brand-title">{world.villageName}</h1>

@@ -1989,3 +1989,81 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
     flex-wrap: wrap;
   }
 }
+
+/* --- Camada visual táctil de HUD / UI de jogo --- */
+.topbar {
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.brand-mark {
+  border: 2px solid var(--ouro);
+  overflow: hidden;
+  padding: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+
+.btn {
+  border-width: 1.5px;
+  box-shadow: 0 3px 0 var(--border-strong);
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--border-strong);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.btn.primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--azulejo) 100%, #fff 14%) 0%, var(--azulejo) 100%);
+  border-color: var(--azulejo-dark);
+  box-shadow: 0 3px 0 var(--azulejo-dark);
+}
+
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 4px 0 var(--azulejo-dark);
+}
+
+.btn.primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--azulejo-dark);
+}
+
+.btn.danger {
+  border-color: #d9827b;
+  box-shadow: 0 3px 0 #d9827b;
+}
+
+.btn.danger:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #d9827b;
+}
+
+.nav-tab.active {
+  border-width: 1.5px;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--azulejo) 45%, transparent);
+}
+
+.card,
+.side-panel,
+.map-card,
+.modal {
+  border-width: 1.5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--shadow-md);
+}
+
+.badge {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
