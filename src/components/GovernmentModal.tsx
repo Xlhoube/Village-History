@@ -422,9 +422,15 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             <section className="gov-section">
               <div className="gov-section-head">
                 <h3 className="gov-section-title">Decisão em curso</h3>
-                <span className="gov-pill neutral">Livre</span>
+                <span className={`gov-pill ${activeRequestsCount > 0 ? 'warn' : 'neutral'}`}>
+                  {activeRequestsCount > 0 ? `${activeRequestsCount} em lista` : 'Livre'}
+                </span>
               </div>
-              <p className="gov-empty">Sem pedidos pendentes.</p>
+              <p className="gov-empty">
+                {activeRequestsCount > 0
+                  ? `Sem decisão imediata — tens ${activeRequestsCount} ${activeRequestsCount === 1 ? 'pedido em curso' : 'pedidos em curso'} na lista abaixo.`
+                  : 'Sem pedidos pendentes.'}
+              </p>
             </section>
           )}
 
