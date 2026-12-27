@@ -2277,8 +2277,67 @@ function buildScene(
   const animals = new Map<string, AnimalRig>()
   const makeAnimal = (kind: string): AnimalRig => {
     const g = new T.Group()
-    const color = kind === 'cao' ? '#a9743f' : kind === 'gato' ? '#5d5d66' : '#f3ead8'
-    const s = kind === 'galinha' ? 0.55 : 0.85
+    if (kind === 'galinha') {
+      const featherMat = mat('#f7f1e3')
+      const wingMat = mat('#e6dcc4')
+      const yellowMat = mat('#e0a938')
+      const redMat = mat('#d64541')
+      const body = new T.Mesh(new T.SphereGeometry(0.3, 12, 10), featherMat)
+      body.scale.set(1.22, 0.92, 0.88)
+      body.position.set(0, 0.34, 0)
+      body.castShadow = true
+      g.add(body)
+      for (const dz of [-0.23, 0.23]) {
+        const wing = new T.Mesh(new T.SphereGeometry(0.16, 10, 8), wingMat)
+        wing.scale.set(1.25, 0.72, 0.3)
+        wing.position.set(-0.02, 0.34, dz)
+        wing.castShadow = true
+        g.add(wing)
+      }
+      const head = new T.Mesh(new T.SphereGeometry(0.15, 12, 10), featherMat)
+      head.position.set(0.28, 0.56, 0)
+      head.castShadow = true
+      g.add(head)
+      // Crista, barbilhão, bico e olhos ligados à cabeça para mexerem ao debicar.
+      const comb = new T.Mesh(new T.SphereGeometry(0.065, 8, 6), redMat)
+      comb.scale.set(1.5, 0.9, 0.45)
+      comb.position.set(-0.01, 0.15, 0)
+      head.add(comb)
+      const wattle = new T.Mesh(new T.SphereGeometry(0.036, 8, 6), mat('#c93834'))
+      wattle.position.set(0.12, -0.07, 0)
+      head.add(wattle)
+      const beak = new T.Mesh(new T.ConeGeometry(0.048, 0.14, 8), yellowMat)
+      beak.rotation.z = -Math.PI / 2
+      beak.position.set(0.19, -0.01, 0)
+      head.add(beak)
+      const eyeMat = mat('#1f2933')
+      for (const dz of [-0.075, 0.075]) {
+        const eye = new T.Mesh(new T.SphereGeometry(0.022, 6, 6), eyeMat)
+        eye.position.set(0.11, 0.04, dz)
+        head.add(eye)
+      }
+      const legs: THREE.Mesh[] = []
+      for (const dz of [-0.09, 0.09]) {
+        const legGeo = new T.CylinderGeometry(0.022, 0.02, 0.24, 6)
+        legGeo.translate(0, -0.12, 0)
+        const leg = new T.Mesh(legGeo, yellowMat)
+        leg.position.set(0.02, 0.22, dz)
+        leg.castShadow = true
+        g.add(leg)
+        legs.push(leg)
+      }
+      const tailGeo = new T.ConeGeometry(0.11, 0.24, 6)
+      tailGeo.translate(0, 0.12, 0)
+      const tail = new T.Mesh(tailGeo, mat('#ebe1cc'))
+      tail.position.set(-0.28, 0.36, 0)
+      tail.rotation.z = 0.72
+      tail.castShadow = true
+      g.add(tail)
+      scene.add(g)
+      return { group: g, tail, kind, legs, head, headBaseY: 0.56, headBaseX: 0.28 }
+    }
+    const color = kind === 'cao' ? '#a9743f' : '#5d5d66'
+    const s = 0.85
     const bodyMesh = box(0.85 * s, 0.5 * s, 0.42 * s, color)
     bodyMesh.position.y = 0.48 * s
     g.add(bodyMesh)
@@ -2286,17 +2345,9 @@ function buildScene(
     head.position.set(0.52 * s, 0.78 * s, 0)
     head.castShadow = true
     g.add(head)
-    if (kind === 'galinha') {
-      const comb = box(0.16, 0.18, 0.08, '#d64541')
-      comb.position.set(0.52 * s, 1.05 * s, 0); g.add(comb)
-      const beak = new T.Mesh(new T.ConeGeometry(0.09, 0.24, 8), mat('#e0a938'))
-      beak.rotation.z = -Math.PI / 2
-      beak.position.set(0.82 * s, 0.74 * s, 0); g.add(beak)
-    } else {
-      for (const dz of [-0.13, 0.13]) {
-        const ear = new T.Mesh(new T.ConeGeometry(0.11 * s, 0.3 * s, 6), mat(color))
-        ear.position.set(0.46 * s, 1.05 * s, dz * s); g.add(ear)
-      }
+    for (const dz of [-0.13, 0.13]) {
+      const ear = new T.Mesh(new T.ConeGeometry(0.11 * s, 0.3 * s, 6), mat(color))
+      ear.position.set(0.46 * s, 1.05 * s, dz * s); g.add(ear)
     }
     const legs: THREE.Mesh[] = []
     for (const [dx, dz] of [[-0.3, -0.14], [-0.3, 0.14], [0.3, -0.14], [0.3, 0.14]]) {
