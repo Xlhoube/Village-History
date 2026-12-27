@@ -301,6 +301,7 @@ export interface VillageSummary {
   specialties: string[]
   lacks: string[]
   layoutFingerprint: string | null
+  totalTicks: number
   updatedAt: string | null
 }
 
@@ -417,6 +418,7 @@ export function summaryFromRow(row: Record<string, unknown>): VillageSummary {
     specialties: cleanStringList(row.specialties),
     lacks: cleanStringList(row.lacks),
     layoutFingerprint: cleanText(row.layout_fingerprint, 80) || null,
+    totalTicks: isFiniteNumber(row.total_ticks) ? row.total_ticks : Number(row.total_ticks) || 0,
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
   }
 }

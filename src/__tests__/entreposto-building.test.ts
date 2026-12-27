@@ -27,6 +27,8 @@ describe('ensureEntrepostoBuilding', () => {
     expect(srv).toBeDefined()
     expect(srv?.ownerId).toBe(first.id)
     expect(srv?.locationId).toBe('entreposto')
+    expect(first.workplaceServiceId).toBe('srv_entreposto')
+    expect(first.profession).toMatch(/^Gestor(a)? do Entreposto$/)
 
     const updated = ensureEntrepostoBuilding(world, second.id)
     expect(updated).not.toBeNull()
@@ -56,5 +58,7 @@ describe('ensureEntrepostoBuilding', () => {
     const srv = world.services.find((s) => s.id === 'srv_entreposto')
     expect(srv).toBeDefined()
     expect(srv?.ownerId).toBe(mgrId)
+    expect(mgr?.workplaceServiceId).toBe('srv_entreposto')
+    expect(mgr?.profession).toMatch(/^Gestor(a)? do Entreposto$/)
   })
 })

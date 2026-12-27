@@ -481,6 +481,12 @@ export function ensureEntrepostoBuilding(
     })
   }
 
+  const mgr = state.residents.find((r) => r.id === managerId)
+  if (mgr) {
+    mgr.workplaceServiceId = 'srv_entreposto'
+    mgr.profession = mgr.gender === 'F' ? 'Gestora do Entreposto' : 'Gestor do Entreposto'
+  }
+
   return { location: loc, created }
 }
 

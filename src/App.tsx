@@ -839,7 +839,14 @@ export function App() {
 
   const handleOpenMarket = () => {
     const base = latestWorldRef.current
-    if (base && (!base.interVillage?.managerResidentId || !base.locations.some((l) => l.id === 'entreposto'))) {
+    const currentMgrId = base?.interVillage?.managerResidentId
+    const currentMgr = currentMgrId ? base?.residents.find((r) => r.id === currentMgrId) : null
+    if (
+      base &&
+      (!currentMgrId ||
+        !base.locations.some((l) => l.id === 'entreposto') ||
+        currentMgr?.workplaceServiceId !== 'srv_entreposto')
+    ) {
       const next: WorldState = structuredClone(base)
       const res = ensureAutoEntreposto(next)
       if (res) {

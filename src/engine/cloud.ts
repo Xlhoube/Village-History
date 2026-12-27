@@ -34,6 +34,7 @@ export interface CloudVillageSummary {
   specialties: string[]
   lacks: string[]
   layoutFingerprint: string | null
+  totalTicks?: number
   updatedAt: string | null
 }
 

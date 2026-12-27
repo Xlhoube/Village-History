@@ -74,7 +74,7 @@ async function handleList(run: SqlRunner, res: ApiResponse): Promise<void> {
   const { rows } = await run(
     // Mostra todas as aldeias ativas na rede (incl. várias do mesmo utilizador).
     `SELECT id, name, biome, population, demonym, specialties, lacks,
-            layout_fingerprint, updated_at
+            layout_fingerprint, total_ticks, updated_at
        FROM aldeias
       WHERE population >= 1
       ORDER BY updated_at DESC LIMIT 100`,
@@ -100,7 +100,7 @@ async function handleListMine(run: SqlRunner, req: ApiRequest, res: ApiResponse)
   }
   const { rows } = await run(
     `SELECT id, name, biome, population, demonym, specialties, lacks,
-            layout_fingerprint, updated_at
+            layout_fingerprint, total_ticks, updated_at
        FROM aldeias
       WHERE owner_id = $1
       ORDER BY updated_at DESC LIMIT 30`,

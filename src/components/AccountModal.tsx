@@ -8,6 +8,7 @@ import {
   type CloudVillageSummary,
 } from '../engine/cloud'
 import { biomeById } from '../engine/biomes'
+import { generationForTicks, ordinalGeneration } from '../engine/generations'
 import { Modal } from './Modal'
 
 interface AccountModalProps {
@@ -224,10 +225,10 @@ export function AccountModal({
         )}
       </div>
 
-      {/* Secção 2: As minhas aldeias na Neon */}
+      {/* Secção 2: As minhas aldeias */}
       <div className="info-box" style={{ marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <div className="info-label">🏘️ As minhas aldeias na Neon</div>
+          <div className="info-label">🏘️ As minhas aldeias</div>
           <button type="button" className="btn" style={{ padding: '3px 8px', fontSize: '0.74rem' }} onClick={() => void loadMyVillages(identity)} disabled={loadingVillages}>
             <RefreshCw size={12} /> Atualizar
           </button>
@@ -245,12 +246,18 @@ export function AccountModal({
             {myVillages.map((v) => {
               const isCurrent = currentVillageId === v.id
               const biome = biomeById(v.biome)
+              const timeLabel = typeof v.totalTicks === 'number' && v.totalTicks > 0
+                ? (() => {
+                    const g = generationForTicks(v.totalTicks)
+                    return `${ordinalGeneration(g.generation)} Gen, dia ${g.dayInYear} ano ${g.yearInGeneration}`
+                  })()
+                : null
               return (
                 <div key={v.id} className="list-item" style={{ marginBottom: 0 }}>
                   <div>
                     <strong>{biome.icon} {v.name}</strong>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                      {biome.label} · {v.population} {v.population === 1 ? 'habitante' : 'habitantes'}
+                      {biome.label} · {v.population} {v.population === 1 ? 'habitante' : 'habitantes'}{timeLabel ? ` · ${timeLabel}` : ''}
                     </div>
                   </div>
                   {isCurrent ? (
