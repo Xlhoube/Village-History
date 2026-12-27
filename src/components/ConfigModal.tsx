@@ -181,13 +181,6 @@ export function ConfigModal({
           <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.touristsEnabled ?? true} onChange={(e)=>setDraft({...draft, touristsEnabled:e.target.checked})} /> Turistas</label></div>
         </div>
         <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>🧠 Cérebro da aldeia (IA)</div>
-          <div style={{fontSize:'0.8rem',color:'var(--text-secondary)'}}>
-            As APIs têm menu próprio: <strong>Menu → Cérebro / APIs</strong> — estado do
-            Gemini/OpenRouter, links diretos para criar as chaves e teste de ligação.
-          </div>
-        </div>
-        <div className="info-box" style={{ marginBottom: 12 }}>
           <div className="info-label" style={{ marginBottom: 6 }}>📱 App neste aparelho</div>
           <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
             <InstallButton />

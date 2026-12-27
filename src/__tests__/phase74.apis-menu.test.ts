@@ -34,8 +34,8 @@ describe('phase74 menu próprio das APIs', () => {
     expect(brain).toContain("'/api/texto'")
   })
 
-  it('Definições já não misturam as APIs — só apontam para o menu', () => {
-    expect(config).toContain('Menu → Cérebro / APIs')
+  it('Definições já não misturam as APIs', () => {
+    expect(config).not.toContain('Cérebro da aldeia (IA)')
     expect(config).not.toContain('fetchBrainStatus')
   })
 })
