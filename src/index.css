@@ -1948,6 +1948,13 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
     min-width: 0;
   }
 
+  .brand-mark {
+    display: grid !important;
+    width: 34px;
+    height: 34px;
+    flex: none;
+  }
+
   .topbar-menu-wrap {
     order: 2;
     flex: none;
@@ -2018,6 +2025,8 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 
   .nav-tab {
     flex: 0 0 auto;
+    width: auto !important;
+    white-space: nowrap;
     margin: 0;
     padding: 8px 12px;
     font-size: 0.8rem;
