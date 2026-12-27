@@ -46,7 +46,7 @@ export function VisitNeighborsModal({ ownVillageId, onClose }: {
       setCloudVillages(
         [...byKey.values()]
           .sort((a, b) => b.population - a.population || a.name.localeCompare(b.name, 'pt-PT'))
-          .slice(0, 12),
+          .slice(0, 50),
       )
     } catch {
       setCloudVillages([])
