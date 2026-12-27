@@ -13,7 +13,7 @@ import { makeArrival } from './arrivals'
 const FEMALE = ['Ana','Beatriz','Clara','Diana','Filipa','Helena','Joana','Leonor','Mariana','Sofia']
 const MALE = ['André','Bruno','Diogo','Filipe','Gonçalo','Hugo','João','Miguel','Pedro','Rui']
 const SURNAMES = ['Almeida','Costa','Ferreira','Lopes','Marques','Oliveira','Pereira','Ribeiro','Santos','Silva','Teixeira','Vieira']
-const ORIGINS = ['Porto','Vila Nova de Gaia','Aveiro','Braga','Coimbra','Lisboa','Espanha','França','Suíça','Luxemburgo']
+const ORIGINS = ['Vale Verde','Porto Claro','Serra Branca','Ribeira Alta','Monte Azul','Vila do Rio','Pedra Clara','Campos do Sul','Baía Serena','Pinhal Novo']
 const KIND_LABEL: Record<VisitorKind,string> = { parente:'parente', turista:'turista', circo:'artista de circo', feirante:'feirante', musico:'músico de rua', emigrante:'emigrante de férias', tecnico:'técnico', noivo:'noivo(a) de fora' }
 export const visitorKindLabel = (k: VisitorKind) => KIND_LABEL[k]
 
@@ -77,7 +77,7 @@ export function spawnVisitor(state: WorldState, requestedTransport: 'comboio'|'b
   const visitor: Visitor = {
     id: `vis_${state.counters.visitor}`, name: `${firstName} ${lastName}`, firstName, lastName, gender,
     age: nextInt(state, kind==='turista'?18:22, 72), kind,
-    origin: kind === 'emigrante' ? pickOne(state, ['França','Suíça','Luxemburgo','Alemanha']) : pickOne(state, ORIGINS),
+    origin: kind === 'emigrante' ? pickOne(state, ['Terras do Norte','Vales do Leste','Costa do Sul','Ilhas Claras']) : pickOne(state, ORIGINS),
     reason: kind==='parente' ? `visitar ${host?.name ?? 'a família'}` : kind==='circo' ? 'espetáculos na praça' : kind==='turista' ? (state.locations.some((l) => l.id === 'praia') ? 'férias e praia' : 'conhecer a aldeia') : kind==='emigrante' ? 'férias na terra' : kind==='tecnico' ? (state.services.some((sv) => !sv.permanentlyClosed) ? 'tratar de um serviço' : 'visitar a aldeia') : kind==='feirante' ? 'feira mensal' : kind==='musico' ? 'tocar na praça' : 'conhecer a família',
     transport, arrivalTick: state.clock.totalTicks, departureTick: state.clock.totalTicks + stayDays*24,
     hostResidentId: host?.id ?? null, lodgingLocationId: host?.homeId ?? 'praca',

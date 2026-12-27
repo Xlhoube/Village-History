@@ -27,7 +27,7 @@ export const BIOMES: BiomeDef[] = [
     specialties: ['peixe', 'marisco', 'turismo'],
     lacks: ['queijo', 'leite', 'madeira'],
     startingResources: { peixe: 145, marisco: 50, sal: 35 },
-    nameSuggestions: ['Valadares', 'Maré Alta', 'Porto Pequeno', 'Areia Branca'],
+    nameSuggestions: ['Baía Clara', 'Maré Alta', 'Porto Pequeno', 'Areia Branca'],
     configPatch: { touristsEnabled: true, visitorFrequency: 'normal' },
   },
   {

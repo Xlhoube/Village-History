@@ -1,5 +1,5 @@
-// Sistema de relógio, ciclo dia/noite, estações e calendário REAL português (Gaia / Valadares)
-// Inclui feriados nacionais, municipais (São João) e móveis (Carnaval, Sexta-feira Santa, Páscoa, Corpo de Deus).
+// Sistema de relógio, ciclo dia/noite, estações e calendário próprio da aldeia
+// Inclui feriados fixos e móveis originais (fictícios), sem ligações a países reais.
 
 import type { DayPhase, HolidayDecoration, Season, SimClock } from '../types/simulation'
 import { clamp } from './prng'
@@ -54,21 +54,19 @@ export interface HolidayDetails {
   decoration: HolidayDecoration | null
 }
 
-/** Feriados fixos nacionais, municipais (Gaia) e festas tradicionais de Valadares */
+/** Feriados fixos originais da aldeia */
 const FIXED_HOLIDAYS: Record<string, HolidayDetails> = {
-  '1-1': { name: 'Ano Novo', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'ano_novo' },
-  '25-4': { name: 'Dia da Liberdade (25 de Abril)', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '1-5': { name: 'Dia do Trabalhador', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '10-6': { name: 'Dia de Portugal', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '24-6': { name: 'Festa de São João (Gaia)', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'sao_joao' },
-  '15-8': { name: 'Assunção / Festas de Valadares', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '5-10': { name: 'Implantação da República', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: null },
-  '1-11': { name: 'Dia de Todos os Santos', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: null },
-  '1-12': { name: 'Restauração da Independência', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: null },
-  '8-12': { name: 'Imaculada Conceição', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
-  '24-12': { name: 'Consoada', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
-  '25-12': { name: 'Natal', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'natal' },
-  '31-12': { name: 'Passagem de Ano', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'ano_novo' },
+  '1-1': { name: 'Dia do Novo Ciclo', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'ano_novo' },
+  '21-3': { name: 'Festa do Despertar', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '1-5': { name: 'Dia dos Ofícios', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '21-6': { name: 'Noite das Fogueiras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'sao_joao' },
+  '15-8': { name: 'Grande Feira da Aldeia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '22-9': { name: 'Festa das Colheitas', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  '1-11': { name: 'Dia da Memória', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: null },
+  '21-12': { name: 'Solstício de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  '24-12': { name: 'Véspera das Luzes', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  '25-12': { name: 'Festa das Luzes de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'natal' },
+  '31-12': { name: 'Noite da Passagem', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'ano_novo' },
 }
 
 /** Algoritmo gregoriano de Meeus/Jones/Butcher para calcular o Domingo de Páscoa */
@@ -103,18 +101,18 @@ export function getHolidayDetails(day: number, month: number, year: number): Hol
   const easter = computeEasterDate(year)
   const carnival = shiftDate(year, easter.month, easter.day, -47)
   if (day === carnival.day && month === carnival.month) {
-    return { name: 'Carnaval', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'carnaval' }
+    return { name: 'Festival das Máscaras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'carnaval' }
   }
   const goodFriday = shiftDate(year, easter.month, easter.day, -2)
   if (day === goodFriday.day && month === goodFriday.month) {
-    return { name: 'Sexta-feira Santa', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'pascoa' }
+    return { name: 'Dia da Partilha', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'pascoa' }
   }
   if (day === easter.day && month === easter.month) {
-    return { name: 'Domingo de Páscoa', outdoor: true, schoolClosed: true, isMajorClosure: true, decoration: 'pascoa' }
+    return { name: 'Festa da Renovação', outdoor: true, schoolClosed: true, isMajorClosure: true, decoration: 'pascoa' }
   }
   const corpus = shiftDate(year, easter.month, easter.day, 60)
   if (day === corpus.day && month === corpus.month) {
-    return { name: 'Corpo de Deus', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' }
+    return { name: 'Dia da Harmonia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' }
   }
 
   return null

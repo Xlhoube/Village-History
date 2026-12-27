@@ -9,8 +9,8 @@ import type { ArrivalKind, Resident, ResidentArrival, WorldState } from '../type
 import { generationLabelForTick } from './generations'
 
 const ORIGINS = [
-  'Vila Nova de Gaia', 'Porto', 'Espinho', 'Santa Maria da Feira',
-  'Oliveira de Azeméis', 'Aveiro', 'Braga', 'Guimarães', 'Coimbra', 'Viseu',
+  'Vale Verde', 'Porto Claro', 'Serra Branca', 'Ribeira Alta',
+  'Monte Azul', 'Vila do Rio', 'Pedra Clara', 'Campos do Sul', 'Baía Serena', 'Pinhal Novo',
 ]
 
 const COLONIST_REASONS = [

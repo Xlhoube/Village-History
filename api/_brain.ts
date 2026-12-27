@@ -795,8 +795,8 @@ function describeSpeaker(s: SpeakerContext): string {
 export function buildDialoguePrompt(ctx: DialogueContext): string {
   const [a, b] = ctx.speakers
   const villageIntro = ctx.village?.name
-    ? `da aldeia portuguesa de ${ctx.village.name}`
-    : 'de uma aldeia fictícia (Valadares, Vila Nova de Gaia)'
+    ? `da aldeia de ${ctx.village.name}`
+    : 'de uma aldeia fictícia'
   const lines = [
     `Escreve um diálogo curto e natural em português europeu (pt-PT) entre dois residentes ${villageIntro}.`,
     `Interveniente 1: ${describeSpeaker(a)}`,
@@ -826,7 +826,7 @@ export function buildDialoguePrompt(ctx: DialogueContext): string {
 }
 
 export function buildTextPrompt(kind: AiTextKind, facts: string[], context: string | null, village?: VillageContext | null): string {
-  const villageLabel = village?.name ? `da aldeia de ${village.name}` : 'de uma aldeia fictícia (Valadares, Vila Nova de Gaia)'
+  const villageLabel = village?.name ? `da aldeia de ${village.name}` : 'de uma aldeia fictícia'
   const intro =
     kind === 'jornal'
       ? `Escreve uma notícia curta para o jornal ${villageLabel}, em português europeu, com título na primeira linha.`
