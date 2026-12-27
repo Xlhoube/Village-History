@@ -79,7 +79,7 @@ describe('Identidade da aldeia no cérebro de IA (Gemini)', () => {
   beforeEach(() => {
     __resetBrainStateForTests()
     process.env.GEMINI_API_KEY = 'test-key-123'
-    process.env.GEMINI_MODEL = 'gemini-2.5-flash-lite'
+    process.env.GEMINI_MODEL = 'gemini-3.5-flash-lite'
     process.env.OPENROUTER_API_KEY = ''
   })
 

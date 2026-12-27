@@ -139,7 +139,7 @@ export function getBrainConfig(env: EnvLike = processEnv()): BrainConfig {
       apiKey: geminiKey,
       // Flash-Lite: é o modelo com limite diário generoso no tier gratuito.
       // Confirmar o nome/limites atuais em AI Studio; GEMINI_MODEL manda.
-      model: env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash-lite',
+      model: env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
       budget: parseBudget(env.AI_GEMINI_DAILY_BUDGET, 200),
     },
     openrouter: {
