@@ -404,3 +404,82 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
   })
   return service
 }
+
+export function ensureEntrepostoBuilding(
+  state: WorldState,
+  managerId: string,
+): { location: Location; created: boolean } | null {
+  let loc = state.locations.find((l) => l.id === 'entreposto')
+  let created = false
+
+  if (!loc) {
+    const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed)
+    if (!plot) return null
+    loc = {
+      id: 'entreposto',
+      name: `Entreposto de ${state.villageName}`,
+      type: 'mercado',
+      x: plot.x,
+      y: plot.y,
+      w: 5,
+      h: 4,
+      doorX: plot.doorX,
+      doorY: plot.doorY,
+      capacity: 12,
+      facadeColor: '#efe7d6',
+      accentColor: '#b7791f',
+      builtYear: state.clock.year,
+      isOutdoor: false,
+      description: `Entreposto comercial inter-aldeias inaugurado em ${state.clock.year}, ponto de carga e descarga de mercadorias com aldeias vizinhas.`,
+    }
+    state.locations.push(loc)
+    state.edges = buildPathNetwork(
+      state.locations,
+      state.config.biome ?? state.villageProfile?.biome ?? 'costa',
+      state.edges,
+    )
+    addDiaryEntry(state, {
+      category: 'evolucao',
+      title: `Entreposto inaugurado: ${loc.name}`,
+      text: `Nasceu o ${loc.name}, novo edifício dedicado às trocas comerciais com aldeias vizinhas.`,
+      locationId: loc.id,
+      residentIds: [managerId],
+      isMilestone: true,
+    })
+    created = true
+  }
+
+  const existingService = state.services.find((s) => s.id === 'srv_entreposto')
+  if (existingService) {
+    existingService.ownerId = managerId
+    existingService.isOpen = true
+    existingService.closedReason = null
+    existingService.permanentlyClosed = false
+  } else {
+    state.services.push({
+      id: 'srv_entreposto',
+      name: loc.name,
+      type: 'mercado',
+      locationId: 'entreposto',
+      ownerId: managerId,
+      employeeIds: [],
+      openHour: 8,
+      closeHour: 19,
+      openDays: [1, 2, 3, 4, 5, 6],
+      isOpen: true,
+      closedReason: null,
+      stock: {},
+      cash: 250,
+      hourlyWage: 7,
+      serviceFee: 0,
+      dailyRevenue: 0,
+      dailyExpenses: 0,
+      todayCustomerIds: [],
+      totalCustomers: 0,
+      insolvencyDays: 0,
+      permanentlyClosed: false,
+    })
+  }
+
+  return { location: loc, created }
+}

@@ -121,6 +121,7 @@ export function InterVillageMarketModal({
   }
 
   const recentLogs = (iv?.log ?? []).slice(0, 8)
+  const entrepostoLoc = world.locations.find((l) => l.id === 'entreposto')
 
   return (
     <Modal label="Mercado Inter-Aldeias (Entreposto)" onClose={onClose}>
@@ -161,9 +162,14 @@ export function InterVillageMarketModal({
             </option>
           ))}
         </select>
-        {!manager && (
+        {!manager && !entrepostoLoc && (
           <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-            Nomeia um habitante para gerir o entreposto e poder despachar mercadorias para outras aldeias.
+            Nomeia um habitante adulto para construir o edifício do Entreposto no mapa e poder despachar mercadorias para outras aldeias.
+          </p>
+        )}
+        {entrepostoLoc && (
+          <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--pinhal)' }}>
+            Edifício construído no mapa: {entrepostoLoc.name}
           </p>
         )}
       </div>
