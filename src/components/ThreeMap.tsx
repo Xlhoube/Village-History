@@ -925,7 +925,41 @@ function buildScene(
   let buildingKey = ''
   const pickables: THREE.Object3D[] = []
   const lampLights: THREE.Mesh[] = []
+  const lampHalos: THREE.Sprite[] = []
   const windowMats: THREE.MeshStandardMaterial[] = []
+
+  const lampGlowTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const ctx = c.getContext('2d')
+    if (ctx) {
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
+      grad.addColorStop(0, 'rgba(255, 232, 160, 0.95)')
+      grad.addColorStop(0.35, 'rgba(255, 198, 92, 0.35)')
+      grad.addColorStop(1, 'rgba(255, 180, 60, 0)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, 64, 64)
+    }
+    return new T.CanvasTexture(c)
+  })()
+
+  const addLampHalo = (parent: THREE.Object3D, bulb: THREE.Mesh, size = 3.8) => {
+    const halo = new T.Sprite(
+      new T.SpriteMaterial({
+        map: lampGlowTex,
+        transparent: true,
+        opacity: 0,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    )
+    halo.position.copy(bulb.position)
+    halo.scale.set(size, size, 1)
+    halo.visible = false
+    parent.add(halo)
+    lampHalos.push(halo)
+  }
   let fountainJet: THREE.Mesh | null = null
   let fountainDrops: THREE.Points | null = null
 
@@ -1088,6 +1122,7 @@ function buildScene(
     buildingGroup = new T.Group()
     pickables.length = 0
     lampLights.length = 0
+    lampHalos.length = 0
     windowMats.length = 0
     fountainJet = null; fountainDrops = null
     smokeEmitters = []
@@ -1255,6 +1290,7 @@ function buildScene(
                 bulb.position.set(fx, fy - 0.72, fz)
                 g.add(bulb)
                 lampLights.push(bulb) // acendem a sério ao cair da noite
+                addLampHalo(g, bulb, 1.8)
                 bulbIdx++
               }
             }
@@ -1674,6 +1710,7 @@ function buildScene(
           new T.MeshStandardMaterial({ color: '#b6f2c0', emissive: '#37d95f', emissiveIntensity: 1.4 }))
         statusLight.position.set(0.95, 1.28, loc.h / 2 - 0.5); g.add(statusLight)
         lampLights.push(statusLight)
+        addLampHalo(g, statusLight, 2.2)
         // vedação de rede à volta do recinto, com portão
         const fenceMat = new T.MeshStandardMaterial({
           color: '#9aa4ac', roughness: 0.5, transparent: true, opacity: 0.38, side: T.DoubleSide })
@@ -2098,6 +2135,7 @@ function buildScene(
         bulb.position.set(loc.w / 2 + 0.4, 2.42, loc.h / 2 + 0.3)
         g.add(bulb)
         lampLights.push(bulb)
+        addLampHalo(g, bulb, 4.2)
       }
       g.traverse((o) => { if (!o.userData.locationId) o.userData.locationId = loc.id })
       buildingGroup.add(g)
@@ -2911,6 +2949,14 @@ function buildScene(
     for (const bulb of lampLights) {
       const m = bulb.material as THREE.MeshStandardMaterial
       m.emissiveIntensity = nightGlow * 2.2
+    }
+    for (let i = 0; i < lampHalos.length; i++) {
+      const halo = lampHalos[i]
+      halo.visible = nightGlow > 0.02
+      if (halo.visible) {
+        const flicker = reduced ? 1 : (0.95 + Math.sin(t * 2.2 + i) * 0.05)
+        ;(halo.material as THREE.SpriteMaterial).opacity = nightGlow * 0.78 * flicker
+      }
     }
 
     // água a mexer: textura a correr, ondulação dos vértices e cristas
