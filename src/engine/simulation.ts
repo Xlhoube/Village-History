@@ -26,7 +26,7 @@ import { addDiaryEntry } from './diary'
 import { stepEconomy } from './economy'
 import { stepStaffing } from './staffing'
 import { stepEvents } from './events'
-import { stepEvolution } from './evolution'
+import { ensureAutoEntreposto, stepEvolution } from './evolution'
 import { maxResidentNumber, stepLifecycle } from './lifecycle'
 import { createSeed } from './prng'
 import { generateDailySummary, generateWeeklyNewspaper } from './summaries'
@@ -243,6 +243,7 @@ export function createInitialWorld(
   ensureReflections(state,24*7) // devida na 1.ª semana
   ensureWallPosts(state)
   ensureGovernment(state)
+  ensureAutoEntreposto(state)
   if (setup && state.government) {
     // Orçamento inicial da Junta: 1.500€ próprios + 900€ de subsídio
     // legislativo de instalação, registado no livro de caixa.
@@ -374,6 +375,7 @@ export function stepTicks(state: WorldState, count: number): void {
  */
 export function applyOfflineCatchUp(state: WorldState, nowMs = Date.now()): AwaySummary | null {
   ensureGovernment(state)
+  ensureAutoEntreposto(state)
   // Saves antigos podem trazer pausa/velocidade: normalizar antes de
   // converter a ausência (pausado retoma dos minutos, sem salto retroativo).
   normalizeLegacyTimeState(state, nowMs)

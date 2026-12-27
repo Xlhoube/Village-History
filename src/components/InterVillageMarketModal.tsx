@@ -18,7 +18,6 @@ export interface DispatchShipmentParams {
 
 interface InterVillageMarketModalProps {
   world: WorldState
-  onAssignManager: (residentId: string | null) => void
   onDispatchShipment: (params: DispatchShipmentParams) => Promise<string | null>
   onClose: () => void
 }
@@ -32,7 +31,6 @@ function transportText(t: RealTransport): string {
 
 export function InterVillageMarketModal({
   world,
-  onAssignManager,
   onDispatchShipment,
   onClose,
 }: InterVillageMarketModalProps) {
@@ -145,31 +143,21 @@ export function InterVillageMarketModal({
           {manager ? (
             <span className="badge open">Gerido por {manager.firstName}</span>
           ) : (
-            <span className="badge warm">Sem gestor nomeado</span>
+            <span className="badge warm">A aguardar nomeação</span>
           )}
         </div>
-        <select
-          className="select"
-          style={{ width: '100%' }}
-          aria-label="Escolher gestor do entreposto"
-          value={manager?.id ?? ''}
-          onChange={(e) => onAssignManager(e.target.value || null)}
-        >
-          <option value="">— Selecionar habitante adulto —</option>
-          {adults.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name} ({r.age} anos · {r.profession})
-            </option>
-          ))}
-        </select>
-        {!manager && !entrepostoLoc && (
+        {manager ? (
+          <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+            {manager.name} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({manager.age} anos · {manager.profession})</span>
+          </div>
+        ) : (
           <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-            Nomeia um habitante adulto para construir o edifício do Entreposto no mapa e poder despachar mercadorias para outras aldeias.
+            A aldeia nomeará automaticamente um habitante adulto e construirá o edifício do Entreposto assim que houver moradores adultos.
           </p>
         )}
         {entrepostoLoc && (
           <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--pinhal)' }}>
-            Edifício construído no mapa: {entrepostoLoc.name}
+            Edifício no mapa: {entrepostoLoc.name}
           </p>
         )}
       </div>

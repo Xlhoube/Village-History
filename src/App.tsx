@@ -29,7 +29,7 @@ import { SimulationBridge } from './engine/simBridge'
 import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
-import { ensureEntrepostoBuilding } from './engine/evolution'
+import { ensureAutoEntreposto } from './engine/evolution'
 import { ensureGovernment, PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, BUDGET_CAP, isInterimPresident, juntaPresidentIdOf, recordLedger } from './engine/government'
 import { earlyObjectiveView } from './engine/earlyGame'
 import { isPracaFestivalActive } from './engine/festival'
@@ -837,44 +837,20 @@ export function App() {
     return null
   }
 
-  const handleAssignMarketManager = (residentId: string | null) => {
+  const handleOpenMarket = () => {
     const base = latestWorldRef.current
-    if (!base) return
-    const next: WorldState = structuredClone(base)
-    next.interVillage = next.interVillage ?? {
-      partners: [],
-      processedExchangeIds: [],
-      lastTradeDayKey: '',
-      lastMigrationDayKey: '',
-      lastIdeaDayKey: '',
-      log: [],
-      totalTradeRevenue: 0,
-      totalTradeSpent: 0,
-      migrantsIn: 0,
-      migrantsOut: 0,
-    }
-    next.interVillage.managerResidentId = residentId
-    const mgr = residentId ? next.residents.find((r) => r.id === residentId) : null
-    if (mgr) {
-      const entreposto = ensureEntrepostoBuilding(next, mgr.id)
-      next.interVillage.log.unshift({
-        tick: next.clock.totalTicks,
-        text: `${mgr.name} assumiu a gestão do Entreposto de ${next.villageName}.`,
-      })
-      if (entreposto?.created) {
-        next.interVillage.log.unshift({
-          tick: next.clock.totalTicks,
-          text: `Edifício «${entreposto.location.name}» construído no mapa da aldeia.`,
-        })
-        showNotice(`${mgr.firstName} gere agora o Entreposto — novo edifício construído no mapa!`)
-      } else {
-        showNotice(`${mgr.firstName} gere agora o Entreposto.`)
+    if (base && (!base.interVillage?.managerResidentId || !base.locations.some((l) => l.id === 'entreposto'))) {
+      const next: WorldState = structuredClone(base)
+      const res = ensureAutoEntreposto(next)
+      if (res) {
+        void saveWorld(next)
+        bridgeRef.current?.importState(next)
+        if (res.created) {
+          showNotice(`Entreposto construído no mapa: ${res.location.name}.`)
+        }
       }
-    } else {
-      showNotice('Gestor do Entreposto removido.')
     }
-    void saveWorld(next)
-    bridgeRef.current?.importState(next)
+    setMarketOpen(true)
   }
 
   const handleDispatchShipment = async (params: DispatchShipmentParams): Promise<string | null> => {
@@ -1102,7 +1078,7 @@ export function App() {
         onOpenApis={() => setApisOpen(true)}
         onOpenAccount={() => setAccountOpen(true)}
         accountEmail={accountEmail}
-        onOpenMarket={() => setMarketOpen(true)}
+        onOpenMarket={handleOpenMarket}
         onOpenUpdates={() => setUpdatesModal({ items: GAME_UPDATES, showAll: true })}
         onOpenGovernment={() => setGovernmentOpen(true)}
         onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
@@ -1446,7 +1422,6 @@ export function App() {
       {marketOpen && (
         <Suspense fallback={null}><InterVillageMarketModal
           world={world}
-          onAssignManager={handleAssignMarketManager}
           onDispatchShipment={handleDispatchShipment}
           onClose={() => setMarketOpen(false)}
         /></Suspense>

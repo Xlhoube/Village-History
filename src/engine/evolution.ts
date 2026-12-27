@@ -483,3 +483,48 @@ export function ensureEntrepostoBuilding(
 
   return { location: loc, created }
 }
+
+export function ensureAutoEntreposto(
+  state: WorldState,
+): { location: Location; created: boolean } | null {
+  state.interVillage = state.interVillage ?? {
+    partners: [],
+    processedExchangeIds: [],
+    lastTradeDayKey: '',
+    lastMigrationDayKey: '',
+    lastIdeaDayKey: '',
+    log: [],
+    totalTradeRevenue: 0,
+    totalTradeSpent: 0,
+    migrantsIn: 0,
+    migrantsOut: 0,
+  }
+
+  const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18)
+  if (adults.length === 0) return null
+
+  const currentManager = state.interVillage.managerResidentId
+    ? adults.find((r) => r.id === state.interVillage!.managerResidentId) ?? null
+    : null
+
+  if (!currentManager) {
+    const chosen = adults.find(
+      (r) => !state.services.some((s) => s.ownerId === r.id && !s.permanentlyClosed),
+    ) ?? adults[0]
+    state.interVillage.managerResidentId = chosen.id
+    state.interVillage.log.unshift({
+      tick: state.clock.totalTicks,
+      text: `${chosen.name} foi nomeado(a) para gerir o Entreposto de ${state.villageName}.`,
+    })
+  }
+
+  const managerId = state.interVillage.managerResidentId!
+  const result = ensureEntrepostoBuilding(state, managerId)
+  if (result?.created) {
+    state.interVillage.log.unshift({
+      tick: state.clock.totalTicks,
+      text: `Edifício «${result.location.name}» construído no mapa da aldeia.`,
+    })
+  }
+  return result
+}
