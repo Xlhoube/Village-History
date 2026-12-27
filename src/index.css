@@ -1931,6 +1931,75 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
     padding-top: max(8px, env(safe-area-inset-top));
     padding-left: max(10px, env(safe-area-inset-left));
     padding-right: max(10px, env(safe-area-inset-right));
+    padding-bottom: 8px;
+    gap: 6px;
+  }
+
+  .topbar-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .brand-group {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .topbar-menu-wrap {
+    order: 2;
+    flex: none;
+    margin-left: auto;
+  }
+
+  .status-strip {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    gap: 5px;
+    padding: 1px 0;
+  }
+
+  .status-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .status-strip .metric-chip {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .government-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .government-bar .btn,
+  .government-bar .destiny-btn {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    min-height: 36px;
+    white-space: nowrap;
+  }
+
+  .government-bar .sound-control {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .government-bar .sound-volume {
+    display: none;
   }
 
   .main-content {
@@ -1938,6 +2007,7 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   }
 
   .nav-tabs {
+    display: flex !important;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
