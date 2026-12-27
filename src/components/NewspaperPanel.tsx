@@ -9,6 +9,7 @@ interface NewspaperPanelProps {
 }
 
 const aiEditionCache = new Map<string, { headline: string; body: string }>()
+const aiWallCache = new Map<string, string>()
 
 function splitAiEdition(text: string): { headline: string; body: string } | null {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -60,13 +61,48 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheKey])
+
+  const latestWall = world.wallPosts?.[0]
+  const wallCacheKey = latestWall ? `${world.villageName}:wall:${latestWall.id}` : null
+  const [aiLatestWall, setAiLatestWall] = useState<string | null>(
+    () => (wallCacheKey ? aiWallCache.get(wallCacheKey) ?? null : null),
+  )
+
+  useEffect(() => {
+    if (!latestWall || !wallCacheKey) {
+      setAiLatestWall(null)
+      return
+    }
+    const cached = aiWallCache.get(wallCacheKey)
+    if (cached) {
+      setAiLatestWall(cached)
+      return
+    }
+    setAiLatestWall(null)
+    if (!isAiEnabled()) return
+    let cancelled = false
+    void requestAiText('jornal', {
+      facts: [latestWall.text],
+      context: `Publicação curta (1 a 2 frases, sem título) no mural da aldeia escrita por ${latestWall.residentName}, mantendo o tom e o humor dele e refletindo a identidade de ${world.villageName}.`,
+      village: buildVillageAiContext(world),
+    }).then((res) => {
+      if (cancelled || !res?.text) return
+      const cleaned = res.text.replace(/^#+\s*/, '').trim()
+      if (!cleaned) return
+      aiWallCache.set(wallCacheKey, cleaned)
+      setAiLatestWall(cleaned)
+    }).catch(() => {})
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallCacheKey])
+
   const mural = (<>      <section className="card" aria-label="Mural da aldeia">
         <h2 className="panel-title">📌 Mural de {world.villageName}</h2>
         {(world.wallPosts?.length ?? 0)===0 ? <p style={{color:'var(--text-secondary)',fontSize:'0.86rem'}}>Ainda ninguém escreveu no mural. Os habitantes publicam pensamentos, queixas e celebrações ao longo dos dias.</p> :
-        world.wallPosts!.slice(0,20).map(post=>(
+        world.wallPosts!.slice(0,20).map((post, idx)=>(
           <article key={post.id} className="memory-item" style={{marginBottom:8}}>
             <div><strong>{post.residentName}</strong> <span style={{color:'var(--text-muted)',fontSize:'0.75rem'}}>{post.mood>=20?'😊':post.mood<=-20?'😔':'😐'} · ❤️ {post.likes}</span></div>
-            <div>{post.text}</div>
+            <div>{idx === 0 && aiLatestWall ? aiLatestWall : post.text}</div>
             {post.comments.map((c,i)=><div key={i} style={{fontSize:'0.8rem',color:'var(--text-secondary)',marginLeft:12}}>↳ <strong>{c.residentName}:</strong> {c.text}</div>)}
           </article>))}
       </section>

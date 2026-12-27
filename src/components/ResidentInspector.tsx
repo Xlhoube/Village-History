@@ -1,10 +1,14 @@
 import { Crosshair, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { temperamentLabel } from '../agents/personality'
 import { skillOf, skillTitle } from '../agents/skills'
 import type { Resident, WorldState } from '../types/simulation'
+import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, isJuntaPresident } from '../engine/government'
 import { eur } from '../format'
 import { ARRIVAL_KIND_LABEL, arrivalWhenLabel } from '../engine/arrivals'
+
+const aiReflectionCache = new Map<string, string>()
 
 interface ResidentInspectorProps {
   resident: Resident
@@ -46,6 +50,46 @@ export function ResidentInspector({
   const workplace = world.services.find((s) => s.id === resident.workplaceServiceId)
   const loc = world.locations.find((l) => l.id === resident.locationId)
   const isPresident = resident.alive && isJuntaPresident(world, resident.id)
+
+  const reflectionKey = resident.alive
+    ? `${world.villageName}:${resident.id}:${world.clock.year}-${world.clock.month}-${world.clock.day}`
+    : null
+  const [aiReflection, setAiReflection] = useState<string | null>(
+    () => (reflectionKey ? aiReflectionCache.get(reflectionKey) ?? null : null),
+  )
+
+  useEffect(() => {
+    if (!reflectionKey || !resident.alive) {
+      setAiReflection(null)
+      return
+    }
+    const cached = aiReflectionCache.get(reflectionKey)
+    if (cached) {
+      setAiReflection(cached)
+      return
+    }
+    setAiReflection(null)
+    if (!isAiEnabled()) return
+    let cancelled = false
+    const facts = [
+      `Nome: ${resident.name}, ${resident.age} anos, ${resident.profession}.`,
+      `Temperamento: ${temperamentLabel(resident)}. Humor: ${Math.round(resident.mood)}.`,
+      loc ? `Local atual: ${loc.name}.` : '',
+      workplace ? `Trabalho/Escola: ${workplace.name}.` : 'Sem emprego ativo.',
+      ...resident.memories.slice(0, 3).map((m) => m.summary),
+    ].filter(Boolean)
+    void requestAiText('reflexao', {
+      facts,
+      context: `Reflexão curta (2 frases na 1.ª pessoa) de ${resident.name} sobre o seu dia em ${world.villageName}.`,
+      village: buildVillageAiContext(world),
+    }).then((res) => {
+      if (cancelled || !res?.text) return
+      aiReflectionCache.set(reflectionKey, res.text)
+      setAiReflection(res.text)
+    }).catch(() => {})
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reflectionKey])
 
   const topRelations = Object.values(resident.relationships)
     .map((rel) => ({ rel, other: world.residents.find((r) => r.id === rel.targetId) }))
@@ -124,6 +168,15 @@ export function ResidentInspector({
           </button>
         )}
       </div>
+
+      {aiReflection && (
+        <div className="info-box" style={{ marginBottom: 12 }}>
+          <div className="info-label">💭 Reflexão de hoje</div>
+          <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+            “{aiReflection}”
+          </p>
+        </div>
+      )}
 
       <div className="info-grid">
         <div className="info-box">

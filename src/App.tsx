@@ -104,6 +104,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference())
   const [aiLines, setAiLines] = useState<Record<string, string>>({})
+  const [aiConsequences, setAiConsequences] = useState<Record<string, string>>({})
   const [aiAwayNarrative, setAiAwayNarrative] = useState<string | null>(null)
   const [hasSave, setHasSave] = useState(false)
   // Reinício confirmado: ir direto à página de configuração/fundação,
@@ -500,6 +501,19 @@ export function App() {
       village: buildVillageAiContext(world),
     }).then(res => {
       if (res?.lines?.length) setAiLines(prev => ({ ...prev, [d.id]: `🤖 ${res.lines.map(l => `${l.speaker}: ${l.text}`).join(' · ')}` }))
+      if (res?.consequence) {
+        const parts: string[] = []
+        if (res.consequence.rumor) parts.push(`Rumor: ${res.consequence.rumor}`)
+        if (res.consequence.promise) parts.push(`Promessa: ${res.consequence.promise}`)
+        if (res.consequence.invite) parts.push(`Convite: ${res.consequence.invite}`)
+        if (res.consequence.relationshipDelta !== 0) {
+          const sign = res.consequence.relationshipDelta > 0 ? '+' : ''
+          parts.push(`Relação ${sign}${res.consequence.relationshipDelta}`)
+        }
+        if (parts.length > 0) {
+          setAiConsequences(prev => ({ ...prev, [d.id]: parts.join(' · ') }))
+        }
+      }
     }).catch(() => {})
   }, [world?.activeDialogues[0]?.id])
 
@@ -1135,9 +1149,9 @@ export function App() {
                           {d.speakerName} & {d.listenerName} · {d.topic}
                         </div>
                         <div>{aiLines[d.id] ?? `“${d.lines[0]?.text}”`}</div>
-                        {d.consequence && (
+                        {(aiConsequences[d.id] ?? d.consequence) && (
                           <div style={{ fontSize: '0.72rem', color: 'var(--azulejo)', marginTop: 2 }}>
-                            → {d.consequence}
+                            → {aiConsequences[d.id] ?? d.consequence}
                           </div>
                         )}
                       </div>

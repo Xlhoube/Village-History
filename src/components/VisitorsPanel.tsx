@@ -1,12 +1,51 @@
 import { CarFront, Ship, TrainFront } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { visitorKindLabel } from '../engine/visitors'
+import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import type { Visitor, WorldState } from '../types/simulation'
 import { lodgingCapacity, lodgingOccupied } from '../engine/lodging'
 import { eur } from '../format'
 
+const aiVisitorCache = new Map<string, string>()
+
 export function VisitorsPanel({ world }: { world: WorldState }) {
   const [selected, setSelected] = useState<Visitor | null>(null)
+  const visitorCacheKey = selected ? `${world.villageName}:visitor:${selected.id}` : null
+  const [aiVisitorNote, setAiVisitorNote] = useState<string | null>(
+    () => (visitorCacheKey ? aiVisitorCache.get(visitorCacheKey) ?? null : null),
+  )
+
+  useEffect(() => {
+    if (!selected || !visitorCacheKey) {
+      setAiVisitorNote(null)
+      return
+    }
+    const cached = aiVisitorCache.get(visitorCacheKey)
+    if (cached) {
+      setAiVisitorNote(cached)
+      return
+    }
+    setAiVisitorNote(null)
+    if (!isAiEnabled()) return
+    let cancelled = false
+    const facts = [
+      `${selected.name}, ${selected.age} anos, ${visitorKindLabel(selected.kind)} de ${selected.origin}.`,
+      `Veio de ${selected.transport} para ${selected.reason}.`,
+      `Temperamento: ${selected.temperament}. Já gastou ${eur(selected.spent)}.`,
+      selected.lodgingStatus === 'sem_cama' ? 'Não encontrou cama na aldeia.' : selected.lodgingStatus === 'hospedado' ? 'Está hospedado na pensão.' : '',
+    ].filter(Boolean)
+    void requestAiText('resumo', {
+      facts,
+      context: `Impressão curta (2 frases na 1.ª pessoa) de ${selected.name} sobre a sua visita a ${world.villageName}.`,
+      village: buildVillageAiContext(world),
+    }).then((res) => {
+      if (cancelled || !res?.text) return
+      aiVisitorCache.set(visitorCacheKey, res.text)
+      setAiVisitorNote(res.text)
+    }).catch(() => {})
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visitorCacheKey])
   const visitors = world.visitors ?? []
   const hasStation = world.locations.some((l) => l.id === 'estacao_comboio')
   const hasPier = world.locations.some((l) => l.id === 'cais' && l.type === 'cais')
@@ -43,6 +82,11 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
             Veio de {selected.origin} de {selected.transport} para {selected.reason}. Temperamento {selected.temperament}.
             Já gastou {eur(selected.spent)} nos serviços locais{(selected.lodgingPaid??0)>0?` (inclui ${eur(selected.lodgingPaid??0)} de dormidas)`:''}. {selected.lodgingStatus==='sem_cama'?'⚠️ Sem cama na aldeia — desconfortável e a encurtar a estadia.':selected.lodgingStatus==='hospedado'?'🛏️ Hospedado na pensão.':selected.lodgingStatus==='anfitriao'?'Dorme em casa do anfitrião.':''}{selected.knownFace?' · cara conhecida na aldeia':''}
           </div>
+          {aiVisitorNote && (
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontStyle: 'italic', margin: '6px 0 0' }}>
+              ✉️ “{aiVisitorNote}”
+            </p>
+          )}
           <button type="button" className="btn" style={{marginTop:8}} onClick={()=>setSelected(null)}>Fechar ficha</button>
         </div>
       )}

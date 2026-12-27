@@ -10,9 +10,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { eur } from '../format'
+import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { Modal } from './Modal'
+
+const aiGovCache = new Map<string, string>()
 import {
   ensureGovernment,
   estimateLocalTaxes,
@@ -53,6 +56,42 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
   const gov = ensureGovernment(world)
   const president = juntaPresident(world)
   const card = world.pendingDecision
+  const govCacheKey = card ? `${world.villageName}:gov:${card.id}` : null
+  const [aiGovNote, setAiGovNote] = useState<string | null>(
+    () => (govCacheKey ? aiGovCache.get(govCacheKey) ?? null : null),
+  )
+
+  useEffect(() => {
+    if (!card || !govCacheKey) {
+      setAiGovNote(null)
+      return
+    }
+    const cached = aiGovCache.get(govCacheKey)
+    if (cached) {
+      setAiGovNote(cached)
+      return
+    }
+    setAiGovNote(null)
+    if (!isAiEnabled()) return
+    let cancelled = false
+    const facts = [
+      `Pedido: ${card.title}.`,
+      card.body,
+      card.requesterName ? `Apresentado por: ${card.requesterName}.` : '',
+      ...(card.facts ?? []).slice(0, 4),
+    ].filter(Boolean)
+    void requestAiText('resumo', {
+      facts,
+      context: `Breve nota ou discurso (2 frases) na Junta de Freguesia de ${world.villageName} sobre este pedido, com a voz local da comunidade.`,
+      village: buildVillageAiContext(world),
+    }).then((res) => {
+      if (cancelled || !res?.text) return
+      aiGovCache.set(govCacheKey, res.text)
+      setAiGovNote(res.text)
+    }).catch(() => {})
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [govCacheKey])
   const [activeTab, setActiveTab] = useState<GovTab>('pedidos')
   const [requestFilter, setRequestFilter] = useState<RequestFilter>('todos')
   const [pendingRate, setPendingRate] = useState<number | null>(null)
@@ -322,6 +361,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                   : `Custo: ${eur(card.budgetCost ?? 0)}`}
               </div>
               <p className="gov-body-text">{card.body}</p>
+              {aiGovNote && (
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontStyle: 'italic', margin: '4px 0 8px' }}>
+                  🗣️ “{aiGovNote}”
+                </p>
+              )}
               {card.facts && card.facts.length > 0 && (
                 <ul className="gov-facts">
                   {card.facts.map((f, i) => <li key={i}>{f}</li>)}
