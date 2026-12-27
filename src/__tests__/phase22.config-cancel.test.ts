@@ -33,8 +33,9 @@ describe('Definições: Cancelar descarta alterações não guardadas', () => {
     expect(preview).toContain('snap.wasRunning && snap.prefs.enabled')
   })
 
-  it('testar meteorologia não aplica leitura de coordenadas descartadas', () => {
-    expect(config).toContain('await fetchRealWeather(draft.weatherLocation.lat, draft.weatherLocation.lon)')
+  it('definições usam meteorologia dinâmica sem Open-Meteo', () => {
+    expect(config).toContain('Meteorologia dinâmica')
+    expect(config).not.toContain('fetchRealWeather')
     expect(config).not.toContain('onRefreshWeather')
   })
 })

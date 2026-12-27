@@ -25,7 +25,6 @@ import {
 } from './engine/persistence'
 import { buildVillageAiContext, isAiEnabled, requestAiDialogue, requestAiText, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
-import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
 import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { ensurePushSubscription } from './push'
@@ -463,26 +462,6 @@ export function App() {
       seenDiaryIdsRef.current = null
     }
   }, [showNotice, syncToCloud])
-
-  // Meteorologia real via Open-Meteo (atualiza no arranque e a cada 30 min reais; fallback silencioso)
-  const refreshRealWeather = useCallback(async (lat: number, lon: number) => {
-    const reading = await fetchRealWeather(lat, lon)
-    bridgeRef.current?.applyRealWeather(reading)
-  }, [])
-
-  useEffect(() => {
-    if (!world?.config.weatherLocation) return
-    const { lat, lon } = world.config.weatherLocation
-    const run = () => {
-      void refreshRealWeather(lat, lon).catch(() => {
-        // Fallback silencioso para meteorologia simulada
-      })
-    }
-    run()
-    const id = setInterval(run, 30 * 60 * 1000)
-    return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world?.config.weatherLocation.lat, world?.config.weatherLocation.lon, refreshRealWeather])
 
   // Cérebro IA: melhora a conversa mais recente (display), fallback silencioso
   useEffect(() => {

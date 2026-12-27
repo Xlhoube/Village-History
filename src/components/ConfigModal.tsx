@@ -1,8 +1,7 @@
-import { Download, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Download, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { isAiEnabled } from '../engine/aiBrain'
 import { readMotionPref, writeMotionPref, systemReducedMotion, type MotionPref } from '../engine/motionPref'
-import { fetchRealWeather } from '../engine/realWeather'
 import type { SimulationConfig, VisitorFrequency, WorldState } from '../types/simulation'
 import type { AmbientPrefs } from '../engine/ambientSound'
 import { Modal } from './Modal'
@@ -48,8 +47,6 @@ export function ConfigModal({
   const [villageName, setVillageName] = useState(world.villageName)
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetTyped, setResetTyped] = useState('')
-  const [weatherTesting, setWeatherTesting] = useState(false)
-  const [weatherMsg, setWeatherMsg] = useState<string | null>(null)
   const [aiOn] = useState(isAiEnabled()) // interruptor vive no menu Cérebro/APIs
   // Movimento do mapa: preferência do aparelho, aplicada de imediato.
   const [motionPref, setMotionPref] = useState<MotionPref>(() => readMotionPref())
@@ -109,27 +106,13 @@ export function ConfigModal({
         ? 'Servidor push indisponível — sem teste.'
         : 'Teste não entregue — confirma que o push está ativo neste aparelho.')
   }
-  const handleTestWeather = async () => {
-    setWeatherTesting(true)
-    setWeatherMsg(null)
-    try {
-      // Só testa a ligação: aplicar a leitura ao mundo é ao «Aplicar»
-      // (senão Cancelar deixava meteorologia de coordenadas descartadas).
-      await fetchRealWeather(draft.weatherLocation.lat, draft.weatherLocation.lon)
-      setWeatherMsg('Ligação à Open-Meteo OK — prime «Aplicar» para usar esta localização.')
-    } catch {
-      setWeatherMsg('Sem ligação à Open-Meteo — a manter meteorologia simulada suave.')
-    } finally {
-      setWeatherTesting(false)
-    }
-  }
 
   return (
     <Modal label="Definições da Aldeia" onClose={handleCancel}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Definições da Aldeia</h2>
-            <div className="panel-subtitle">Nome, meteorologia real e visitantes</div>
+            <div className="panel-subtitle">Nome, meteorologia dinâmica e visitantes</div>
           </div>
           <button type="button" className="zoom-btn" aria-label="Fechar" onClick={handleCancel}>
             <X size={15} />
@@ -180,53 +163,10 @@ export function ConfigModal({
         </div>
 
         <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>Meteorologia real (Open-Meteo, grátis e sem chave)</div>
-          <div className="form-row" style={{ marginBottom: 8 }}>
-            <label>Localidade</label>
-            <input
-              className="input"
-              value={draft.weatherLocation.name}
-              onChange={(e) =>
-                setDraft({ ...draft, weatherLocation: { ...draft.weatherLocation, name: e.target.value } })
-              }
-            />
+          <div className="info-label" style={{ marginBottom: 6 }}>🌦️ Meteorologia dinâmica</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+            O tempo evolui automaticamente de acordo com o <strong>bioma</strong> e a <strong>estação do ano</strong> da aldeia (temperatura, vento, chuva, nevoeiro e temporais), sem depender de serviços externos.
           </div>
-          <div className="info-grid">
-            <div className="form-row" style={{ marginBottom: 4 }}>
-              <label>Latitude</label>
-              <input
-                className="input"
-                type="number"
-                step="0.0001"
-                value={draft.weatherLocation.lat}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    weatherLocation: { ...draft.weatherLocation, lat: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-            <div className="form-row" style={{ marginBottom: 4 }}>
-              <label>Longitude</label>
-              <input
-                className="input"
-                type="number"
-                step="0.0001"
-                value={draft.weatherLocation.lon}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    weatherLocation: { ...draft.weatherLocation, lon: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-          </div>
-          <button type="button" className="btn" style={{ marginTop: 6 }} onClick={handleTestWeather} disabled={weatherTesting}>
-            <RefreshCw size={13} /> {weatherTesting ? 'A consultar…' : 'Testar ligação à Open-Meteo'}
-          </button>
-          {weatherMsg && <div style={{ fontSize: '0.74rem', marginTop: 6, color: 'var(--text-secondary)' }}>{weatherMsg}</div>}
         </div>
 
         <div className="info-box" style={{ marginBottom: 12 }}>

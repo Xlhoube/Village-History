@@ -1,7 +1,6 @@
-// Sistema de meteorologia dinâmica costeira (Valadares / Vila Nova de Gaia)
-// Usado inicialmente e como fallback suave quando Open-Meteo não está disponível.
+// Sistema de meteorologia dinâmica por bioma e estação do ano.
 
-import type { Season, SimClock, WeatherCondition, WeatherState, WorldState } from '../types/simulation'
+import type { BiomeId, Season, SimClock, WeatherCondition, WeatherState, WorldState } from '../types/simulation'
 import { clamp, nextFloat, nextInt, weightedPick } from './prng'
 
 export const WEATHER_LABELS: Record<WeatherCondition, string> = {
@@ -147,15 +146,54 @@ export function computeWeatherModifiers(
   }
 }
 
+const BIOME_CLIMATE_MODIFIERS: Record<
+  BiomeId,
+  { tempOffset: number; windMultiplier: number; weights: Partial<Record<WeatherCondition, number>> }
+> = {
+  costa: {
+    tempOffset: 0,
+    windMultiplier: 1.15,
+    weights: { nevoeiro: 1.4, sol: 1.1 },
+  },
+  montanha: {
+    tempOffset: -5,
+    windMultiplier: 1.25,
+    weights: { onda_frio: 2.2, chuva: 1.35, temporal: 1.5, onda_calor: 0.25 },
+  },
+  planicie: {
+    tempOffset: 2,
+    windMultiplier: 0.95,
+    weights: { sol: 1.25, onda_calor: 1.7, nevoeiro: 0.45 },
+  },
+  floresta: {
+    tempOffset: -1.5,
+    windMultiplier: 0.7,
+    weights: { chuva: 1.35, nevoeiro: 1.45, onda_calor: 0.4 },
+  },
+}
+
+function weightsForBiomeAndSeason(
+  biome: BiomeId,
+  season: Season,
+): { item: WeatherCondition; weight: number }[] {
+  const mods = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa
+  return SEASON_WEATHER_WEIGHTS[season].map((entry) => ({
+    item: entry.item,
+    weight: Math.max(0.5, entry.weight * (mods.weights[entry.item] ?? 1)),
+  }))
+}
+
 function computeTemperature(
   season: Season,
   hour: number,
   condition: WeatherCondition,
-  jitter: number
+  jitter: number,
+  biome: BiomeId = 'costa',
 ): number {
   const range = SEASON_TEMP_RANGE[season]
+  const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa
   const curve = Math.sin(((hour - 9) / 24) * Math.PI * 2) * 0.5 + 0.5
-  let temp = range.min + (range.max - range.min) * curve + jitter
+  let temp = range.min + (range.max - range.min) * curve + jitter + biomeMod.tempOffset
 
   if (condition === 'onda_calor') temp += 9
   if (condition === 'onda_frio') temp -= 6
@@ -164,7 +202,7 @@ function computeTemperature(
   if (condition === 'sol') temp += 1.5
   if (condition === 'nevoeiro') temp -= 1.5
 
-  return Math.round(clamp(temp, -1, 41) * 10) / 10
+  return Math.round(clamp(temp, -4, 42) * 10) / 10
 }
 
 function conditionMetrics(
@@ -198,10 +236,11 @@ function conditionMetrics(
 }
 
 /** Cria o estado meteorológico inicial */
-export function createInitialWeather(clock: SimClock): WeatherState {
+export function createInitialWeather(clock: SimClock, biome: BiomeId = 'costa'): WeatherState {
   const condition: WeatherCondition = clock.season === 'inverno' ? 'nublado' : 'sol'
-  const temperature = computeTemperature(clock.season, clock.hour, condition, 0.5)
-  const windKmh = 12
+  const temperature = computeTemperature(clock.season, clock.hour, condition, 0.5, biome)
+  const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa
+  const windKmh = Math.round(12 * biomeMod.windMultiplier)
   return {
     condition,
     temperature,
@@ -217,24 +256,20 @@ export function createInitialWeather(clock: SimClock): WeatherState {
   }
 }
 
-/** Atualiza o tempo em cada tick horário (respeitando leitura Open-Meteo recente se existir) */
+/** Atualiza o tempo dinamicamente em cada tick horário de acordo com o bioma e a estação. */
 export function stepWeather(state: WorldState): { changed: boolean; condition: WeatherCondition } {
   const weather = state.weather
   const prevCondition = weather.condition
+  const biome: BiomeId = state.villageProfile?.biome ?? state.config.biome ?? 'costa'
+  const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa
 
-  // Se houver leitura real muito recente (< 45 min reais), manter a condição real mas ajustar ligeiramente vento/temperatura se o relógio simulado avançar muito
-  const isFreshReal =
-    weather.source === 'open-meteo' &&
-    weather.lastFetchedMs !== null &&
-    Date.now() - weather.lastFetchedMs < 45 * 60 * 1000
-
+  weather.source = 'simulado'
+  weather.lastFetchedMs = null
   weather.durationLeft -= 1
   let changed = false
 
-  if (!isFreshReal && weather.durationLeft <= 0) {
-    // Se a leitura real expirou, voltar suavemente para modo simulado
-    weather.source = 'simulado'
-    const nextCond = weightedPick(state, SEASON_WEATHER_WEIGHTS[state.clock.season])
+  if (weather.durationLeft <= 0) {
+    const nextCond = weightedPick(state, weightsForBiomeAndSeason(biome, state.clock.season))
     weather.condition = nextCond
     weather.durationLeft =
       nextCond === 'temporal'
@@ -243,19 +278,18 @@ export function stepWeather(state: WorldState): { changed: boolean; condition: W
           ? nextInt(state, 14, 30)
           : nextInt(state, 6, 16)
     const metrics = conditionMetrics(state, nextCond)
-    weather.windKmh = Math.round(weather.windKmh * 0.4 + metrics.windKmh * 0.6)
+    const targetWind = Math.round(metrics.windKmh * biomeMod.windMultiplier)
+    weather.windKmh = clamp(Math.round(weather.windKmh * 0.4 + targetWind * 0.6), 2, 85)
     weather.rainIntensity = metrics.rainIntensity
     weather.fogIntensity = metrics.fogIntensity
     changed = nextCond !== prevCondition
   } else {
-    weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 78)
+    weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 85)
   }
 
-  if (!isFreshReal) {
-    const jitter = (nextFloat(state) - 0.5) * 1.4
-    const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter)
-    weather.temperature = Math.round((weather.temperature * 0.72 + targetTemp * 0.28) * 10) / 10
-  }
+  const jitter = (nextFloat(state) - 0.5) * 1.4
+  const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter, biome)
+  weather.temperature = Math.round((weather.temperature * 0.72 + targetTemp * 0.28) * 10) / 10
 
   const mods = computeWeatherModifiers(weather.condition, weather.temperature, weather.windKmh)
   weather.beachPenalty = mods.beachPenalty
