@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   __resetBrainStateForTests,
+  brainStatus,
   buildDialoguePrompt,
   buildTextPrompt,
+  callBrain,
+  getGeminiKeySlots,
   normalizeDialogueContext,
   normalizeVillageContext,
+  orderGeminiSlots,
   type ApiRequest,
   type ApiResponse,
 } from '../../api/_brain'
@@ -275,5 +279,139 @@ describe('Identidade da aldeia no cérebro de IA (Gemini)', () => {
     expect(montanha.lacks).toContain('peixe')
     expect(montanha.services).toEqual(['Queijaria da Serra'])
     expect(montanha.population).toBe(1)
+  })
+})
+
+describe('Pool de 7 chaves Gemini por tarefa com fallback cruzado', () => {
+  const poolEnv = {
+    GEMINI_API_KEY_DIALOGO_1: 'k-dlg-1',
+    GEMINI_API_KEY_DIALOGO_2: 'k-dlg-2',
+    GEMINI_API_KEY_DIALOGO_3: 'k-dlg-3',
+    GEMINI_API_KEY_JORNAL_1: 'k-jrn-1',
+    GEMINI_API_KEY_JORNAL_2: 'k-jrn-2',
+    GEMINI_API_KEY_REFLEXAO: 'k-ref-1',
+    GEMINI_API_KEY_FALLBACK: 'k-fb-1',
+    AI_GEMINI_DAILY_BUDGET: '200',
+  }
+
+  beforeEach(() => {
+    __resetBrainStateForTests()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('orderGeminiSlots prioriza a tarefa, depois fallback, depois as restantes', () => {
+    const slots = getGeminiKeySlots(poolEnv)
+    expect(slots).toHaveLength(7)
+
+    expect(orderGeminiSlots(slots, 'dialogo').map((s) => s.envName)).toEqual([
+      'GEMINI_API_KEY_DIALOGO_1',
+      'GEMINI_API_KEY_DIALOGO_2',
+      'GEMINI_API_KEY_DIALOGO_3',
+      'GEMINI_API_KEY_FALLBACK',
+      'GEMINI_API_KEY_JORNAL_1',
+      'GEMINI_API_KEY_JORNAL_2',
+      'GEMINI_API_KEY_REFLEXAO',
+    ])
+
+    expect(orderGeminiSlots(slots, 'jornal').map((s) => s.envName)).toEqual([
+      'GEMINI_API_KEY_JORNAL_1',
+      'GEMINI_API_KEY_JORNAL_2',
+      'GEMINI_API_KEY_FALLBACK',
+      'GEMINI_API_KEY_DIALOGO_1',
+      'GEMINI_API_KEY_DIALOGO_2',
+      'GEMINI_API_KEY_DIALOGO_3',
+      'GEMINI_API_KEY_REFLEXAO',
+    ])
+
+    expect(orderGeminiSlots(slots, 'resumo')[0].envName).toBe('GEMINI_API_KEY_JORNAL_1')
+    expect(orderGeminiSlots(slots, 'reflexao').map((s) => s.envName)).toEqual([
+      'GEMINI_API_KEY_REFLEXAO',
+      'GEMINI_API_KEY_FALLBACK',
+      'GEMINI_API_KEY_JORNAL_1',
+      'GEMINI_API_KEY_JORNAL_2',
+      'GEMINI_API_KEY_DIALOGO_1',
+      'GEMINI_API_KEY_DIALOGO_2',
+      'GEMINI_API_KEY_DIALOGO_3',
+    ])
+  })
+
+  it('callBrain em dialogo faz fallback 429 de DIALOGO_1 -> DIALOGO_2 -> DIALOGO_3 -> FALLBACK', async () => {
+    const usedKeys: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        const key = headers['x-goog-api-key']
+        usedKeys.push(key)
+        if (key === 'k-dlg-1' || key === 'k-dlg-2' || key === 'k-dlg-3') {
+          return new Response('rate limit', { status: 429 })
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Resposta pelo fallback!' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }),
+    )
+
+    const res = await callBrain('Olá', { priority: 'dialogo', env: poolEnv, cacheKey: null })
+    expect(res.source).toBe('gemini')
+    expect(res.text).toBe('Resposta pelo fallback!')
+    expect(usedKeys).toEqual(['k-dlg-1', 'k-dlg-2', 'k-dlg-3', 'k-fb-1'])
+  })
+
+  it('callBrain em jornal usa JORNAL_1 primeiro', async () => {
+    const usedKeys: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        usedKeys.push(headers['x-goog-api-key'])
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Gazeta escrita pela chave do jornal.' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }),
+    )
+
+    const res = await callBrain('Notícia', { priority: 'jornal', env: poolEnv, cacheKey: null })
+    expect(res.source).toBe('gemini')
+    expect(usedKeys).toEqual(['k-jrn-1'])
+  })
+
+  it('brainStatus agrega orçamento e uso sem expor nenhuma chave', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Resposta OK para contagem.' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+
+    await callBrain('A', { priority: 'dialogo', env: poolEnv, cacheKey: null })
+    await callBrain('B', { priority: 'jornal', env: poolEnv, cacheKey: null })
+
+    const status = brainStatus(poolEnv)
+    expect(status.configured).toBe(true)
+    expect(status.providers.gemini.keyCount).toBe(7)
+    expect(status.providers.gemini.budget).toBe(1400)
+    expect(status.providers.gemini.usedToday).toBe(2)
+    expect(status.budgets.gemini).toBe(1400)
+    expect(status.usedToday.gemini).toBe(2)
+
+    const serialized = JSON.stringify(status)
+    for (const key of Object.values(poolEnv).slice(0, 7)) {
+      expect(serialized).not.toContain(key)
+    }
   })
 })

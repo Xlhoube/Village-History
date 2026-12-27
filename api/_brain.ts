@@ -82,13 +82,60 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Math.floor(n)
 }
 
+export type GeminiKeyRole = 'dialogo' | 'jornal' | 'reflexao' | 'fallback'
+
+export interface GeminiKeySlot {
+  id: string
+  envName: string
+  apiKey: string
+  role: GeminiKeyRole
+}
+
+const GEMINI_KEY_ENV_DEFS: ReadonlyArray<{ envName: string; role: GeminiKeyRole }> = [
+  { envName: 'GEMINI_API_KEY_DIALOGO_1', role: 'dialogo' },
+  { envName: 'GEMINI_API_KEY_DIALOGO_2', role: 'dialogo' },
+  { envName: 'GEMINI_API_KEY_DIALOGO_3', role: 'dialogo' },
+  { envName: 'GEMINI_API_KEY_JORNAL_1', role: 'jornal' },
+  { envName: 'GEMINI_API_KEY_JORNAL_2', role: 'jornal' },
+  { envName: 'GEMINI_API_KEY_REFLEXAO', role: 'reflexao' },
+  { envName: 'GEMINI_API_KEY_FALLBACK', role: 'fallback' },
+  { envName: 'GEMINI_API_KEY', role: 'fallback' },
+]
+
+/** Lê as chaves Gemini configuradas (por tarefa + fallback), ignorando vazias e duplicadas. */
+export function getGeminiKeySlots(env: EnvLike = processEnv()): GeminiKeySlot[] {
+  const seen = new Set<string>()
+  const slots: GeminiKeySlot[] = []
+  for (const def of GEMINI_KEY_ENV_DEFS) {
+    const apiKey = env[def.envName]?.trim()
+    if (!apiKey || seen.has(apiKey)) continue
+    seen.add(apiKey)
+    slots.push({ id: def.envName, envName: def.envName, apiKey, role: def.role })
+  }
+  return slots
+}
+
+const ROLE_ORDER_BY_PRIORITY: Record<BrainPriority, GeminiKeyRole[]> = {
+  dialogo: ['dialogo', 'fallback', 'jornal', 'reflexao'],
+  jornal: ['jornal', 'fallback', 'dialogo', 'reflexao'],
+  resumo: ['jornal', 'fallback', 'dialogo', 'reflexao'],
+  reflexao: ['reflexao', 'fallback', 'jornal', 'dialogo'],
+}
+
+/** Ordena as chaves Gemini: primeiro as dedicadas à tarefa, depois fallback, depois as restantes. */
+export function orderGeminiSlots(slots: GeminiKeySlot[], priority: BrainPriority): GeminiKeySlot[] {
+  const rank = ROLE_ORDER_BY_PRIORITY[priority]
+  return [...slots].sort((a, b) => rank.indexOf(a.role) - rank.indexOf(b.role))
+}
+
 export function getBrainConfig(env: EnvLike = processEnv()): BrainConfig {
-  const geminiKey = env.GEMINI_API_KEY?.trim() || null
+  const geminiSlots = getGeminiKeySlots(env)
+  const geminiKey = geminiSlots[0]?.apiKey ?? null
   const openrouterKey = env.OPENROUTER_API_KEY?.trim() || null
   return {
     gemini: {
       provider: 'gemini',
-      configured: geminiKey !== null,
+      configured: geminiSlots.length > 0,
       apiKey: geminiKey,
       // Flash-Lite: é o modelo com limite diário generoso no tier gratuito.
       // Confirmar o nome/limites atuais em AI Studio; GEMINI_MODEL manda.
@@ -307,12 +354,48 @@ const breakers: Record<BrainProvider, CircuitBreaker> = {
 }
 const rateLimiter = new RateLimiter()
 const responseCache = new SimpleCache()
+const geminiSlotBreakers = new Map<string, CircuitBreaker>()
+let geminiSlotUsage: { day: string; counts: Map<string, number> } = {
+  day: dayKey(Date.now()),
+  counts: new Map(),
+}
+
+function getSlotBreaker(slotId: string): CircuitBreaker {
+  let breaker = geminiSlotBreakers.get(slotId)
+  if (!breaker) {
+    breaker = new CircuitBreaker()
+    geminiSlotBreakers.set(slotId, breaker)
+  }
+  return breaker
+}
+
+function rollGeminiSlotUsage(nowMs: number): void {
+  const today = dayKey(nowMs)
+  if (today !== geminiSlotUsage.day) {
+    geminiSlotUsage = { day: today, counts: new Map() }
+  }
+}
+
+function getSlotUsedToday(slotId: string, nowMs: number): number {
+  rollGeminiSlotUsage(nowMs)
+  return geminiSlotUsage.counts.get(slotId) ?? 0
+}
+
+function tryConsumeSlotBudget(slotId: string, budget: number, priority: BrainPriority, nowMs: number): boolean {
+  rollGeminiSlotUsage(nowMs)
+  const used = geminiSlotUsage.counts.get(slotId) ?? 0
+  if (!canUseBudget(used, budget, priority)) return false
+  geminiSlotUsage.counts.set(slotId, used + 1)
+  return true
+}
 
 /** Só para testes. */
 export function __resetBrainStateForTests(): void {
   budgetTracker.reset()
   breakers.gemini.reset()
   breakers.openrouter.reset()
+  geminiSlotBreakers.clear()
+  geminiSlotUsage = { day: dayKey(Date.now()), counts: new Map() }
   rateLimiter.reset()
   responseCache.reset()
 }
@@ -327,7 +410,7 @@ export interface BrainStatus {
   day: string
   providers: Record<
     BrainProvider,
-    { configured: boolean; model: string; usedToday: number; budget: number; circuitOpen: boolean }
+    { configured: boolean; model: string; usedToday: number; budget: number; circuitOpen: boolean; keyCount?: number }
   >
   usedToday: Record<BrainProvider, number>
   budgets: Record<BrainProvider, number>
@@ -336,15 +419,34 @@ export interface BrainStatus {
 
 export function brainStatus(env: EnvLike = processEnv(), nowMs: number = Date.now()): BrainStatus {
   const config = getBrainConfig(env)
+  const geminiSlots = getGeminiKeySlots(env)
   const providers = {} as BrainStatus['providers']
-  for (const provider of ['gemini', 'openrouter'] as BrainProvider[]) {
-    providers[provider] = {
-      configured: config[provider].configured,
-      model: config[provider].model,
-      usedToday: budgetTracker.usedToday(provider, nowMs),
-      budget: config[provider].budget,
-      circuitOpen: breakers[provider].isOpen(nowMs),
+  if (geminiSlots.length > 0) {
+    const slotsUsed = geminiSlots.reduce((sum, slot) => sum + getSlotUsedToday(slot.id, nowMs), 0)
+    providers.gemini = {
+      configured: true,
+      model: config.gemini.model,
+      usedToday: slotsUsed + budgetTracker.usedToday('gemini', nowMs),
+      budget: config.gemini.budget * geminiSlots.length,
+      circuitOpen: geminiSlots.every((slot) => getSlotBreaker(slot.id).isOpen(nowMs)),
+      keyCount: geminiSlots.length,
     }
+  } else {
+    providers.gemini = {
+      configured: false,
+      model: config.gemini.model,
+      usedToday: budgetTracker.usedToday('gemini', nowMs),
+      budget: config.gemini.budget,
+      circuitOpen: breakers.gemini.isOpen(nowMs),
+      keyCount: 0,
+    }
+  }
+  providers.openrouter = {
+    configured: config.openrouter.configured,
+    model: config.openrouter.model,
+    usedToday: budgetTracker.usedToday('openrouter', nowMs),
+    budget: config.openrouter.budget,
+    circuitOpen: breakers.openrouter.isOpen(nowMs),
   }
   return {
     ok: true,
@@ -352,7 +454,7 @@ export function brainStatus(env: EnvLike = processEnv(), nowMs: number = Date.no
     day: budgetTracker.currentDay(nowMs),
     providers,
     usedToday: { gemini: providers.gemini.usedToday, openrouter: providers.openrouter.usedToday },
-    budgets: { gemini: config.gemini.budget, openrouter: config.openrouter.budget },
+    budgets: { gemini: providers.gemini.budget, openrouter: providers.openrouter.budget },
     note: 'Contagem em memória do processo serverless (aproximada; repõe em cold starts).',
   }
 }
@@ -880,23 +982,45 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
     }
   }
 
+  const callOpts = {
+    json: opts.json ?? false,
+    maxTokens: opts.maxTokens ?? 600,
+    temperature: opts.temperature ?? 0.8,
+    timeoutMs: config.timeoutMs,
+  }
+
   for (const provider of ['gemini', 'openrouter'] as BrainProvider[]) {
     const providerConfig = config[provider]
     if (!providerConfig.configured) continue
+
+    if (provider === 'gemini') {
+      const orderedSlots = orderGeminiSlots(getGeminiKeySlots(opts.env), opts.priority)
+      for (const slot of orderedSlots) {
+        const breaker = getSlotBreaker(slot.id)
+        if (breaker.isOpen(nowMs)) continue
+        // Consome antes de chamar: pedidos falhados também gastam quota.
+        if (!tryConsumeSlotBudget(slot.id, providerConfig.budget, opts.priority, nowMs)) continue
+        const result = await callGemini({ ...providerConfig, apiKey: slot.apiKey }, prompt, callOpts)
+        if (!result.ok) {
+          breaker.recordFailure(result.failure, Date.now())
+          continue
+        }
+        if (opts.validate && !opts.validate(result.text)) {
+          // Resposta inutilizável: não abre circuito, só tenta a chave seguinte.
+          continue
+        }
+        breaker.recordSuccess()
+        if (cacheKey) responseCache.set(cacheKey, result.text, Date.now())
+        return { source: 'gemini', text: result.text, model: providerConfig.model, cached: false }
+      }
+      continue
+    }
+
     if (breakers[provider].isOpen(nowMs)) continue
     // Consome antes de chamar: pedidos falhados também gastam quota.
     if (!budgetTracker.tryConsume(provider, providerConfig.budget, opts.priority, nowMs)) continue
 
-    const callOpts = {
-      json: opts.json ?? false,
-      maxTokens: opts.maxTokens ?? 600,
-      temperature: opts.temperature ?? 0.8,
-      timeoutMs: config.timeoutMs,
-    }
-    const result =
-      provider === 'gemini'
-        ? await callGemini(providerConfig, prompt, callOpts)
-        : await callOpenRouter(providerConfig, prompt, callOpts)
+    const result = await callOpenRouter(providerConfig, prompt, callOpts)
 
     if (!result.ok) {
       breakers[provider].recordFailure(result.failure, Date.now())
