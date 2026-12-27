@@ -1,5 +1,5 @@
-import { Newspaper } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronLeft, ChevronRight, Heart, MessageSquare, Newspaper, Pin, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import type { WorldState } from '../types/simulation'
 import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { generationLabelForDate } from '../engine/generations'
@@ -20,7 +20,28 @@ function splitAiEdition(text: string): { headline: string; body: string } | null
   return { headline, body }
 }
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
 export function NewspaperPanel({ world }: NewspaperPanelProps) {
+  const [subTab, setSubTab] = useState<'mural' | 'gazeta'>(
+    () => (world.newspapers.length > 0 ? 'gazeta' : 'mural'),
+  )
+  const [moodFilter, setMoodFilter] = useState<'todos' | 'alegres' | 'queixas'>('todos')
+  const [editionIdx, setEditionIdx] = useState(0)
+
+  const allPosts = world.wallPosts ?? []
+  const filteredPosts = useMemo(() => {
+    const base = allPosts.slice(0, 30)
+    if (moodFilter === 'alegres') return base.filter((p) => p.mood >= 20)
+    if (moodFilter === 'queixas') return base.filter((p) => p.mood <= -20)
+    return base
+  }, [allPosts, moodFilter])
+
   const latest = world.newspapers[0]
   const cacheKey = latest ? `${world.villageName}:${latest.id}` : null
   const [aiLatest, setAiLatest] = useState<{ headline: string; body: string } | null>(
@@ -96,65 +117,235 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallCacheKey])
 
-  const mural = (<>      <section className="card" aria-label="Mural da aldeia">
-        <h2 className="panel-title">📌 Mural de {world.villageName}</h2>
-        {(world.wallPosts?.length ?? 0)===0 ? <p style={{color:'var(--text-secondary)',fontSize:'0.86rem'}}>Ainda ninguém escreveu no mural. Os habitantes publicam pensamentos, queixas e celebrações ao longo dos dias.</p> :
-        world.wallPosts!.slice(0,20).map((post, idx)=>(
-          <article key={post.id} className="memory-item" style={{marginBottom:8}}>
-            <div><strong>{post.residentName}</strong> <span style={{color:'var(--text-muted)',fontSize:'0.75rem'}}>{post.mood>=20?'😊':post.mood<=-20?'😔':'😐'} · ❤️ {post.likes}</span></div>
-            <div>{idx === 0 && aiLatestWall ? aiLatestWall : post.text}</div>
-            {post.comments.map((c,i)=><div key={i} style={{fontSize:'0.8rem',color:'var(--text-secondary)',marginLeft:12}}>↳ <strong>{c.residentName}:</strong> {c.text}</div>)}
-          </article>))}
-      </section>
-</>)
-  if (world.newspapers.length === 0) {
-    return (
-      <div style={{display:'flex',flexDirection:'column',gap:14}}>{mural}<div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
-        <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
-        <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
-        <p style={{ margin: 0, fontSize: '0.86rem' }}>
-          A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira — ao ritmo real da aldeia, é uma questão de horas.
-        </p>
-      </div></div>
-    )
-  }
+  const safeEditionIdx = Math.min(editionIdx, Math.max(0, world.newspapers.length - 1))
+  const currentEdition = world.newspapers[safeEditionIdx]
+  const currentAi = safeEditionIdx === 0 ? aiLatest : null
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {mural}
-      <p style={{fontSize:'0.8rem',color:'var(--text-secondary)',margin:0}}>A Gazeta sai às segundas-feiras da aldeia; o Mural acima atualiza todos os dias.</p>
-      {world.newspapers.map((ed, idx) => {
-        const ai = idx === 0 ? aiLatest : null
-        return (
-        <article key={ed.id} className="newspaper-sheet">
-          <header className="newspaper-header">
-            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
-              Edição n.º {ed.editionNumber} · Semana até {generationLabelForDate(world, ed.year, ed.month, ed.day)} · {String(ed.day).padStart(2, '0')}/{String(ed.month).padStart(2, '0')}/{ed.year}
+      {/* Navegação Mural / Gazeta */}
+      <div className="filter-bar" role="tablist" aria-label="Secções do Mural e Jornal" style={{ marginBottom: 0 }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'mural'}
+          className={`btn${subTab === 'mural' ? ' primary' : ''}`}
+          onClick={() => setSubTab('mural')}
+        >
+          <Pin size={14} /> Mural ({allPosts.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'gazeta'}
+          className={`btn${subTab === 'gazeta' ? ' primary' : ''}`}
+          onClick={() => setSubTab('gazeta')}
+        >
+          <Newspaper size={14} /> Gazeta ({world.newspapers.length})
+        </button>
+      </div>
+
+      {/* Separador: Mural */}
+      {subTab === 'mural' && (
+        <section className="card" aria-label="Mural da aldeia">
+          <div className="panel-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 className="panel-title">📌 Mural de {world.villageName}</h2>
+              <div className="panel-subtitle">Pensamentos, queixas e celebrações diárias da comunidade</div>
             </div>
-            <h2 className="newspaper-masthead">Gazeta de {ed.villageName}</h2>
-          </header>
-
-          <h3 className="newspaper-headline">{ai?.headline ?? ed.leadHeadline}</h3>
-          <p className="newspaper-body">{ai?.body ?? ed.leadBody}</p>
-
-          <div className="info-grid" style={{ marginTop: 12 }}>
-            <div className="info-box">
-              <div className="info-label">Destaques da semana</div>
-              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                {ed.highlights.map((h, i) => (
-                  <li key={i} style={{ marginBottom: 3 }}>{h}</li>
+            {allPosts.length > 0 && (
+              <div role="group" aria-label="Filtrar publicações por humor" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {([
+                  ['todos', 'Todos'],
+                  ['alegres', '😊 Alegres'],
+                  ['queixas', '😔 Queixas'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`btn${moodFilter === key ? ' primary' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                    aria-pressed={moodFilter === key}
+                    onClick={() => setMoodFilter(key)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </ul>
-            </div>
-            <div className="info-box">
-              <div className="info-label">Meteorologia & Economia</div>
-              <p style={{ margin: '6px 0 4px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{ed.weatherNote}</p>
-              <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600 }}>{ed.economyNote}</p>
-            </div>
+              </div>
+            )}
           </div>
-        </article>
+
+          {allPosts.length === 0 ? (
+            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '24px 12px', fontSize: '0.86rem' }}>
+              Ainda ninguém escreveu no mural. Os habitantes publicam pensamentos, queixas e celebrações ao longo dos dias.
+            </div>
+          ) : filteredPosts.length === 0 ? (
+            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '20px 12px', fontSize: '0.84rem' }}>
+              Sem publicações neste filtro.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {filteredPosts.map((post) => {
+                const isLatestAi = latestWall?.id === post.id && Boolean(aiLatestWall)
+                const moodClass = post.mood >= 20 ? 'pos' : post.mood <= -20 ? 'neg' : ''
+                const moodEmoji = post.mood >= 20 ? '😊' : post.mood <= -20 ? '😔' : '😐'
+                return (
+                  <article
+                    key={post.id}
+                    className={`memory-item ${moodClass}`}
+                    style={{ padding: '12px 14px', marginBottom: 0, display: 'grid', gap: 8 }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: '999px',
+                            background: 'var(--azulejo-soft)',
+                            color: 'var(--azulejo)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontWeight: 700,
+                            fontSize: '0.72rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {initialsOf(post.residentName)}
+                        </span>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {post.residentName}
+                            <span title="Humor">{moodEmoji}</span>
+                            {isLatestAi && (
+                              <span className="badge blue" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                                <Sparkles size={10} /> IA
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <Heart size={12} /> {post.likes}
+                        </span>
+                        {post.comments.length > 0 && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <MessageSquare size={12} /> {post.comments.length}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
+                      {isLatestAi ? aiLatestWall : post.text}
+                    </div>
+
+                    {post.comments.length > 0 && (
+                      <div style={{ display: 'grid', gap: 5, paddingTop: 4, borderTop: '1px solid var(--border)' }}>
+                        {post.comments.map((c, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              fontSize: '0.79rem',
+                              color: 'var(--text-secondary)',
+                              background: 'var(--bg-muted)',
+                              padding: '5px 9px',
+                              borderRadius: 8,
+                              marginLeft: 10,
+                            }}
+                          >
+                            <strong>{c.residentName}:</strong> {c.text}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Separador: Gazeta */}
+      {subTab === 'gazeta' && (
+        !currentEdition ? (
+          <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
+            <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
+            <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
+            <p style={{ margin: 0, fontSize: '0.86rem' }}>
+              A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira — ao ritmo real da aldeia, é uma questão de horas.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {world.newspapers.length > 1 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={safeEditionIdx === 0}
+                  onClick={() => setEditionIdx((i) => Math.max(0, i - 1))}
+                >
+                  <ChevronLeft size={15} /> Mais recente
+                </button>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Edição {safeEditionIdx + 1} de {world.newspapers.length}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={safeEditionIdx >= world.newspapers.length - 1}
+                  onClick={() => setEditionIdx((i) => Math.min(world.newspapers.length - 1, i + 1))}
+                >
+                  Anterior <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+
+            <article key={currentEdition.id} className="newspaper-sheet">
+              <header className="newspaper-header">
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
+                  <span>
+                    Edição n.º {currentEdition.editionNumber} · Semana até {generationLabelForDate(world, currentEdition.year, currentEdition.month, currentEdition.day)} · {String(currentEdition.day).padStart(2, '0')}/{String(currentEdition.month).padStart(2, '0')}/{currentEdition.year}
+                  </span>
+                  {currentAi && (
+                    <span className="badge blue" style={{ textTransform: 'none', letterSpacing: 0 }}>
+                      <Sparkles size={10} /> Redação IA
+                    </span>
+                  )}
+                </div>
+                <h2 className="newspaper-masthead">Gazeta de {currentEdition.villageName}</h2>
+              </header>
+
+              <h3 className="newspaper-headline">{currentAi?.headline ?? currentEdition.leadHeadline}</h3>
+              <div className="newspaper-body" style={{ display: 'grid', gap: 10 }}>
+                {(currentAi?.body ?? currentEdition.leadBody).split(/\n\n+/).map((para, idx) => (
+                  <p key={idx} style={{ margin: 0, lineHeight: 1.6 }}>{para}</p>
+                ))}
+              </div>
+
+              <div className="info-grid" style={{ marginTop: 14 }}>
+                <div className="info-box">
+                  <div className="info-label">Destaques da semana</div>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                    {currentEdition.highlights.map((h, i) => (
+                      <li key={i} style={{ marginBottom: 4 }}>{h}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="info-box">
+                  <div className="info-label">Meteorologia & Economia</div>
+                  <p style={{ margin: '6px 0 6px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{currentEdition.weatherNote}</p>
+                  <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600 }}>{currentEdition.economyNote}</p>
+                </div>
+              </div>
+            </article>
+          </div>
         )
-      })}
+      )}
     </div>
   )
 }
