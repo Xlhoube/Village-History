@@ -180,6 +180,26 @@ export async function listCloudVillages(): Promise<CloudListResult> {
   }
 }
 
+/** Lista todas as aldeias guardadas na conta/identidade atual na Neon. */
+export async function listMyCloudVillages(identity: CloudIdentity): Promise<CloudListResult> {
+  try {
+    const res = await apiFetch('/api/aldeias?mine=1', {
+      headers: {
+        'x-user-id': identity.userId,
+        'x-village-token': identity.token,
+      },
+    })
+    if (!res.ok) return { configured: false, villages: [], error: `http_${res.status}` }
+    const data = (await res.json()) as { configured?: boolean; villages?: CloudVillageSummary[] }
+    return {
+      configured: data.configured === true,
+      villages: Array.isArray(data.villages) ? data.villages : [],
+    }
+  } catch {
+    return { configured: false, villages: [], error: 'network' }
+  }
+}
+
 /** Snapshot público de uma aldeia real, na forma que a visita já sabe mostrar. */
 export async function fetchCloudVillageVisit(id: string): Promise<NeighborVillage | null> {
   try {

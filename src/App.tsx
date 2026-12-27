@@ -62,6 +62,7 @@ const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) =
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
+const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -91,6 +92,7 @@ export function App() {
   const [configOpen, setConfigOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
   const [apisOpen, setApisOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const [visitNeighborsOpen, setVisitNeighborsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
@@ -814,6 +816,31 @@ export function App() {
     showNotice('Sessão fechada neste aparelho. A aldeia continua aqui guardada.')
   }
 
+  const handleSwitchCloudVillage = async (villageId: string): Promise<string | null> => {
+    const current = cloudIdentityRef.current ?? readIdentity()
+    if (!current) return 'Sem identidade de nuvem neste aparelho.'
+    const nextIdentity: CloudIdentity = { ...current, villageId }
+    const cloud = await loadCloudVillage(nextIdentity).catch(() => null)
+    if (!cloud) return 'Não consegui carregar essa aldeia da nuvem agora.'
+    villageGenerationRef.current += 1
+    pendingVillageRef.current = {
+      rejectProfileId: latestWorldRef.current?.villageProfile?.id ?? null,
+      acceptProfileId: cloud.state.villageProfile?.id ?? villageId,
+    }
+    villageDeletedRef.current = true
+    storeIdentity(nextIdentity)
+    cloudIdentityRef.current = nextIdentity
+    cloudRevisionRef.current = cloud.revision
+    storeRevision(cloud.revision)
+    setCloudPairingCode(encodePairingCode(nextIdentity))
+    await saveWorld(cloud.state)
+    setHasSave(true)
+    clearRestartSetup()
+    bridgeRef.current?.importState(cloud.state)
+    showNotice(`Aldeia «${cloud.state.villageName}» aberta neste aparelho.`)
+    return null
+  }
+
   // Apagar a aldeia (página principal, confirmação pelo nome lá):
   // primeiro a nuvem/conta — se falhar, NÃO apaga local e devolve o
   // erro. Só depois limpa o aparelho e vai para a configuração.
@@ -955,6 +982,8 @@ export function App() {
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
         onOpenApis={() => setApisOpen(true)}
+        onOpenAccount={() => setAccountOpen(true)}
+        accountEmail={accountEmail}
         onOpenGovernment={() => setGovernmentOpen(true)}
         onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
         theme={theme}
@@ -1257,6 +1286,20 @@ export function App() {
 
       {apisOpen && (
         <Suspense fallback={null}><ApisModal onClose={() => setApisOpen(false)} /></Suspense>
+      )}
+
+      {accountOpen && (
+        <Suspense fallback={null}><AccountModal
+          identity={cloudIdentityRef.current ?? readIdentity()}
+          accountEmail={accountEmail}
+          pairingCode={cloudPairingCode}
+          currentVillageId={cloudIdentityRef.current?.villageId ?? world.villageProfile?.id ?? null}
+          onAccountAuth={handleAccount}
+          onLogout={handleLogout}
+          onPairCode={handleLinkCode}
+          onSwitchVillage={handleSwitchCloudVillage}
+          onClose={() => setAccountOpen(false)}
+        /></Suspense>
       )}
 
       {visitNeighborsOpen && (

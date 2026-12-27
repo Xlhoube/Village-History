@@ -72,15 +72,39 @@ function asVillageRow(row: Record<string, unknown> | undefined): VillageRow | nu
 
 async function handleList(run: SqlRunner, res: ApiResponse): Promise<void> {
   const { rows } = await run(
-    // Uma aldeia por utilizador na lista: se um aparelho antigo criou
-    // uma linha duplicada, mostra-se só a mais recente de cada dono.
+    // Mostra todas as aldeias ativas na rede (incl. várias do mesmo utilizador).
     `SELECT id, name, biome, population, demonym, specialties, lacks,
-            layout_fingerprint, updated_at FROM (
-       SELECT DISTINCT ON (owner_id) id, name, biome, population, demonym,
-              specialties, lacks, layout_fingerprint, updated_at
-         FROM aldeias ORDER BY owner_id, updated_at DESC
-     ) recentes WHERE population >= 1
-     ORDER BY updated_at DESC LIMIT 100`,
+            layout_fingerprint, updated_at
+       FROM aldeias
+      WHERE population >= 1
+      ORDER BY updated_at DESC LIMIT 100`,
+  )
+  sendJson(res, 200, { ok: true, configured: true, villages: rows.map(summaryFromRow) })
+}
+
+async function handleListMine(run: SqlRunner, req: ApiRequest, res: ApiResponse): Promise<void> {
+  const userId = headerValue(req, 'x-user-id')
+  const token = headerValue(req, 'x-village-token')
+  if (!isValidId(userId) || !isValidToken(token)) {
+    sendJson(res, 401, { ok: false, configured: true, error: 'auth_required' })
+    return
+  }
+  const userRow = (await run(
+    `SELECT token_hash FROM utilizadores WHERE id = $1`,
+    [userId],
+  )).rows[0]
+  const tokenHash = typeof userRow?.token_hash === 'string' ? userRow.token_hash : ''
+  if (!tokenHash || !(await tokenAuthorized(run, userId, token, tokenHash))) {
+    sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+    return
+  }
+  const { rows } = await run(
+    `SELECT id, name, biome, population, demonym, specialties, lacks,
+            layout_fingerprint, updated_at
+       FROM aldeias
+      WHERE owner_id = $1
+      ORDER BY updated_at DESC LIMIT 30`,
+    [userId],
   )
   sendJson(res, 200, { ok: true, configured: true, villages: rows.map(summaryFromRow) })
 }
@@ -299,6 +323,10 @@ export async function handleAldeias(
         typeof (req as unknown as { url?: string }).url === 'string' ? (req as unknown as { url: string }).url : '/api/aldeias',
         'http://aldeia.local',
       )
+      if (url.searchParams.get('mine') === '1') {
+        await handleListMine(run, req, res)
+        return
+      }
       const id = url.searchParams.get('id')
       if (id) {
         if (!isValidId(id)) {

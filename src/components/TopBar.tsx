@@ -16,6 +16,7 @@ import {
   Sun,
   Thermometer,
   Upload,
+  User,
   Volume2,
   VolumeX,
   Waves,
@@ -40,6 +41,8 @@ interface TopBarProps {
   onOpenImport: () => void
   onOpenConfig: () => void
   onOpenApis: () => void
+  onOpenAccount?: () => void
+  accountEmail?: string | null
   onOpenGovernment: () => void
   onOpenVisitNeighbors: () => void
   theme: ThemePreference
@@ -82,6 +85,8 @@ export function TopBar({
   onOpenImport,
   onOpenConfig,
   onOpenApis,
+  onOpenAccount,
+  accountEmail,
   onOpenGovernment,
   onOpenVisitNeighbors,
   theme,
@@ -212,6 +217,13 @@ export function TopBar({
                   <span>Cérebro / APIs</span>
                   <span className="menu-item-meta">Gemini e OpenRouter</span>
                 </button>
+                {onOpenAccount && (
+                  <button id="account-btn" type="button" className="menu-item" onClick={runAndClose(onOpenAccount)}>
+                    <User size={16} aria-hidden="true" />
+                    <span>Conta & Sincronizar</span>
+                    <span className="menu-item-meta">{accountEmail ?? 'Telemóvel e PC'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="menu-section" role="group" aria-label="Som e aspeto">
