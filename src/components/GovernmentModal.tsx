@@ -434,35 +434,6 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             </section>
           )}
 
-          {/* Preocupações dos habitantes */}
-          <section className="gov-section">
-            <div className="gov-section-head">
-              <h3 className="gov-section-title">
-                <MessageSquareWarning size={15} aria-hidden="true" /> Preocupações dos habitantes
-              </h3>
-              {concerns.length > 0 && (
-                <span className="gov-pill warn">{concerns.length}</span>
-              )}
-            </div>
-            {concerns.length === 0 ? (
-              <p className="gov-empty">Sem preocupações de momento — os habitantes estão tranquilos.</p>
-            ) : (
-              <div>
-                {concerns.map((c) => (
-                  <div key={c.id} className="gov-row">
-                    <div className="gov-row-top">
-                      <strong>{c.title}</strong>
-                      <span className={`gov-pill ${c.severity === 3 ? 'neg' : c.severity === 2 ? 'warn' : 'info'}`}>
-                        {c.severity === 3 ? 'Alta' : c.severity === 2 ? 'Média' : 'Baixa'}
-                      </span>
-                    </div>
-                    <span className="gov-row-meta">{c.detail}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
           {/* Pedidos à Junta com filtros */}
           <section className="gov-section">
             <div className="gov-section-head">
@@ -548,6 +519,35 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                     </div>
                   )
                 })}
+              </div>
+            )}
+          </section>
+
+          {/* Preocupações dos habitantes */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <MessageSquareWarning size={15} aria-hidden="true" /> Preocupações dos habitantes
+              </h3>
+              {concerns.length > 0 && (
+                <span className="gov-pill warn">{concerns.length}</span>
+              )}
+            </div>
+            {concerns.length === 0 ? (
+              <p className="gov-empty">Sem preocupações de momento — os habitantes estão tranquilos.</p>
+            ) : (
+              <div>
+                {concerns.map((c) => (
+                  <div key={c.id} className="gov-row">
+                    <div className="gov-row-top">
+                      <strong>{c.title}</strong>
+                      <span className={`gov-pill ${c.severity === 3 ? 'neg' : c.severity === 2 ? 'warn' : 'info'}`}>
+                        {c.severity === 3 ? 'Alta' : c.severity === 2 ? 'Média' : 'Baixa'}
+                      </span>
+                    </div>
+                    <span className="gov-row-meta">{c.detail}</span>
+                  </div>
+                ))}
               </div>
             )}
           </section>
