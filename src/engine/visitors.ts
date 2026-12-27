@@ -154,7 +154,7 @@ export function visitorAccessMissing(state: WorldState): string[] {
 }
 
 export function hasVisitorAccess(state: WorldState): boolean {
-  return visitorAccessMissing(state).length === 0
+  return visitorAccessMissing(state).length < 3
 }
 
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
