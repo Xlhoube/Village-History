@@ -53,7 +53,7 @@ export function ApisModal({ onClose }: { onClose: () => void }) {
       const result = await testBrainConnection()
       setTestMsg(result.ok
         ? `✅ Ligação a funcionar — respondeu ${result.source === 'gemini' ? 'o Gemini' : 'o OpenRouter'}: «${result.text}»`
-        : '⚠️ Sem resposta de IA — ou ainda não há chaves na Vercel, ou o orçamento diário acabou. A aldeia continua com a biblioteca extensa de diálogos.')
+        : `⚠️ Sem resposta de IA — ou ainda não há chaves na Vercel, ou o orçamento diário acabou. A aldeia continua com a biblioteca extensa de diálogos.${result.error ? ` (Detalhe: ${result.error})` : ''}`)
       void refresh()
     } finally {
       setTesting(false)

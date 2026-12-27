@@ -77,7 +77,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   const text = result.text ? validateAiText(result.text, kind) : null
   if (text === null) {
-    sendJson(res, 200, { ok: false, source: 'fallback', text: null })
+    sendJson(res, 200, { ok: false, source: 'fallback', text: null, error: result.error ?? null })
     return
   }
 

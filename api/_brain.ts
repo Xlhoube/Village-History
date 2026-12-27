@@ -850,7 +850,7 @@ export function buildTextPrompt(kind: AiTextKind, facts: string[], context: stri
 
 type ProviderResult =
   | { ok: true; text: string }
-  | { ok: false; failure: 'rate_limit' | 'timeout' | 'error' }
+  | { ok: false; failure: 'rate_limit' | 'timeout' | 'error'; detail?: string }
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController()
@@ -888,7 +888,18 @@ async function callGemini(
       },
       opts.timeoutMs,
     )
-    if (!res.ok) return { ok: false, failure: failureKind(res.status) }
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`
+      try {
+        const errBody = (await res.json()) as { error?: { message?: string } }
+        const rawMsg = typeof errBody?.error?.message === 'string' ? errBody.error.message.replace(/\s+/g, ' ').trim() : ''
+        const safeMsg = config.apiKey ? rawMsg.replaceAll(config.apiKey, '[REDACTED]') : rawMsg
+        if (safeMsg) detail = `HTTP ${res.status}: ${safeMsg.slice(0, 140)}`
+      } catch {
+        // Sem corpo JSON: mantém apenas o código HTTP.
+      }
+      return { ok: false, failure: failureKind(res.status), detail }
+    }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
     }
@@ -896,9 +907,9 @@ async function callGemini(
       .map((part) => part.text ?? '')
       .join('')
       .trim()
-    return text ? { ok: true, text } : { ok: false, failure: 'error' }
+    return text ? { ok: true, text } : { ok: false, failure: 'error', detail: 'empty_response' }
   } catch (err) {
-    return { ok: false, failure: isAbortError(err) ? 'timeout' : 'error' }
+    return { ok: false, failure: isAbortError(err) ? 'timeout' : 'error', detail: isAbortError(err) ? 'timeout' : 'network_error' }
   }
 }
 
@@ -960,6 +971,7 @@ export interface CallBrainResult {
   text: string | null
   model: string | null
   cached: boolean
+  error?: string | null
 }
 
 /**
@@ -988,6 +1000,7 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
     temperature: opts.temperature ?? 0.8,
     timeoutMs: config.timeoutMs,
   }
+  let lastError: string | null = null
 
   for (const provider of ['gemini', 'openrouter'] as BrainProvider[]) {
     const providerConfig = config[provider]
@@ -997,15 +1010,23 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
       const orderedSlots = orderGeminiSlots(getGeminiKeySlots(opts.env), opts.priority)
       for (const slot of orderedSlots) {
         const breaker = getSlotBreaker(slot.id)
-        if (breaker.isOpen(nowMs)) continue
+        if (breaker.isOpen(nowMs)) {
+          lastError ??= 'circuit_open'
+          continue
+        }
         // Consome antes de chamar: pedidos falhados também gastam quota.
-        if (!tryConsumeSlotBudget(slot.id, providerConfig.budget, opts.priority, nowMs)) continue
+        if (!tryConsumeSlotBudget(slot.id, providerConfig.budget, opts.priority, nowMs)) {
+          lastError ??= 'budget_exhausted'
+          continue
+        }
         const result = await callGemini({ ...providerConfig, apiKey: slot.apiKey }, prompt, callOpts)
         if (!result.ok) {
+          lastError = result.detail ?? result.failure
           breaker.recordFailure(result.failure, Date.now())
           continue
         }
         if (opts.validate && !opts.validate(result.text)) {
+          lastError = 'invalid_output'
           // Resposta inutilizável: não abre circuito, só tenta a chave seguinte.
           continue
         }
@@ -1016,17 +1037,25 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
       continue
     }
 
-    if (breakers[provider].isOpen(nowMs)) continue
+    if (breakers[provider].isOpen(nowMs)) {
+      lastError ??= 'circuit_open'
+      continue
+    }
     // Consome antes de chamar: pedidos falhados também gastam quota.
-    if (!budgetTracker.tryConsume(provider, providerConfig.budget, opts.priority, nowMs)) continue
+    if (!budgetTracker.tryConsume(provider, providerConfig.budget, opts.priority, nowMs)) {
+      lastError ??= 'budget_exhausted'
+      continue
+    }
 
     const result = await callOpenRouter(providerConfig, prompt, callOpts)
 
     if (!result.ok) {
+      lastError = result.detail ?? result.failure
       breakers[provider].recordFailure(result.failure, Date.now())
       continue
     }
     if (opts.validate && !opts.validate(result.text)) {
+      lastError = 'invalid_output'
       // Resposta inutilizável: não abre circuito, só tenta o seguinte.
       continue
     }
@@ -1035,5 +1064,7 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
     return { source: provider, text: result.text, model: providerConfig.model, cached: false }
   }
 
-  return { source: 'fallback', text: null, model: null, cached: false }
+  return lastError
+    ? { source: 'fallback', text: null, model: null, cached: false, error: lastError }
+    : { source: 'fallback', text: null, model: null, cached: false }
 }

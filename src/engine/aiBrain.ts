@@ -268,7 +268,7 @@ export async function requestAiText(
  */
 export async function testBrainConnection(
   timeoutMs: number = DEFAULT_TEXT_TIMEOUT_MS,
-): Promise<{ ok: true; source: 'gemini' | 'openrouter'; text: string } | { ok: false }> {
+): Promise<{ ok: true; source: 'gemini' | 'openrouter'; text: string } | { ok: false; error?: string }> {
   const data = await fetchJson(
     '/api/texto',
     {
@@ -282,7 +282,11 @@ export async function testBrainConnection(
     },
     timeoutMs,
   )
-  if (!isRecord(data) || data.ok !== true) return { ok: false }
+  if (!isRecord(data)) return { ok: false }
+  if (data.ok !== true) {
+    const error = cleanNullableString(data.error, 180)
+    return error ? { ok: false, error } : { ok: false }
+  }
   if (data.source !== 'gemini' && data.source !== 'openrouter') return { ok: false }
   const text = cleanNullableString(data.text, 280)
   return text ? { ok: true, source: data.source, text } : { ok: false }
