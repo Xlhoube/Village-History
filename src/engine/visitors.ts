@@ -144,6 +144,19 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
   addDiaryEntry(state,{category:'visitante',title:`${v.name} ficou para sempre`,text:`${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host?` e por ${host.firstName}`:''} e tornou-se residente de ${state.villageName}.`,residentIds:host?[host.id,resident.id]:[resident.id],locationId:'praca',isMilestone:true})
 }
 
+/** Infraestruturas em falta para receber visitantes (comboio, autocarro e estrada). */
+export function visitorAccessMissing(state: WorldState): string[] {
+  const missing: string[] = []
+  if (!state.locations.some((l) => l.id === 'estacao_comboio')) missing.push('Estação de Comboio')
+  if (!state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed)) missing.push('Autocarro')
+  if (!(state.edges && state.edges.length > 0)) missing.push('Estrada')
+  return missing
+}
+
+export function hasVisitorAccess(state: WorldState): boolean {
+  return visitorAccessMissing(state).length === 0
+}
+
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
 export function stepVisitors(state: WorldState, _newDay: boolean): void {
   // Aldeia de colonos ainda pequena: sem turistas, só colonos a chegar.
@@ -155,14 +168,16 @@ export function stepVisitors(state: WorldState, _newDay: boolean): void {
     {hour:9,transport:'comboio',base:0.16},{hour:15,transport:'comboio',base:0.12},
     {hour:11,transport:'barco',base:0.12},{hour:17,transport:'barco',base:0.10},
   ]
-  for (const a of arrivals) {
-    if (hour !== a.hour) continue
-    if (state.weather.isSevereStorm) {
-      const real = resolveVisitorTransport(state, a.transport)
-      if (real !== 'carrinha' && chance(state,0.5)) addDiaryEntry(state,{category:'visitante',title:real==='barco'?'Barco cancelado pelo temporal':'Comboio atrasado pelo temporal',text:`O mau tempo perturbou as chegadas a ${state.villageName}.`,locationId:visitorArrivalLocationId(real)})
-      continue
+  if (hasVisitorAccess(state)) {
+    for (const a of arrivals) {
+      if (hour !== a.hour) continue
+      if (state.weather.isSevereStorm) {
+        const real = resolveVisitorTransport(state, a.transport)
+        if (real !== 'carrinha' && chance(state,0.5)) addDiaryEntry(state,{category:'visitante',title:real==='barco'?'Barco cancelado pelo temporal':'Comboio atrasado pelo temporal',text:`O mau tempo perturbou as chegadas a ${state.villageName}.`,locationId:visitorArrivalLocationId(real)})
+        continue
+      }
+      if (chance(state, Math.min(0.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport)
     }
-    if (chance(state, Math.min(0.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport)
   }
 
   for (const v of [...state.visitors]) {

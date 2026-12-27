@@ -1,6 +1,6 @@
 import { CarFront, Ship, TrainFront } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { visitorKindLabel } from '../engine/visitors'
+import { visitorAccessMissing, visitorKindLabel } from '../engine/visitors'
 import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import type { Visitor, WorldState } from '../types/simulation'
 import { lodgingCapacity, lodgingOccupied } from '../engine/lodging'
@@ -47,6 +47,7 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visitorCacheKey])
   const visitors = world.visitors ?? []
+  const missingAccess = visitorAccessMissing(world)
   const hasStation = world.locations.some((l) => l.id === 'estacao_comboio')
   const hasPier = world.locations.some((l) => l.id === 'cais' && l.type === 'cais')
   const arrivalsText = hasStation && hasPier
@@ -60,7 +61,12 @@ export function VisitorsPanel({ world }: { world: WorldState }) {
         <h2 className="panel-title">Visitantes</h2>
         <div className="panel-subtitle">{arrivalsText} · {visitors.length}/{world.config.maxVisitors} presentes · alojamento: {lodgingCapacity(world) > 0 ? `${lodgingOccupied(world)}/${lodgingCapacity(world)} quartos ocupados` : 'sem pensão na aldeia'}{visitors.some(v=>v.lodgingStatus==='sem_cama') ? ` · ⚠️ ${visitors.filter(v=>v.lodgingStatus==='sem_cama').length} sem cama` : ''}</div>
       </div></div>
-      {visitors.length === 0 && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Sem visitantes agora. A aldeia aguarda a próxima chegada…</p>}
+      {missingAccess.length > 0 && (
+        <div className="info-box" style={{ marginBottom: 10, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+          🔒 Para receber visitantes (de comboio, autocarro ou carro próprio), a aldeia precisa de: <strong>{missingAccess.join(', ')}</strong>.
+        </div>
+      )}
+      {visitors.length === 0 && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Sem visitantes agora. {missingAccess.length > 0 ? 'Assim que os acessos estiverem concluídos, começam a chegar.' : 'A aldeia aguarda a próxima chegada…'}</p>}
       {visitors.map(v => {
         const daysLeft = Math.max(0, Math.ceil((v.departureTick - world.clock.totalTicks)/24))
         const daysHere = Math.max(0, Math.floor((world.clock.totalTicks - v.arrivalTick)/24))
