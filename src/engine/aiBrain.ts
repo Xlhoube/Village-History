@@ -267,11 +267,12 @@ export async function requestAiText(
  * local — é um teste explícito do utilizador. Nunca expõe chaves.
  */
 export async function testBrainConnection(
-  timeoutMs: number = DEFAULT_TEXT_TIMEOUT_MS,
+  timeoutMs: number = 12000,
 ): Promise<{ ok: true; source: 'gemini' | 'openrouter'; text: string } | { ok: false; error?: string }> {
-  const data = await fetchJson(
-    '/api/texto',
-    {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${API_BASE}/api/texto`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -279,15 +280,30 @@ export async function testBrainConnection(
         facts: ['Teste de ligação do Cérebro da aldeia.'],
         context: 'Responde com uma frase curta e simpática em português europeu.',
       }),
-    },
-    timeoutMs,
-  )
-  if (!isRecord(data)) return { ok: false }
-  if (data.ok !== true) {
-    const error = cleanNullableString(data.error, 180)
-    return error ? { ok: false, error } : { ok: false }
+      signal: controller.signal,
+    })
+    let data: unknown = null
+    try {
+      data = (await res.json()) as unknown
+    } catch {
+      data = null
+    }
+    const bodyError = isRecord(data) ? cleanNullableString(data.error, 180) : null
+    if (!res.ok) {
+      return { ok: false, error: bodyError ? `HTTP ${res.status}: ${bodyError}` : `HTTP ${res.status}` }
+    }
+    if (!isRecord(data) || data.ok !== true) {
+      return { ok: false, error: bodyError ?? 'sem_detalhe' }
+    }
+    if (data.source !== 'gemini' && data.source !== 'openrouter') {
+      return { ok: false, error: bodyError ?? 'sem_detalhe' }
+    }
+    const text = cleanNullableString(data.text, 280)
+    return text ? { ok: true, source: data.source, text } : { ok: false, error: 'resposta_vazia' }
+  } catch (err) {
+    const isAbort = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')
+    return { ok: false, error: isAbort ? 'timeout_cliente' : 'erro_rede' }
+  } finally {
+    clearTimeout(timer)
   }
-  if (data.source !== 'gemini' && data.source !== 'openrouter') return { ok: false }
-  const text = cleanNullableString(data.text, 280)
-  return text ? { ok: true, source: data.source, text } : { ok: false }
 }

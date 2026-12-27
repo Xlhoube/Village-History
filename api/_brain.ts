@@ -1008,7 +1008,11 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
 
     if (provider === 'gemini') {
       const orderedSlots = orderGeminiSlots(getGeminiKeySlots(opts.env), opts.priority)
+      const perAttemptTimeoutMs = orderedSlots.length > 1 ? Math.min(callOpts.timeoutMs, 2200) : callOpts.timeoutMs
+      const slotCallOpts = { ...callOpts, timeoutMs: perAttemptTimeoutMs }
+      let attempts = 0
       for (const slot of orderedSlots) {
+        if (attempts >= 4) break
         const breaker = getSlotBreaker(slot.id)
         if (breaker.isOpen(nowMs)) {
           lastError ??= 'circuit_open'
@@ -1019,7 +1023,8 @@ export async function callBrain(prompt: string, opts: CallBrainOptions): Promise
           lastError ??= 'budget_exhausted'
           continue
         }
-        const result = await callGemini({ ...providerConfig, apiKey: slot.apiKey }, prompt, callOpts)
+        attempts += 1
+        const result = await callGemini({ ...providerConfig, apiKey: slot.apiKey }, prompt, slotCallOpts)
         if (!result.ok) {
           lastError = result.detail ?? result.failure
           breaker.recordFailure(result.failure, Date.now())
