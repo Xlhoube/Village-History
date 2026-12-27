@@ -126,7 +126,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
         return
       }
       // Sem duplicadas (ex.: vários «Valadares» de aparelhos de teste):
-      // uma por nome+bioma, a de maior população; no máximo 8 cartões.
+      // uma por nome+bioma, a de maior população; até 50 cartões.
       const byKey = new Map<string, CloudVillageSummary>()
       for (const v of result.villages) {
         if (v.id === currentVillageId) continue
@@ -134,7 +134,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
         const prev = byKey.get(key)
         if (!prev || v.population > prev.population) byKey.set(key, v)
       }
-      setCloudVillages([...byKey.values()].slice(0, 8))
+      setCloudVillages(
+        [...byKey.values()]
+          .sort((a, b) => b.population - a.population || a.name.localeCompare(b.name, 'pt-PT'))
+          .slice(0, 50),
+      )
     } catch {
       setCloudConfigured(false)
       setCloudVillages([])
@@ -153,7 +157,7 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
       }
       setCloudError(null)
       // Sem duplicadas (ex.: vários «Valadares» de aparelhos de teste):
-      // uma por nome+bioma, a de maior população; no máximo 8 cartões.
+      // uma por nome+bioma, a de maior população; até 50 cartões.
       const byKey = new Map<string, CloudVillageSummary>()
       for (const v of result.villages) {
         if (v.id === currentVillageId) continue
@@ -161,7 +165,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
         const prev = byKey.get(key)
         if (!prev || v.population > prev.population) byKey.set(key, v)
       }
-      setCloudVillages([...byKey.values()].slice(0, 8))
+      setCloudVillages(
+        [...byKey.values()]
+          .sort((a, b) => b.population - a.population || a.name.localeCompare(b.name, 'pt-PT'))
+          .slice(0, 50),
+      )
     }).catch(() => {
       if (!alive) return
       setCloudConfigured(false)
