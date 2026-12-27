@@ -63,6 +63,7 @@ const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
+const HelpModal = lazy(() => import('./components/HelpModal').then((m) => ({ default: m.HelpModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'inventario' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -93,6 +94,7 @@ export function App() {
   const [governmentOpen, setGovernmentOpen] = useState(false)
   const [apisOpen, setApisOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [visitNeighborsOpen, setVisitNeighborsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
@@ -1073,7 +1075,7 @@ export function App() {
         <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} aria-current={activeTab === 'familias' ? 'page' : undefined} onClick={() => switchTab('familias')}>
           <GitFork size={15} /> Famílias
         </button>
-        <button type="button" className="nav-tab" onClick={() => setShowOnboarding(true)} aria-label="Reabrir ajuda">
+        <button type="button" className="nav-tab" onClick={() => setHelpOpen(true)} aria-label="Abrir ajuda">
           <CircleHelp size={15} /> Ajuda
         </button>
       </nav>
@@ -1283,6 +1285,13 @@ export function App() {
           onPairCode={handleLinkCode}
           onSwitchVillage={handleSwitchCloudVillage}
           onClose={() => setAccountOpen(false)}
+        /></Suspense>
+      )}
+
+      {helpOpen && (
+        <Suspense fallback={null}><HelpModal
+          villageName={world.villageName}
+          onClose={() => setHelpOpen(false)}
         /></Suspense>
       )}
 
