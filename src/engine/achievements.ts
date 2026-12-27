@@ -1,6 +1,9 @@
 // Marcos/conquistas da aldeia
 import type { WorldState } from '../types/simulation'
 import { addDiaryEntry } from './diary'
+import { BUDGET_CAP, ensureGovernment } from './government'
+
+export const ACHIEVEMENT_CENTRAL_GOV_GRANT = 200
 export interface AchievementDef{id:string;title:string;description:string;test:(w:WorldState)=>boolean;progress:(w:WorldState)=>[number,number]}
 const alive=(w:WorldState)=>w.residents.filter(r=>r.alive&&!r.emigrated).length
 /** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
@@ -22,7 +25,13 @@ export function stepAchievements(state:WorldState,newDay:boolean,silent=false):n
   state.achievements??=[]; let n=0
   for(const d of ACHIEVEMENT_DEFS){ if(state.achievements.some(a=>a.id===d.id)||!d.test(state)) continue
     state.achievements.unshift({id:d.id,title:d.title,description:d.description,tick:state.clock.totalTicks}); n++
-    if(!silent) addDiaryEntry(state,{category:'evolucao',title:`🏆 Marco: ${d.title}`,text:d.description,isMilestone:true})
+    if(!silent){
+      const gov=ensureGovernment(state)
+      gov.budget=Math.min(BUDGET_CAP,Math.round((gov.budget+ACHIEVEMENT_CENTRAL_GOV_GRANT)*100)/100)
+      gov.ledger=gov.ledger??[]
+      gov.ledger.unshift({tick:state.clock.totalTicks,label:`Governo Central — Marco: ${d.title}`,amount:ACHIEVEMENT_CENTRAL_GOV_GRANT})
+      addDiaryEntry(state,{category:'evolucao',title:`🏆 Marco: ${d.title}`,text:`${d.description} (+${ACHIEVEMENT_CENTRAL_GOV_GRANT}€ do Governo Central para a Junta)`,isMilestone:true})
+    }
   }
   return n
 }

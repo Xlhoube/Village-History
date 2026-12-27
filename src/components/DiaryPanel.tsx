@@ -126,7 +126,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
 
       <section className="card" aria-label="Marcos da aldeia" style={{marginBottom:14}}>
         <h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements?.length ?? 0}/{ACHIEVEMENT_DEFS.length})</h3>
-        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai em {generationOf(world).label} — cada geração dura 25 anos (365 dias por ano, desde a fundação).</p>
+        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai em {generationOf(world).label} — cada geração dura 25 anos (365 dias por ano, desde a fundação). Cada marco conquistado recebe <strong>+200€ do Governo Central</strong> para a Junta.</p>
         <div style={{display:'grid',gap:8}}>
           {ACHIEVEMENT_DEFS.map(def=>{
             const unlocked=world.achievements?.some(a=>a.id===def.id)
