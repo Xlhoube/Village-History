@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, CircleHelp, GitFork, Map as MapIcon, Newspaper, Store, Upload, Users, X } from 'lucide-react'
+import { BarChart3, BookOpen, CircleHelp, GitFork, Map as MapIcon, Newspaper, Package, Store, Upload, Users, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from './components/Modal'
 import { ResidentInspector } from './components/ResidentInspector'
@@ -57,15 +57,16 @@ const FamilyTreePanel = lazy(() => import('./components/FamilyTreePanel').then((
 const NewspaperPanel = lazy(() => import('./components/NewspaperPanel').then((m) => ({ default: m.NewspaperPanel })))
 const ResidentsList = lazy(() => import('./components/ResidentsList').then((m) => ({ default: m.ResidentsList })))
 const ServicesPanel = lazy(() => import('./components/ServicesPanel').then((m) => ({ default: m.ServicesPanel })))
+const InventoryPanel = lazy(() => import('./components/InventoryPanel').then((m) => ({ default: m.InventoryPanel })))
 const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) => ({ default: m.VisitorsPanel })))
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
 
-type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
+type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'inventario' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
-const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'diario', 'jornal', 'estatisticas', 'familias']
+const VALID_TABS: TabKey[] = ['mapa', 'visitantes', 'residentes', 'servicos', 'inventario', 'diario', 'jornal', 'estatisticas', 'familias']
 const ONBOARDING_KEY = 'aldeia-viva-onboarding-dismissed-v2'
 const FOLLOW_KEY = 'aldeia-viva-follow-resident-id'
 const ENTERED_KEY = 'aldeia-viva-entered-v1'
@@ -1057,6 +1058,9 @@ export function App() {
         <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} aria-current={activeTab === 'servicos' ? 'page' : undefined} onClick={() => switchTab('servicos')}>
           <Store size={15} /> Serviços
         </button>
+        <button id="tab-inventario" type="button" className={`nav-tab ${activeTab === 'inventario' ? 'active' : ''}`} aria-current={activeTab === 'inventario' ? 'page' : undefined} onClick={() => switchTab('inventario')}>
+          <Package size={15} /> Inventário
+        </button>
         <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} aria-current={activeTab === 'diario' ? 'page' : undefined} onClick={() => switchTab('diario')}>
           <BookOpen size={15} /> Diário
         </button>
@@ -1224,6 +1228,7 @@ export function App() {
           </>
         )}
         {activeTab === 'servicos' && <ServicesPanel world={world} onInspectLocation={handleSelectLocation} />}
+        {activeTab === 'inventario' && <InventoryPanel world={world} />}
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
         {activeTab === 'jornal' && <NewspaperPanel world={world} />}
         {activeTab === 'estatisticas' && <StatsPanel world={world} />}
