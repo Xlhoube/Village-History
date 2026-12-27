@@ -33,6 +33,13 @@ import { ensureGovernment, PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, BUDGET_CAP,
 import { earlyObjectiveView } from './engine/earlyGame'
 import { isPracaFestivalActive } from './engine/festival'
 import {
+  GAME_UPDATES,
+  UPDATES_SEEN_KEY,
+  getLatestUpdateId,
+  getUnseenUpdates,
+  type GameUpdate,
+} from './data/updates'
+import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
   listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
   logoutAccount, readRevision, resolveExchange, saveCloudVillage, storeIdentity,
@@ -65,6 +72,7 @@ const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
 const HelpModal = lazy(() => import('./components/HelpModal').then((m) => ({ default: m.HelpModal })))
+const UpdatesModal = lazy(() => import('./components/UpdatesModal').then((m) => ({ default: m.UpdatesModal })))
 const InterVillageMarketModal = lazy(() => import('./components/InterVillageMarketModal').then((m) => ({ default: m.InterVillageMarketModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'inventario' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
@@ -97,6 +105,8 @@ export function App() {
   const [apisOpen, setApisOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [updatesModal, setUpdatesModal] = useState<{ items: GameUpdate[]; showAll: boolean } | null>(null)
+  const updatesCheckedRef = useRef(false)
   const [marketOpen, setMarketOpen] = useState(false)
   const [visitNeighborsOpen, setVisitNeighborsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -1003,6 +1013,22 @@ export function App() {
     }
   }
 
+  const handleCloseUpdates = useCallback(() => {
+    try { localStorage.setItem(UPDATES_SEEN_KEY, getLatestUpdateId()) } catch { /* ignore */ }
+    setUpdatesModal(null)
+  }, [])
+
+  useEffect(() => {
+    if (showLanding || awaySummary || updatesCheckedRef.current) return
+    updatesCheckedRef.current = true
+    let lastSeen: string | null = null
+    try { lastSeen = localStorage.getItem(UPDATES_SEEN_KEY) } catch { /* ignore */ }
+    const unseen = getUnseenUpdates(lastSeen)
+    if (unseen.length > 0) {
+      setUpdatesModal({ items: unseen, showAll: false })
+    }
+  }, [showLanding, awaySummary])
+
   if (showLanding) {
     return (
       <>
@@ -1067,6 +1093,7 @@ export function App() {
         onOpenAccount={() => setAccountOpen(true)}
         accountEmail={accountEmail}
         onOpenMarket={() => setMarketOpen(true)}
+        onOpenUpdates={() => setUpdatesModal({ items: GAME_UPDATES, showAll: true })}
         onOpenGovernment={() => setGovernmentOpen(true)}
         onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
         theme={theme}
@@ -1393,6 +1420,16 @@ export function App() {
         <Suspense fallback={null}><HelpModal
           villageName={world.villageName}
           onClose={() => setHelpOpen(false)}
+        /></Suspense>
+      )}
+
+      {updatesModal && (
+        <Suspense fallback={null}><UpdatesModal
+          updates={updatesModal.items}
+          isShowingAll={updatesModal.showAll}
+          hasOlder={!updatesModal.showAll && updatesModal.items.length < GAME_UPDATES.length}
+          onShowAll={() => setUpdatesModal({ items: GAME_UPDATES, showAll: true })}
+          onClose={handleCloseUpdates}
         /></Suspense>
       )}
 

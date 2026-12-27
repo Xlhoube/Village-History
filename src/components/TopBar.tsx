@@ -12,6 +12,7 @@ import {
   Monitor,
   Moon,
   Settings,
+  Sparkles,
   Store,
   Landmark,
   Sun,
@@ -44,6 +45,7 @@ interface TopBarProps {
   onOpenAccount?: () => void
   accountEmail?: string | null
   onOpenMarket?: () => void
+  onOpenUpdates?: () => void
   onOpenGovernment: () => void
   onOpenVisitNeighbors: () => void
   theme: ThemePreference
@@ -89,6 +91,7 @@ export function TopBar({
   onOpenAccount,
   accountEmail,
   onOpenMarket,
+  onOpenUpdates,
   onOpenGovernment,
   onOpenVisitNeighbors,
   theme,
@@ -285,6 +288,13 @@ export function TopBar({
                   <span>Importar</span>
                   <span className="menu-item-meta">Abrir JSON</span>
                 </button>
+                {onOpenUpdates && (
+                  <button id="updates-btn" type="button" className="menu-item" onClick={runAndClose(onOpenUpdates)}>
+                    <Sparkles size={15} aria-hidden="true" />
+                    <span>Novidades</span>
+                    <span className="menu-item-meta">Últimas actualizações</span>
+                  </button>
+                )}
                 <span className="menu-item-meta" style={{ padding: '2px 10px' }}>Aldeia Viva v{APP_VERSION}</span>
               </div>
             </div>
