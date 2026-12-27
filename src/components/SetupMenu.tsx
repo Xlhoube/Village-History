@@ -360,6 +360,11 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
                 <button key={b.id} type="button" role="radio" aria-checked={biome === b.id}
                   className={`setup-card ${biome === b.id ? 'active' : ''}`}
                   onClick={() => setBiome(b.id)}>
+                  <img
+                    src={`/biomes/${b.id}.jpg`}
+                    alt={b.label}
+                    style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 10, marginBottom: 6, display: 'block' }}
+                  />
                   <strong>{b.icon} {b.label}</strong>
                   <span>{b.description}</span>
                   <small>Produz: {b.specialties.join(', ')} · Falta-lhe: {b.lacks.join(', ')}</small>

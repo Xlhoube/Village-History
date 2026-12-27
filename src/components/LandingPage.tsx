@@ -69,92 +69,26 @@ function HeroScene({ world }: { world: WorldState | null }) {
   const phase = world?.clock.dayPhase ?? 'dia'
   const night = phase === 'noite' || phase === 'madrugada'
   const sunset = phase === 'por_do_sol' || phase === 'amanhecer'
+  const labels: Record<string, string> = {
+    costa: 'Aldeia costeira junto ao mar, com casas brancas, igreja e cais de madeira',
+    montanha: 'Aldeia de montanha com casas de pedra e madeira, pastos verdes e picos nevados',
+    planicie: 'Aldeia de planície rodeada de searas douradas, hortas e oliveiras',
+    floresta: 'Aldeia de floresta rodeada de pinheiros altos e trilhos sombreados',
+  }
   return (
-    <svg className="landing-scene" viewBox="0 0 640 300" role="img"
-      aria-label={biome === 'costa'
-        ? (night ? 'A aldeia à noite, com janelas acesas e o mar calmo' : 'A aldeia junto ao mar, com casas, igreja e estação')
-        : 'A aldeia entre campos e árvores, com casas, igreja e estação'}>
-      <defs>
-        <linearGradient id="landing-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={night ? '#16233f' : sunset ? '#f2a65a' : '#a8d4ea'} />
-          <stop offset="100%" stopColor={night ? '#2b3d5f' : sunset ? '#f7d9a8' : '#eaf6fb'} />
-        </linearGradient>
-        <linearGradient id="landing-sea" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor={night ? '#1d3a52' : '#2e86a8'} />
-          <stop offset="100%" stopColor={night ? '#2c5568' : '#45a3ba'} />
-        </linearGradient>
-      </defs>
-      <rect width="640" height="300" fill="url(#landing-sky)" />
-      {night ? (
-        <>
-          <circle cx="556" cy="52" r="21" fill="#f8f4dc" />
-          <circle cx="566" cy="46" r="18" fill="#1d2c4a" opacity="0.85" />
-          {[[70, 40], [150, 70], [250, 34], [360, 58], [450, 30], [610, 96], [110, 110], [520, 120]].map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r={i % 3 === 0 ? 2.2 : 1.4} fill="#fffbe8" opacity="0.9" />
-          ))}
-        </>
-      ) : (
-        <circle cx={sunset ? 120 : 548} cy={sunset ? 150 : 56} r="27" fill="#fbbf24" opacity="0.95" />
-      )}
-      <g className="landing-clouds" fill="#ffffff" opacity={night ? 0.16 : 0.85}>
-        <ellipse cx="150" cy="62" rx="52" ry="15" />
-        <ellipse cx="185" cy="52" rx="36" ry="13" />
-        <ellipse cx="430" cy="88" rx="60" ry="14" />
-      </g>
-      {/* mar e praia (só na costa; nos outros biomas, campo/pasto/floresta) */}
-      <rect x="0" y="176" width="196" height="124"
-        fill={biome === 'costa' ? 'url(#landing-sea)' : biome === 'montanha' ? '#b9c8a4' : biome === 'floresta' ? '#7fae7d' : '#d9c47a'} />
-      {biome === 'costa' && (
-      <g className="landing-waves" stroke="#ffffff" strokeWidth="3" fill="none" opacity="0.75" strokeLinecap="round">
-        <path d="M8 214 q18 -8 36 0 t36 0 t36 0" />
-        <path d="M20 248 q18 -8 36 0 t36 0 t36 0" />
-        <path d="M4 278 q18 -8 36 0 t36 0 t36 0" />
-      </g>
-      )}
-      <path d="M176 176 L238 176 L268 300 L196 300 Z" fill="#ead8b1" />
-      {/* colina da aldeia */}
-      <path d="M238 300 L238 206 Q360 168 470 190 Q580 208 640 196 L640 300 Z" fill={night ? '#33523f' : '#8db379'} />
-      {/* casas */}
-      {[
-        [292, 196, '#f6ead2', '#b8542f'], [348, 182, '#ffffff', '#a34a28'], [470, 190, '#f3e2c7', '#b8542f'],
-        [524, 204, '#ffffff', '#8f4a2d'], [404, 206, '#fbf3df', '#c05f36'],
-      ].map(([x, y, wall, roof], i) => (
-        <g key={i}>
-          <rect x={Number(x)} y={Number(y)} width="44" height="34" rx="3" fill={String(wall)} />
-          <path d={`M${Number(x) - 5} ${Number(y)} L${Number(x) + 22} ${Number(y) - 19} L${Number(x) + 49} ${Number(y)} Z`} fill={String(roof)} />
-          <rect x={Number(x) + 7} y={Number(y) + 9} width="10" height="11" fill={night ? '#ffd97a' : '#7fb2cc'} />
-          <rect x={Number(x) + 27} y={Number(y) + 9} width="10" height="11" fill={night ? '#ffca55' : '#7fb2cc'} />
-          <rect x={Number(x) + 18} y={Number(y) + 18} width="9" height="16" fill="#6b4a2f" />
-        </g>
-      ))}
-      {/* igreja */}
-      <g>
-        <rect x="428" y="150" width="34" height="58" fill="#fdfbf7" />
-        <path d="M424 150 L445 128 L466 150 Z" fill="#8f4a2d" />
-        <rect x="441" y="112" width="8" height="20" fill="#fdfbf7" />
-        <path d="M438 112 L445 100 L452 112 Z" fill="#8f4a2d" />
-        <circle cx="445" cy="168" r="8" fill={night ? '#ffd97a' : '#7fb2cc'} />
-      </g>
-      {/* comboio a chegar */}
-      <g className="landing-train">
-        <rect x="520" y="248" width="104" height="24" rx="7" fill="#2563a6" />
-        <rect x="520" y="248" width="104" height="7" rx="3" fill="#f8fafc" />
-        {[532, 552, 572, 592].map((x) => (
-          <rect key={x} x={x} y="258" width="12" height="9" rx="2" fill={night ? '#ffd97a' : '#bfe0f2'} />
-        ))}
-        <circle cx="540" cy="276" r="6" fill="#334155" />
-        <circle cx="596" cy="276" r="6" fill="#334155" />
-      </g>
-      <rect x="470" y="282" width="170" height="4" fill="#8d8578" />
-      {/* árvores */}
-      {[[272, 238], [382, 240], [500, 246], [612, 232]].map(([x, y], i) => (
-        <g key={i}>
-          <rect x={x - 2} y={y} width="4" height="16" fill="#6b4a2f" />
-          <circle cx={x} cy={y - 8} r="15" fill={night ? '#2c5a41' : '#4e8a5a'} />
-          <circle cx={x - 11} cy={y} r="10" fill={night ? '#35684c' : '#5d9c6a'} />
-        </g>
-      ))}
-    </svg>
+    <img
+      className="landing-scene"
+      src={`/biomes/${biome}.jpg`}
+      alt={labels[biome] ?? 'Paisagem da aldeia'}
+      style={{
+        width: '100%',
+        aspectRatio: '16 / 9',
+        objectFit: 'cover',
+        borderRadius: 16,
+        display: 'block',
+        filter: night ? 'brightness(0.62) saturate(0.85)' : sunset ? 'saturate(1.1) contrast(1.03)' : undefined,
+      }}
+    />
   )
 }
 
