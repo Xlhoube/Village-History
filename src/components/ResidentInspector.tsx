@@ -217,16 +217,47 @@ export function ResidentInspector({
 
       <div className="section-heading">🧭 Chegada à aldeia</div>
       {resident.arrival ? (
-        <div className="list-item" style={{ fontSize: '0.8rem', lineHeight: 1.55 }}>
-          <div><strong>{ARRIVAL_KIND_LABEL[resident.arrival.kind]}</strong></div>
-          <div>🗓️ Quando: {arrivalWhenLabel(resident.arrival)}</div>
-          <div>📍 De onde: {resident.arrival.origin}</div>
-          <div>🧳 Como: {resident.arrival.transport}</div>
-          <div>💬 Porquê: {resident.arrival.reason}</div>
+        <div
+          className="info-box"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            fontSize: '0.8rem',
+            lineHeight: 1.5,
+          }}
+        >
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-primary)', paddingBottom: 4, borderBottom: '1px solid var(--border)' }}>
+            {ARRIVAL_KIND_LABEL[resident.arrival.kind]}
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+            <span aria-hidden="true">🗓️</span>
+            <span><strong style={{ color: 'var(--text-secondary)' }}>Quando:</strong> {arrivalWhenLabel(resident.arrival)}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+            <span aria-hidden="true">📍</span>
+            <span><strong style={{ color: 'var(--text-secondary)' }}>De onde:</strong> {resident.arrival.origin}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+            <span aria-hidden="true">🧳</span>
+            <span><strong style={{ color: 'var(--text-secondary)' }}>Como:</strong> {resident.arrival.transport}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+            <span aria-hidden="true">💬</span>
+            <span><strong style={{ color: 'var(--text-secondary)' }}>Porquê:</strong> {resident.arrival.reason}</span>
+          </div>
           {resident.arrival.companionNames && resident.arrival.companionNames.length > 0 && (
-            <div>👥 Com quem: {resident.arrival.companionNames.join(', ')}</div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+              <span aria-hidden="true">👥</span>
+              <span><strong style={{ color: 'var(--text-secondary)' }}>Com quem:</strong> {resident.arrival.companionNames.join(', ')}</span>
+            </div>
           )}
-          {resident.arrival.homeName && <div>🏠 Instalou-se em: {resident.arrival.homeName}</div>}
+          {resident.arrival.homeName && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+              <span aria-hidden="true">🏠</span>
+              <span><strong style={{ color: 'var(--text-secondary)' }}>Instalou-se em:</strong> {resident.arrival.homeName}</span>
+            </div>
+          )}
         </div>
       ) : (
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
