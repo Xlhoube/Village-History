@@ -1186,8 +1186,9 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
   .brand-group{order:1;flex:none;min-width:0}
   .brand-subtitle{display:none}
   .brand-title{font-size:1.12rem}
-  .status-strip{order:2;margin-left:0;flex-wrap:nowrap;justify-content:flex-start;min-width:0;overflow:hidden}
+  .status-strip{order:2;flex:1 1 auto;margin-left:0;flex-wrap:nowrap;justify-content:flex-start;min-width:0;overflow:hidden;gap:6px}
   .status-strip .metric-chip{flex:none;white-space:nowrap}
+  .status-strip .metric-chip.holiday{flex:0 1 auto;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;display:inline-block}
   .destiny-btn{order:3;flex:none;margin-left:0}
   .topbar-menu-wrap{order:4;flex:none;margin-left:auto;position:relative}
   .topbar-menu{left:auto;right:0;width:340px;max-width:calc(100vw - 24px)}
