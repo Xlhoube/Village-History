@@ -123,10 +123,32 @@ function founderArrival(state: WorldState, r: Resident): ResidentArrival {
 export function ensureResidentArrivals(state: WorldState): number {
   let filled = 0
   const founding = Boolean(state.villageProfile?.founding)
+  const hasActiveSchool = state.services.some((s) => s.type === 'escola' && !s.permanentlyClosed)
   const diaryAsc = [...(state.diary ?? [])].sort((a, b) => a.tick - b.tick)
   const byId = new Map(state.residents.map((r) => [r.id, r]))
 
   for (const r of state.residents) {
+    // Repara crianças nascidas na aldeia que herdaram incorretamente a chegada de carrinha dos pais.
+    if (
+      r.arrival &&
+      r.arrival.kind === 'colono' &&
+      !FOUNDER_IDS.has(r.id) &&
+      r.parentIds.length > 0 &&
+      r.birthYear >= r.arrival.year
+    ) {
+      const birthParents = r.parentIds.map((id) => byId.get(id)).filter((p): p is Resident => Boolean(p))
+      const tick = Math.max(0, state.clock.totalTicks - r.age * 365 * 24)
+      r.arrival = makeArrival(state, {
+        kind: 'nascimento', tick, origin: state.villageName,
+        transport: 'nasceu na aldeia', reason: 'filho/a da terra, nascido/a cá',
+        companionNames: birthParents.map((p) => p.name),
+      })
+      filled++
+    }
+    // Sem escola ativa, crianças abaixo dos 13 anos sem local de trabalho não devem aparecer como "Estudante".
+    if (!hasActiveSchool && r.alive && r.age < 13 && !r.workplaceServiceId && r.profession === 'Estudante') {
+      r.profession = 'Criança'
+    }
     if (r.arrival) continue
     if (founding && FOUNDER_IDS.has(r.id)) {
       r.arrival = founderArrival(state, r); filled++; continue
@@ -187,10 +209,10 @@ export function ensureResidentArrivals(state: WorldState): number {
       }
       filled++; continue
     }
-    // Criança que chegou com os pais colonos (não estava na entrada).
+    // Criança que chegou com os pais colonos (só se já tinha nascido antes da chegada dos pais).
     const parents = r.parentIds.map((id) => byId.get(id)).filter((p): p is Resident => Boolean(p))
     const parentArrival = parents.find((p) => p.arrival?.kind === 'colono')?.arrival
-    if (parentArrival && r.age < 18) {
+    if (parentArrival && r.age < 18 && r.birthYear < parentArrival.year) {
       r.arrival = {
         ...parentArrival,
         companionNames: parents.map((p) => p.name),

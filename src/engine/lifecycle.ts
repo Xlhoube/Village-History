@@ -182,7 +182,7 @@ function handleBirthday(state: WorldState, r: Resident): void {
   if (r.age === 6 && !r.workplaceServiceId) {
     const school = hasSchool(state)
     r.workplaceServiceId = school ? 'srv_escola' : null
-    r.profession = 'Estudante'
+    r.profession = school ? 'Estudante' : 'Criança'
     r.education = { stage: 'basico', progress: 0, completedAreas: r.education?.completedAreas ?? [] }
     addDiaryEntry(state, {
       category: 'evolucao',
