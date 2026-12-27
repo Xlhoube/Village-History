@@ -2835,6 +2835,8 @@ function buildScene(
   const skyDay = new T.Color(MAP_PALETTE.skyDay)
   const skyNight = new T.Color('#16233d')
   const skySunset = new T.Color(MAP_PALETTE.skySunset)
+  const skyAutumnTint = new T.Color('#dba979')
+  const skyWinterTint = new T.Color('#b8ccd9')
   const tmpColor = new T.Color()
 
   const tick = (nowMs: number) => {
@@ -2867,12 +2869,36 @@ function buildScene(
       noteWorldForVehicles(world, nowMs)
     }
 
-    // luz do dia
+    // luz do dia e atmosfera sazonal (Florada, Sol Alto, Folhas, Brumas)
     const light = clampN(world.clock.ambientLight ?? 0.8, 0, 1)
     const sunset = world.clock.dayPhase === 'por_do_sol' || world.clock.dayPhase === 'amanhecer'
+    const season = world.clock.season
     tmpColor.copy(skyNight).lerp(sunset ? skySunset : skyDay, Math.pow(light, 0.7))
+    let fogNear = 135
+    let fogFar = 390
+    if (season === 'verao') {
+      hemi.color.setHex(0xfff5d4)
+      sun.color.setHex(0xffe49e)
+      fogNear = 145
+      fogFar = 410
+    } else if (season === 'outono') {
+      hemi.color.setHex(0xf3d7b8)
+      sun.color.setHex(0xffbc78)
+      tmpColor.lerp(skyAutumnTint, light * 0.22)
+      fogNear = 110
+      fogFar = 330
+    } else if (season === 'inverno') {
+      hemi.color.setHex(0xcde2f5)
+      sun.color.setHex(0xd8ecff)
+      tmpColor.lerp(skyWinterTint, light * 0.3)
+      fogNear = 85
+      fogFar = 250
+    } else {
+      hemi.color.setHex(0xeaf8ff)
+      sun.color.setHex(0xfff8e6)
+    }
     scene.background = tmpColor
-    scene.fog = new T.Fog(tmpColor.getHex(), 130, 380) // horizonte funde-se com o céu, sem banda cinzenta
+    scene.fog = new T.Fog(tmpColor.getHex(), fogNear, fogFar) // horizonte funde-se com o céu, sem banda cinzenta
     const intensities = mapLightIntensities(light)
     hemi.intensity = intensities.hemisphere
     sun.intensity = intensities.sun

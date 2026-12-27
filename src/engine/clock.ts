@@ -32,10 +32,10 @@ export const MONTH_NAMES = [
 ] as const
 
 export const SEASON_LABELS: Record<Season, string> = {
-  primavera: 'Primavera',
-  verao: 'Verão',
-  outono: 'Outono',
-  inverno: 'Inverno',
+  primavera: 'Florada',
+  verao: 'Sol Alto',
+  outono: 'Folhas',
+  inverno: 'Brumas',
 }
 
 export const DAY_PHASE_LABELS: Record<DayPhase, string> = {

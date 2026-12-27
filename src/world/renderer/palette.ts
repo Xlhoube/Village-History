@@ -29,12 +29,12 @@ export const MAP_PALETTE = {
     floresta: ['#7daa6a', '#97bf83', '#6f9d60'],
   } as Record<string, string[]>,
 
-  // Relva sazonal do mapa 2D; primavera acompanha a costa do 3D.
+  // Relva sazonal do mapa 2D (Florada, Sol Alto, Folhas, Brumas).
   seasonalGrass: {
-    primavera: '#a9cd8e',
-    verao: '#b9cb86',
-    outono: '#c2bf80',
-    inverno: '#9cb78f',
+    primavera: '#9fd185',
+    verao: '#c4cf78',
+    outono: '#cfa66c',
+    inverno: '#9bb3b8',
   } as Record<string, string>,
 
   sand: '#f2dfae',
