@@ -54,19 +54,32 @@ export interface HolidayDetails {
   decoration: HolidayDecoration | null
 }
 
-/** Feriados fixos originais da aldeia */
-const FIXED_HOLIDAYS: Record<string, HolidayDetails> = {
-  '1-1': { name: 'Dia do Novo Ciclo', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'ano_novo' },
-  '21-3': { name: 'Festa do Despertar', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '1-5': { name: 'Dia dos Ofícios', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '21-6': { name: 'Noite das Fogueiras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'sao_joao' },
-  '15-8': { name: 'Grande Feira da Aldeia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '22-9': { name: 'Festa das Colheitas', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
-  '1-11': { name: 'Dia da Memória', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: null },
-  '21-12': { name: 'Solstício de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
-  '24-12': { name: 'Véspera das Luzes', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
-  '25-12': { name: 'Festa das Luzes de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'natal' },
-  '31-12': { name: 'Noite da Passagem', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'ano_novo' },
+/** Feriados próprios da aldeia indexados ao dia do ano (1..365) */
+const VILLAGE_DAY_HOLIDAYS: Record<number, HolidayDetails> = {
+  1: { name: 'Dia do Novo Ciclo', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'ano_novo' },
+  45: { name: 'Festival das Máscaras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'carnaval' },
+  80: { name: 'Festa do Despertar', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  105: { name: 'Dia da Partilha', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'pascoa' },
+  110: { name: 'Festa da Renovação', outdoor: true, schoolClosed: true, isMajorClosure: true, decoration: 'pascoa' },
+  135: { name: 'Dia dos Ofícios', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  172: { name: 'Noite das Fogueiras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'sao_joao' },
+  200: { name: 'Dia da Harmonia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  230: { name: 'Grande Feira da Aldeia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  265: { name: 'Festa das Colheitas', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' },
+  305: { name: 'Dia da Memória', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: null },
+  355: { name: 'Solstício de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  359: { name: 'Véspera das Luzes', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'natal' },
+  360: { name: 'Festa das Luzes de Inverno', outdoor: false, schoolClosed: true, isMajorClosure: true, decoration: 'natal' },
+  365: { name: 'Noite da Passagem', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'ano_novo' },
+}
+
+/** Calcula o dia do ano (1..365/366) */
+export function dayOfYear(day: number, month: number, year: number): number {
+  let total = day
+  for (let m = 1; m < month; m += 1) {
+    total += daysInMonth(m, year)
+  }
+  return total
 }
 
 /** Algoritmo gregoriano de Meeus/Jones/Butcher para calcular o Domingo de Páscoa */
@@ -88,34 +101,11 @@ export function computeEasterDate(year: number): { month: number; day: number } 
   return { month, day }
 }
 
-function shiftDate(year: number, month: number, day: number, offsetDays: number): { day: number; month: number } {
-  const dt = new Date(Date.UTC(year, month - 1, day + offsetDays))
-  return { day: dt.getUTCDate(), month: dt.getUTCMonth() + 1 }
-}
-
-/** Devolve os detalhes completos do feriado/festividade para uma data real */
+/** Devolve os detalhes completos do feriado/festividade para o dia do ano da aldeia */
 export function getHolidayDetails(day: number, month: number, year: number): HolidayDetails | null {
-  const fixed = FIXED_HOLIDAYS[`${day}-${month}`]
-  if (fixed) return fixed
-
-  const easter = computeEasterDate(year)
-  const carnival = shiftDate(year, easter.month, easter.day, -47)
-  if (day === carnival.day && month === carnival.month) {
-    return { name: 'Festival das Máscaras', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'carnaval' }
-  }
-  const goodFriday = shiftDate(year, easter.month, easter.day, -2)
-  if (day === goodFriday.day && month === goodFriday.month) {
-    return { name: 'Dia da Partilha', outdoor: false, schoolClosed: true, isMajorClosure: false, decoration: 'pascoa' }
-  }
-  if (day === easter.day && month === easter.month) {
-    return { name: 'Festa da Renovação', outdoor: true, schoolClosed: true, isMajorClosure: true, decoration: 'pascoa' }
-  }
-  const corpus = shiftDate(year, easter.month, easter.day, 60)
-  if (day === corpus.day && month === corpus.month) {
-    return { name: 'Dia da Harmonia', outdoor: true, schoolClosed: true, isMajorClosure: false, decoration: 'arraial' }
-  }
-
-  return null
+  const doy = dayOfYear(day, month, year)
+  const key = Math.min(365, Math.max(1, doy))
+  return VILLAGE_DAY_HOLIDAYS[key] ?? null
 }
 
 /** Compatibilidade com a API v1 */

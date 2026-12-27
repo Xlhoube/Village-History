@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { DAY_PHASE_LABELS, formatDateShort, SEASON_LABELS, WEEKDAY_SHORT } from '../engine/clock'
+import { DAY_PHASE_LABELS, SEASON_LABELS } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
 import { villageTimeLabelOf } from '../engine/generations'
 import { WEATHER_LABELS } from '../engine/weather'
@@ -161,8 +161,8 @@ export function TopBar({
         </div>
 
         <div className="status-strip">
-          <span className="metric-chip mono clock-chip" title={`Tempo da aldeia desde a fundação · calendário: ${WEEKDAY_SHORT[clock.weekday]} ${formatDateShort(clock)} · 1h real = 1 dia na aldeia`}>
-            <span>🌱 {villageTimeLabelOf(world)} · </span><span className="clock-time">{simClock.label}</span><span className="clock-date"> · {WEEKDAY_SHORT[clock.weekday]} {formatDateShort(clock)}</span>
+          <span className="metric-chip mono clock-chip" title="Tempo da aldeia desde a fundação · 1h real = 1 dia na aldeia">
+            <span>🌱 {villageTimeLabelOf(world)} · </span><span className="clock-time">{simClock.label}</span>
             <span className="clock-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
             </span>
