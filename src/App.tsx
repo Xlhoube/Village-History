@@ -29,7 +29,7 @@ import { SimulationBridge } from './engine/simBridge'
 import { notificationPermission, readNotificationPrefs, specialEventsFrom, SpecialEventNotifier, storeNotificationPrefs } from './notifications'
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
-import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from './engine/government'
+import { ensureGovernment, PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, BUDGET_CAP, isInterimPresident, juntaPresidentIdOf, recordLedger } from './engine/government'
 import { earlyObjectiveView } from './engine/earlyGame'
 import { isPracaFestivalActive } from './engine/festival'
 import {
@@ -41,6 +41,7 @@ import {
 import {
   applyIncomingExchange, planOutgoingExchanges,
 } from './engine/interactions'
+import type { DispatchShipmentParams } from './components/InterVillageMarketModal'
 import type { PartnerVillage } from './types/simulation'
 import type { SetupChoices } from './components/SetupMenu'
 import type {
@@ -64,6 +65,7 @@ const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((
 const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
 const HelpModal = lazy(() => import('./components/HelpModal').then((m) => ({ default: m.HelpModal })))
+const InterVillageMarketModal = lazy(() => import('./components/InterVillageMarketModal').then((m) => ({ default: m.InterVillageMarketModal })))
 
 type TabKey = 'mapa' | 'visitantes' | 'residentes' | 'servicos' | 'inventario' | 'diario' | 'jornal' | 'estatisticas' | 'familias'
 
@@ -95,6 +97,7 @@ export function App() {
   const [apisOpen, setApisOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [marketOpen, setMarketOpen] = useState(false)
   const [visitNeighborsOpen, setVisitNeighborsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null)
@@ -823,6 +826,103 @@ export function App() {
     return null
   }
 
+  const handleAssignMarketManager = (residentId: string | null) => {
+    const base = latestWorldRef.current
+    if (!base) return
+    const next: WorldState = structuredClone(base)
+    next.interVillage = next.interVillage ?? {
+      partners: [],
+      processedExchangeIds: [],
+      lastTradeDayKey: '',
+      lastMigrationDayKey: '',
+      lastIdeaDayKey: '',
+      log: [],
+      totalTradeRevenue: 0,
+      totalTradeSpent: 0,
+      migrantsIn: 0,
+      migrantsOut: 0,
+    }
+    next.interVillage.managerResidentId = residentId
+    const mgr = residentId ? next.residents.find((r) => r.id === residentId) : null
+    if (mgr) {
+      next.interVillage.log.unshift({
+        tick: next.clock.totalTicks,
+        text: `${mgr.name} assumiu a gestão do Entreposto de ${next.villageName}.`,
+      })
+      showNotice(`${mgr.firstName} gere agora o Entreposto.`)
+    } else {
+      showNotice('Gestor do Entreposto removido.')
+    }
+    void saveWorld(next)
+    bridgeRef.current?.importState(next)
+  }
+
+  const handleDispatchShipment = async (params: DispatchShipmentParams): Promise<string | null> => {
+    const base = latestWorldRef.current
+    if (!base) return 'A aldeia ainda está a carregar.'
+    const next: WorldState = structuredClone(base)
+    const resources = next.villageProfile?.resources
+    if (!resources || (resources[params.good] ?? 0) < params.quantity) {
+      return `Stock insuficiente de ${params.good} no armazém.`
+    }
+    resources[params.good] = Math.max(0, Math.round((resources[params.good] - params.quantity) * 100) / 100)
+    const gov = ensureGovernment(next)
+    gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + params.price) * 100) / 100)
+    recordLedger(next, `Entreposto — Exportação (${params.quantity} ${params.good} → ${params.partner.name})`, params.price)
+    next.interVillage = next.interVillage ?? {
+      partners: [],
+      processedExchangeIds: [],
+      lastTradeDayKey: '',
+      lastMigrationDayKey: '',
+      lastIdeaDayKey: '',
+      log: [],
+      totalTradeRevenue: 0,
+      totalTradeSpent: 0,
+      migrantsIn: 0,
+      migrantsOut: 0,
+    }
+    next.interVillage.totalTradeRevenue = Math.round(((next.interVillage.totalTradeRevenue ?? 0) + params.price) * 100) / 100
+    next.interVillage.log.unshift({
+      tick: next.clock.totalTicks,
+      text: `${params.managerName} despachou ${params.quantity} un. de ${params.good} para ${params.partner.name} (${eur(params.price)}).`,
+    })
+    next.diary.unshift({
+      id: `mkt_${Date.now()}`,
+      tick: next.clock.totalTicks,
+      year: next.clock.year,
+      month: next.clock.month,
+      day: next.clock.day,
+      hour: next.clock.hour,
+      category: 'economia',
+      title: `Remessa para ${params.partner.name}`,
+      text: `Gerido por ${params.managerName}, o Entreposto enviou ${params.quantity} un. de ${params.good} (${eur(params.price)}).`,
+      residentIds: next.interVillage.managerResidentId ? [next.interVillage.managerResidentId] : [],
+      locationId: 'praca',
+      isMilestone: false,
+    })
+    const identity = cloudIdentityRef.current ?? readIdentity()
+    if (params.partner.real && identity) {
+      void proposeExchange(identity, {
+        id: `ex_${Date.now()}`,
+        kind: 'comercio',
+        fromVillageId: identity.villageId ?? next.villageProfile?.id ?? 'local',
+        fromVillageName: next.villageName,
+        fromBiome: next.villageProfile?.biome ?? next.config.biome ?? 'costa',
+        toVillageId: params.partner.id,
+        toVillageName: params.partner.name,
+        good: params.good,
+        quantity: params.quantity,
+        price: params.price,
+        transport: params.transport,
+        originName: `Entreposto (${params.managerName})`,
+      }).catch(() => {})
+    }
+    await saveWorld(next)
+    bridgeRef.current?.importState(next)
+    showNotice(`Remessa enviada para ${params.partner.name} (+${eur(params.price)}).`)
+    return null
+  }
+
   // Apagar a aldeia (página principal, confirmação pelo nome lá):
   // primeiro a nuvem/conta — se falhar, NÃO apaga local e devolve o
   // erro. Só depois limpa o aparelho e vai para a configuração.
@@ -966,6 +1066,7 @@ export function App() {
         onOpenApis={() => setApisOpen(true)}
         onOpenAccount={() => setAccountOpen(true)}
         accountEmail={accountEmail}
+        onOpenMarket={() => setMarketOpen(true)}
         onOpenGovernment={() => setGovernmentOpen(true)}
         onOpenVisitNeighbors={() => setVisitNeighborsOpen(true)}
         theme={theme}
@@ -1230,7 +1331,7 @@ export function App() {
           </>
         )}
         {activeTab === 'servicos' && <ServicesPanel world={world} onInspectLocation={handleSelectLocation} />}
-        {activeTab === 'inventario' && <InventoryPanel world={world} />}
+        {activeTab === 'inventario' && <InventoryPanel world={world} onOpenMarket={() => setMarketOpen(true)} />}
         {activeTab === 'diario' && <DiaryPanel world={world} onSelectResident={handleSelectResident} />}
         {activeTab === 'jornal' && <NewspaperPanel world={world} />}
         {activeTab === 'estatisticas' && <StatsPanel world={world} />}
@@ -1292,6 +1393,15 @@ export function App() {
         <Suspense fallback={null}><HelpModal
           villageName={world.villageName}
           onClose={() => setHelpOpen(false)}
+        /></Suspense>
+      )}
+
+      {marketOpen && (
+        <Suspense fallback={null}><InterVillageMarketModal
+          world={world}
+          onAssignManager={handleAssignMarketManager}
+          onDispatchShipment={handleDispatchShipment}
+          onClose={() => setMarketOpen(false)}
         /></Suspense>
       )}
 

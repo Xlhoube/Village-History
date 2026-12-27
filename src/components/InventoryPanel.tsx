@@ -6,6 +6,7 @@ import type { WorldState } from '../types/simulation'
 
 interface InventoryPanelProps {
   world: WorldState
+  onOpenMarket?: () => void
 }
 
 function stockColor(ratio: number): string {
@@ -14,7 +15,7 @@ function stockColor(ratio: number): string {
   return 'var(--perigo)'
 }
 
-export function InventoryPanel({ world }: InventoryPanelProps) {
+export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
   const [filter, setFilter] = useState<'todos' | 'baixo'>('todos')
 
   const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
@@ -111,6 +112,11 @@ export function InventoryPanel({ world }: InventoryPanelProps) {
               Bioma {biome.icon} {biome.label} · Recursos globais para comércio e subsistência
             </div>
           </div>
+          {onOpenMarket && (
+            <button type="button" className="btn primary" onClick={onOpenMarket}>
+              🏪 Mercado Inter-Aldeias
+            </button>
+          )}
         </div>
 
         {warehouseEntries.length === 0 ? (

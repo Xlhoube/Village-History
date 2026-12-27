@@ -966,6 +966,8 @@ export interface VillageExchange {
 
 export interface InterVillageState {
   partners: PartnerVillage[]
+  /** Habitante nomeado como gestor do entreposto / mercado inter-aldeias */
+  managerResidentId?: string | null
   /** IDs de trocas recebidas já aplicadas (nunca aplicar duas vezes) */
   processedExchangeIds: string[]
   /** Último dia simulado (chave) com comércio/migração/ideia enviados */

@@ -12,6 +12,7 @@ import {
   Monitor,
   Moon,
   Settings,
+  Store,
   Landmark,
   Sun,
   Thermometer,
@@ -43,6 +44,7 @@ interface TopBarProps {
   onOpenApis: () => void
   onOpenAccount?: () => void
   accountEmail?: string | null
+  onOpenMarket?: () => void
   onOpenGovernment: () => void
   onOpenVisitNeighbors: () => void
   theme: ThemePreference
@@ -87,6 +89,7 @@ export function TopBar({
   onOpenApis,
   onOpenAccount,
   accountEmail,
+  onOpenMarket,
   onOpenGovernment,
   onOpenVisitNeighbors,
   theme,
@@ -217,6 +220,13 @@ export function TopBar({
                   <span>Cérebro / APIs</span>
                   <span className="menu-item-meta">Gemini e OpenRouter</span>
                 </button>
+                {onOpenMarket && (
+                  <button id="market-btn" type="button" className="menu-item" onClick={runAndClose(onOpenMarket)}>
+                    <Store size={16} aria-hidden="true" />
+                    <span>Entreposto / Mercado</span>
+                    <span className="menu-item-meta">Comércio inter-aldeias</span>
+                  </button>
+                )}
                 {onOpenAccount && (
                   <button id="account-btn" type="button" className="menu-item" onClick={runAndClose(onOpenAccount)}>
                     <User size={16} aria-hidden="true" />
