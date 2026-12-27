@@ -588,6 +588,17 @@ export interface SpeakerContext {
   mood: string | null
 }
 
+export interface VillageContext {
+  name: string | null
+  biome: string | null
+  description: string | null
+  specialties: string[]
+  lacks: string[]
+  services: string[]
+  population: number | null
+  president: string | null
+}
+
 export interface DialogueContext {
   speakers: [SpeakerContext, SpeakerContext]
   location: string | null
@@ -597,6 +608,37 @@ export interface DialogueContext {
   topic: string | null
   memories: string[]
   news: string[]
+  village?: VillageContext | null
+}
+
+export function normalizeVillageContext(raw: unknown): VillageContext | null {
+  if (!isRecord(raw)) return null
+  const name = cleanString(raw.name ?? raw.nome, 80)
+  const biome = cleanString(raw.biome ?? raw.bioma, 40)
+  const description = cleanString(raw.description ?? raw.descricao, 240)
+  const specialties = cleanStringArray(raw.specialties ?? raw.especialidades, 6, 40)
+  const lacks = cleanStringArray(raw.lacks ?? raw.faltas, 6, 40)
+  const services = cleanStringArray(raw.services ?? raw.servicos, 15, 60)
+  const popRaw = Number(raw.population ?? raw.populacao)
+  const population = Number.isFinite(popRaw) && popRaw >= 0 && popRaw < 100_000 ? Math.round(popRaw) : null
+  const president = cleanString(raw.president ?? raw.presidente, 60)
+  if (!name && !biome && !description && !specialties.length && !lacks.length && !services.length && population === null && !president) {
+    return null
+  }
+  return { name, biome, description, specialties, lacks, services, population, president }
+}
+
+function describeVillage(v: VillageContext): string {
+  const parts: string[] = []
+  if (v.name) parts.push(`nome: ${v.name}`)
+  if (v.biome) parts.push(`bioma: ${v.biome}`)
+  if (v.description) parts.push(v.description)
+  if (v.population !== null) parts.push(`${v.population} habitantes`)
+  if (v.specialties.length) parts.push(`produz/especialidades: ${v.specialties.join(', ')}`)
+  if (v.lacks.length) parts.push(`tem falta de: ${v.lacks.join(', ')}`)
+  if (v.services.length) parts.push(`serviços ativos: ${v.services.join(', ')}`)
+  if (v.president) parts.push(`presidente da Junta: ${v.president}`)
+  return parts.join('; ')
 }
 
 function normalizeSpeaker(raw: unknown): SpeakerContext | null {
@@ -635,6 +677,7 @@ export function normalizeDialogueContext(raw: Record<string, unknown>): Dialogue
     topic: cleanString(raw.topic ?? raw.assunto, 160),
     memories: cleanStringArray(raw.memories ?? raw.memorias, 5, 200),
     news: cleanStringArray(raw.news ?? raw.noticias ?? raw.rumores, 5, 200),
+    village: normalizeVillageContext(raw.village ?? raw.aldeia),
   }
 }
 
@@ -649,11 +692,18 @@ function describeSpeaker(s: SpeakerContext): string {
 
 export function buildDialoguePrompt(ctx: DialogueContext): string {
   const [a, b] = ctx.speakers
+  const villageIntro = ctx.village?.name
+    ? `da aldeia portuguesa de ${ctx.village.name}`
+    : 'de uma aldeia fictícia (Valadares, Vila Nova de Gaia)'
   const lines = [
-    'Escreve um diálogo curto e natural em português europeu (pt-PT) entre dois residentes de uma aldeia fictícia (Valadares, Vila Nova de Gaia).',
+    `Escreve um diálogo curto e natural em português europeu (pt-PT) entre dois residentes ${villageIntro}.`,
     `Interveniente 1: ${describeSpeaker(a)}`,
     `Interveniente 2: ${describeSpeaker(b)}`,
   ]
+  if (ctx.village) {
+    lines.push(`Identidade da aldeia: ${describeVillage(ctx.village)}`)
+    lines.push('Reflete o caráter único desta aldeia, o seu bioma, especialidades e realidade local para que o diálogo seja distinto de outras aldeias.')
+  }
   if (ctx.relationship) lines.push(`Relação entre os dois: ${ctx.relationship}`)
   if (ctx.location) lines.push(`Local: ${ctx.location}`)
   if (ctx.hour) lines.push(`Hora: ${ctx.hour}`)
@@ -673,14 +723,16 @@ export function buildDialoguePrompt(ctx: DialogueContext): string {
   return lines.join('\n')
 }
 
-export function buildTextPrompt(kind: AiTextKind, facts: string[], context: string | null): string {
+export function buildTextPrompt(kind: AiTextKind, facts: string[], context: string | null, village?: VillageContext | null): string {
+  const villageLabel = village?.name ? `da aldeia de ${village.name}` : 'de uma aldeia fictícia (Valadares, Vila Nova de Gaia)'
   const intro =
     kind === 'jornal'
-      ? 'Escreve uma notícia curta para o jornal de uma aldeia fictícia (Valadares, Vila Nova de Gaia), em português europeu, com título na primeira linha.'
+      ? `Escreve uma notícia curta para o jornal ${villageLabel}, em português europeu, com título na primeira linha.`
       : kind === 'resumo'
-        ? 'Escreve um resumo breve e caloroso, em português europeu, do que aconteceu na aldeia enquanto o utilizador esteve fora (começa de forma natural, sem inventar).'
-        : 'Escreve uma reflexão noturna curta, na primeira pessoa, em português europeu, de um residente de uma aldeia fictícia.'
+        ? `Escreve um resumo breve e caloroso, em português europeu, do que aconteceu ${village?.name ? `em ${village.name}` : 'na aldeia'} enquanto o utilizador esteve fora (começa de forma natural, sem inventar).`
+        : `Escreve uma reflexão noturna curta, na primeira pessoa, em português europeu, de um residente ${villageLabel}.`
   const lines = [intro]
+  if (village) lines.push(`Identidade da aldeia: ${describeVillage(village)}`)
   if (context) lines.push(`Contexto: ${context}`)
   if (facts.length) lines.push('Factos registados (usa só estes, não inventes factos novos):', ...facts.map((f) => `- ${f}`))
   lines.push(

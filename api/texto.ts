@@ -15,6 +15,7 @@ import {
   guardPost,
   isRequestAllowed,
   isAiTextKind,
+  normalizeVillageContext,
   readJsonBody,
   sendJson,
   validateAiText,
@@ -62,7 +63,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return
   }
 
-  const prompt = buildTextPrompt(kind, facts, context)
+  const village = normalizeVillageContext(body.village ?? body.aldeia)
+  const prompt = buildTextPrompt(kind, facts, context, village)
   const result = await callBrain(prompt, {
     // Prioridade abaixo dos diálogos: jornal/resumo usam no máximo 75%
     // do orçamento, reflexões 90% (ver budgetFractionFor em _brain.ts).

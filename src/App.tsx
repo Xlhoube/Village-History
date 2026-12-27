@@ -23,7 +23,7 @@ import {
   saveWorld,
   saveWorldSync,
 } from './engine/persistence'
-import { isAiEnabled, requestAiDialogue, setAiEnabled } from './engine/aiBrain'
+import { buildVillageAiContext, isAiEnabled, requestAiDialogue, requestAiText, setAiEnabled } from './engine/aiBrain'
 import { applyTheme, readThemePreference, storeThemePreference, type ThemePreference } from './theme'
 import { fetchRealWeather } from './engine/realWeather'
 import { SimulationBridge } from './engine/simBridge'
@@ -104,6 +104,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference())
   const [aiLines, setAiLines] = useState<Record<string, string>>({})
+  const [aiAwayNarrative, setAiAwayNarrative] = useState<string | null>(null)
   const [hasSave, setHasSave] = useState(false)
   // Reinício confirmado: ir direto à página de configuração/fundação,
   // mesmo que a página seja recarregada antes de fundar a nova aldeia.
@@ -496,10 +497,39 @@ export function App() {
       hour: world.clock.hour, weather: `${world.weather.condition} ${Math.round(world.weather.temperature)}°C`,
       topic: d.topic, news: world.recentNews.slice(0,3),
       memories: a?.memories.slice(0,3).map(m => m.summary),
+      village: buildVillageAiContext(world),
     }).then(res => {
       if (res?.lines?.length) setAiLines(prev => ({ ...prev, [d.id]: `🤖 ${res.lines.map(l => `${l.speaker}: ${l.text}`).join(' · ')}` }))
     }).catch(() => {})
   }, [world?.activeDialogues[0]?.id])
+
+  // Cérebro IA: resumo personalizado ao regressar à aldeia (fallback silencioso)
+  useEffect(() => {
+    if (!awaySummary || !world || !isAiEnabled()) {
+      setAiAwayNarrative(null)
+      return
+    }
+    let cancelled = false
+    setAiAwayNarrative(null)
+    const facts: string[] = [
+      awaySummary.simulatedDays > 0
+        ? `Passaram ${awaySummary.simulatedDays} dias na aldeia.`
+        : `Passaram ${awaySummary.simulatedHours} horas na aldeia.`,
+    ]
+    if (awaySummary.births.length > 0) facts.push(`Nascimentos: ${awaySummary.births.join(', ')}.`)
+    if (awaySummary.marriages.length > 0) facts.push(`Casamentos: ${awaySummary.marriages.join(', ')}.`)
+    if (awaySummary.deaths.length > 0) facts.push(`Despedidas: ${awaySummary.deaths.join(', ')}.`)
+    for (const h of awaySummary.highlights.slice(0, 6)) facts.push(h)
+    void requestAiText('resumo', {
+      facts,
+      context: `O utilizador voltou a ${world.villageName}. Resume o que aconteceu em 2 a 4 frases naturais.`,
+      village: buildVillageAiContext(world),
+    }).then(res => {
+      if (!cancelled && res?.text) setAiAwayNarrative(res.text)
+    }).catch(() => {})
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaySummary])
 
   const scrollInspectorIntoView = () => {
     if (window.innerWidth <= 980) {
@@ -1286,6 +1316,12 @@ export function App() {
                 <X size={15} />
               </button>
             </div>
+
+            {aiAwayNarrative && (
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-primary)', marginBottom: 10 }}>
+                {aiAwayNarrative}
+              </p>
+            )}
 
             {awaySummary.births.length === 0 && awaySummary.marriages.length === 0 &&
               awaySummary.deaths.length === 0 && awaySummary.highlights.length === 0 && (

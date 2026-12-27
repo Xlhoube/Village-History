@@ -6,8 +6,23 @@
 // se a IA estiver desligada, sem orçamento ou a falhar, a simulação usa os
 // templates atuais sem bloquear nem partir nada.
 
+import type { WorldState } from '../types/simulation'
+import { BIOMES } from './biomes'
+import { juntaPresidentIdOf } from './government'
+
 export type AiSource = 'gemini' | 'openrouter' | 'fallback'
 export type AiTextKind = 'jornal' | 'resumo' | 'reflexao'
+
+export interface AiVillageContext {
+  name: string
+  biome?: string
+  description?: string
+  specialties?: string[]
+  lacks?: string[]
+  services?: string[]
+  population?: number
+  president?: string
+}
 
 export interface AiSpeakerContext {
   name: string
@@ -26,6 +41,7 @@ export interface AiDialogueContext {
   topic?: string
   memories?: string[]
   news?: string[]
+  village?: AiVillageContext
 }
 
 export interface AiDialogueLine {
@@ -184,6 +200,33 @@ export async function requestAiDialogue(
 export interface AiTextRequest {
   facts?: string[]
   context?: string
+  village?: AiVillageContext
+}
+
+/**
+ * Constrói o perfil de identidade da aldeia para o Gemini personalizar
+ * diálogos, notícias e resumos de acordo com cada bioma e comunidade.
+ */
+export function buildVillageAiContext(world: WorldState): AiVillageContext {
+  const biomeId = world.villageProfile?.biome ?? world.config?.biome ?? 'costa'
+  const biomeDef = BIOMES.find((b) => b.id === biomeId)
+  const living = world.residents.filter((r) => r.alive && !r.emigrated)
+  const presidentId = juntaPresidentIdOf(world)
+  const president = presidentId ? living.find((r) => r.id === presidentId)?.name : undefined
+  const services = world.services
+    .filter((s) => !s.permanentlyClosed)
+    .map((s) => s.name)
+    .slice(0, 15)
+  return {
+    name: world.villageName,
+    biome: biomeDef?.label ?? biomeId,
+    description: biomeDef?.description,
+    specialties: biomeDef?.specialties,
+    lacks: biomeDef?.lacks,
+    services,
+    population: living.length,
+    president,
+  }
 }
 
 /**
@@ -202,7 +245,12 @@ export async function requestAiText(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, facts: payload.facts ?? [], context: payload.context }),
+      body: JSON.stringify({
+        kind,
+        facts: payload.facts ?? [],
+        context: payload.context,
+        village: payload.village,
+      }),
     },
     timeoutMs,
   )
