@@ -18066,13 +18066,14 @@ function stepEntrepostoTrade(state) {
 	};
 	let imported = 0;
 	let exported = 0;
-	const needCandidates = Object.keys(GOODS).filter((g) => profile.lacks.includes(g) || (profile.resources[g] ?? 0) < 20).sort((a, b) => (profile.resources[a] ?? 0) - (profile.resources[b] ?? 0));
+	const IMPORT_BUDGET_RESERVE = 800;
+	const needCandidates = Object.keys(GOODS).filter((g) => profile.lacks.includes(g) && (profile.resources[g] ?? 0) < 15 || (profile.resources[g] ?? 0) < 10).sort((a, b) => (profile.resources[a] ?? 0) - (profile.resources[b] ?? 0));
 	for (const good of needCandidates) {
 		const partner = partners.find((p) => p.specialties.includes(good));
 		if (!partner) continue;
-		const qty = 15;
+		const qty = 10;
 		const price = tradePrice(good, qty, true, 120);
-		if (gov.budget < price + 150) continue;
+		if (gov.budget < price + IMPORT_BUDGET_RESERVE) continue;
 		const label = GOODS[good]?.label ?? good;
 		recordLedger(state, `Entreposto — Importação (${qty} ${label} de ${partner.name})`, -price);
 		profile.resources[good] = Math.round(((profile.resources[good] ?? 0) + qty) * 100) / 100;
@@ -18090,7 +18091,7 @@ function stepEntrepostoTrade(state) {
 	}
 	for (const good of profile.specialties) {
 		const stock = profile.resources[good] ?? 0;
-		if (stock < 60) continue;
+		if (stock < 45) continue;
 		const partner = partners.find((p) => p.lacks.includes(good));
 		if (!partner) continue;
 		const qty = 15;

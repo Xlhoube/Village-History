@@ -161,6 +161,8 @@ export function ThreeMap(props: Props) {
     if (props.resetCameraSignal && props.resetCameraSignal > 0) apiRef.current?.home()
   }, [props.resetCameraSignal])
 
+  const { t } = useI18n()
+
   if (failed) return <CanvasMap {...props} />
 
   const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
@@ -175,8 +177,6 @@ export function ThreeMap(props: Props) {
     propsRef.current.onStopFollow?.()
     apiRef.current?.home()
   }
-
-  const { t } = useI18n()
 
   return (
     <div className="canvas-map-shell">
