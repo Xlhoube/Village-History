@@ -1,6 +1,6 @@
 // Evolução macro da aldeia: novas casas, abertura/fecho de negócios locais e séries estatísticas diárias
 
-import type { CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
+import type { BiomeId, CourseArea, Location, Service, StatsSnapshot, WorldState } from '../types/simulation'
 import { buildPathNetwork, createInfrastructureLocations, createInitialLocations, findAvailableHouseSlot, findFreeApartmentTip, findFreePlot, housingLotsExhausted } from '../world/locations'
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
@@ -107,7 +107,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
 
   // Abertura de novo negócio local quando a população e liquidez justificam
   if (!isFounding && pop >= 16 && avgWealth >= 950) {
-    const nextBiz = NEW_BUSINESSES.find((b) => !b.foundingOnly && !state.services.some((s) => s.id === b.id))
+    const nextBiz = nextBusinessAvailable(state)
     const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600)
     if (nextBiz && founder) openNextBusiness(state, founder)
   }
@@ -309,14 +309,134 @@ export function buildApartments(state: WorldState, targetId: string): ApartmentR
   return { location: loc, oldName, residentIds, capacityBefore, capacityAfter: loc.capacity }
 }
 
+export type VillageVocation = 'turistica' | 'agricola' | 'artesanal' | 'comercial' | 'familiar'
+
+const VOCATIONS: VillageVocation[] = ['turistica', 'agricola', 'artesanal', 'comercial', 'familiar']
+
+export function villageVocationOf(state: WorldState): VillageVocation {
+  const seed = Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0))
+  return VOCATIONS[seed % VOCATIONS.length]
+}
+
+export function biomeAdaptedBusiness(biz: NewBusiness, biome: BiomeId): NewBusiness {
+  if (biome === 'costa') return biz
+  if (biz.id === 'srv_gelataria') {
+    return { ...biz, name: 'Gelataria do Largo', locationId: 'praca' }
+  }
+  if (biz.id === 'srv_peixaria') {
+    const name = biome === 'montanha'
+      ? 'Queijaria da Serra'
+      : biome === 'planicie'
+        ? 'Mercearia do Campo'
+        : 'Produtos do Bosque'
+    return { ...biz, name, locationId: 'mercado' }
+  }
+  if (biz.id === 'srv_pensao') {
+    const name = biome === 'montanha'
+      ? 'Estalagem da Serra'
+      : biome === 'planicie'
+        ? 'Hospedaria do Campo'
+        : 'Refúgio da Floresta'
+    return { ...biz, name, locationId: 'praca' }
+  }
+  if (biz.id === 'srv_livraria') {
+    return { ...biz, name: 'Livraria da Aldeia' }
+  }
+  if (biz.id === 'srv_creche') {
+    return { ...biz, name: 'Creche da Aldeia' }
+  }
+  return biz
+}
+
+const BIOME_AFFINITY: Record<BiomeId, Record<string, number>> = {
+  costa: {
+    srv_peixaria: 28,
+    srv_pensao: 22,
+    srv_gelataria: 18,
+    srv_cafe: 16,
+    srv_mercado: 12,
+  },
+  montanha: {
+    srv_carpintaria: 26,
+    srv_pensao: 22,
+    srv_autocarro: 18,
+    srv_farmacia: 16,
+    srv_peixaria: 14, // adapted to Queijaria da Serra
+  },
+  planicie: {
+    srv_horta: 28,
+    srv_padaria: 22,
+    srv_mercado: 20,
+    srv_florista: 16,
+    srv_peixaria: 12, // adapted to Mercearia do Campo
+  },
+  floresta: {
+    srv_carpintaria: 28,
+    srv_bicicletas: 20,
+    srv_horta: 18,
+    srv_grafica: 16,
+    srv_peixaria: 14, // adapted to Produtos do Bosque
+  },
+}
+
+const VOCATION_AFFINITY: Record<VillageVocation, Record<string, number>> = {
+  turistica: { srv_pensao: 24, srv_cafe: 18, srv_gelataria: 16, srv_florista: 12, srv_autocarro: 10 },
+  agricola: { srv_horta: 24, srv_padaria: 18, srv_florista: 14, srv_mercado: 14, srv_peixaria: 10 },
+  artesanal: { srv_carpintaria: 24, srv_grafica: 18, srv_livraria: 14, srv_informatica: 12, srv_bicicletas: 10 },
+  comercial: { srv_mercado: 24, srv_padaria: 16, srv_cafe: 14, srv_autocarro: 14, srv_farmacia: 10 },
+  familiar: { srv_escola: 24, srv_creche: 22, srv_farmacia: 16, srv_padaria: 14, srv_igreja: 12 },
+}
+
+function stableTieBreaker(seed: number, id: string): number {
+  let h = seed >>> 0
+  for (let i = 0; i < id.length; i++) {
+    h = (Math.imul(h ^ id.charCodeAt(i), 2654435761)) >>> 0
+  }
+  return (h % 100) / 20
+}
+
+/** Candidate businesses ordered by biome, village vocation, and live resident needs. */
+export function prioritizedBusinessesFor(state: WorldState, area?: CourseArea): NewBusiness[] {
+  const biome: BiomeId = state.config.biome ?? state.villageProfile?.biome ?? 'costa'
+  const vocation = villageVocationOf(state)
+  const seed = Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0))
+  const living = state.residents.filter((r) => r.alive && !r.emigrated)
+  const hasChildren = living.some((r) => r.age < 15)
+  const avgHealth = living.length > 0 ? living.reduce((acc, r) => acc + r.needs.saude, 0) / living.length : 100
+  const hasSick = living.some((r) => r.isSick) || avgHealth < 65
+  const hasVisitors = state.visitors.length > 0
+  const avgMood = living.length > 0 ? living.reduce((acc, r) => acc + r.mood, 0) / living.length : 0
+
+  const candidates = NEW_BUSINESSES.filter(
+    (b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id),
+  )
+
+  const scoreOf = (b: NewBusiness): number => {
+    let score = (BIOME_AFFINITY[biome]?.[b.id] ?? 0) + (VOCATION_AFFINITY[vocation]?.[b.id] ?? 0)
+    if (hasChildren && (b.id === 'srv_escola' || b.id === 'srv_creche')) score += 30
+    if (hasSick && b.id === 'srv_farmacia') score += 25
+    if (hasVisitors && (b.id === 'srv_pensao' || b.id === 'srv_cafe')) score += 20
+    if (avgMood < 10 && (b.id === 'srv_cafe' || b.id === 'srv_florista' || b.id === 'srv_livraria')) score += 15
+    score += stableTieBreaker(seed, b.id)
+    return score
+  }
+
+  return candidates
+    .map((b) => ({ b, score: scoreOf(b) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ b }) => biomeAdaptedBusiness(b, biome))
+}
+
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 export function nextBusinessAvailable(state: WorldState, area?: CourseArea) {
-  return NEW_BUSINESSES.find((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null
+  return prioritizedBusinessesFor(state, area)[0] ?? null
 }
 
 /** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
 export function openNextBusiness(state: WorldState, founder: { id: string; name: string; gender: 'F' | 'M'; workplaceServiceId: string | null; profession: string }, businessId?: string): Service | null {
-  const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state)
+  const biome: BiomeId = state.config.biome ?? state.villageProfile?.biome ?? 'costa'
+  const rawBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : null
+  const nextBiz = rawBiz ? biomeAdaptedBusiness(rawBiz, biome) : nextBusinessAvailable(state)
   if (!nextBiz) return null
   // Fundador tem de estar cá e não pode já ser dono de outro serviço:
   // entre o pedido e a aprovação pode ter morrido, emigrado ou aberto
