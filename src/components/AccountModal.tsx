@@ -10,6 +10,7 @@ import {
 import { biomeById } from '../engine/biomes'
 import { generationForTicks, ordinalGeneration } from '../engine/generations'
 import { Modal } from './Modal'
+import { useI18n, tBiome } from '../i18n'
 
 interface AccountModalProps {
   identity: CloudIdentity | null
@@ -34,6 +35,7 @@ export function AccountModal({
   onSwitchVillage,
   onClose,
 }: AccountModalProps) {
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
@@ -61,18 +63,18 @@ export function AccountModal({
     try {
       const res = await listMyCloudVillages(id)
       if (res.error) {
-        setVillagesError('Não foi possível listar as tuas aldeias agora.')
+        setVillagesError(t('account.listError'))
         setMyVillages([])
       } else {
         setMyVillages(res.villages)
       }
     } catch {
-      setVillagesError('Não foi possível listar as tuas aldeias agora.')
+      setVillagesError(t('account.listError'))
       setMyVillages([])
     } finally {
       setLoadingVillages(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void loadMyVillages(identity)
@@ -98,15 +100,15 @@ export function AccountModal({
       await onAccountAuth(outcome.result.identity)
       setAuthMsg(
         mode === 'login'
-          ? 'Sessão iniciada com sucesso!'
+          ? t('account.loginSuccess')
           : outcome.result.alreadyRegistered
-            ? 'Conta já existente — sessão iniciada!'
-            : 'Conta criada! Guarda o código de recuperação abaixo.',
+            ? t('account.alreadyRegistered')
+            : t('account.registerSuccess'),
       )
       setPassword('')
       void loadMyVillages(outcome.result.identity)
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Erro ao autenticar.')
+      setAuthError(err instanceof Error ? err.message : t('account.authErrorFallback'))
     } finally {
       setAuthBusy(false)
     }
@@ -131,7 +133,7 @@ export function AccountModal({
       const err = await onPairCode(pairInput.trim())
       if (err) setPairMsg(`⚠️ ${err}`)
       else {
-        setPairMsg('✅ Aldeia ligada neste aparelho!')
+        setPairMsg(t('account.pairSuccess'))
         setPairInput('')
       }
     } finally {
@@ -152,13 +154,13 @@ export function AccountModal({
   }
 
   return (
-    <Modal label="Conta e sincronização" onClose={onClose}>
+    <Modal label={t('account.modalLabel')} onClose={onClose}>
       <div className="panel-header">
         <div>
-          <h2 className="panel-title">👤 Conta & Sincronizar</h2>
-          <div className="panel-subtitle">Sincroniza o telemóvel e o PC e alterna entre as tuas aldeias</div>
+          <h2 className="panel-title">{t('account.title')}</h2>
+          <div className="panel-subtitle">{t('account.subtitle')}</div>
         </div>
-        <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" onClick={onClose}>
+        <button type="button" className="zoom-btn modal-close-btn" aria-label={t('common.close')} onClick={onClose}>
           <X size={16} />
         </button>
       </div>
@@ -166,7 +168,7 @@ export function AccountModal({
       {/* Secção 1: Conta */}
       <div className="info-box" style={{ marginBottom: 12 }}>
         <div className="info-label" style={{ marginBottom: 6 }}>
-          {accountEmail ? '🟢 Sessão iniciada' : '⚪ Sem conta associada neste aparelho'}
+          {accountEmail ? t('account.signedIn') : t('account.notSignedIn')}
         </div>
         {accountEmail ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -174,8 +176,8 @@ export function AccountModal({
               <User size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
               {accountEmail}
             </span>
-            <button type="button" className="btn danger" onClick={() => { void onLogout(); setAuthMsg('Sessão terminada neste aparelho.') }}>
-              <LogOut size={14} /> Terminar sessão
+            <button type="button" className="btn danger" onClick={() => { void onLogout(); setAuthMsg(t('account.loggedOutMsg')) }}>
+              <LogOut size={14} /> {t('account.logout')}
             </button>
           </div>
         ) : (
@@ -183,7 +185,7 @@ export function AccountModal({
             <input
               type="email"
               className="input"
-              placeholder="Email"
+              placeholder={t('account.emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -191,7 +193,7 @@ export function AccountModal({
             <input
               type="password"
               className="input"
-              placeholder="Palavra-passe (mín. 8 caracteres)"
+              placeholder={t('account.passwordPlaceholder')}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
@@ -203,7 +205,7 @@ export function AccountModal({
                 disabled={authBusy || !email.trim() || password.length < 8}
                 onClick={() => void handleAuth('login')}
               >
-                Iniciar sessão
+                {t('account.login')}
               </button>
               <button
                 type="button"
@@ -211,7 +213,7 @@ export function AccountModal({
                 disabled={authBusy || !email.trim() || password.length < 8}
                 onClick={() => void handleAuth('register')}
               >
-                Criar conta
+                {t('account.register')}
               </button>
             </div>
           </div>
@@ -220,7 +222,7 @@ export function AccountModal({
         {authError && <p role="alert" style={{ margin: '8px 0 0', fontSize: '0.8rem', color: 'var(--perigo)' }}>{authError}</p>}
         {recoveryCode && (
           <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: 'var(--ouro-soft)', fontSize: '0.78rem' }}>
-            <strong>Guarda este código de recuperação:</strong> <code>{recoveryCode}</code>
+            <strong>{t('account.recoveryCodeLabel')}</strong> <code>{recoveryCode}</code>
           </div>
         )}
       </div>
@@ -228,18 +230,18 @@ export function AccountModal({
       {/* Secção 2: As minhas aldeias */}
       <div className="info-box" style={{ marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <div className="info-label">🏘️ As minhas aldeias</div>
+          <div className="info-label">{t('account.myVillagesTitle')}</div>
           <button type="button" className="btn" style={{ padding: '3px 8px', fontSize: '0.74rem' }} onClick={() => void loadMyVillages(identity)} disabled={loadingVillages}>
-            <RefreshCw size={12} /> Atualizar
+            <RefreshCw size={12} /> {t('account.refresh')}
           </button>
         </div>
         {loadingVillages ? (
-          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>A procurar aldeias…</p>
+          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{t('account.searchingVillages')}</p>
         ) : villagesError ? (
           <p role="alert" style={{ margin: 0, fontSize: '0.8rem', color: 'var(--perigo)' }}>{villagesError}</p>
         ) : myVillages.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Ainda não há aldeias associadas a esta conta/identidade na nuvem.
+            {t('account.noVillages')}
           </p>
         ) : (
           <div style={{ display: 'grid', gap: 6 }}>
@@ -249,7 +251,7 @@ export function AccountModal({
               const timeLabel = typeof v.totalTicks === 'number' && v.totalTicks > 0
                 ? (() => {
                     const g = generationForTicks(v.totalTicks)
-                    return `${ordinalGeneration(g.generation)} Gen, dia ${g.dayInYear} ano ${g.yearInGeneration}`
+                    return `${ordinalGeneration(g.generation)} Gen, ${g.dayInYear}/${g.yearInGeneration}`
                   })()
                 : null
               return (
@@ -257,11 +259,11 @@ export function AccountModal({
                   <div>
                     <strong>{biome.icon} {v.name}</strong>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                      {biome.label} · {v.population} {v.population === 1 ? 'habitante' : 'habitantes'}{timeLabel ? ` · ${timeLabel}` : ''}
+                      {tBiome(t, v.biome)} · {v.population} {v.population === 1 ? t('account.residentOne') : t('account.residentMany')}{timeLabel ? ` · ${timeLabel}` : ''}
                     </div>
                   </div>
                   {isCurrent ? (
-                    <span className="badge open">Ativa</span>
+                    <span className="badge open">{t('account.activeBadge')}</span>
                   ) : (
                     <button
                       type="button"
@@ -269,7 +271,7 @@ export function AccountModal({
                       disabled={switchingId === v.id}
                       onClick={() => void handleSwitch(v.id)}
                     >
-                      {switchingId === v.id ? 'A abrir…' : 'Abrir'}
+                      {switchingId === v.id ? t('account.opening') : t('account.open')}
                     </button>
                   )}
                 </div>
@@ -281,12 +283,12 @@ export function AccountModal({
 
       {/* Secção 3: Emparelhamento rápido entre aparelhos */}
       <div className="info-box">
-        <div className="info-label" style={{ marginBottom: 6 }}>🔗 Código de emparelhamento</div>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('account.pairingTitle')}</div>
         {pairingCode && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
             <input type="text" className="input" readOnly value={pairingCode} style={{ flex: 1, fontSize: '0.74rem' }} />
             <button type="button" className="btn" onClick={() => void handleCopyCode()}>
-              <Copy size={13} /> {copied ? 'Copiado' : 'Copiar'}
+              <Copy size={13} /> {copied ? t('common.copied') : t('common.copy')}
             </button>
           </div>
         )}
@@ -294,13 +296,13 @@ export function AccountModal({
           <input
             type="text"
             className="input"
-            placeholder="Colar código de outro aparelho"
+            placeholder={t('account.pairingPlaceholder')}
             value={pairInput}
             onChange={(e) => setPairInput(e.target.value)}
             style={{ flex: 1, fontSize: '0.78rem' }}
           />
           <button type="button" className="btn" disabled={pairBusy || !pairInput.trim()} onClick={() => void handlePair()}>
-            Ligar
+            {t('account.pairButton')}
           </button>
         </div>
         {pairMsg && <p style={{ margin: '6px 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{pairMsg}</p>}

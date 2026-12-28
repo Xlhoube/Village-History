@@ -1,0 +1,78 @@
+// Namespace 'help'. pt is the source of truth; en/es/fr must mirror its keys.
+const pt = {
+  modalLabel: 'Ajuda e guia da aldeia',
+  title: '❓ Guia de {village}',
+  subtitle: 'Tudo o que precisas para acompanhar e gerir a aldeia',
+  secTimeTitle: '🕐 Como funciona o tempo',
+  secTimeBody: 'A aldeia vive sozinha ao ritmo real de 1 hora real = 1 dia na aldeia, mesmo com a app fechada. Ao voltares, surge um resumo do que aconteceu enquanto estiveste fora.',
+  secGovTitle: '🏛️ Governo Local & Marcos (+200€)',
+  secGovBody: 'A Junta gere pedidos, impostos e contas. Podes deixar em autonomia total (os habitantes votam) ou decidir manualmente. Cada marco conquistado no Diário recebe +200€ do Governo Central para o orçamento da Junta.',
+  secInvTitle: '🏭 Inventário, Serviços & Clima',
+  secInvBody: 'No separador Inventário acompanhas o armazém do bioma, especialidades, faltas e o stock de cada serviço com alertas abaixo de 25%. A meteorologia é dinâmica e adapta-se à estação e ao bioma da aldeia.',
+  secAiTitle: '🧠 Cérebro da aldeia (IA)',
+  secAiBody: 'Quando ativo em Menu → Cérebro / APIs, o Gemini personaliza diálogos (com rumores, promessas e impacto nas relações), reflexões diárias na ficha de cada residente, o Mural, a Gazeta semanal, notas da Junta e impressões de visitantes.',
+  secAccountTitle: '👤 Conta, Telemóvel & PC',
+  secAccountBody: 'Abre Menu → Conta & Sincronizar para criar conta, ligar o telemóvel e o PC, alternar entre as tuas aldeias na Neon ou usar um código de emparelhamento. Em alternativa, usa Exportar/Importar JSON no Menu.',
+  secTipsTitle: '💡 Atalhos e dicas',
+  secTipsBody: 'Toca em qualquer habitante ou edifício no mapa para abrir a ficha e seguir o percurso. No Diário → Álbum podes ampliar fotos (lightbox), comparar Antes e Depois e ver o timelapse com controlo de velocidade. No Mural podes filtrar por humor e navegar entre edições da Gazeta.',
+  understood: 'Percebi',
+}
+
+const en: typeof pt = {
+  modalLabel: 'Village help and guide',
+  title: '❓ Guide to {village}',
+  subtitle: 'Everything you need to follow and manage the village',
+  secTimeTitle: '🕐 How time works',
+  secTimeBody: 'The village lives on its own at the real pace of 1 real hour = 1 village day, even when the app is closed. When you return, a summary shows what happened while you were away.',
+  secGovTitle: '🏛️ Local Council & Milestones (+€200)',
+  secGovBody: 'The Council manages requests, taxes, and accounts. You can leave it on full autonomy (residents vote) or decide manually. Each milestone reached in the Diary earns +€200 from the Central Government for the Council budget.',
+  secInvTitle: '🏭 Inventory, Services & Weather',
+  secInvBody: 'In the Inventory tab you track the biome warehouse, specialities, shortages, and each service’s stock with alerts below 25%. Weather is dynamic and adapts to the village’s season and biome.',
+  secAiTitle: '🧠 Village brain (AI)',
+  secAiBody: 'When enabled in Menu → Brain / APIs, Gemini personalises dialogues (with rumours, promises, and relationship impact), daily reflections on each resident’s profile, the Wall, the weekly Gazette, Council notes, and visitor impressions.',
+  secAccountTitle: '👤 Account, Phone & PC',
+  secAccountBody: 'Open Menu → Account & Sync to create an account, link your phone and PC, switch between your villages on Neon, or use a pairing code. Alternatively, use Export/Import JSON in the Menu.',
+  secTipsTitle: '💡 Shortcuts and tips',
+  secTipsBody: 'Tap any resident or building on the map to open their profile and follow their route. In Diary → Album you can enlarge photos (lightbox), compare Before and After, and watch the timelapse with speed controls. On the Wall you can filter by mood and browse Gazette issues.',
+  understood: 'Got it',
+}
+
+const es: typeof pt = {
+  modalLabel: 'Ayuda y guía de la aldea',
+  title: '❓ Guía de {village}',
+  subtitle: 'Todo lo que necesitas para seguir y gestionar la aldea',
+  secTimeTitle: '🕐 Cómo funciona el tiempo',
+  secTimeBody: 'La aldea vive sola al ritmo real de 1 hora real = 1 día en la aldea, incluso con la app cerrada. Al volver, aparece un resumen de lo ocurrido mientras estabas fuera.',
+  secGovTitle: '🏛️ Gobierno Local e Hitos (+200 €)',
+  secGovBody: 'La Junta gestiona solicitudes, impuestos y cuentas. Puedes dejarla en autonomía total (los habitantes votan) o decidir manualmente. Cada hito alcanzado en el Diario recibe +200 € del Gobierno Central para el presupuesto de la Junta.',
+  secInvTitle: '🏭 Inventario, Servicios y Clima',
+  secInvBody: 'En la pestaña Inventario sigues el almacén del bioma, especialidades, carencias y el stock de cada servicio con alertas por debajo del 25%. La meteorología es dinámica y se adapta a la estación y al bioma de la aldea.',
+  secAiTitle: '🧠 Cerebro de la aldea (IA)',
+  secAiBody: 'Cuando está activo en Menú → Cerebro / APIs, Gemini personaliza diálogos (con rumores, promesas e impacto en las relaciones), reflexiones diarias en la ficha de cada residente, el Mural, la Gaceta semanal, notas de la Junta e impresiones de visitantes.',
+  secAccountTitle: '👤 Cuenta, Móvil y PC',
+  secAccountBody: 'Abre Menú → Cuenta y Sincronización para crear cuenta, vincular el móvil y el PC, alternar entre tus aldeas en Neon o usar un código de emparejamiento. Como alternativa, usa Exportar/Importar JSON en el Menú.',
+  secTipsTitle: '💡 Atajos y consejos',
+  secTipsBody: 'Toca cualquier habitante o edificio en el mapa para abrir su ficha y seguir su recorrido. En Diario → Álbum puedes ampliar fotos (lightbox), comparar Antes y Después y ver el timelapse con control de velocidad. En el Mural puedes filtrar por ánimo y navegar entre ediciones de la Gaceta.',
+  understood: 'Entendido',
+}
+
+const fr: typeof pt = {
+  modalLabel: 'Aide et guide du village',
+  title: '❓ Guide de {village}',
+  subtitle: 'Tout ce qu’il faut pour suivre et gérer le village',
+  secTimeTitle: '🕐 Comment fonctionne le temps',
+  secTimeBody: 'Le village vit seul au rythme réel de 1 heure réelle = 1 jour au village, même lorsque l’application est fermée. À ton retour, un résumé indique ce qui s’est passé pendant ton absence.',
+  secGovTitle: '🏛️ Conseil Local & Jalons (+200 €)',
+  secGovBody: 'Le Conseil gère les demandes, les impôts et les comptes. Tu peux le laisser en autonomie totale (les habitants votent) ou décider manuellement. Chaque jalon atteint dans le Journal rapporte +200 € du Gouvernement Central pour le budget du Conseil.',
+  secInvTitle: '🏭 Inventaire, Services & Météo',
+  secInvBody: 'Dans l’onglet Inventaire, tu suis l’entrepôt du biome, les spécialités, les pénuries et le stock de chaque service avec des alertes sous 25 %. La météo est dynamique et s’adapte à la saison et au biome du village.',
+  secAiTitle: '🧠 Cerveau du village (IA)',
+  secAiBody: 'Lorsqu’il est activé dans Menu → Cerveau / APIs, Gemini personnalise les dialogues (avec rumeurs, promesses et impact sur les relations), les réflexions quotidiennes sur la fiche de chaque habitant, le Mur, la Gazette hebdomadaire, les notes du Conseil et les impressions des visiteurs.',
+  secAccountTitle: '👤 Compte, Mobile & PC',
+  secAccountBody: 'Ouvre Menu → Compte & Synchronisation pour créer un compte, relier ton mobile et ton PC, basculer entre tes villages sur Neon ou utiliser un code d’appairage. Sinon, utilise Exporter/Importer JSON dans le Menu.',
+  secTipsTitle: '💡 Raccourcis et astuces',
+  secTipsBody: 'Touche n’importe quel habitant ou bâtiment sur la carte pour ouvrir sa fiche et suivre son trajet. Dans Journal → Album, tu peux agrandir les photos (lightbox), comparer Avant et Après et regarder le timelapse avec contrôle de vitesse. Sur le Mur, tu peux filtrer par humeur et parcourir les éditions de la Gazette.',
+  understood: 'Compris',
+}
+
+export default { pt, en, es, fr }

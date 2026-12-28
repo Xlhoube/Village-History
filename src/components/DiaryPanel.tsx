@@ -7,30 +7,32 @@ import { generationLabelForDate, generationLabelForTick, generationOf } from '..
 import type { DiaryCategory, DiaryEntry, WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { Modal } from './Modal'
+import { useI18n, type TKey } from '../i18n'
 
 interface DiaryPanelProps {
   world: WorldState
   onSelectResident: (id: string) => void
 }
 
-const CATEGORY_LABELS: Record<DiaryCategory, string> = {
-  conversa: 'Conversa',
-  evento: 'Evento',
-  economia: 'Economia',
-  relacao: 'Relação',
-  nascimento: 'Nascimento',
-  gravidez: 'Gravidez',
-  morte: 'Falecimento',
-  casamento: 'Casamento',
-  saude: 'Saúde',
-  tempo: 'Tempo',
-  evolucao: 'Evolução',
-  destino: 'Governo Local',
-  governo: 'Governo Local',
-  visitante: 'Visitantes',
+const CATEGORY_KEYS: Record<DiaryCategory, TKey> = {
+  conversa: 'diary.catConversa',
+  evento: 'diary.catEvento',
+  economia: 'diary.catEconomia',
+  relacao: 'diary.catRelacao',
+  nascimento: 'diary.catNascimento',
+  gravidez: 'diary.catGravidez',
+  morte: 'diary.catMorte',
+  casamento: 'diary.catCasamento',
+  saude: 'diary.catSaude',
+  tempo: 'diary.catTempo',
+  evolucao: 'diary.catEvolucao',
+  destino: 'diary.catGoverno',
+  governo: 'diary.catGoverno',
+  visitante: 'diary.catVisitante',
 }
 
 export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
+  const { t } = useI18n()
   const [subTab, setSubTab] = useState<'cronica' | 'resumos' | 'album'>('cronica')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string>('todos')
@@ -105,52 +107,61 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
       </div>
     ) : null
 
-  const renderEntry = (entry: DiaryEntry) => (
-    <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''} ${entry.category === 'destino' ? 'destiny-entry' : ''}`}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className={`badge ${entry.category === 'destino' ? 'warm' : entry.isMilestone ? 'blue' : ''}`}>
-            {CATEGORY_LABELS[entry.category]}
+  const renderEntry = (entry: DiaryEntry) => {
+    const dateStr = `${String(entry.day).padStart(2, '0')}/${String(entry.month).padStart(2, '0')}/${entry.year}`
+    return (
+      <article key={entry.id} className={`diary-entry ${entry.isMilestone ? 'milestone' : ''} ${entry.category === 'destino' ? 'destiny-entry' : ''}`}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className={`badge ${entry.category === 'destino' ? 'warm' : entry.isMilestone ? 'blue' : ''}`}>
+              {t(CATEGORY_KEYS[entry.category])}
+            </span>
+            <strong>{entry.title}</strong>
+          </div>
+          <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+            title={t('diary.calendarTitle', { date: dateStr })}>
+            🌱 {generationLabelForTick(entry.tick)} · {String(entry.hour).padStart(2, '0')}:00
+            <span style={{ opacity: 0.75 }}> · {dateStr}</span>
           </span>
-          <strong>{entry.title}</strong>
         </div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
-          title={`Calendário: ${String(entry.day).padStart(2, '0')}/${String(entry.month).padStart(2, '0')}/${entry.year}`}>
-          🌱 {generationLabelForTick(entry.tick)} · {String(entry.hour).padStart(2, '0')}:00
-          <span style={{ opacity: 0.75 }}> · {String(entry.day).padStart(2, '0')}/{String(entry.month).padStart(2, '0')}/{entry.year}</span>
-        </span>
-      </div>
-      <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
-      {residentLinks(entry)}
-    </article>
-  )
+        <p style={{ margin: '2px 0 6px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{entry.text}</p>
+        {residentLinks(entry)}
+      </article>
+    )
+  }
 
   return (
     <div>
       <div className="subtab-bar">
         <button type="button" className={`btn ${subTab === 'cronica' ? 'primary' : ''}`} aria-pressed={subTab === 'cronica'} onClick={() => setSubTab('cronica')}>
-          <ScrollText size={14} /> Crónica ({world.diary.length})
+          <ScrollText size={14} /> {t('diary.subTabChronicle', { count: world.diary.length })}
         </button>
         <button type="button" className={`btn ${subTab === 'resumos' ? 'primary' : ''}`} aria-pressed={subTab === 'resumos'} onClick={() => setSubTab('resumos')}>
-          <Calendar size={14} /> Resumo do Dia ({world.dailySummaries.length})
+          <Calendar size={14} /> {t('diary.subTabSummaries', { count: world.dailySummaries.length })}
         </button>
         <button type="button" className={`btn ${subTab === 'album' ? 'primary' : ''}`} aria-pressed={subTab === 'album'} onClick={() => setSubTab('album')}>
-          <Camera size={14} /> Álbum ({validPhotos.length})
+          <Camera size={14} /> {t('diary.subTabAlbum', { count: validPhotos.length })}
         </button>
       </div>
 
-      <section className="card" aria-label="Marcos da aldeia" style={{marginBottom:14}}>
-        <h3 style={{marginTop:0}}>🏆 Marcos ({world.achievements?.length ?? 0}/{ACHIEVEMENT_DEFS.length})</h3>
-        <p style={{margin:'0 0 10px',fontSize:'0.86rem',color:'var(--text-secondary)'}}>🌱 {world.villageName} vai em {generationOf(world).label} — cada geração dura 25 anos (365 dias por ano, desde a fundação). Cada marco conquistado recebe <strong>+200€ do Governo Central</strong> para a Junta.</p>
-        <div style={{display:'grid',gap:8}}>
-          {ACHIEVEMENT_DEFS.map(def=>{
-            const unlocked=world.achievements?.some(a=>a.id===def.id)
-            const [current,target]=def.progress(world)
-            const shown=target>=1000?`${eur(Math.floor(current))}/${eur(target)}`:`${Math.min(current,target)}/${target}`
-            return (<div key={def.id} style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap',opacity:unlocked?1:0.72}}>
-              <span>{unlocked?'🏆':'🔒'} <strong>{def.title}</strong> <span style={{color:'var(--text-secondary)',fontSize:'0.82rem'}}>— {def.description}</span></span>
-              <span className={`badge ${unlocked?'open':''}`}>{unlocked?'Conquistado':shown}</span>
-            </div>)
+      <section className="card" aria-label={t('diary.milestonesAria')} style={{ marginBottom: 14 }}>
+        <h3 style={{ marginTop: 0 }}>{t('diary.milestonesTitle', { done: world.achievements?.length ?? 0, total: ACHIEVEMENT_DEFS.length })}</h3>
+        <p style={{ margin: '0 0 10px', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+          {t('diary.milestonesIntroPrefix', { village: world.villageName, gen: generationOf(world).label })}
+          <strong>{t('diary.milestonesIntroStrong')}</strong>
+          {t('diary.milestonesIntroSuffix')}
+        </p>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {ACHIEVEMENT_DEFS.map((def) => {
+            const unlocked = world.achievements?.some((a) => a.id === def.id)
+            const [current, target] = def.progress(world)
+            const shown = target >= 1000 ? `${eur(Math.floor(current))}/${eur(target)}` : `${Math.min(current, target)}/${target}`
+            return (
+              <div key={def.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', opacity: unlocked ? 1 : 0.72 }}>
+                <span>{unlocked ? '🏆' : '🔒'} <strong>{def.title}</strong> <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>— {def.description}</span></span>
+                <span className={`badge ${unlocked ? 'open' : ''}`}>{unlocked ? t('diary.unlocked') : shown}</span>
+              </div>
+            )
           })}
         </div>
       </section>
@@ -161,29 +172,30 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
             <input
               type="text"
               className="input"
-              placeholder="Pesquisar na crónica..." aria-label="Pesquisar na crónica"
+              placeholder={t('diary.searchPlaceholder')}
+              aria-label={t('diary.searchAria')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ minWidth: 220 }}
             />
-            <select className="select" aria-label="Filtrar por tipo" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="todos">Todos os tipos</option>
-              {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+            <select className="select" aria-label={t('diary.filterTypeAria')} value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="todos">{t('diary.allTypes')}</option>
+              {(Object.entries(CATEGORY_KEYS) as [DiaryCategory, TKey][]).map(([k, key]) => (
                 <option key={k} value={k}>
-                  {label}
+                  {t(key)}
                 </option>
               ))}
             </select>
-            <select className="select" aria-label="Filtrar por ano" value={year} onChange={(e) => setYear(e.target.value)}>
-              <option value="todos">Todos os anos</option>
+            <select className="select" aria-label={t('diary.filterYearAria')} value={year} onChange={(e) => setYear(e.target.value)}>
+              <option value="todos">{t('diary.allYears')}</option>
               {years.map((y) => (
                 <option key={y} value={String(y)}>
                   {y}
                 </option>
               ))}
             </select>
-            <select className="select" aria-label="Filtrar por residente" value={residentId} onChange={(e) => setResidentId(e.target.value)}>
-              <option value="todos">Todos os residentes</option>
+            <select className="select" aria-label={t('diary.filterResidentAria')} value={residentId} onChange={(e) => setResidentId(e.target.value)}>
+              <option value="todos">{t('diary.allResidents')}</option>
               {world.residents.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -194,23 +206,24 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
 
           {filtered.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
-              Nenhum acontecimento encontrado para os filtros selecionados.
-              <div style={{marginTop:10}}><button type="button" className="btn" onClick={() => { setQuery(''); setCategory('todos'); setYear('todos'); setResidentId('todos') }}>Limpar filtros</button></div>
+              {t('diary.emptyFiltered')}
+              <div style={{ marginTop: 10 }}><button type="button" className="btn" onClick={() => { setQuery(''); setCategory('todos'); setYear('todos'); setResidentId('todos') }}>{t('diary.clearFilters')}</button></div>
             </div>
           ) : (
             listItems.slice(0, 140).map((item) => {
               if (item.kind === 'entrada') return renderEntry(item.entry)
               const open = openGroups.has(item.id)
               const summary = visitorGroupSummary(item)
+              const dateStr = `${String(item.day).padStart(2, '0')}/${String(item.month).padStart(2, '0')}/${item.year}`
               return (
                 <article key={item.id} className="diary-entry">
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="badge">{CATEGORY_LABELS.visitante}</span>
-                      <strong>Visitantes: {summary}</strong>
+                      <span className="badge">{t('diary.catVisitante')}</span>
+                      <strong>{t('diary.visitorsGroupTitle', { summary })}</strong>
                     </div>
                     <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
-                      title={`Calendário: ${String(item.day).padStart(2, '0')}/${String(item.month).padStart(2, '0')}/${item.year}`}>
+                      title={t('diary.calendarTitle', { date: dateStr })}>
                       🌱 {generationLabelForTick(item.entries[0]?.tick ?? 0)}
                     </span>
                   </div>
@@ -221,10 +234,10 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     type="button"
                     className="btn"
                     aria-expanded={open}
-                    aria-label={`${open ? 'Fechar' : 'Ver'} detalhes dos visitantes de ${String(item.day).padStart(2, '0')}/${String(item.month).padStart(2, '0')}/${item.year}: ${summary}`}
+                    aria-label={open ? t('diary.visitorsToggleAriaOpen', { date: dateStr, summary }) : t('diary.visitorsToggleAriaClosed', { date: dateStr, summary })}
                     onClick={() => toggleGroup(item.id)}
                   >
-                    {open ? 'Fechar detalhes' : `Ver detalhes (${item.entries.length})`}
+                    {open ? t('diary.closeDetails') : t('diary.viewDetails', { count: item.entries.length })}
                   </button>
                   {open && (
                     <ul className="diary-group-list">
@@ -257,32 +270,35 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
             />
             {summaryDate && (
               <button type="button" className="btn" onClick={() => setSummaryDate('')}>
-                Ver todos os dias
+                {t('diary.showAllDays')}
               </button>
             )}
           </div>
 
           {filteredSummaries.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
-              Sem resumos diários para a data selecionada.
+              {t('diary.emptySummaries')}
             </div>
           ) : (
             <div className="cards-grid">
-              {filteredSummaries.map((s, idx) => (
-                <article key={s.id} className="card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <span className="badge blue">
-                      {idx === 0 && !summaryDate ? 'Mais recente' : idx === 1 && !summaryDate ? 'Ontem' : s.dateKey}
-                    </span>
-                    <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
-                      title={`Calendário: ${String(s.day).padStart(2, '0')}/${String(s.month).padStart(2, '0')}/${s.year}`}>
-                      🌱 {generationLabelForDate(world, s.year, s.month, s.day)}
-                    </span>
-                  </div>
-                  <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{s.headline}</h3>
-                  <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>{s.narrative}</p>
-                </article>
-              ))}
+              {filteredSummaries.map((s, idx) => {
+                const dateStr = `${String(s.day).padStart(2, '0')}/${String(s.month).padStart(2, '0')}/${s.year}`
+                return (
+                  <article key={s.id} className="card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <span className="badge blue">
+                        {idx === 0 && !summaryDate ? t('diary.mostRecent') : idx === 1 && !summaryDate ? t('diary.yesterday') : s.dateKey}
+                      </span>
+                      <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+                        title={t('diary.calendarTitle', { date: dateStr })}>
+                        🌱 {generationLabelForDate(world, s.year, s.month, s.day)}
+                      </span>
+                    </div>
+                    <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{s.headline}</h3>
+                    <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>{s.narrative}</p>
+                  </article>
+                )
+              })}
             </div>
           )}
         </>
@@ -292,8 +308,8 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
         validPhotos.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
             <Camera size={28} style={{ opacity: 0.45, marginBottom: 8 }} />
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>Álbum «Foto do Dia» vazio</div>
-            <div style={{ fontSize: '0.84rem' }}>A primeira fotografia é tirada automaticamente entre as 10h e as 16h no Mapa Vivo.</div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{t('diary.albumEmptyTitle')}</div>
+            <div style={{ fontSize: '0.84rem' }}>{t('diary.albumEmptyBody')}</div>
           </div>
         ) : (
           <div>
@@ -304,10 +320,10 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                   className="btn primary"
                   onClick={() => setTimelapseIdx(timelapseIdx === null ? 0 : null)}
                 >
-                  {timelapseIdx === null ? '▶ Timelapse' : '⏸ Parar'}
+                  {timelapseIdx === null ? t('diary.timelapsePlay') : t('diary.timelapseStop')}
                 </button>
                 {timelapseIdx !== null && (
-                  <div role="group" aria-label="Velocidade do timelapse" style={{ display: 'inline-flex', gap: 4 }}>
+                  <div role="group" aria-label={t('diary.timelapseSpeedAria')} style={{ display: 'inline-flex', gap: 4 }}>
                     {([[1400, '0.5×'], [900, '1×'], [450, '2×']] as const).map(([ms, label]) => (
                       <button
                         key={ms}
@@ -329,21 +345,21 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     aria-pressed={compareMode}
                     onClick={() => setCompareMode((v) => !v)}
                   >
-                    🔀 Antes e Depois
+                    {t('diary.beforeAfter')}
                   </button>
                 )}
               </div>
               <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-                {chronoPhotos.length} {chronoPhotos.length === 1 ? 'foto diária' : 'fotos diárias'}
+                {chronoPhotos.length === 1 ? t('diary.photoOne') : t('diary.photoMany', { count: chronoPhotos.length })}
               </span>
             </div>
 
             {compareMode && chronoPhotos.length >= 2 && (
-              <section className="card" aria-label="Comparação Antes e Depois" style={{ marginBottom: 14 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: 10 }}>🔀 Evolução de {world.villageName}</div>
+              <section className="card" aria-label={t('diary.compareAria')} style={{ marginBottom: 14 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: 10 }}>{t('diary.compareTitle', { village: world.villageName })}</div>
                 <div className="info-grid">
                   <figure style={{ margin: 0 }}>
-                    <div className="info-label" style={{ marginBottom: 4 }}>Início · {chronoPhotos[0].label}</div>
+                    <div className="info-label" style={{ marginBottom: 4 }}>{t('diary.compareStart', { label: chronoPhotos[0].label })}</div>
                     <img
                       src={chronoPhotos[0].dataUrl}
                       alt={chronoPhotos[0].caption}
@@ -354,7 +370,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     </figcaption>
                   </figure>
                   <figure style={{ margin: 0 }}>
-                    <div className="info-label" style={{ marginBottom: 4 }}>Mais recente · {chronoPhotos[chronoPhotos.length - 1].label}</div>
+                    <div className="info-label" style={{ marginBottom: 4 }}>{t('diary.compareLatest', { label: chronoPhotos[chronoPhotos.length - 1].label })}</div>
                     <img
                       src={chronoPhotos[chronoPhotos.length - 1].dataUrl}
                       alt={chronoPhotos[chronoPhotos.length - 1].caption}
@@ -404,7 +420,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     <button
                       type="button"
                       className="btn"
-                      aria-label="Foto anterior"
+                      aria-label={t('diary.prevPhotoAria')}
                       onClick={() => setTimelapseIdx((i) => (i === null ? 0 : (i - 1 + chronoPhotos.length) % chronoPhotos.length))}
                     >
                       <ChevronLeft size={15} />
@@ -412,7 +428,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     <button
                       type="button"
                       className="btn"
-                      aria-label="Próxima foto"
+                      aria-label={t('diary.nextPhotoAria')}
                       onClick={() => setTimelapseIdx((i) => (i === null ? 0 : (i + 1) % chronoPhotos.length))}
                     >
                       <ChevronRight size={15} />
@@ -428,7 +444,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                   <button
                     type="button"
                     onClick={() => setLightboxIdx(idx)}
-                    aria-label={`Ampliar foto ${photo.label}`}
+                    aria-label={t('diary.enlargePhotoAria', { label: photo.label })}
                     style={{ border: 'none', padding: 0, background: 'transparent', cursor: 'pointer', display: 'block', width: '100%' }}
                   >
                     <img
@@ -453,8 +469,8 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                       className="zoom-btn"
                       href={photo.dataUrl}
                       download={photoDownloadName(photo.label, idx)}
-                      title="Descarregar foto PNG"
-                      aria-label={`Descarregar foto ${photo.label}`}
+                      title={t('diary.downloadPhotoTitle')}
+                      aria-label={t('diary.downloadPhotoAria', { label: photo.label })}
                       style={{ flexShrink: 0, textDecoration: 'none' }}
                     >
                       <Download size={14} />
@@ -465,7 +481,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
             </div>
 
             {lightboxIdx !== null && validPhotos[lightboxIdx] && (
-              <Modal label={`Foto ${validPhotos[lightboxIdx].label}`} onClose={() => setLightboxIdx(null)}>
+              <Modal label={t('diary.photoModalLabel', { label: validPhotos[lightboxIdx].label })} onClose={() => setLightboxIdx(null)}>
                 <div className="panel-header">
                   <div>
                     <h2 className="panel-title">{validPhotos[lightboxIdx].label}</h2>
@@ -473,7 +489,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                       {lightboxIdx + 1} / {validPhotos.length} · {validPhotos[lightboxIdx].caption}
                     </div>
                   </div>
-                  <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" onClick={() => setLightboxIdx(null)}>
+                  <button type="button" className="zoom-btn modal-close-btn" aria-label={t('common.close')} onClick={() => setLightboxIdx(null)}>
                     <X size={16} />
                   </button>
                 </div>
@@ -487,18 +503,18 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     <button
                       type="button"
                       className="btn"
-                      aria-label="Foto anterior"
+                      aria-label={t('diary.prevPhotoAria')}
                       onClick={() => setLightboxIdx((i) => (i === null ? 0 : (i - 1 + validPhotos.length) % validPhotos.length))}
                     >
-                      <ChevronLeft size={15} /> Anterior
+                      <ChevronLeft size={15} /> {t('diary.prevBtn')}
                     </button>
                     <button
                       type="button"
                       className="btn"
-                      aria-label="Próxima foto"
+                      aria-label={t('diary.nextPhotoAria')}
                       onClick={() => setLightboxIdx((i) => (i === null ? 0 : (i + 1) % validPhotos.length))}
                     >
-                      Seguinte <ChevronRight size={15} />
+                      {t('diary.nextBtn')} <ChevronRight size={15} />
                     </button>
                   </div>
                   <a
@@ -507,7 +523,7 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
                     download={photoDownloadName(validPhotos[lightboxIdx].label, lightboxIdx)}
                     style={{ textDecoration: 'none' }}
                   >
-                    <Download size={14} /> Descarregar PNG
+                    <Download size={14} /> {t('diary.downloadPng')}
                   </a>
                 </div>
               </Modal>

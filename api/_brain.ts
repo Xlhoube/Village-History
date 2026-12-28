@@ -792,13 +792,30 @@ function describeSpeaker(s: SpeakerContext): string {
   return parts.join(', ')
 }
 
-export function buildDialoguePrompt(ctx: DialogueContext): string {
+export type BrainLang = 'pt' | 'en' | 'es' | 'fr'
+
+export function normalizeLang(raw: unknown): BrainLang {
+  if (typeof raw !== 'string') return 'pt'
+  const p = raw.trim().toLowerCase().slice(0, 2)
+  return p === 'en' || p === 'es' || p === 'fr' ? p : 'pt'
+}
+
+function languageDirective(lang: BrainLang): string | null {
+  if (lang === 'en') return 'Respond in natural English.'
+  if (lang === 'es') return 'Responde en español natural.'
+  if (lang === 'fr') return 'Réponds en français naturel.'
+  return null
+}
+
+export function buildDialoguePrompt(ctx: DialogueContext, lang: BrainLang = 'pt'): string {
   const [a, b] = ctx.speakers
   const villageIntro = ctx.village?.name
     ? `da aldeia de ${ctx.village.name}`
     : 'de uma aldeia fictícia'
+  const langDir = languageDirective(lang)
   const lines = [
     `Escreve um diálogo curto e natural em português europeu (pt-PT) entre dois residentes ${villageIntro}.`,
+    ...(langDir ? [langDir] : []),
     `Interveniente 1: ${describeSpeaker(a)}`,
     `Interveniente 2: ${describeSpeaker(b)}`,
   ]
@@ -825,7 +842,13 @@ export function buildDialoguePrompt(ctx: DialogueContext): string {
   return lines.join('\n')
 }
 
-export function buildTextPrompt(kind: AiTextKind, facts: string[], context: string | null, village?: VillageContext | null): string {
+export function buildTextPrompt(
+  kind: AiTextKind,
+  facts: string[],
+  context: string | null,
+  village?: VillageContext | null,
+  lang: BrainLang = 'pt',
+): string {
   const villageLabel = village?.name ? `da aldeia de ${village.name}` : 'de uma aldeia fictícia'
   const intro =
     kind === 'jornal'
@@ -833,7 +856,8 @@ export function buildTextPrompt(kind: AiTextKind, facts: string[], context: stri
       : kind === 'resumo'
         ? `Escreve um resumo breve e caloroso, em português europeu, do que aconteceu ${village?.name ? `em ${village.name}` : 'na aldeia'} enquanto o utilizador esteve fora (começa de forma natural, sem inventar).`
         : `Escreve uma reflexão noturna curta, na primeira pessoa, em português europeu, de um residente ${villageLabel}.`
-  const lines = [intro]
+  const langDir = languageDirective(lang)
+  const lines = [intro, ...(langDir ? [langDir] : [])]
   if (village) lines.push(`Identidade da aldeia: ${describeVillage(village)}`)
   if (context) lines.push(`Contexto: ${context}`)
   if (facts.length) lines.push('Factos registados (usa só estes, não inventes factos novos):', ...facts.map((f) => `- ${f}`))

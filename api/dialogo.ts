@@ -17,6 +17,7 @@ import {
   guardPost,
   isRequestAllowed,
   normalizeDialogueContext,
+  normalizeLang,
   readJsonBody,
   sendJson,
   validateDialogue,
@@ -62,7 +63,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   }
 
   const names: [string, string] = [context.speakers[0].name, context.speakers[1].name]
-  const prompt = buildDialoguePrompt(context)
+  const lang = normalizeLang(body.lang)
+  const prompt = buildDialoguePrompt(context, lang)
   const result = await callBrain(prompt, {
     priority: 'dialogo',
     json: true,

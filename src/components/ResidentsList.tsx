@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { TEMPERAMENT_LABELS } from '../agents/personality'
 import type { WorldState } from '../types/simulation'
 import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from '../engine/government'
 import { eur } from '../format'
+import { useI18n, tTemperament } from '../i18n'
 
 interface ResidentsListProps {
   world: WorldState
@@ -10,6 +10,7 @@ interface ResidentsListProps {
 }
 
 export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState<'vivos' | 'todos' | 'falecidos'>('vivos')
   const [query, setQuery] = useState('')
 
@@ -35,14 +36,15 @@ export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
           <input
             type="text"
             className="input"
-            placeholder="Pesquisar residente ou profissão..." aria-label="Pesquisar residente ou profissão"
+            placeholder={t('residents.searchPlaceholder')}
+            aria-label={t('residents.searchAria')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select className="select" aria-label="Filtrar residentes" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-            <option value="vivos">Vivos ({world.residents.filter((r) => r.alive).length})</option>
-            <option value="falecidos">Falecidos ({world.residents.filter((r) => !r.alive).length})</option>
-            <option value="todos">Todos ({world.residents.length})</option>
+          <select className="select" aria-label={t('residents.filterAria')} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+            <option value="vivos">{t('residents.filterAlive', { count: world.residents.filter((r) => r.alive).length })}</option>
+            <option value="falecidos">{t('residents.filterDeceased', { count: world.residents.filter((r) => !r.alive).length })}</option>
+            <option value="todos">{t('residents.filterAll', { count: world.residents.length })}</option>
           </select>
         </div>
       </div>
@@ -50,8 +52,8 @@ export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
       {filtered.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
           {filter === 'falecidos'
-            ? `Ainda não houve falecimentos registados em ${world.villageName}.`
-            : 'Nenhum residente corresponde à pesquisa atual.'}
+            ? t('residents.emptyDeceased', { village: world.villageName })
+            : t('residents.emptySearch')}
         </div>
       ) : (
         <div className="cards-grid">
@@ -61,13 +63,13 @@ export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{r.name}</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    {r.age} anos · {r.profession}
+                    {t('residents.ageProfession', { age: r.age, profession: r.profession })}
                   </div>
                 </div>
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                   {r.id === presidentId && r.alive && <span className="badge open">🏛️ {isInterimPresident(world, r.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}
                   <span className={`badge ${r.alive ? 'blue' : 'closed'}`}>
-                    {r.alive ? TEMPERAMENT_LABELS[r.temperament] : `† ${r.deathYear}`}
+                    {r.alive ? tTemperament(t, r.temperament) : `† ${r.deathYear}`}
                   </span>
                 </span>
               </div>
@@ -77,9 +79,9 @@ export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontFamily: 'var(--font-mono)' }}>
-                <span>Saldo: {eur(r.money)}</span>
-                <span>Humor: {Math.round(r.mood)}</span>
-                <span>Saúde: {Math.round(r.needs.saude)}</span>
+                <span>{t('residents.balance', { amount: eur(r.money) })}</span>
+                <span>{t('residents.mood', { value: Math.round(r.mood) })}</span>
+                <span>{t('residents.health', { value: Math.round(r.needs.saude) })}</span>
               </div>
             </button>
           ))}

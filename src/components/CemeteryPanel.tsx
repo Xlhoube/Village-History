@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import type { Location, WorldState } from '../types/simulation'
 import { deceasedResidents, familyNames, graveLabel } from '../engine/cemetery'
+import { useI18n } from '../i18n'
 
 interface CemeteryPanelProps {
   location: Location
@@ -13,6 +14,7 @@ interface CemeteryPanelProps {
 /** Cemitério: consultar os mortos da aldeia e a sua informação.
  *  Tocar numa lápide abre a ficha completa do falecido. */
 export function CemeteryPanel({ location, world, onClose, onSelectResident }: CemeteryPanelProps) {
+  const { t } = useI18n()
   const [query, setQuery] = useState('')
   const dead = deceasedResidents(world).filter((r) =>
     !query || r.name.toLowerCase().includes(query.toLowerCase())
@@ -27,11 +29,13 @@ export function CemeteryPanel({ location, world, onClose, onSelectResident }: Ce
           <h2 className="panel-title">🪦 {location.name}</h2>
           <div className="panel-subtitle">
             {total === 0
-              ? 'Ainda ninguém está sepultado aqui.'
-              : `${total} ${total === 1 ? 'pessoa sepultada' : 'pessoas sepultadas'} em ${world.villageName}. Toca numa lápide para ver a ficha completa.`}
+              ? t('cemetery.emptySubtitle')
+              : total === 1
+                ? t('cemetery.buriedOne', { village: world.villageName })
+                : t('cemetery.buriedMany', { count: total, village: world.villageName })}
           </div>
         </div>
-        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar cemitério" aria-label="Fechar cemitério">
+        <button type="button" className="zoom-btn" onClick={onClose} title={t('cemetery.closeAria')} aria-label={t('cemetery.closeAria')}>
           <X size={15} />
         </button>
       </div>
@@ -40,8 +44,8 @@ export function CemeteryPanel({ location, world, onClose, onSelectResident }: Ce
         <input
           type="text"
           className="input"
-          placeholder="Pesquisar falecido, profissão ou causa…"
-          aria-label="Pesquisar no cemitério"
+          placeholder={t('cemetery.searchPlaceholder')}
+          aria-label={t('cemetery.searchAria')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           style={{ width: '100%', marginBottom: 10 }}
@@ -51,8 +55,8 @@ export function CemeteryPanel({ location, world, onClose, onSelectResident }: Ce
       {dead.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
           {total === 0
-            ? `O cemitério de ${world.villageName} está vazio — que assim continue por muito tempo. 🌿`
-            : 'Nenhum falecido corresponde à pesquisa.'}
+            ? t('cemetery.emptyCard', { village: world.villageName })
+            : t('cemetery.noMatches')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -64,17 +68,17 @@ export function CemeteryPanel({ location, world, onClose, onSelectResident }: Ce
                 key={r.id}
                 className="card card-button"
                 onClick={() => onSelectResident(r.id)}
-                aria-label={`Ver ficha de ${r.name}`}
+                aria-label={t('cemetery.viewProfileAria', { name: r.name })}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
                   <strong>† {r.name}</strong>
                   <span className="badge closed">{graveLabel(r)}</span>
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
-                  <div>{r.profession}{r.deathCause ? ` · causa: ${r.deathCause}` : ''}</div>
+                  <div>{r.profession}{r.deathCause ? t('cemetery.causePrefix', { cause: r.deathCause }) : ''}</div>
                   {family.length > 0 && <div>👨‍👩‍👧 {family.join(' · ')}</div>}
-                  {r.arrival && <div>🧭 Chegou de {r.arrival.origin} — {r.arrival.reason}</div>}
-                  {r.lifeGoal && <div>🎯 Objetivo de vida: {r.lifeGoal}</div>}
+                  {r.arrival && <div>🧭 {t('cemetery.arrivedFrom', { origin: r.arrival.origin, reason: r.arrival.reason })}</div>}
+                  {r.lifeGoal && <div>🎯 {t('cemetery.lifeGoal', { goal: r.lifeGoal })}</div>}
                 </div>
               </button>
             )

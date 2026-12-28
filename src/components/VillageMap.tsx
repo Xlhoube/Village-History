@@ -5,6 +5,7 @@ import '../fullscreen.css'
 import { simulatedClockProgress } from '../engine/config'
 import { ThreeMap } from './ThreeMap'
 import { villageTimeLabelOf } from '../engine/generations'
+import { useI18n } from '../i18n'
 
 interface VillageMapProps {
   world: WorldState
@@ -23,6 +24,7 @@ export function VillageMap({
   world, selectedResidentId, selectedLocationId, followResidentId, resetCameraSignal,
   onSelectResident, onSelectLocation, onStopFollow, onCapturePhoto,
 }: VillageMapProps) {
+  const { t } = useI18n()
   const cardRef = useRef<HTMLDivElement>(null)
   const [dismissedEvents, setDismissedEvents] = useState<Set<string>>(new Set())
   const [fullscreen, setFullscreen] = useState(false)
@@ -57,12 +59,14 @@ export function VillageMap({
   const openServices = world.services.filter((s) => s.isOpen && !s.permanentlyClosed).length
   const followed = followResidentId ? world.residents.find((r) => r.id === followResidentId) : null
 
+  const dateStr = `${String(world.clock.day).padStart(2, '0')}/${String(world.clock.month).padStart(2, '0')}/${world.clock.year}`
+
   return (
     <div ref={cardRef} className={`map-card${fullscreen ? ' map-fullscreen' : ''}`} id="mapa-vivo">
       <div className="map-viewport">
         <ThreeMap
           world={world}
-          label={`Mapa vivo de ${world.villageName}`}
+          label={t('map.liveMapOf', { village: world.villageName })}
           selectedResidentId={selectedResidentId}
           selectedLocationId={selectedLocationId}
           followResidentId={followResidentId}
@@ -81,22 +85,22 @@ export function VillageMap({
         {fullscreen && (
           <div className="map-fs-bar">
             <span className="map-fs-title">{world.villageName}</span>
-            <span className="map-fs-clock" title={`Calendário: ${String(world.clock.day).padStart(2, '0')}/${String(world.clock.month).padStart(2, '0')}/${world.clock.year}`}>🌱 {villageTimeLabelOf(world)}{' · '}{simClock.label}<span className="map-fs-date">{' · '}{String(world.clock.day).padStart(2, '0')}/{String(world.clock.month).padStart(2, '0')}/{world.clock.year}</span></span>
+            <span className="map-fs-clock" title={t('map.calendarTitle', { date: dateStr })}>🌱 {villageTimeLabelOf(world)}{' · '}{simClock.label}<span className="map-fs-date">{' · '}{dateStr}</span></span>
             <span className="map-fs-spacer" />
-            <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label="Sair do ecrã inteiro"><Minimize size={14} /> Sair</button>
+            <button type="button" className="map-fs-btn" onClick={exitFullscreen} aria-label={t('map.exitFullscreenAria')}><Minimize size={14} /> {t('map.exitFullscreen')}</button>
           </div>
         )}
         {followed && (
           <button type="button" className="event-banner follow-banner" onClick={onStopFollow}
             onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-            <Crosshair size={13} /> A seguir {followed.firstName} (clique para parar)
+            <Crosshair size={13} /> {t('map.following', { name: followed.firstName })}
           </button>
         )}
         <div className="map-overlay-bottom"><div className="map-events">
           {world.activeEvents.filter((ev) => !dismissedEvents.has(ev.id)).map((ev) => (
             <div key={ev.id} className="event-banner">
               <AlertTriangle size={13} /><span>{ev.title}</span>
-              <button type="button" className="event-dismiss" aria-label={`Dispensar aviso: ${ev.title}`}
+              <button type="button" className="event-dismiss" aria-label={t('map.dismissEventAria', { title: ev.title })}
                 onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
                 onClick={() => setDismissedEvents((prev) => new Set(prev).add(ev.id))}><X size={13} /></button>
             </div>
@@ -104,14 +108,14 @@ export function VillageMap({
         </div></div>
         {!fullscreen && (
           <div className="zoom-controls map-zoom">
-            <button type="button" className="zoom-btn" onClick={enterFullscreen} title="Ecrã inteiro" aria-label="Ecrã inteiro"><Maximize size={14} /></button>
+            <button type="button" className="zoom-btn" onClick={enterFullscreen} title={t('map.fullscreen')} aria-label={t('map.fullscreen')}><Maximize size={14} /></button>
           </div>
         )}
       </div>
       <div className="map-footer">
-        <span><strong>{livingCount}</strong> residentes vivos · <strong>{openServices}/{world.services.length}</strong>{' '}
-          serviços abertos agora · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> habitações</span>
-        <span><span aria-hidden="true" style={{ color: '#2f9e44' }}>●</span> aberto · <span aria-hidden="true" style={{ color: '#c92a2a' }}>●</span> fechado · Toca num residente ou edifício · Arrasta para navegar</span>
+        <span><strong>{livingCount}</strong> {t('map.livingResidents')} · <strong>{openServices}/{world.services.length}</strong>{' '}
+          {t('map.openServicesNow')} · <strong>{world.locations.filter((l) => l.type === 'casa').length}</strong> {t('map.homes')}</span>
+        <span><span aria-hidden="true" style={{ color: '#2f9e44' }}>●</span> {t('map.legendOpen')} · <span aria-hidden="true" style={{ color: '#c92a2a' }}>●</span> {t('map.legendClosed')} · {t('map.legendHint')}</span>
       </div>
     </div>
   )

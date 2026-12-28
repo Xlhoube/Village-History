@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, Users, Waves } from 'lucide-react'
-import { DAY_PHASE_LABELS, formatDateFull, SEASON_LABELS } from '../engine/clock'
+import { formatDateFull } from '../engine/clock'
 import { villageTimeLabelOf } from '../engine/generations'
-import { WEATHER_LABELS } from '../engine/weather'
 import type { AmbientPrefs } from '../engine/ambientSound'
 import type { CloudIdentity } from '../engine/cloud'
 import type { WorldState } from '../types/simulation'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
+import { LANGS, tDayPhase, tSeason, tTheme, tWeather, useI18n, useT, type TKey } from '../i18n'
 import { InstallButton } from './InstallButton'
 import { SetupMenu, type SetupChoices } from './SetupMenu'
 
@@ -31,55 +31,32 @@ interface LandingPageProps {
   notice?: string | null
 }
 
-const FEATURES = [
-  {
-    icon: Users,
-    title: 'Moradores com vida própria',
-    text: 'Personalidades, memórias, relações, empregos, casamentos e filhos — decidem por si, todos os dias.',
-  },
-  {
-    icon: TrainFront,
-    title: 'O mundo lá fora chega',
-    text: 'Comboio e barco trazem parentes, turistas, feirantes e até um circo. Alguns ficam para sempre.',
-  },
-  {
-    icon: BookOpen,
-    title: 'Crónica e jornal',
-    text: 'Diário da aldeia, resumo de cada dia e jornal semanal com as notícias que importam (e as outras).',
-  },
-  {
-    icon: GitFork,
-    title: 'Genealogia viva',
-    text: 'Famílias que crescem e se cruzam ao longo de anos simulados, árvore navegável incluída.',
-  },
-  {
-    icon: CloudRain,
-    title: 'Tempo real de Valadares',
-    text: 'Meteorologia verdadeira de Vila Nova de Gaia, transposta para a estação em que a aldeia vive.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Governo Local',
-    text: 'Os habitantes pedem à Junta: uma casa, um serviço, obras. Tu deliberas com o orçamento da aldeia.',
-  },
+const FEATURES: { icon: typeof Users; titleKey: TKey; textKey: TKey }[] = [
+  { icon: Users, titleKey: 'landing.featResidentsTitle', textKey: 'landing.featResidentsText' },
+  { icon: TrainFront, titleKey: 'landing.featWorldTitle', textKey: 'landing.featWorldText' },
+  { icon: BookOpen, titleKey: 'landing.featChronicleTitle', textKey: 'landing.featChronicleText' },
+  { icon: GitFork, titleKey: 'landing.featGenealogyTitle', textKey: 'landing.featGenealogyText' },
+  { icon: CloudRain, titleKey: 'landing.featWeatherTitle', textKey: 'landing.featWeatherText' },
+  { icon: Sparkles, titleKey: 'landing.featGovTitle', textKey: 'landing.featGovText' },
 ]
 
 function HeroScene({ world }: { world: WorldState | null }) {
+  const t = useT()
   const biome = world?.villageProfile?.biome ?? world?.config?.biome ?? 'costa'
   const phase = world?.clock.dayPhase ?? 'dia'
   const night = phase === 'noite' || phase === 'madrugada'
   const sunset = phase === 'por_do_sol' || phase === 'amanhecer'
-  const labels: Record<string, string> = {
-    costa: 'Aldeia costeira junto ao mar, com casas brancas, igreja e cais de madeira',
-    montanha: 'Aldeia de montanha com casas de pedra e madeira, pastos verdes e picos nevados',
-    planicie: 'Aldeia de planície rodeada de searas douradas, hortas e oliveiras',
-    floresta: 'Aldeia de floresta rodeada de pinheiros altos e trilhos sombreados',
+  const altKeys: Record<string, TKey> = {
+    costa: 'landing.sceneCoastAlt',
+    montanha: 'landing.sceneMountainAlt',
+    planicie: 'landing.scenePlainsAlt',
+    floresta: 'landing.sceneForestAlt',
   }
   return (
     <img
       className="landing-scene"
       src={`/biomes/${biome}.jpg`}
-      alt={labels[biome] ?? 'Paisagem da aldeia'}
+      alt={t(altKeys[biome] ?? 'landing.sceneFallbackAlt')}
       style={{
         width: '100%',
         aspectRatio: '16 / 9',
@@ -93,6 +70,7 @@ function HeroScene({ world }: { world: WorldState | null }) {
 }
 
 export function LandingPage({ world, hasSave, restarting = false, sound, onSoundChange, theme, onThemeChange, onEnter, onCreateVillage, cloudPairingCode, onLinkCode, accountEmail, onAccount, onLogout, onDeleteVillage, notice }: LandingPageProps) {
+  const { lang, setLang, t } = useI18n()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteTyped, setDeleteTyped] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -113,30 +91,42 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
 
   return (
     <div className="landing">
-      <a className="skip-link" href="#landing-entrar">Saltar para entrar na aldeia</a>
+      <a className="skip-link" href="#landing-entrar">{t('landing.skipToEnter')}</a>
       <header className="landing-top">
         <span className="landing-brand"><Waves size={17} aria-hidden="true" /> Aldeia Viva</span>
-        <div className="theme-bar" role="group" aria-label="Tema da página">
-          {THEME_OPTIONS.map((opt) => (
-            <button key={opt.value} type="button"
-              className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
-              aria-pressed={theme === opt.value}
-              onClick={() => onThemeChange(opt.value)}>
-              {opt.label}
-            </button>
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
+            {LANGS.map((opt) => (
+              <button key={opt.value} type="button"
+                className={`theme-btn ${lang === opt.value ? 'active' : ''}`}
+                aria-pressed={lang === opt.value}
+                title={opt.label}
+                onClick={() => setLang(opt.value)}>
+                {opt.flag}
+              </button>
+            ))}
+          </div>
+          <div className="theme-bar" role="group" aria-label={t('landing.themeAria')}>
+            {THEME_OPTIONS.map((opt) => (
+              <button key={opt.value} type="button"
+                className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
+                aria-pressed={theme === opt.value}
+                onClick={() => onThemeChange(opt.value)}>
+                {tTheme(t, opt.value)}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
       <main className="landing-main">
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-hero-text">
-            <p className="landing-eyebrow">Valadares · Vila Nova de Gaia</p>
-            <h1 id="landing-title" className="landing-title">{restarting ? 'Fundar uma nova aldeia' : (world?.villageName ?? 'Valadares')}</h1>
+            <p className="landing-eyebrow">{t('landing.eyebrow')}</p>
+            <h1 id="landing-title" className="landing-title">{restarting ? t('landing.foundNewTitle') : (world?.villageName ?? 'Valadares')}</h1> {/* i18n-ignore */}
             <p className="landing-lede">
-              Uma aldeia costeira que vive sozinha: <strong>1 hora real = 1 dia na aldeia</strong>,
-              mesmo com a página fechada. Tu observas, segues quem quiseres — e, muito de vez em
-              quando, deliberas na Junta os pedidos dos habitantes.
+              {t('landing.ledePre')} <strong>{t('landing.ledeBold')}</strong>
+              {t('landing.ledePost')}
             </p>
 
             {world && hasSave && !restarting ? (
@@ -144,22 +134,22 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
                 <div className="landing-status-row">
                   <span>🌱 {villageTimeLabelOf(world)} · {String(world.clock.hour).padStart(2, '0')}:00</span>
                   <span>{formatDateFull(world.clock)}</span>
-                  <span>{SEASON_LABELS[world.clock.season]} · {DAY_PHASE_LABELS[world.clock.dayPhase]}</span>
+                  <span>{tSeason(t, world.clock.season)} · {tDayPhase(t, world.clock.dayPhase)}</span>
                 </div>
                 <div className="landing-status-row">
-                  <span><strong>{population}</strong> residentes</span>
-                  <span><strong>{world.visitors?.length ?? 0}</strong> visitantes</span>
-                  <span>{WEATHER_LABELS[world.weather.condition]} · {Math.round(world.weather.temperature)}°C</span>
+                  <span><strong>{population}</strong> {t('landing.residents')}</span>
+                  <span><strong>{world.visitors?.length ?? 0}</strong> {t('landing.visitors')}</span>
+                  <span>{tWeather(t, world.weather.condition)} · {Math.round(world.weather.temperature)}°C</span>
                 </div>
                 {headline ? (
                   <p className="landing-headline">🗞️ {headline}</p>
                 ) : lastEntry ? (
-                  <p className="landing-headline">Último acontecimento: {lastEntry.title}</p>
+                  <p className="landing-headline">{t('landing.lastEvent', { title: lastEntry.title })}</p>
                 ) : null}
               </div>
             ) : (
               <p className="landing-status landing-status-new" role="status">
-                Uma nova aldeia está pronta a nascer, com os primeiros moradores a acordar junto ao mar.
+                {t('landing.newVillageReady')}
               </p>
             )}
 
@@ -187,18 +177,17 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
                   {!deleteOpen ? (
                     <button type="button" className="btn danger"
                       onClick={() => { setDeleteOpen(true); setDeleteError(null) }}>
-                      <Trash2 size={14} aria-hidden="true" /> Apagar aldeia
+                      <Trash2 size={14} aria-hidden="true" /> {t('landing.deleteVillage')}
                     </button>
                   ) : (
                     <div className="delete-village-confirm" role="alertdialog"
-                      aria-label={`Apagar a aldeia ${world.villageName}`}>
+                      aria-label={t('landing.deleteVillageAria', { name: world.villageName })}>
                       <p>
-                        Apagar <strong>«{world.villageName}»</strong> para sempre,
-                        neste aparelho e na nuvem da tua conta? Não há volta atrás.
-                        Exporta um backup antes, se quiseres guardar a crónica.
+                        {t('landing.deleteConfirmPre')} <strong>«{world.villageName}»</strong>{' '}
+                        {t('landing.deleteConfirmPost')}
                       </p>
                       <label>
-                        Escreve o nome da aldeia para confirmar:
+                        {t('landing.deleteTypePrompt')}
                         <input className="input" value={deleteTyped} autoComplete="off"
                           placeholder={world.villageName}
                           onChange={(e) => setDeleteTyped(e.target.value)} />
@@ -207,12 +196,12 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
                       <div className="delete-village-actions">
                         <button type="button" className="btn" disabled={deleteBusy}
                           onClick={() => { setDeleteOpen(false); setDeleteTyped(''); setDeleteError(null) }}>
-                          Cancelar
+                          {t('common.cancel')}
                         </button>
                         <button type="button" className="btn danger"
                           disabled={!deleteNameOk || deleteBusy}
                           onClick={() => { void confirmDelete() }}>
-                          {deleteBusy ? 'A apagar…' : 'Apagar para sempre'}
+                          {deleteBusy ? t('landing.deleting') : t('landing.deleteForever')}
                         </button>
                       </div>
                     </div>
@@ -222,8 +211,8 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
               <InstallButton />
               <p className="landing-sound-note">
                 {sound.enabled
-                  ? 'Som ambiente da aldeia — pássaros, grilos, festa, sinos e o comboio, conforme a vida da aldeia.'
-                  : 'Podes ligá-lo aqui ou nas Definições, quando quiseres.'}
+                  ? t('landing.soundNoteOn')
+                  : t('landing.soundNoteOff')}
               </p>
               </SetupMenu>
             </div>
@@ -231,21 +220,21 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
           <HeroScene world={restarting ? null : world} />
         </section>
 
-        <section className="landing-features" aria-label="O que acontece na aldeia">
-          {FEATURES.map(({ icon: Icon, title, text }) => (
-            <article key={title} className="landing-feature">
+        <section className="landing-features" aria-label={t('landing.featuresAria')}>
+          {FEATURES.map(({ icon: Icon, titleKey, textKey }) => (
+            <article key={titleKey} className="landing-feature">
               <span className="landing-feature-icon" aria-hidden="true"><Icon size={18} /></span>
-              <h2>{title}</h2>
-              <p>{text}</p>
+              <h2>{t(titleKey)}</h2>
+              <p>{t(textKey)}</p>
             </article>
           ))}
         </section>
 
         <footer className="landing-footer">
           <span>{world?.clock.dayPhase === 'noite' || world?.clock.dayPhase === 'madrugada'
-            ? <><Moon size={14} aria-hidden="true" /> Agora é noite na aldeia — quase toda a gente dorme.</>
-            : <><Sun size={14} aria-hidden="true" /> A aldeia está acordada e a mexer.</>}</span>
-          <span>Grátis, sem contas. A aldeia guarda-se neste aparelho e, com a nuvem ligada, segue-te para outros aparelhos.</span>
+            ? <><Moon size={14} aria-hidden="true" /> {t('landing.footerNight')}</>
+            : <><Sun size={14} aria-hidden="true" /> {t('landing.footerDay')}</>}</span>
+          <span>{t('landing.footerFree')}</span>
         </footer>
       </main>
     </div>

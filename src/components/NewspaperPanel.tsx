@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { WorldState } from '../types/simulation'
 import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { generationLabelForDate } from '../engine/generations'
+import { useI18n } from '../i18n'
 
 interface NewspaperPanelProps {
   world: WorldState
@@ -28,6 +29,7 @@ function initialsOf(name: string): string {
 }
 
 export function NewspaperPanel({ world }: NewspaperPanelProps) {
+  const { t } = useI18n()
   const [subTab, setSubTab] = useState<'mural' | 'gazeta'>(
     () => (world.newspapers.length > 0 ? 'gazeta' : 'mural'),
   )
@@ -70,7 +72,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
     ].filter(Boolean)
     void requestAiText('jornal', {
       facts,
-      context: `Edição n.º ${latest.editionNumber} da Gazeta de ${latest.villageName}`,
+      context: `Edição n.º ${latest.editionNumber} da Gazeta de ${latest.villageName}`, // i18n-ignore
       village: buildVillageAiContext(world),
     }).then((res) => {
       if (cancelled || !res?.text) return
@@ -104,7 +106,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
     let cancelled = false
     void requestAiText('jornal', {
       facts: [latestWall.text],
-      context: `Publicação curta (1 a 2 frases, sem título) no mural da aldeia escrita por ${latestWall.residentName}, mantendo o tom e o humor dele e refletindo a identidade de ${world.villageName}.`,
+      context: `Publicação curta (1 a 2 frases, sem título) no mural da aldeia escrita por ${latestWall.residentName}, mantendo o tom e o humor dele e refletindo a identidade de ${world.villageName}.`, // i18n-ignore
       village: buildVillageAiContext(world),
     }).then((res) => {
       if (cancelled || !res?.text) return
@@ -124,7 +126,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Navegação Mural / Gazeta */}
-      <div className="filter-bar" role="tablist" aria-label="Secções do Mural e Jornal" style={{ marginBottom: 0 }}>
+      <div className="filter-bar" role="tablist" aria-label={t('newspaper.tabsAria')} style={{ marginBottom: 0 }}>
         <button
           type="button"
           role="tab"
@@ -132,7 +134,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
           className={`btn${subTab === 'mural' ? ' primary' : ''}`}
           onClick={() => setSubTab('mural')}
         >
-          <Pin size={14} /> Mural ({allPosts.length})
+          <Pin size={14} /> {t('newspaper.tabWall', { count: allPosts.length })}
         </button>
         <button
           type="button"
@@ -141,24 +143,24 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
           className={`btn${subTab === 'gazeta' ? ' primary' : ''}`}
           onClick={() => setSubTab('gazeta')}
         >
-          <Newspaper size={14} /> Gazeta ({world.newspapers.length})
+          <Newspaper size={14} /> {t('newspaper.tabGazette', { count: world.newspapers.length })}
         </button>
       </div>
 
       {/* Separador: Mural */}
       {subTab === 'mural' && (
-        <section className="card" aria-label="Mural da aldeia">
+        <section className="card" aria-label={t('newspaper.wallAria')}>
           <div className="panel-header" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h2 className="panel-title">📌 Mural de {world.villageName}</h2>
-              <div className="panel-subtitle">Pensamentos, queixas e celebrações diárias da comunidade</div>
+              <h2 className="panel-title">{t('newspaper.wallTitle', { village: world.villageName })}</h2>
+              <div className="panel-subtitle">{t('newspaper.wallSubtitle')}</div>
             </div>
             {allPosts.length > 0 && (
-              <div role="group" aria-label="Filtrar publicações por humor" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div role="group" aria-label={t('newspaper.moodFilterAria')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {([
-                  ['todos', 'Todos'],
-                  ['alegres', '😊 Alegres'],
-                  ['queixas', '😔 Queixas'],
+                  ['todos', t('newspaper.filterAll')],
+                  ['alegres', t('newspaper.filterHappy')],
+                  ['queixas', t('newspaper.filterComplaints')],
                 ] as const).map(([key, label]) => (
                   <button
                     key={key}
@@ -177,11 +179,11 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
 
           {allPosts.length === 0 ? (
             <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '24px 12px', fontSize: '0.86rem' }}>
-              Ainda ninguém escreveu no mural. Os habitantes publicam pensamentos, queixas e celebrações ao longo dos dias.
+              {t('newspaper.emptyWall')}
             </div>
           ) : filteredPosts.length === 0 ? (
             <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '20px 12px', fontSize: '0.84rem' }}>
-              Sem publicações neste filtro.
+              {t('newspaper.emptyFilter')}
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 10 }}>
@@ -217,7 +219,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
                         <div>
                           <div style={{ fontWeight: 700, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}>
                             {post.residentName}
-                            <span title="Humor">{moodEmoji}</span>
+                            <span title={t('newspaper.moodTitle')}>{moodEmoji}</span>
                             {isLatestAi && (
                               <span className="badge blue" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
                                 <Sparkles size={10} /> IA
@@ -274,9 +276,9 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
         !currentEdition ? (
           <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 32 }}>
             <Newspaper size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
-            <h2 className="panel-title" style={{ marginBottom: 6 }}>Gazeta de {world.villageName}</h2>
+            <h2 className="panel-title" style={{ marginBottom: 6 }}>{t('newspaper.gazetteTitle', { village: world.villageName })}</h2>
             <p style={{ margin: 0, fontSize: '0.86rem' }}>
-              A primeira edição semanal sai automaticamente na transição de domingo para segunda-feira — ao ritmo real da aldeia, é uma questão de horas.
+              {t('newspaper.emptyGazette')}
             </p>
           </div>
         ) : (
@@ -289,10 +291,10 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
                   disabled={safeEditionIdx === 0}
                   onClick={() => setEditionIdx((i) => Math.max(0, i - 1))}
                 >
-                  <ChevronLeft size={15} /> Mais recente
+                  <ChevronLeft size={15} /> {t('newspaper.newer')}
                 </button>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  Edição {safeEditionIdx + 1} de {world.newspapers.length}
+                  {t('newspaper.editionCounter', { current: safeEditionIdx + 1, total: world.newspapers.length })}
                 </span>
                 <button
                   type="button"
@@ -300,7 +302,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
                   disabled={safeEditionIdx >= world.newspapers.length - 1}
                   onClick={() => setEditionIdx((i) => Math.min(world.newspapers.length - 1, i + 1))}
                 >
-                  Anterior <ChevronRight size={15} />
+                  {t('newspaper.older')} <ChevronRight size={15} />
                 </button>
               </div>
             )}
@@ -309,15 +311,19 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
               <header className="newspaper-header">
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
                   <span>
-                    Edição n.º {currentEdition.editionNumber} · Semana até {generationLabelForDate(world, currentEdition.year, currentEdition.month, currentEdition.day)} · {String(currentEdition.day).padStart(2, '0')}/{String(currentEdition.month).padStart(2, '0')}/{currentEdition.year}
+                    {t('newspaper.editionHeader', {
+                      num: currentEdition.editionNumber,
+                      gen: generationLabelForDate(world, currentEdition.year, currentEdition.month, currentEdition.day),
+                      date: `${String(currentEdition.day).padStart(2, '0')}/${String(currentEdition.month).padStart(2, '0')}/${currentEdition.year}`,
+                    })}
                   </span>
                   {currentAi && (
                     <span className="badge blue" style={{ textTransform: 'none', letterSpacing: 0 }}>
-                      <Sparkles size={10} /> Redação IA
+                      <Sparkles size={10} /> {t('newspaper.aiDesk')}
                     </span>
                   )}
                 </div>
-                <h2 className="newspaper-masthead">Gazeta de {currentEdition.villageName}</h2>
+                <h2 className="newspaper-masthead">{t('newspaper.gazetteTitle', { village: currentEdition.villageName })}</h2>
               </header>
 
               <h3 className="newspaper-headline">{currentAi?.headline ?? currentEdition.leadHeadline}</h3>
@@ -329,7 +335,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
 
               <div className="info-grid" style={{ marginTop: 14 }}>
                 <div className="info-box">
-                  <div className="info-label">Destaques da semana</div>
+                  <div className="info-label">{t('newspaper.highlightsTitle')}</div>
                   <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                     {currentEdition.highlights.map((h, i) => (
                       <li key={i} style={{ marginBottom: 4 }}>{h}</li>
@@ -337,7 +343,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
                   </ul>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Meteorologia & Economia</div>
+                  <div className="info-label">{t('newspaper.weatherEconomyTitle')}</div>
                   <p style={{ margin: '6px 0 6px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{currentEdition.weatherNote}</p>
                   <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600 }}>{currentEdition.economyNote}</p>
                 </div>

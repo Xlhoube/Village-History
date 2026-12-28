@@ -4,6 +4,7 @@
 // aldeia e as visitas (só leitura) com o mesmo desenho. Se o WebGL
 // falhar (contexto perdido, sem suporte), cai para o mapa 2D leve.
 import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../i18n'
 import type * as THREE from 'three'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { AVENUE_Y, findPath, roadClassOfSegment } from '../world/locations'
@@ -175,13 +176,15 @@ export function ThreeMap(props: Props) {
     apiRef.current?.home()
   }
 
+  const { t } = useI18n()
+
   return (
     <div className="canvas-map-shell">
       <div
         ref={wrapRef}
         className="canvas-map-wrap"
         role="application"
-        aria-label={`${label}. Arrasta para navegar, pinça ou roda para zoom, duplo toque aproxima ou volta à aldeia inteira, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
+        aria-label={t('map.canvasAria', { label })}
         tabIndex={0}
         onKeyDown={(e) => {
           const api = apiRef.current
@@ -266,7 +269,7 @@ export function ThreeMap(props: Props) {
         </span>
       </div>
       <div className="canvas-map-toolbar">
-        <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom e ouvir conversas</span>
+        <span className="canvas-map-hint" aria-hidden="true">{t('map.dragHint')}</span>
       </div>
     </div>
   )

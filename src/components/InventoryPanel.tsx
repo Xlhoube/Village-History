@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { biomeById } from '../engine/biomes'
 import { eur } from '../format'
 import type { WorldState } from '../types/simulation'
+import { useI18n, tBiome } from '../i18n'
 
 interface InventoryPanelProps {
   world: WorldState
@@ -16,9 +17,12 @@ function stockColor(ratio: number): string {
 }
 
 export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState<'todos' | 'baixo'>('todos')
 
-  const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
+  const biomeId = world.villageProfile?.biome ?? world.config.biome ?? 'costa'
+  const biome = biomeById(biomeId)
+  const biomeLabel = tBiome(t, biomeId)
   const specialties = world.villageProfile?.specialties ?? biome.specialties
   const lacks = world.villageProfile?.lacks ?? biome.lacks
 
@@ -72,56 +76,56 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
       {/* KPIs */}
       <div className="kpi-row" style={{ marginBottom: 0 }}>
         <div className="info-box">
-          <div className="info-label"><Warehouse size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Armazém da aldeia</div>
-          <div className="info-value">{warehouseTotal} un.</div>
+          <div className="info-label"><Warehouse size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('inventory.kpiWarehouse')}</div>
+          <div className="info-value">{t('inventory.units', { count: warehouseTotal })}</div>
           <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-            {warehouseEntries.length} {warehouseEntries.length === 1 ? 'recurso' : 'recursos'}
+            {warehouseEntries.length === 1 ? t('inventory.resourceOne') : t('inventory.resourceMany', { count: warehouseEntries.length })}
           </div>
         </div>
         <div className="info-box">
-          <div className="info-label"><Package size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Stock nos serviços</div>
-          <div className="info-value">{serviceStockTotal} un.</div>
+          <div className="info-label"><Package size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('inventory.kpiServiceStock')}</div>
+          <div className="info-value">{t('inventory.units', { count: serviceStockTotal })}</div>
           <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-            {activeServices.length} {activeServices.length === 1 ? 'serviço ativo' : 'serviços ativos'}
+            {activeServices.length === 1 ? t('inventory.activeServiceOne') : t('inventory.activeServiceMany', { count: activeServices.length })}
           </div>
         </div>
         <div className="info-box">
-          <div className="info-label"><AlertTriangle size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Alertas de stock</div>
+          <div className="info-label"><AlertTriangle size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('inventory.kpiAlerts')}</div>
           <div className="info-value" style={{ color: lowStockCount > 0 ? 'var(--perigo)' : 'var(--pinhal)' }}>
             {lowStockCount}
           </div>
           <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-            {lowStockCount === 0 ? 'Tudo abastecido' : 'Abaixo de 25%'}
+            {lowStockCount === 0 ? t('inventory.allStocked') : t('inventory.below25')}
           </div>
         </div>
         <div className="info-box">
-          <div className="info-label"><Coins size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Tesouraria</div>
+          <div className="info-label"><Coins size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('inventory.kpiTreasury')}</div>
           <div className="info-value">{eur(juntaBudget + servicesCashTotal)}</div>
           <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-            Junta {eur(juntaBudget)} · Caixa {eur(servicesCashTotal)}
+            {t('inventory.treasuryBreakdown', { junta: eur(juntaBudget), cash: eur(servicesCashTotal) })}
           </div>
         </div>
       </div>
 
       {/* Armazém da aldeia */}
-      <section className="card" aria-label="Armazém da aldeia">
+      <section className="card" aria-label={t('inventory.kpiWarehouse')}>
         <div className="panel-header" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div>
-            <h2 className="panel-title">🏭 Armazém de {world.villageName}</h2>
+            <h2 className="panel-title">{t('inventory.warehouseTitle', { village: world.villageName })}</h2>
             <div className="panel-subtitle">
-              Bioma {biome.icon} {biome.label} · Recursos globais para comércio e subsistência
+              {t('inventory.warehouseSubtitle', { icon: biome.icon, biome: biomeLabel })}
             </div>
           </div>
           {onOpenMarket && (
             <button type="button" className="btn primary" onClick={onOpenMarket}>
-              🏪 Mercado Inter-Aldeias
+              {t('inventory.openMarket')}
             </button>
           )}
         </div>
 
         {warehouseEntries.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Ainda não há recursos registados no armazém da aldeia.
+            {t('inventory.emptyWarehouse')}
           </p>
         ) : (
           <div className="cards-grid">
@@ -133,8 +137,8 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.86rem', textTransform: 'capitalize' }}>{name}</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
-                      {isSpec && <span className="badge open">Especialidade</span>}
-                      {isLack && <span className="badge warm">Escasso</span>}
+                      {isSpec && <span className="badge open">{t('inventory.specialty')}</span>}
+                      {isLack && <span className="badge warm">{t('inventory.scarce')}</span>}
                     </div>
                   </div>
                   <div style={{ fontWeight: 700, fontSize: '1.05rem', fontFamily: 'var(--font-mono)' }}>
@@ -149,7 +153,7 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
         {lacks.length > 0 && (
           <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-              Faltas / prioridade de importação:
+              {t('inventory.lacksLabel')}
             </span>
             {lacks.map((item) => (
               <span key={item} className="badge closed" style={{ textTransform: 'capitalize' }}>
@@ -161,13 +165,13 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
       </section>
 
       {/* Stock nos serviços locais */}
-      <section className="card" aria-label="Stock nos serviços locais">
+      <section className="card" aria-label={t('inventory.localServicesTitle')}>
         <div className="panel-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h2 className="panel-title"><Store size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Stock nos serviços locais</h2>
-            <div className="panel-subtitle">Quantidades em prateleira, capacidade máxima e preço de venda</div>
+            <h2 className="panel-title"><Store size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />{t('inventory.localServicesTitle')}</h2>
+            <div className="panel-subtitle">{t('inventory.localServicesSubtitle')}</div>
           </div>
-          <div role="group" aria-label="Filtrar stock dos serviços" style={{ display: 'flex', gap: 6 }}>
+          <div role="group" aria-label={t('inventory.filterAria')} style={{ display: 'flex', gap: 6 }}>
             <button
               type="button"
               className={`btn${filter === 'todos' ? ' primary' : ''}`}
@@ -175,7 +179,7 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
               aria-pressed={filter === 'todos'}
               onClick={() => setFilter('todos')}
             >
-              Todos
+              {t('inventory.filterAll')}
             </button>
             <button
               type="button"
@@ -184,16 +188,14 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
               aria-pressed={filter === 'baixo'}
               onClick={() => setFilter('baixo')}
             >
-              ⚠️ Stock baixo ({lowStockCount})
+              {t('inventory.filterLow', { count: lowStockCount })}
             </button>
           </div>
         </div>
 
         {visibleServices.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            {filter === 'baixo'
-              ? 'Nenhum serviço com stock baixo neste momento!'
-              : 'Os serviços ativos ainda não têm artigos em stock.'}
+            {filter === 'baixo' ? t('inventory.emptyLow') : t('inventory.emptyServices')}
           </p>
         ) : (
           <div className="cards-grid">
@@ -222,7 +224,7 @@ export function InventoryPanel({ world, onOpenMarket }: InventoryPanelProps) {
                           aria-valuenow={Math.round(item.quantity)}
                           aria-valuemin={0}
                           aria-valuemax={Math.round(item.maxQuantity)}
-                          aria-label={`Stock de ${item.name}`}
+                          aria-label={t('inventory.stockProgressAria', { name: item.name })}
                           style={{ height: 6, borderRadius: 999, background: 'var(--bg-muted)', overflow: 'hidden' }}
                         >
                           <div style={{ height: '100%', width: `${Math.round(ratio * 100)}%`, background: color, borderRadius: 999 }} />

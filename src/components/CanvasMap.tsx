@@ -3,6 +3,7 @@
 // move já, pinça/roda fazem zoom suave, toque curto seleciona.
 // Serve a nossa aldeia e as visitas (só leitura) com o mesmo desenho.
 import { useEffect, useRef } from 'react'
+import { useI18n } from '../i18n'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
 import { VillageCanvasController } from '../world/renderer/mapCanvas'
 import { WEATHER_LABELS } from '../engine/weather'
@@ -151,6 +152,7 @@ export function CanvasMap({
     frame(true)
   }
 
+  const { t } = useI18n()
   const biome = biomeById(world.villageProfile?.biome ?? world.config.biome ?? 'costa')
 
   return (
@@ -159,7 +161,7 @@ export function CanvasMap({
       ref={wrapRef}
       className="canvas-map-wrap"
       role="application"
-      aria-label={`${label}. Arrasta para navegar, pinça ou roda para zoom, duplo toque aproxima ou volta à aldeia inteira, toca num habitante ou edifício. Alternativa operável por teclado: separadores Residentes e Serviços.`}
+      aria-label={t('map.canvasAria', { label })}
       tabIndex={0}
       onKeyDown={(e) => {
         const ctrl = ctrlRef.current
@@ -246,7 +248,7 @@ export function CanvasMap({
     </div>
     {/* Só a dica: navegação pelos dedos/roda/teclado, sem botões. */}
     <div className="canvas-map-toolbar">
-      <span className="canvas-map-hint" aria-hidden="true">Arrasta para navegar · pinça ou duplo toque para zoom e ouvir conversas</span>
+      <span className="canvas-map-hint" aria-hidden="true">{t('map.dragHint')}</span>
     </div>
     </div>
   )

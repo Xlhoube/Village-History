@@ -16,6 +16,7 @@ import {
   ensurePushSubscription, fetchPushPublicKey, pushSupported,
   removePushSubscription, sendTestPush, syncPushPrefs,
 } from '../push'
+import { useI18n } from '../i18n'
 
 interface ConfigModalProps {
   world: WorldState
@@ -40,6 +41,7 @@ export function ConfigModal({
   onSoundCancelPreview,
   onClose,
 }: ConfigModalProps) {
+  const { t } = useI18n()
   const [draft, setDraft] = useState<SimulationConfig>({
     ...world.config,
     weatherLocation: { ...world.config.weatherLocation },
@@ -85,12 +87,12 @@ export function ConfigModal({
     updateNotifPrefs(prefs)
     const status = await ensurePushSubscription(world, prefs)
     setPushMsg(status === 'ok'
-      ? '✅ Push do servidor ativo neste aparelho — chega mesmo com a app fechada.'
+      ? t('config.pushStatusOk')
       : status === 'local'
-        ? 'Servidor push indisponível — ficam as notificações locais (app aberta/segundo plano).'
+        ? t('config.pushStatusLocal')
         : status === 'unsupported'
-          ? 'Este browser não suporta Web Push — ficam as notificações locais.'
-          : 'Não consegui registar o push agora — as notificações locais continuam ativas.')
+          ? t('config.pushStatusUnsupported')
+          : t('config.pushStatusError'))
   }
   const disableNotifications = () => {
     updateNotifPrefs({ ...notifPrefs, enabled: false })
@@ -98,200 +100,207 @@ export function ConfigModal({
     setPushMsg(null)
   }
   const testPush = async () => {
-    setPushMsg('A enviar teste…')
+    setPushMsg(t('config.testPushSending'))
     const { sent, status } = await sendTestPush(world)
     setPushMsg(status === 'ok' && sent > 0
-      ? '✅ Teste enviado — deve chegar já, mesmo que feches a app.'
+      ? t('config.testPushSent')
       : status === 'local'
-        ? 'Servidor push indisponível — sem teste.'
-        : 'Teste não entregue — confirma que o push está ativo neste aparelho.')
+        ? t('config.testPushLocal')
+        : t('config.testPushFailed'))
   }
 
   return (
-    <Modal label="Definições da Aldeia" onClose={handleCancel}>
-        <div className="panel-header">
-          <div>
-            <h2 className="panel-title">Definições da Aldeia</h2>
-            <div className="panel-subtitle">Nome, meteorologia dinâmica e visitantes</div>
+    <Modal label={t('config.modalLabel')} onClose={handleCancel}>
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">{t('config.title')}</h2>
+          <div className="panel-subtitle">{t('config.subtitle')}</div>
+        </div>
+        <button type="button" className="zoom-btn" aria-label={t('common.close')} onClick={handleCancel}>
+          <X size={15} />
+        </button>
+      </div>
+
+      <div className="form-row">
+        <label htmlFor="cfg-name">{t('config.villageName')}</label>
+        <input
+          id="cfg-name"
+          className="input"
+          value={villageName}
+          onChange={(e) => setVillageName(e.target.value)}
+        />
+      </div>
+
+      <div className="info-box" style={{ marginBottom: 12 }}>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.paceTitle')}</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+          <strong>{t('config.paceStrong')}</strong>{t('config.paceBody')}
+        </div>
+      </div>
+
+      <div className="info-box" style={{ marginBottom: 12 }}>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.motionTitle')}</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
+          {t('config.motionIntro')}
+          {systemReducedMotion() ? t('config.motionReducedNote') : t('config.motionDefaultNote')}
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {([
+            ['sempre', t('config.motionAlways')],
+            ['sistema', t('config.motionSystem')],
+            ['calmo', t('config.motionCalm')],
+          ] as [MotionPref, string][]).map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              className="btn"
+              aria-pressed={motionPref === value}
+              style={motionPref === value ? { fontWeight: 700, outline: '2px solid currentColor' } : undefined}
+              onClick={() => changeMotionPref(value)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="info-box" style={{ marginBottom: 12 }}>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.weatherTitle')}</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+          {t('config.weatherPrefix')}<strong>{t('config.weatherBiome')}</strong>{t('config.weatherMid')}<strong>{t('config.weatherSeason')}</strong>{t('config.weatherSuffix')}
+        </div>
+      </div>
+
+      <div className="info-box" style={{ marginBottom: 12 }}>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.visitorsTitle')}</div>
+        <div className="form-row"><label>{t('config.frequency')}</label>
+          <select className="select" value={draft.visitorFrequency ?? 'normal'} onChange={(e) => setDraft({ ...draft, visitorFrequency: e.target.value as VisitorFrequency })}>
+            <option value="raro">{t('config.freqRare')}</option>
+            <option value="normal">{t('config.freqNormal')}</option>
+            <option value="frequente">{t('config.freqFrequent')}</option>
+          </select></div>
+        <div className="form-row"><label>{t('config.maxSimultaneous', { count: draft.maxVisitors ?? 8 })}</label>
+          <input type="range" min={1} max={20} value={draft.maxVisitors ?? 8} onChange={(e) => setDraft({ ...draft, maxVisitors: Number(e.target.value) })} /></div>
+        <div className="form-row"><label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={draft.circusEnabled ?? true} onChange={(e) => setDraft({ ...draft, circusEnabled: e.target.checked })} /> {t('config.circusEnabled')}</label></div>
+        <div className="form-row"><label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={draft.touristsEnabled ?? true} onChange={(e) => setDraft({ ...draft, touristsEnabled: e.target.checked })} /> {t('config.touristsEnabled')}</label></div>
+      </div>
+      <div className="info-box" style={{ marginBottom: 12 }}>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.appTitle')}</div>
+        <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+          <InstallButton />
+          <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+            {t('config.appInstallNote')}
+          </span>
+          <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+            {(() => {
+              const d = pwaDiagnostics()
+              return d.standalone
+                ? t('config.pwaStandalone')
+                : t('config.pwaStatus', {
+                    browser: d.browser,
+                    sw: d.controlled ? t('config.swActive') : d.serviceWorker ? t('config.swRegistering') : t('config.swUnavailable'),
+                    prompt: d.canPrompt ? t('config.promptAvailable') : t('config.promptNotOffered'),
+                  })
+            })()}
+          </span>
+        </div>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.notifTitle')}</div>
+        <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+          {notifPermission === 'unsupported' ? (
+            <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+              {t('config.notifUnsupported')}
+            </span>
+          ) : notifPermission === 'denied' ? (
+            <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
+              {t('config.notifDenied')}
+            </span>
+          ) : (
+            <>
+              <label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={notifPrefs.enabled && notifPermission === 'granted'}
+                  onChange={(e) => e.target.checked
+                    ? void enableNotifications()
+                    : disableNotifications()} />
+                {t('config.notifEnableLabel')}
+              </label>
+              {(Object.keys(SPECIAL_EVENT_LABELS) as SpecialEventType[]).map((type) => (
+                <label key={type} style={{ display: 'flex', gap: 8, cursor: 'pointer', marginLeft: 24 }}>
+                  <input type="checkbox" checked={notifPrefs.types[type]}
+                    disabled={!notifPrefs.enabled}
+                    onChange={(e) => updateNotifPrefs({
+                      ...notifPrefs, types: { ...notifPrefs.types, [type]: e.target.checked },
+                    })} />
+                  {SPECIAL_EVENT_LABELS[type].icon} {SPECIAL_EVENT_LABELS[type].label}
+                </label>
+              ))}
+              <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                {pushServer ? t('config.pushServerOn') : t('config.pushServerOff')}
+              </span>
+              {notifPrefs.enabled && notifPermission === 'granted' && pushSupported() && (
+                <button type="button" className="btn" onClick={() => void testPush()}>
+                  {t('config.sendTestPush')}
+                </button>
+              )}
+              {pushMsg && (
+                <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{pushMsg}</span>
+              )}
+            </>
+          )}
+        </div>
+        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.soundTitle')}</div>
+        <div className="form-row"><label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
+          <input type="checkbox" checked={draftSound.enabled}
+            onChange={(e) => handleSoundDraft({ ...draftSound, enabled: e.target.checked })} />
+          {t('config.soundDesc')}</label></div>
+        <div className="form-row">
+          <label htmlFor="cfg-sound-volume">{t('config.volumeLabel', { pct: Math.round(draftSound.volume * 100) })}</label>
+          <input id="cfg-sound-volume" type="range" min={0} max={100} value={Math.round(draftSound.volume * 100)}
+            disabled={!draftSound.enabled}
+            onChange={(e) => handleSoundDraft({ ...draftSound, volume: Number(e.target.value) / 100 })} />
+        </div>
+      </div>
+      {confirmReset && (
+        <div className="info-box" style={{ background: 'var(--perigo-soft)', borderColor: '#f3c1bd', marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--perigo)', marginBottom: 4 }}>
+            {t('config.resetConfirmTitle')}
           </div>
-          <button type="button" className="zoom-btn" aria-label="Fechar" onClick={handleCancel}>
-            <X size={15} />
+          <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
+            {t('config.resetConfirmBody')}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" className="btn" onClick={onExportBackup}>
+              <Download size={13} /> {t('config.exportBackup')}
+            </button>
+            <label style={{ fontSize: '0.78rem', width: '100%' }}>{t('config.resetTypePrompt', { village: world.villageName })}
+              <input className="input" value={resetTyped} onChange={(e) => setResetTyped(e.target.value)} autoComplete="off" />
+            </label>
+            <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftSound, aiOn)}>
+              {t('config.resetConfirmBtn')}
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
+              {t('config.back')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+        {!confirmReset ? (
+          <button type="button" className="btn danger" onClick={() => setConfirmReset(true)}>
+            <RotateCcw size={14} /> {t('config.resetVillageBtn')}
+          </button>
+        ) : (
+          <span />
+        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn" onClick={handleCancel}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="btn primary" onClick={() => onApply(draft, villageName, draftSound, aiOn)}>
+            {t('config.apply')}
           </button>
         </div>
-
-        <div className="form-row">
-          <label htmlFor="cfg-name">Nome da aldeia</label>
-          <input
-            id="cfg-name"
-            className="input"
-            value={villageName}
-            onChange={(e) => setVillageName(e.target.value)}
-          />
-        </div>
-
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>🕐 Ritmo da aldeia</div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            <strong>1 hora real = 1 dia na aldeia</strong>, sempre — mesmo com a app fechada.
-            Não há pausa, velocidades nem saltos de tempo: a essência é voltar mais tarde
-            e descobrir o que mudou enquanto estiveste fora.
-          </div>
-        </div>
-
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>🎞️ Movimento do mapa</div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-            Nuvens, ondas, árvores, colonos e veículos a mexer.
-            {systemReducedMotion()
-              ? ' Este telemóvel está a pedir movimento reduzido (acessibilidade ou poupança de bateria) — por defeito a aldeia mexe na mesma; muda aqui se preferires.'
-              : ' Por defeito a aldeia mexe sempre.'}
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {([['sempre', 'Sempre a mexer'], ['sistema', 'Seguir o telemóvel'], ['calmo', 'Calmo']] as [MotionPref, string][]).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                className="btn"
-                aria-pressed={motionPref === value}
-                style={motionPref === value ? { fontWeight: 700, outline: '2px solid currentColor' } : undefined}
-                onClick={() => changeMotionPref(value)}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>🌦️ Meteorologia dinâmica</div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            O tempo evolui automaticamente de acordo com o <strong>bioma</strong> e a <strong>estação do ano</strong> da aldeia (temperatura, vento, chuva, nevoeiro e temporais), sem depender de serviços externos.
-          </div>
-        </div>
-
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>Visitantes externos (comboio e barco)</div>
-          <div className="form-row"><label>Frequência</label>
-            <select className="select" value={draft.visitorFrequency ?? 'normal'} onChange={(e)=>setDraft({...draft, visitorFrequency: e.target.value as VisitorFrequency})}>
-              <option value="raro">Raro</option><option value="normal">Normal</option><option value="frequente">Frequente</option>
-            </select></div>
-          <div className="form-row"><label>Máximo simultâneo: {draft.maxVisitors ?? 8}</label>
-            <input type="range" min={1} max={20} value={draft.maxVisitors ?? 8} onChange={(e)=>setDraft({...draft, maxVisitors: Number(e.target.value)})} /></div>
-          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.circusEnabled ?? true} onChange={(e)=>setDraft({...draft, circusEnabled:e.target.checked})} /> Circo itinerante</label></div>
-          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}><input type="checkbox" checked={draft.touristsEnabled ?? true} onChange={(e)=>setDraft({...draft, touristsEnabled:e.target.checked})} /> Turistas</label></div>
-        </div>
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <div className="info-label" style={{ marginBottom: 6 }}>📱 App neste aparelho</div>
-          <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-            <InstallButton />
-            <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
-              Instalada, abre em ecrã inteiro a partir do ícone e atualiza-se automaticamente sempre que houver uma versão nova — o progresso da aldeia mantém-se.
-            </span>
-            <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-              {(() => { const d = pwaDiagnostics(); return d.standalone
-                ? '✅ App instalada e a correr em ecrã inteiro.'
-                : `Estado: browser ${d.browser} · service worker ${d.controlled ? 'ativo' : d.serviceWorker ? 'a registar' : 'indisponível'} · prompt de instalação ${d.canPrompt ? 'disponível' : 'ainda não oferecido pelo browser'}.` })()}
-            </span>
-          </div>
-          <div className="info-label" style={{ marginBottom: 6 }}>🔔 Notificações de eventos especiais</div>
-          <div className="form-row" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-            {notifPermission === 'unsupported' ? (
-              <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
-                Este browser não suporta notificações. Instala a app (Chrome) para as receberes.
-              </span>
-            ) : notifPermission === 'denied' ? (
-              <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
-                Notificações bloqueadas pelo browser — desbloqueia nas definições do site/app para as ativares.
-              </span>
-            ) : (
-              <>
-                <label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={notifPrefs.enabled && notifPermission === 'granted'}
-                    onChange={(e) => e.target.checked
-                      ? void enableNotifications()
-                      : disableNotifications()} />
-                  Avisar-me de casamentos, nascimentos, falecimentos, nova casa e nova empresa
-                </label>
-                {(Object.keys(SPECIAL_EVENT_LABELS) as SpecialEventType[]).map((type) => (
-                  <label key={type} style={{ display: 'flex', gap: 8, cursor: 'pointer', marginLeft: 24 }}>
-                    <input type="checkbox" checked={notifPrefs.types[type]}
-                      disabled={!notifPrefs.enabled}
-                      onChange={(e) => updateNotifPrefs({
-                        ...notifPrefs, types: { ...notifPrefs.types, [type]: e.target.checked },
-                      })} />
-                    {SPECIAL_EVENT_LABELS[type].icon} {SPECIAL_EVENT_LABELS[type].label}
-                  </label>
-                ))}
-                <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-                  {pushServer
-                    ? 'Push do servidor ligado: casamentos, nascimentos, falecimentos, nova casa/empresa e propostas de outras aldeias chegam mesmo com a app totalmente fechada. Eventos em rajada são agrupados num resumo (máx. 4 por 15 min).'
-                    : 'Servidor push indisponível: notificações locais, com a app aberta ou em segundo plano. Eventos em rajada são agrupados num resumo.'}
-                </span>
-                {notifPrefs.enabled && notifPermission === 'granted' && pushSupported() && (
-                  <button type="button" className="btn" onClick={() => void testPush()}>
-                    🔔 Enviar notificação de teste
-                  </button>
-                )}
-                {pushMsg && (
-                  <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>{pushMsg}</span>
-                )}
-              </>
-            )}
-          </div>
-          <div className="info-label" style={{ marginBottom: 6 }}>🎧 Som ambiente da aldeia</div>
-          <div className="form-row"><label style={{display:'flex',gap:8,cursor:'pointer'}}>
-            <input type="checkbox" checked={draftSound.enabled}
-              onChange={(e)=>handleSoundDraft({ ...draftSound, enabled: e.target.checked })} />
-            Pássaros de dia, grilos à noite, multidão na festa, sinos no casamento, circo e o comboio a chegar e a partir — sem músicas</label></div>
-          <div className="form-row">
-            <label htmlFor="cfg-sound-volume">Volume: {Math.round(draftSound.volume * 100)}%</label>
-            <input id="cfg-sound-volume" type="range" min={0} max={100} value={Math.round(draftSound.volume * 100)}
-              disabled={!draftSound.enabled}
-              onChange={(e)=>handleSoundDraft({ ...draftSound, volume: Number(e.target.value) / 100 })} />
-          </div>
-        </div>
-        {confirmReset && (
-          <div className="info-box" style={{ background: 'var(--perigo-soft)', borderColor: '#f3c1bd', marginBottom: 12 }}>
-            <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--perigo)', marginBottom: 4 }}>
-              Tens a certeza que queres reiniciar a aldeia?
-            </div>
-            <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-              Vais direto para a página de configuração, para fundar a nova aldeia (nome, bioma e habitantes). A aldeia atual só é substituída quando fundares a nova. Recomendamos guardar backup primeiro.
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" className="btn" onClick={onExportBackup}>
-                <Download size={13} /> Exportar backup JSON
-              </button>
-              <label style={{fontSize:'0.78rem',width:'100%'}}>Para confirmar, escreve o nome da aldeia ({world.villageName}):
-                <input className="input" value={resetTyped} onChange={(e)=>setResetTyped(e.target.value)} autoComplete="off" />
-              </label>
-              <button type="button" className="btn danger" disabled={resetTyped.trim().toLowerCase() !== world.villageName.trim().toLowerCase()} onClick={() => onResetWorld(draft, villageName, draftSound, aiOn)}>
-                Confirmar e ir para a configuração
-              </button>
-              <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
-                Voltar
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-          {!confirmReset ? (
-            <button type="button" className="btn danger" onClick={() => setConfirmReset(true)}>
-              <RotateCcw size={14} /> Reiniciar aldeia
-            </button>
-          ) : (
-            <span />
-          )}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" onClick={handleCancel}>
-              Cancelar
-            </button>
-            <button type="button" className="btn primary" onClick={() => onApply(draft, villageName, draftSound, aiOn)}>
-              Aplicar
-            </button>
-          </div>
-        </div>
+      </div>
     </Modal>
   )
 }

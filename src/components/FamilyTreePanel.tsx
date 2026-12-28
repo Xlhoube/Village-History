@@ -1,6 +1,7 @@
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Resident, WorldState } from '../types/simulation'
+import { useI18n } from '../i18n'
 
 interface FamilyTreePanelProps {
   world: WorldState
@@ -31,6 +32,7 @@ function computeGenerations(residents: Resident[]): Map<string, number> {
 }
 
 export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProps) {
+  const { t } = useI18n()
   const [familyFilter, setFamilyFilter] = useState<string>('todas')
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -72,12 +74,12 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
       .map((mother) => ({
         ...mother,
         id: `esperado_${mother.id}`,
-        name: 'Bebé a caminho',
-        firstName: '👶 Bebé',
-        lastName: 'a caminho',
+        name: t('family.babyOnTheWay'),
+        firstName: t('family.babyFirstName'),
+        lastName: t('family.babyLastName'),
         age: 0,
         lifeStage: 'bebe' as const,
-        profession: 'A caminho',
+        profession: t('family.babyLastName'),
         pregnancy: null,
         parentIds: [mother.id, ...(mother.pregnancy!.partnerId && mother.pregnancy!.partnerId !== mother.id ? [mother.pregnancy!.partnerId] : [])],
         partnerId: null,
@@ -86,7 +88,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
         relationships: {},
       }))
     return [...base, ...expected]
-  }, [world.residents, familyFilter])
+  }, [world.residents, familyFilter, t])
 
   const expectedMonths = new Map(
     world.residents.filter((r) => r.pregnancy).map((r) => [`esperado_${r.id}`, r.pregnancy!.monthsRemaining]),
@@ -208,31 +210,31 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
     <div>
       <div className="filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <select aria-label="Filtrar por família" className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
-            <option value="todas">Todas as famílias ({world.residents.length})</option>
+          <select aria-label={t('family.filterAria')} className="select" value={familyFilter} onChange={(e) => setFamilyFilter(e.target.value)}>
+            <option value="todas">{t('family.allFamilies', { count: world.residents.length })}</option>
             {lastNames.map((ln) => (
               <option key={ln} value={ln}>
-                Família {ln}
+                {t('family.familyOf', { name: ln })}
               </option>
             ))}
           </select>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Arrasta para navegar · Roda do rato ou botões para zoom · Toca/clica ou usa Tab+Enter para abrir a ficha
+            {t('family.hint')}
           </span>
         </div>
 
         <div className="zoom-controls">
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} title="Aproximar" aria-label="Aproximar árvore">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} title={t('family.zoomIn')} aria-label={t('family.zoomInAria')}>
             <ZoomIn size={15} />
           </button>
-          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.2).toFixed(2)))} title="Afastar" aria-label="Afastar árvore">
+          <button type="button" className="zoom-btn" onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.2).toFixed(2)))} title={t('family.zoomOut')} aria-label={t('family.zoomOutAria')}>
             <ZoomOut size={15} />
           </button>
           <button
             type="button"
             className="zoom-btn"
             onClick={centerTree}
-            title="Centrar árvore" aria-label="Centrar árvore"
+            title={t('family.center')} aria-label={t('family.center')}
           >
             <Maximize2 size={14} />
           </button>
@@ -286,7 +288,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
             transition: dragRef.current.active ? 'none' : 'transform 0.12s ease',
           }}
         >
-          <svg width={topWidth} height={svgH} style={{ display: 'block' }} role="group" aria-label="Árvore genealógica navegável. Use Tab para percorrer pessoas e Enter para abrir a ficha.">
+          <svg width={topWidth} height={svgH} style={{ display: 'block' }} role="group" aria-label={t('family.treeAria')}>
             {shownResidents.map((r) => {
               if (!r.partnerId || r.id > r.partnerId) return null
               const pa = pos.get(r.id)
@@ -337,7 +339,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
 
             {singles.length > 0 && (
               <text x={padX} y={singlesStartY - 12} fontSize={11} fontWeight={700} fill="#52606d">
-                OUTROS MORADORES DE {world.villageName.toUpperCase()}
+                {t('family.otherResidents', { village: world.villageName.toUpperCase() })}
               </text>
             )}
 
@@ -351,7 +353,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   role="button"
-                  aria-label={r.id.startsWith('esperado_') ? 'Bebé a caminho — abrir ficha da mãe' : `Abrir ficha de ${r.name}`}
+                  aria-label={r.id.startsWith('esperado_') ? t('family.babyAria') : t('family.openProfileAria', { name: r.name })}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectResident(r.id.startsWith('esperado_') ? r.id.slice('esperado_'.length) : r.id) } }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
@@ -371,7 +373,7 @@ export function FamilyTreePanel({ world, onSelectResident }: FamilyTreePanelProp
                     {r.firstName} {!r.alive ? '†' : ''}
                   </text>
                   <text x={10} y={39} fontSize={10.5} fill="#52606d">
-                    {r.id.startsWith('esperado_') ? `a caminho · faltam ${expectedMonths.get(r.id) ?? '?'}m` : `${r.lastName} · ${r.alive ? `${r.age} anos` : `${r.birthYear}–${r.deathYear}`}`}
+                    {r.id.startsWith('esperado_') ? t('family.babyMonths', { months: expectedMonths.get(r.id) ?? '?' }) : `${r.lastName} · ${r.alive ? t('family.ageYears', { age: r.age }) : `${r.birthYear}–${r.deathYear}`}`}
                   </text>
                 </g>
               )

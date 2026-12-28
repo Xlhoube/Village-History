@@ -9,6 +9,7 @@
 import type { WorldState } from '../types/simulation'
 import { BIOMES } from './biomes'
 import { juntaPresidentIdOf } from './government'
+import { getCurrentLang } from '../i18n/core'
 
 export type AiSource = 'gemini' | 'openrouter' | 'fallback'
 export type AiTextKind = 'jornal' | 'resumo' | 'reflexao'
@@ -164,7 +165,7 @@ export async function requestAiDialogue(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(context),
+      body: JSON.stringify({ ...context, lang: getCurrentLang() }),
     },
     timeoutMs,
   )
@@ -250,6 +251,7 @@ export async function requestAiText(
         facts: payload.facts ?? [],
         context: payload.context,
         village: payload.village,
+        lang: getCurrentLang(),
       }),
     },
     timeoutMs,
@@ -278,7 +280,8 @@ export async function testBrainConnection(
       body: JSON.stringify({
         kind: 'resumo',
         facts: ['Teste de ligação do Cérebro da aldeia.'],
-        context: 'Responde com uma frase curta e simpática em português europeu.',
+        context: 'Responde com uma frase curta e simpática.',
+        lang: getCurrentLang(),
       }),
       signal: controller.signal,
     })

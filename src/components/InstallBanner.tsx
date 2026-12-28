@@ -1,5 +1,6 @@
 import { Download, Share, SquarePlus, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useT } from '../i18n'
 import {
   canPromptInstall, isInstallSnoozed, isIos, isStandalone,
   promptInstall, pwaBrowser, snoozeInstall, subscribeInstall,
@@ -15,6 +16,7 @@ import {
  *  - «Agora não» adia o pop-up por 7 dias; instalada (standalone),
  *    nunca aparece. */
 export function InstallBanner() {
+  const t = useT()
   const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false)
   const standalone = useSyncExternalStore(subscribeInstall, isStandalone, () => false)
   const [visible, setVisible] = useState(false)
@@ -48,42 +50,41 @@ export function InstallBanner() {
   }
 
   return (
-    <section className="install-banner" aria-label="Instalar a Aldeia Viva neste aparelho">
+    <section className="install-banner" aria-label={t('misc.installAria')}>
       <img className="install-banner-icon" src="/icon-192.png" alt="" width={44} height={44} />
       <div className="install-banner-text">
-        <strong>Instalar a Aldeia Viva</strong>
+        <strong>{t('misc.installTitle')}</strong>
         {canPrompt && !showHelp ? (
-          <p>Põe a aldeia no ecrã principal e abre-a como uma app, sem passar pelo browser.</p>
+          <p>{t('misc.installPromptDesc')}</p>
         ) : isIos() ? (
           <p>
-            Toca em <Share size={13} aria-hidden="true" /> <strong>Partilhar</strong> e depois em{' '}
-            <SquarePlus size={13} aria-hidden="true" /> <strong>Adicionar ao ecrã principal</strong>.
+            {t('misc.installIosPre')} <Share size={13} aria-hidden="true" /> <strong>{t('misc.installIosShare')}</strong> {t('misc.installIosMid')}{' '}
+            <SquarePlus size={13} aria-hidden="true" /> <strong>{t('misc.installIosAdd')}</strong>.
           </p>
         ) : browser === 'chrome' ? (
           <p>
-            O Chrome nem sempre mostra o pop-up de instalação, sobretudo depois de desinstalar.
-            Toca no menu <strong>⋮</strong> e escolhe <strong>Instalar app</strong> ou{' '}
-            <strong>Adicionar ao ecrã principal</strong>.
+            {t('misc.installChromeBannerPre')} <strong>⋮</strong> {t('misc.installChromeBannerMid')} <strong>{t('misc.installBtn')}</strong> {t('misc.installChromeBannerOr')}{' '}
+            <strong>{t('misc.installIosAdd')}</strong>.
           </p>
         ) : (
           <p>
-            Este browser não instala apps. Abre <strong>village-history.vercel.app</strong> no{' '}
-            <strong>Chrome</strong> e usa o menu <strong>⋮</strong> → <strong>Instalar app</strong>.
+            {t('misc.installOtherPre')} <strong>village-history.vercel.app</strong> {t('misc.installOtherIn')}{' '}
+            <strong>Chrome</strong> {t('misc.installOtherUse')} <strong>⋮</strong> → <strong>{t('misc.installBtn')}</strong>. {/* i18n-ignore */}
           </p>
         )}
         <div className="install-banner-actions">
           {canPrompt && (
             <button type="button" className="btn install-banner-main" onClick={onInstall}>
-              <Download size={16} aria-hidden="true" /> Instalar app
+              <Download size={16} aria-hidden="true" /> {t('misc.installBtn')}
             </button>
           )}
           {!canPrompt && !isIos() && browser !== 'chrome' && (
             <button type="button" className="btn install-banner-main" onClick={onCopyLink}>
-              {copied ? 'Link copiado' : 'Copiar link'}
+              {copied ? t('misc.linkCopied') : t('misc.copyLink')}
             </button>
           )}
           <button type="button" className="btn install-banner-later" onClick={dismiss}>
-            Agora não
+            {t('misc.notNow')}
           </button>
         </div>
       </div>
@@ -91,7 +92,7 @@ export function InstallBanner() {
         type="button"
         className="install-banner-close"
         onClick={dismiss}
-        aria-label="Fechar aviso de instalação"
+        aria-label={t('misc.closeInstallBanner')}
       >
         <X size={16} aria-hidden="true" />
       </button>

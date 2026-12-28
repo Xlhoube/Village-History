@@ -58,6 +58,7 @@ import type {
   SimulationConfig,
   WorldState,
 } from './types/simulation'
+import { useI18n } from './i18n'
 
 const StatsPanel = lazy(() => import('./components/StatsPanel').then((m) => ({ default: m.StatsPanel })))
 // Auditoria 22dez: painéis secundários fora do bundle inicial (mapa arranca primeiro)
@@ -90,6 +91,7 @@ function readTabFromHash(): TabKey {
 }
 
 export function App() {
+  const { t } = useI18n()
   const [world, setWorld] = useState<WorldState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash)
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null)
@@ -245,7 +247,7 @@ export function App() {
           } catch { /* rede em baixo: vizinhas procedurais tratam localmente */ }
         }
       } else if (outcome.kind === 'max_villages_reached') {
-        showNotice('Limite máximo de 2 aldeias por jogador atingido. Apaga uma aldeia existente para criar outra.')
+        showNotice(t('app.maxVillagesReached'))
       } else if (outcome.kind === 'conflict') {
         // Outro aparelho vai à frente: adotar a versão da nuvem.
         const cloud = await loadCloudVillage({ ...identity, villageId })
@@ -254,7 +256,7 @@ export function App() {
           storeRevision(cloud.revision)
           await saveWorld(cloud.state)
           bridgeRef.current?.importState(cloud.state)
-          showNotice('Aldeia atualizada a partir da nuvem (outro aparelho).')
+          showNotice(t('app.cloudUpdated'))
         }
       }
     } finally {
@@ -508,7 +510,7 @@ export function App() {
         if (res.consequence.invite) parts.push(`Convite: ${res.consequence.invite}`)
         if (res.consequence.relationshipDelta !== 0) {
           const sign = res.consequence.relationshipDelta > 0 ? '+' : ''
-          parts.push(`Relação ${sign}${res.consequence.relationshipDelta}`)
+          parts.push(t('app.relationDelta', { delta: `${sign}${res.consequence.relationshipDelta}` }))
         }
         if (parts.length > 0) {
           setAiConsequences(prev => ({ ...prev, [d.id]: parts.join(' · ') }))
@@ -536,7 +538,7 @@ export function App() {
     for (const h of awaySummary.highlights.slice(0, 6)) facts.push(h)
     void requestAiText('resumo', {
       facts,
-      context: `O utilizador voltou a ${world.villageName}. Resume o que aconteceu em 2 a 4 frases naturais.`,
+      context: `O utilizador voltou a ${world.villageName}. Resume o que aconteceu em 2 a 4 frases naturais.`, // i18n-ignore
       village: buildVillageAiContext(world),
     }).then(res => {
       if (!cancelled && res?.text) setAiAwayNarrative(res.text)
@@ -577,7 +579,7 @@ export function App() {
   const handleExport = () => {
     if (!world) return
     exportWorldJson(world)
-    showNotice('Backup JSON exportado com sucesso!')
+    showNotice(t('app.backupExported'))
   }
 
   const handleImportFile = async (file: File) => {
@@ -587,9 +589,9 @@ export function App() {
       bridgeRef.current?.importState(imported)
       await saveWorld(imported)
       setImportOpen(false)
-      showNotice('Aldeia importada com sucesso!')
+      showNotice(t('app.importSuccess'))
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : 'Erro ao importar JSON.')
+      showNotice(err instanceof Error ? err.message : t('app.importError'))
     }
   }
 
@@ -601,7 +603,7 @@ export function App() {
     bridgeRef.current?.updateConfig(cfg)
     bridgeRef.current?.setVillageName(villageName)
     setConfigOpen(false)
-    showNotice('Definições atualizadas e guardadas.')
+    showNotice(t('app.settingsSaved'))
   }
 
   // Reiniciar NÃO cria logo uma aldeia vazia nem volta à antiga:
@@ -746,9 +748,9 @@ export function App() {
 
   const handleLinkCode = async (code: string): Promise<string | null> => {
     const identity = decodePairingCode(code)
-    if (!identity) return 'Código inválido. Copia o código completo do outro aparelho.'
+    if (!identity) return t('app.invalidPairingCode')
     const cloud = await loadCloudVillage(identity).catch(() => null)
-    if (!cloud) return 'Não encontrei essa aldeia na nuvem (código errado ou sem ligação).'
+    if (!cloud) return t('app.cloudVillageNotFound')
     villageGenerationRef.current += 1
     pendingVillageRef.current = {
       rejectProfileId: latestWorldRef.current?.villageProfile?.id ?? null,
@@ -781,9 +783,7 @@ export function App() {
       if (!cloud) {
         // Conta/sessão OK, mas não sobrescrever a aldeia da conta com
         // a local só porque a leitura falhou agora.
-        throw new Error(
-          'Sessão iniciada, mas não consegui carregar a aldeia da conta agora. ' +
-          'Nada foi substituído — verifica a ligação e entra outra vez.')
+        throw new Error(t('app.loginLoadError'))
       }
       villageGenerationRef.current += 1
       pendingVillageRef.current = {
@@ -798,10 +798,10 @@ export function App() {
       setHasSave(true)
       clearRestartSetup()
       bridgeRef.current?.importState(cloud.state)
-      showNotice(`Sessão iniciada. Aldeia «${cloud.state.villageName}» neste aparelho.`)
+      showNotice(t('app.loginLoadedVillage', { village: cloud.state.villageName }))
       return
     }
-    showNotice('Sessão iniciada. A aldeia fica ligada à tua conta.')
+    showNotice(t('app.loginLinkedVillage'))
     if (latestWorldRef.current && !villageDeletedRef.current) {
       void syncToCloud(latestWorldRef.current, true)
     }
@@ -811,15 +811,15 @@ export function App() {
     const identity = cloudIdentityRef.current ?? readIdentity()
     if (identity) await logoutAccount(identity)
     setAccountEmail(null)
-    showNotice('Sessão fechada neste aparelho. A aldeia continua aqui guardada.')
+    showNotice(t('app.loggedOutNotice'))
   }
 
   const handleSwitchCloudVillage = async (villageId: string): Promise<string | null> => {
     const current = cloudIdentityRef.current ?? readIdentity()
-    if (!current) return 'Sem identidade de nuvem neste aparelho.'
+    if (!current) return t('app.noCloudIdentity')
     const nextIdentity: CloudIdentity = { ...current, villageId }
     const cloud = await loadCloudVillage(nextIdentity).catch(() => null)
-    if (!cloud) return 'Não consegui carregar essa aldeia da nuvem agora.'
+    if (!cloud) return t('app.switchVillageError')
     villageGenerationRef.current += 1
     pendingVillageRef.current = {
       rejectProfileId: latestWorldRef.current?.villageProfile?.id ?? null,
@@ -855,7 +855,7 @@ export function App() {
         void saveWorld(next)
         bridgeRef.current?.importState(next)
         if (res.created) {
-          showNotice(`Entreposto construído no mapa: ${res.location.name}.`)
+          showNotice(t('app.entrepostoBuilt', { name: res.location.name }))
         }
       }
     }
@@ -864,16 +864,16 @@ export function App() {
 
   const handleDispatchShipment = async (params: DispatchShipmentParams): Promise<string | null> => {
     const base = latestWorldRef.current
-    if (!base) return 'A aldeia ainda está a carregar.'
+    if (!base) return t('app.villageStillLoading')
     const next: WorldState = structuredClone(base)
     const resources = next.villageProfile?.resources
     if (!resources || (resources[params.good] ?? 0) < params.quantity) {
-      return `Stock insuficiente de ${params.good} no armazém.`
+      return t('app.insufficientStock', { good: params.good })
     }
     resources[params.good] = Math.max(0, Math.round((resources[params.good] - params.quantity) * 100) / 100)
     const gov = ensureGovernment(next)
     gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + params.price) * 100) / 100)
-    recordLedger(next, `Entreposto — Exportação (${params.quantity} ${params.good} → ${params.partner.name})`, params.price)
+    recordLedger(next, `Entreposto — Exportação (${params.quantity} ${params.good} → ${params.partner.name})`, params.price) // i18n-ignore
     next.interVillage = next.interVillage ?? {
       partners: [],
       processedExchangeIds: [],
@@ -924,7 +924,7 @@ export function App() {
     }
     await saveWorld(next)
     bridgeRef.current?.importState(next)
-    showNotice(`Remessa enviada para ${params.partner.name} (+${eur(params.price)}).`)
+    showNotice(t('app.shipmentSent', { partner: params.partner.name, price: eur(params.price) }))
     return null
   }
 
@@ -947,7 +947,7 @@ export function App() {
     if (outcome === 'error') {
       villageDeletedRef.current = false
       pendingVillageRef.current = null
-      return 'Não consegui apagar a aldeia na nuvem. Nada foi apagado — tenta outra vez com ligação.'
+      return t('app.deleteCloudError')
     }
     await clearSavedWorld()
     const unlinked = { ...identity, villageId: null }
@@ -962,7 +962,7 @@ export function App() {
     setRestartSetup(true)
     setShowLanding(true)
     window.scrollTo({ top: 0 })
-    showNotice('Aldeia apagada neste aparelho e na nuvem.')
+    showNotice(t('app.villageDeleted'))
     return null
   }
 
@@ -972,7 +972,7 @@ export function App() {
     if (existingIdentity) {
       const mine = await listMyCloudVillages(existingIdentity)
       if (!mine.error && mine.configured && mine.villages.length >= 2) {
-        const msg = 'Limite máximo de 2 aldeias por jogador atingido. Apaga uma aldeia existente para criar outra.'
+        const msg = t('app.maxVillagesReached')
         showNotice(msg)
         throw new Error(msg)
       }
@@ -1004,16 +1004,16 @@ export function App() {
       setSelectedResidentId(null); setSelectedLocationId(null); setFollowResidentId(null)
       setAwaySummary(null); setHasSave(true)
       clearRestartSetup()
-      if (!bridgeRef.current) throw new Error('O motor da aldeia ainda está a arrancar.')
+      if (!bridgeRef.current) throw new Error(t('app.engineStarting'))
       bridgeRef.current.reset(
         buildSetupConfig(setup.biome), Date.now(), setup.villageName, setup)
       enterVillage()
-      showNotice(`«${setup.villageName}» fundada. Que comece a crónica!`)
+      showNotice(t('app.villageFounded', { village: setup.villageName }))
     } catch (err) {
       pendingVillageRef.current = null
       villageDeletedRef.current = false
       throw err instanceof Error ? err
-        : new Error('Não consegui fundar a aldeia. Tenta outra vez.')
+        : new Error(t('app.foundError'))
     }
   }
 
@@ -1065,7 +1065,7 @@ export function App() {
         <div className="card" style={{ textAlign: 'center', maxWidth: 320 }}>
           <h1 className="brand-title" style={{ marginBottom: 6 }}>Aldeia Viva</h1>
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-            A acordar os residentes…
+            {t('app.wakingResidents')}
           </div>
         </div>
       </div>
@@ -1087,7 +1087,7 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#conteudo">Saltar para o conteúdo</a>
+      <a className="skip-link" href="#conteudo">{t('app.skipToContent')}</a>
       <TopBar
         world={world}
         onExport={handleExport}
@@ -1114,101 +1114,103 @@ export function App() {
           <span key={label} style={{ opacity: done ? 1 : 0.65 }}>{done ? '✅' : '⬜'} {label}</span>
         )
         return (
-          <section className="card" aria-label="Objetivo dos primeiros 7 dias" style={{ borderColor: 'var(--accent,#2f6f4e)', margin: '10px 0' }}>
+          <section className="card" aria-label={t('app.earlyGoalAria')} style={{ borderColor: 'var(--accent,#2f6f4e)', margin: '10px 0' }}>
             <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
-              🎯 Arranque guiado · dia {objective.ageDays + 1}
+              {t('app.earlyGoalEyebrow', { day: objective.ageDays + 1 })}
             </div>
             <h2 className="panel-title">
               {objective.completed
-                ? 'Serviços mínimos completos!'
-                : `Serviços mínimos em 7 dias (${objective.done}/${objective.total})`}
+                ? t('app.earlyGoalComplete')
+                : t('app.earlyGoalProgress', { done: objective.done, total: objective.total })}
             </h2>
             <div
               role="progressbar"
               aria-valuenow={objective.done}
               aria-valuemin={0}
               aria-valuemax={objective.total}
-              aria-label="Progresso dos serviços mínimos"
+              aria-label={t('app.earlyGoalProgressAria')}
               style={{ height: 10, borderRadius: 5, background: 'var(--border,#e2e8f0)', overflow: 'hidden', margin: '6px 0' }}
             >
               <div style={{ height: '100%', width: `${(objective.done / objective.total) * 100}%`, background: 'var(--accent,#2f6f4e)', transition: 'width 0.4s' }} />
             </div>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: '0.88rem' }}>
-              {item(objective.water, '💧 Água')}
-              {item(objective.power, '⚡ Luz')}
-              {item(objective.health, '✚ Saúde')}
+              {item(objective.water, t('app.earlyWater'))}
+              {item(objective.power, t('app.earlyPower'))}
+              {item(objective.health, t('app.earlyHealth'))}
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '6px 0 0' }}>
               {objective.completed
                 ? objective.bonusPaid && objective.onTime
-                  ? `Objetivo cumprido a tempo — prémio do subsídio legislativo de ${eur(objective.bonus)} já entrou na Junta.`
-                  : 'A aldeia já tem o essencial. Agora é crescer, um pedido por dia.'
+                  ? t('app.earlyBonusPaid', { bonus: eur(objective.bonus) })
+                  : t('app.earlyDoneNoBonus')
                 : objective.daysLeft > 0
-                  ? `Faltam ${objective.daysLeft} dia(s) para o prémio de ${eur(objective.bonus)} do subsídio legislativo. ${objective.nextStep}`
-                  : `O prazo dos 7 dias passou, mas o objetivo continua: ${objective.nextStep}`}
+                  ? t('app.earlyDaysLeft', { days: objective.daysLeft, bonus: eur(objective.bonus), nextStep: objective.nextStep })
+                  : t('app.earlyOverdue', { nextStep: objective.nextStep })}
             </p>
           </section>
         )
       })()}
 
       {!autonomyOn && visiblePending && (
-        <section className="card junta-request" role="alertdialog" aria-label="Pedido ao Governo Local" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
-          <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido à Junta · Governo Local (orçamento: {eur(world.government?.budget ?? 0)})</div>
+        <section className="card junta-request" role="alertdialog" aria-label={t('app.govRequestAria')} style={{ borderColor: 'var(--accent,#2f6f4e)', margin: '10px 0' }}>
+          <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+            {t('app.govRequestHeader', { budget: eur(world.government?.budget ?? 0) })}
+          </div>
           <h2 className="panel-title">{visiblePending.title}</h2>
-          <p style={{color:'var(--text-secondary)'}}>{visiblePending.body}</p>
-          {visiblePending.consequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>{visiblePending.kind === 'evento_inicial' ? 'Opção A' : 'Se aprovares'}: {visiblePending.consequence}</p>}
-          {visiblePending.kind === 'evento_inicial' && visiblePending.rejectConsequence && <p style={{color:'var(--text-secondary)',fontSize:'0.85rem'}}>Opção B: {visiblePending.rejectConsequence}</p>}
-          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0)<(visiblePending.budgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(true)}>{visiblePending.approveLabel} (−{eur(visiblePending.budgetCost ?? 0)})</button>
-            <button type="button" className="btn" disabled={visiblePending.kind === 'evento_inicial' && (world.government?.budget ?? 0)<(visiblePending.rejectBudgetCost ?? 0)} onClick={()=>bridgeRef.current?.resolveDecision(false)}>{visiblePending.rejectLabel}{visiblePending.kind === 'evento_inicial' ? ` (−${eur(visiblePending.rejectBudgetCost ?? 0)})` : ''}</button>
-            <button type="button" className="btn" aria-label={`Aguardar: remover o aviso de ${visiblePending.title} do ecrã principal`} onClick={()=>bridgeRef.current?.snoozeDecision(visiblePending.id)}>⏳ Aguardar</button>
+          <p style={{ color: 'var(--text-secondary)' }}>{visiblePending.body}</p>
+          {visiblePending.consequence && <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{visiblePending.kind === 'evento_inicial' ? t('app.optionA') : t('app.ifApproved')}: {visiblePending.consequence}</p>}
+          {visiblePending.kind === 'evento_inicial' && visiblePending.rejectConsequence && <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{t('app.optionB', { text: visiblePending.rejectConsequence })}</p>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn primary" disabled={(world.government?.budget ?? 0) < (visiblePending.budgetCost ?? 0)} onClick={() => bridgeRef.current?.resolveDecision(true)}>{visiblePending.approveLabel} (−{eur(visiblePending.budgetCost ?? 0)})</button>
+            <button type="button" className="btn" disabled={visiblePending.kind === 'evento_inicial' && (world.government?.budget ?? 0) < (visiblePending.rejectBudgetCost ?? 0)} onClick={() => bridgeRef.current?.resolveDecision(false)}>{visiblePending.rejectLabel}{visiblePending.kind === 'evento_inicial' ? ` (−${eur(visiblePending.rejectBudgetCost ?? 0)})` : ''}</button>
+            <button type="button" className="btn" aria-label={t('app.snoozeAria', { title: visiblePending.title })} onClick={() => bridgeRef.current?.snoozeDecision(visiblePending.id)}>{t('app.snoozeBtn')}</button>
           </div>
         </section>
       )}
       {!autonomyOn && !visiblePending && (() => {
         const waiting = (world.government?.requests ?? []).find((r) => (r.status === 'aguardar' || r.status === 'por_aprovar') && r.noticeSnoozedTick == null)
         return waiting ? (
-          <section className="card junta-request" role="alert" aria-label="Pedido a aguardar resposta da Junta" style={{borderColor:'var(--accent,#2f6f4e)',margin:'10px 0'}}>
-            <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--text-muted)'}}>🏛️ Pedido a aguardar resposta · Governo Local</div>
+          <section className="card junta-request" role="alert" aria-label={t('app.govWaitingAria')} style={{ borderColor: 'var(--accent,#2f6f4e)', margin: '10px 0' }}>
+            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>{t('app.govWaitingHeader')}</div>
             <h2 className="panel-title">{waiting.title}</h2>
-            <p style={{color:'var(--text-secondary)'}}>{waiting.requesterName ? `Pedido de ${waiting.requesterName}. ` : ''}Continua na lista da Junta — responde quando quiseres, sem se perder.</p>
-            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-              <button type="button" className="btn primary" onClick={() => setGovernmentOpen(true)}>Responder no Governo</button>
-              <button type="button" className="btn" aria-label={`Aguardar: remover o aviso de ${waiting.title} do ecrã principal`} onClick={() => bridgeRef.current?.snoozeDecision(waiting.id)}>⏳ Aguardar</button>
+            <p style={{ color: 'var(--text-secondary)' }}>{waiting.requesterName ? t('app.govWaitingRequester', { name: waiting.requesterName }) : ''}{t('app.govWaitingBody')}</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn primary" onClick={() => setGovernmentOpen(true)}>{t('app.answerInGov')}</button>
+              <button type="button" className="btn" aria-label={t('app.snoozeAria', { title: waiting.title })} onClick={() => bridgeRef.current?.snoozeDecision(waiting.id)}>{t('app.snoozeBtn')}</button>
             </div>
           </section>
         ) : null
       })()}
-      <nav className="nav-tabs" aria-label="Secções da aldeia">
+      <nav className="nav-tabs" aria-label={t('app.navAria')}>
         <button id="tab-mapa" type="button" className={`nav-tab ${activeTab === 'mapa' ? 'active' : ''}`} aria-current={activeTab === 'mapa' ? 'page' : undefined} onClick={() => switchTab('mapa')}>
-          <MapIcon size={15} /> Mapa Vivo
+          <MapIcon size={15} /> {t('app.tabMap')}
         </button>
         <button id="tab-visitantes" type="button" className={`nav-tab ${activeTab === 'visitantes' ? 'active' : ''}`} aria-current={activeTab === 'visitantes' ? 'page' : undefined} onClick={() => switchTab('visitantes')}>
-          <Users size={15} /> Visitantes{(world.visitors?.length ?? 0) > 0 ? ` (${world.visitors.length})` : ''}
+          <Users size={15} /> {t('app.tabVisitors')}{(world.visitors?.length ?? 0) > 0 ? ` (${world.visitors.length})` : ''}
         </button>
         <button id="tab-residentes" type="button" className={`nav-tab ${activeTab === 'residentes' ? 'active' : ''}`} aria-current={activeTab === 'residentes' ? 'page' : undefined} onClick={() => switchTab('residentes')}>
-          <Users size={15} /> Residentes
+          <Users size={15} /> {t('app.tabResidents')}
         </button>
         <button id="tab-servicos" type="button" className={`nav-tab ${activeTab === 'servicos' ? 'active' : ''}`} aria-current={activeTab === 'servicos' ? 'page' : undefined} onClick={() => switchTab('servicos')}>
-          <Store size={15} /> Serviços
+          <Store size={15} /> {t('app.tabServices')}
         </button>
         <button id="tab-inventario" type="button" className={`nav-tab ${activeTab === 'inventario' ? 'active' : ''}`} aria-current={activeTab === 'inventario' ? 'page' : undefined} onClick={() => switchTab('inventario')}>
-          <Package size={15} /> Inventário
+          <Package size={15} /> {t('app.tabInventory')}
         </button>
         <button id="tab-diario" type="button" className={`nav-tab ${activeTab === 'diario' ? 'active' : ''}`} aria-current={activeTab === 'diario' ? 'page' : undefined} onClick={() => switchTab('diario')}>
-          <BookOpen size={15} /> Diário
+          <BookOpen size={15} /> {t('app.tabDiary')}
         </button>
         <button id="tab-jornal" type="button" className={`nav-tab ${activeTab === 'jornal' ? 'active' : ''}`} aria-current={activeTab === 'jornal' ? 'page' : undefined} onClick={() => switchTab('jornal')}>
-          <Newspaper size={15} /> Mural/Jornal
+          <Newspaper size={15} /> {t('app.tabNewspaper')}
         </button>
         <button id="tab-estatisticas" type="button" className={`nav-tab ${activeTab === 'estatisticas' ? 'active' : ''}`} aria-current={activeTab === 'estatisticas' ? 'page' : undefined} onClick={() => switchTab('estatisticas')}>
-          <BarChart3 size={15} /> Estatísticas
+          <BarChart3 size={15} /> {t('app.tabStats')}
         </button>
         <button id="tab-familias" type="button" className={`nav-tab ${activeTab === 'familias' ? 'active' : ''}`} aria-current={activeTab === 'familias' ? 'page' : undefined} onClick={() => switchTab('familias')}>
-          <GitFork size={15} /> Famílias
+          <GitFork size={15} /> {t('app.tabFamilies')}
         </button>
-        <button type="button" className="nav-tab" onClick={() => setHelpOpen(true)} aria-label="Abrir ajuda">
-          <CircleHelp size={15} /> Ajuda
+        <button type="button" className="nav-tab" onClick={() => setHelpOpen(true)} aria-label={t('app.openHelpAria')}>
+          <CircleHelp size={15} /> {t('app.tabHelp')}
         </button>
       </nav>
 
@@ -1216,12 +1218,10 @@ export function App() {
         {showOnboarding && (
           <div className="onboarding-banner" id="onboarding-banner">
             <div>
-              <strong>Bem-vindo à {world.villageName}!</strong> Esta aldeia vive sozinha ao ritmo real de{' '}
-              <strong>1 hora real = 1 dia na aldeia</strong> (mesmo com a página fechada — tudo fica guardado).
-              Não há pausa nem acelerar: volta mais tarde e vê o que mudou. Clique em qualquer morador ou
-              edifício para observar relações, memórias e economia.
+              <strong>{t('app.onboardingWelcome', { village: world.villageName })}</strong>{t('app.onboardingBody1')}
+              <strong>{t('app.onboardingPace')}</strong>{t('app.onboardingBody2')}
             </div>
-            <button type="button" className="btn primary" onClick={dismissOnboarding}>Percebi</button>
+            <button type="button" className="btn primary" onClick={dismissOnboarding}>{t('app.understood')}</button>
           </div>
         )}
 
@@ -1281,14 +1281,14 @@ export function App() {
               <aside className="side-panel">
                 <div className="panel-header">
                   <div>
-                    <h2 className="panel-title">Resumo da Aldeia</h2>
-                    <div className="panel-subtitle">Últimas conversas, notícias e moradores ativos</div>
+                    <h2 className="panel-title">{t('app.summaryTitle')}</h2>
+                    <div className="panel-subtitle">{t('app.summarySubtitle')}</div>
                   </div>
                 </div>
 
                 {world.activeDialogues.length > 0 && (
                   <>
-                    <div className="section-heading">Conversas agora</div>
+                    <div className="section-heading">{t('app.conversationsNow')}</div>
                     {world.activeDialogues.slice(0, 3).map((d) => (
                       <div key={d.id} className="memory-item pos">
                         <div style={{ fontWeight: 700, fontSize: '0.76rem' }}>
@@ -1307,11 +1307,11 @@ export function App() {
 
                 {world.activeDialogues.length === 0 && (
                   <p className="empty-state">{world.clock.hour >= 22 || world.clock.hour < 6
-                    ? 'A aldeia dorme. As conversas voltam de manhã.'
-                    : 'Sem conversas neste momento — a vida segue, cada um no seu afazer.'}</p>
+                    ? t('app.villageSleeps')
+                    : t('app.noConversationsNow')}</p>
                 )}
-                <div className="section-heading">Crónica recente</div>
-                {world.diary.length === 0 && <p className="empty-state">A crónica ainda está em branco. O primeiro acontecimento está para chegar.</p>}
+                <div className="section-heading">{t('app.recentChronicle')}</div>
+                {world.diary.length === 0 && <p className="empty-state">{t('app.emptyChronicle')}</p>}
                 {world.diary.slice(0, 5).map((entry) => (
                   <div key={entry.id} className="list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                     <strong style={{ fontSize: '0.78rem' }}>{entry.title}</strong>
@@ -1319,7 +1319,7 @@ export function App() {
                   </div>
                 ))}
 
-                <div className="section-heading">Residentes em destaque</div>
+                <div className="section-heading">{t('app.featuredResidents')}</div>
                 {world.residents
                   .filter((r) => r.alive)
                   .slice(0, 5)
@@ -1330,7 +1330,7 @@ export function App() {
                         {r.id === juntaPresidentIdOf(world) && <span className="badge open" style={{ marginLeft: 6 }}>🏛️ {isInterimPresident(world, r.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
                       </div>
-                      <span className="badge">{r.age}a</span>
+                      <span className="badge">{t('services.ageShort', { age: r.age })}</span>
                     </button>
                   ))}
               </aside>
@@ -1338,7 +1338,7 @@ export function App() {
           </div>
         )}
 
-        <Suspense fallback={<div className="card" role="status">A carregar…</div>}>
+        <Suspense fallback={<div className="card" role="status">{t('common.loading')}</div>}>
         {activeTab === 'visitantes' && <VisitorsPanel world={world} />}
         {activeTab === 'residentes' && (
           <>
@@ -1463,111 +1463,115 @@ export function App() {
       )}
 
       {importOpen && (
-        <Modal label="Importar backup JSON" onClose={() => setImportOpen(false)}>
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Importar backup JSON</h2>
-                <div className="panel-subtitle">Restaurar uma aldeia previamente exportada</div>
-              </div>
-              <button type="button" className="zoom-btn" aria-label="Fechar" onClick={() => setImportOpen(false)}>
-                <X size={15} />
-              </button>
+        <Modal label={t('app.importTitle')} onClose={() => setImportOpen(false)}>
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">{t('app.importTitle')}</h2>
+              <div className="panel-subtitle">{t('app.importSubtitle')}</div>
             </div>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-              Selecione um ficheiro <code>.json</code> exportado pela <strong>Aldeia Viva</strong> (v1 ou v2 — saves antigos são migrados automaticamente).
-              Deve conter os campos <code>clock</code>, <code>weather</code>, <code>locations</code>, <code>services</code>, <code>residents</code>, <code>diary</code> e <code>config</code>.
-            </p>
-            <p role="alert" style={{ fontSize: '0.84rem', color: 'var(--perigo)', marginTop: 0 }}>
-              ⚠️ Importar <strong>substitui a aldeia atual</strong> ({world.villageName}) pela do ficheiro.
-              O progresso atual perde-se — exporta um backup antes, se o quiseres guardar.
-            </p>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void handleImportFile(file)
-                e.target.value = ''
-              }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setImportOpen(false)}>
-                Cancelar
-              </button>
-              <button type="button" className="btn primary" onClick={() => fileRef.current?.click()}>
-                <Upload size={14} /> Escolher ficheiro JSON
-              </button>
-            </div>
+            <button type="button" className="zoom-btn" aria-label={t('common.close')} onClick={() => setImportOpen(false)}>
+              <X size={15} />
+            </button>
+          </div>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 0 }}>
+            {t('app.importDesc1')}<code>{'.json'}</code>{t('app.importDesc2')}<strong>Aldeia Viva</strong>{t('app.importDesc3')}
+            <code>{'clock'}</code>, <code>{'weather'}</code>, <code>{'locations'}</code>, <code>{'services'}</code>, <code>{'residents'}</code>, <code>{'diary'}</code>, <code>{'config'}</code>.
+          </p>
+          <p role="alert" style={{ fontSize: '0.84rem', color: 'var(--perigo)', marginTop: 0 }}>
+            {t('app.importWarn1')}<strong>{t('app.importWarnStrong')}</strong>{t('app.importWarn2', { village: world.villageName })}
+          </p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void handleImportFile(file)
+              e.target.value = ''
+            }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+              {t('common.cancel')}
+            </button>
+            <button type="button" className="btn primary" onClick={() => fileRef.current?.click()}>
+              <Upload size={14} /> {t('app.chooseJsonFile')}
+            </button>
+          </div>
         </Modal>
       )}
 
       {awaySummary && (
-        <Modal label="Enquanto estiveste fora" onClose={() => setAwaySummary(null)}>
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Enquanto estiveste fora…</h2>
-                <div className="panel-subtitle">
-                  Passaram {awaySummary.simulatedDays > 0 ? `${awaySummary.simulatedDays} dias` : `${awaySummary.simulatedHours} horas`} em {world.villageName}
-                </div>
+        <Modal label={t('app.awayTitle')} onClose={() => setAwaySummary(null)}>
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">{t('app.awayHeading')}</h2>
+              <div className="panel-subtitle">
+                {awaySummary.simulatedDays > 0
+                  ? t('app.awayDays', { count: awaySummary.simulatedDays, village: world.villageName })
+                  : t('app.awayHours', { count: awaySummary.simulatedHours, village: world.villageName })}
               </div>
-              <button type="button" className="zoom-btn" aria-label="Fechar" onClick={() => setAwaySummary(null)}>
-                <X size={15} />
-              </button>
             </div>
+            <button type="button" className="zoom-btn" aria-label={t('common.close')} onClick={() => setAwaySummary(null)}>
+              <X size={15} />
+            </button>
+          </div>
 
-            {aiAwayNarrative && (
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-primary)', marginBottom: 10 }}>
-                {aiAwayNarrative}
-              </p>
-            )}
+          {aiAwayNarrative && (
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-primary)', marginBottom: 10 }}>
+              {aiAwayNarrative}
+            </p>
+          )}
 
-            {awaySummary.births.length === 0 && awaySummary.marriages.length === 0 &&
-              awaySummary.deaths.length === 0 && awaySummary.highlights.length === 0 && (
-              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                Dias calmos em {world.villageName}: sem nascimentos, casamentos ou despedidas.
-                Agora são {String(world.clock.hour).padStart(2,'0')}:00, com {world.residents.filter(r=>r.alive&&!r.emigrated).length} residentes
-                e {world.services.filter(x=>x.isOpen&&!x.permanentlyClosed).length} serviços abertos neste momento.
-                {autonomyOn
-                  ? ' Os habitantes gerem a Junta em autonomia total.'
-                  : world.pendingDecision
-                    ? ` Há um pedido à Junta à espera da tua deliberação: «${world.pendingDecision.title}».`
-                    : ' Sem pedidos pendentes na Junta.'}
-                {world.newspapers[0] ? ` Última Gazeta: «${world.newspapers[0].leadHeadline}».` : ''}
-              </p>
-            )}
-            {awaySummary.births.length > 0 && (
-              <div style={{ marginBottom: 8 }}>
-                <strong>Nascimentos:</strong> {awaySummary.births.join(', ')}
-              </div>
-            )}
-            {awaySummary.marriages.length > 0 && (
-              <div style={{ marginBottom: 8 }}>
-                <strong>Casamentos:</strong> {awaySummary.marriages.join(', ')}
-              </div>
-            )}
-            {awaySummary.deaths.length > 0 && (
-              <div style={{ marginBottom: 8 }}>
-                <strong>Despedidas:</strong> {awaySummary.deaths.join(', ')}
-              </div>
-            )}
-            {awaySummary.highlights.length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <strong>Destaques:</strong>
-                <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
-                  {awaySummary.highlights.map((h, i) => (
-                    <li key={i}>{h}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn primary" onClick={() => setAwaySummary(null)}>
-                Continuar a observar
-              </button>
+          {awaySummary.births.length === 0 && awaySummary.marriages.length === 0 &&
+            awaySummary.deaths.length === 0 && awaySummary.highlights.length === 0 && (
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+              {t('app.awayCalm', {
+                village: world.villageName,
+                hour: String(world.clock.hour).padStart(2, '0'),
+                residents: world.residents.filter((r) => r.alive && !r.emigrated).length,
+                services: world.services.filter((x) => x.isOpen && !x.permanentlyClosed).length,
+              })}
+              {autonomyOn
+                ? t('app.awayAutonomy')
+                : world.pendingDecision
+                  ? t('app.awayPendingDecision', { title: world.pendingDecision.title })
+                  : t('app.awayNoPending')}
+              {world.newspapers[0] ? t('app.awayLastGazette', { headline: world.newspapers[0].leadHeadline }) : ''}
+            </p>
+          )}
+          {awaySummary.births.length > 0 && (
+            <div style={{ marginBottom: 8 }}>
+              <strong>{t('app.awayBirths')}</strong> {awaySummary.births.join(', ')}
             </div>
+          )}
+          {awaySummary.marriages.length > 0 && (
+            <div style={{ marginBottom: 8 }}>
+              <strong>{t('app.awayMarriages')}</strong> {awaySummary.marriages.join(', ')}
+            </div>
+          )}
+          {awaySummary.deaths.length > 0 && (
+            <div style={{ marginBottom: 8 }}>
+              <strong>{t('app.awayDeaths')}</strong> {awaySummary.deaths.join(', ')}
+            </div>
+          )}
+          {awaySummary.highlights.length > 0 && (
+            <div style={{ marginBottom: 12 }}>
+              <strong>{t('app.awayHighlights')}</strong>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
+                {awaySummary.highlights.map((h, i) => (
+                  <li key={i}>{h}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn primary" onClick={() => setAwaySummary(null)}>
+              {t('app.continueObserving')}
+            </button>
+          </div>
         </Modal>
       )}
       <InstallBanner />

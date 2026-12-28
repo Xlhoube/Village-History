@@ -1,6 +1,7 @@
 import type { WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { utilityConnections } from '../engine/government'
+import { useI18n } from '../i18n'
 
 interface ServicesPanelProps {
   world: WorldState
@@ -8,6 +9,7 @@ interface ServicesPanelProps {
 }
 
 export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) {
+  const { t } = useI18n()
   return (
     <div className="cards-grid">
       {world.services.map((s) => {
@@ -18,11 +20,11 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{s.name}</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                  Responsável: {owner ? owner.name : 'Por preencher'}
+                  {t('services.ownerLabel', { name: owner ? owner.name : t('services.ownerVacant') })}
                 </div>
               </div>
               <span className={`badge ${s.isOpen ? 'open' : 'closed'}`}>
-                {s.isOpen ? 'Aberto' : 'Fechado'}
+                {s.isOpen ? t('services.open') : t('services.closed')}
               </span>
             </div>
 
@@ -32,11 +34,11 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
 
             <div className="info-grid" style={{ marginTop: 10 }}>
               <div className="info-box">
-                <div className="info-label">Caixa</div>
+                <div className="info-label">{t('services.cash')}</div>
                 <div className="info-value">{eur(s.cash)}</div>
               </div>
               <div className="info-box">
-                <div className="info-label">{s.type === 'agua' || s.type === 'luz' ? 'Clientes ligados' : 'Clientes hoje'}</div>
+                <div className="info-label">{s.type === 'agua' || s.type === 'luz' ? t('services.connectedClients') : t('services.clientsToday')}</div>
                 <div className="info-value">{s.type === 'agua' || s.type === 'luz'
                   ? utilityConnections(world, s).households + utilityConnections(world, s).buildings
                   : s.todayCustomerIds.length}</div>
@@ -48,7 +50,7 @@ export function ServicesPanel({ world, onInspectLocation }: ServicesPanelProps) 
                 ? Object.values(s.stock)
                     .map((st) => `${st.name}: ${st.quantity}`)
                     .join(' · ')
-                : 'Serviço comunitário sem stock físico'}
+                : t('services.noPhysicalStock')}
             </div>
           </button>
         )

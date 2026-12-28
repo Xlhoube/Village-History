@@ -24,17 +24,17 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { DAY_PHASE_LABELS, SEASON_LABELS } from '../engine/clock'
 import { simulatedClockProgress } from '../engine/config'
 import { villageTimeLabelOf } from '../engine/generations'
-import { WEATHER_LABELS } from '../engine/weather'
 import type { WorldState } from '../types/simulation'
-import type { AmbientPrefs } from '../engine/ambientSound'
-import { AMBIENT_SCENE_LABELS, ambientSceneFor } from '../engine/ambientSound'
+import type { AmbientPrefs, AmbientSceneId } from '../engine/ambientSound'
+import { ambientSceneFor } from '../engine/ambientSound'
 import { isPracaFestivalActive } from '../engine/festival'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 import { APP_VERSION } from '../version'
+import { LANGS, useI18n, tSeason, tDayPhase, tWeather, tTheme } from '../i18n'
+import type { TKey } from '../i18n'
 
 interface TopBarProps {
   world: WorldState
@@ -82,6 +82,14 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
  * 1 hora real = 1 dia. Tudo o resto (Entrada, Som, Tema, Instalar,
  * Exportar/Importar, Definições) vive no Menu, agrupado por secções.
  */
+const SCENE_KEYS: Record<AmbientSceneId, TKey> = {
+  dia: 'topbar.sceneDia',
+  noite: 'topbar.sceneNoite',
+  festa: 'topbar.sceneFesta',
+  casamento: 'topbar.sceneCasamento',
+  circo: 'topbar.sceneCirco',
+}
+
 export function TopBar({
   world,
   onExport,
@@ -100,6 +108,7 @@ export function TopBar({
   onSoundChange,
   onOpenLanding,
 }: TopBarProps) {
+  const { t, lang, setLang } = useI18n()
   const { clock, weather } = world
   // Relógio vivo: minutos simulados a avançar entre ticks horários.
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -146,6 +155,11 @@ export function TopBar({
     action()
   }
 
+  const hasPendingGov = Boolean(
+    world.pendingDecision || (world.government?.requests ?? []).some((r) => r.status === 'aguardar' || r.status === 'por_aprovar'),
+  )
+  const weatherLabel = tWeather(t, weather.condition)
+
   return (
     <header className="topbar">
       <div className="topbar-main">
@@ -160,34 +174,38 @@ export function TopBar({
           <div className="brand-text">
             <h1 className="brand-title">{world.villageName}</h1>
             <div className="brand-subtitle">
-              Aldeia Viva · 1h real = 1 dia
-              {weather.source === 'open-meteo' ? ' · Tempo real' : ' · Simulado'}
+              {t('topbar.subtitle')}
+              {weather.source === 'open-meteo' ? t('topbar.weatherSourceReal') : t('topbar.weatherSourceSim')}
             </div>
           </div>
         </div>
 
         <div className="status-strip">
-          <span className="metric-chip mono clock-chip" title="Tempo da aldeia desde a fundação · 1h real = 1 dia na aldeia">
+          <span className="metric-chip mono clock-chip" title={t('topbar.clockTitle')}>
             <span>🌱 {villageTimeLabelOf(world)} · </span><span className="clock-time">{simClock.label}</span>
             <span className="clock-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(simClock.progress * 100)}%` }} />
             </span>
           </span>
-          <span className="metric-chip hide-md" title="Estação e fase do dia">
-            {SEASON_LABELS[clock.season]} · {DAY_PHASE_LABELS[clock.dayPhase]}
+          <span className="metric-chip hide-md" title={t('topbar.seasonPhaseTitle')}>
+            {tSeason(t, clock.season)} · {tDayPhase(t, clock.dayPhase)}
           </span>
           <span
             className="metric-chip weather-chip"
-            title={`${WEATHER_LABELS[weather.condition]} · Vento: ${Math.round(weather.windKmh)} km/h · Fonte: ${weather.source === 'open-meteo' ? 'Open-Meteo' : 'Simulado'}`}
+            title={t('topbar.weatherTitle', {
+              weather: weatherLabel,
+              wind: Math.round(weather.windKmh),
+              source: weather.source === 'open-meteo' ? t('topbar.sourceOpenMeteo') : t('topbar.sourceSimulated'),
+            })}
           >
             <WeatherIcon condition={weather.condition} />
-            <span className="weather-label">{WEATHER_LABELS[weather.condition]} · </span>
+            <span className="weather-label">{weatherLabel} · </span>
             {Math.round(weather.temperature)}°C
           </span>
           {clock.activeHoliday && (
             <span className="metric-chip holiday">
               {clock.activeHoliday}
-              {clock.holidayPostponed ? ' (adiada)' : ''}
+              {clock.holidayPostponed ? t('topbar.holidayPostponed') : ''}
             </span>
           )}
         </div>
@@ -199,51 +217,51 @@ export function TopBar({
             className="btn menu-toggle"
             aria-expanded={menuOpen}
             aria-controls="topbar-menu"
-            aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
-            title="Menu"
+            aria-label={menuOpen ? t('topbar.closeMenuAria') : t('topbar.openMenuAria')}
+            title={t('topbar.menu')}
             onClick={() => setMenuOpen((v) => !v)}
           >
             {menuOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
-            <span className="menu-toggle-label">Menu</span>
+            <span className="menu-toggle-label">{t('topbar.menu')}</span>
           </button>
 
           {menuOpen && (
-            <div id="topbar-menu" className="topbar-menu" aria-label="Menu da aldeia">
-              <div className="menu-section" role="group" aria-label="Aldeia">
-                <span className="menu-section-title" aria-hidden="true">Aldeia</span>
+            <div id="topbar-menu" className="topbar-menu" aria-label={t('topbar.menuAria')}>
+              <div className="menu-section" role="group" aria-label={t('topbar.sectionVillage')}>
+                <span className="menu-section-title" aria-hidden="true">{t('topbar.sectionVillage')}</span>
                 <button type="button" className="menu-item" onClick={runAndClose(onOpenLanding)}>
                   <Home size={16} aria-hidden="true" />
-                  <span>Entrada</span>
-                  <span className="menu-item-meta">Página inicial</span>
+                  <span>{t('topbar.home')}</span>
+                  <span className="menu-item-meta">{t('topbar.homeMeta')}</span>
                 </button>
                 <button id="config-btn" type="button" className="menu-item" onClick={runAndClose(onOpenConfig)}>
                   <Settings size={16} aria-hidden="true" />
-                  <span>Definições</span>
-                  <span className="menu-item-meta">E reiniciar</span>
+                  <span>{t('topbar.settings')}</span>
+                  <span className="menu-item-meta">{t('topbar.settingsMeta')}</span>
                 </button>
                 <button id="apis-btn" type="button" className="menu-item" onClick={runAndClose(onOpenApis)}>
                   <Brain size={16} aria-hidden="true" />
-                  <span>Cérebro / APIs</span>
-                  <span className="menu-item-meta">Gemini e OpenRouter</span>
+                  <span>{t('topbar.brainApis')}</span>
+                  <span className="menu-item-meta">{t('topbar.brainApisMeta')}</span>
                 </button>
                 {onOpenMarket && (
                   <button id="market-btn" type="button" className="menu-item" onClick={runAndClose(onOpenMarket)}>
                     <Store size={16} aria-hidden="true" />
-                    <span>Entreposto / Mercado</span>
-                    <span className="menu-item-meta">Comércio inter-aldeias</span>
+                    <span>{t('topbar.market')}</span>
+                    <span className="menu-item-meta">{t('topbar.marketMeta')}</span>
                   </button>
                 )}
                 {onOpenAccount && (
                   <button id="account-btn" type="button" className="menu-item" onClick={runAndClose(onOpenAccount)}>
                     <User size={16} aria-hidden="true" />
-                    <span>Conta & Sincronizar</span>
-                    <span className="menu-item-meta">{accountEmail ?? 'Telemóvel e PC'}</span>
+                    <span>{t('topbar.account')}</span>
+                    <span className="menu-item-meta">{accountEmail ?? t('topbar.accountMetaDefault')}</span>
                   </button>
                 )}
               </div>
 
-              <div className="menu-section" role="group" aria-label="Som e aspeto">
-                <span className="menu-section-title" aria-hidden="true">Som e aspeto</span>
+              <div className="menu-section" role="group" aria-label={t('topbar.sectionSoundAppearance')}>
+                <span className="menu-section-title" aria-hidden="true">{t('topbar.sectionSoundAppearance')}</span>
                 <button
                   type="button"
                   className="menu-item"
@@ -251,23 +269,45 @@ export function TopBar({
                   onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}
                 >
                   {sound.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-                  <span>Som ambiente</span>
-                  <span className="menu-item-meta">{sound.enabled ? 'Ligado' : 'Desligado'}</span>
+                  <span>{t('topbar.ambientSound')}</span>
+                  <span className="menu-item-meta">{sound.enabled ? t('topbar.soundOn') : t('topbar.soundOff')}</span>
                 </button>
                 <div className="menu-theme">
-                  <span className="menu-theme-label">Tema</span>
-                  <div className="theme-bar" role="group" aria-label="Tema da página">
-                    {THEME_OPTIONS.map((opt) => (
+                  <span className="menu-theme-label">{t('topbar.theme')}</span>
+                  <div className="theme-bar" role="group" aria-label={t('topbar.themeGroupAria')}>
+                    {THEME_OPTIONS.map((opt) => {
+                      const label = tTheme(t, opt.value)
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
+                          aria-pressed={theme === opt.value}
+                          aria-label={t('topbar.themeAria', { label: label.toLowerCase() })}
+                          title={t('topbar.themeAria', { label: label.toLowerCase() })}
+                          onClick={() => onThemeChange(opt.value)}
+                        >
+                          {opt.value === 'sistema' ? <Monitor size={13} /> : opt.value === 'claro' ? <Sun size={13} /> : <Moon size={13} />}
+                          <span>{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <div className="menu-theme">
+                  <span className="menu-theme-label">{t('common.language')}</span>
+                  <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
+                    {LANGS.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
-                        className={`theme-btn ${theme === opt.value ? 'active' : ''}`}
-                        aria-pressed={theme === opt.value}
-                        aria-label={`Tema ${opt.label.toLowerCase()}`}
-                        title={`Tema ${opt.label.toLowerCase()}`}
-                        onClick={() => onThemeChange(opt.value)}
+                        className={`theme-btn ${lang === opt.value ? 'active' : ''}`}
+                        aria-pressed={lang === opt.value}
+                        aria-label={opt.label}
+                        title={opt.label}
+                        onClick={() => setLang(opt.value)}
                       >
-                        {opt.value === 'sistema' ? <Monitor size={13} /> : opt.value === 'claro' ? <Sun size={13} /> : <Moon size={13} />}
+                        <span aria-hidden="true">{opt.flag}</span>
                         <span>{opt.label}</span>
                       </button>
                     ))}
@@ -275,27 +315,27 @@ export function TopBar({
                 </div>
               </div>
 
-              <div className="menu-section" role="group" aria-label="App e dados">
-                <span className="menu-section-title" aria-hidden="true">App e dados</span>
+              <div className="menu-section" role="group" aria-label={t('topbar.sectionAppData')}>
+                <span className="menu-section-title" aria-hidden="true">{t('topbar.sectionAppData')}</span>
                 <InstallButton />
                 <button id="export-btn" type="button" className="menu-item" onClick={runAndClose(onExport)}>
                   <Download size={16} aria-hidden="true" />
-                  <span>Exportar</span>
-                  <span className="menu-item-meta">Guardar JSON</span>
+                  <span>{t('topbar.export')}</span>
+                  <span className="menu-item-meta">{t('topbar.exportMeta')}</span>
                 </button>
                 <button id="import-btn" type="button" className="menu-item" onClick={runAndClose(onOpenImport)}>
                   <Upload size={16} aria-hidden="true" />
-                  <span>Importar</span>
-                  <span className="menu-item-meta">Abrir JSON</span>
+                  <span>{t('topbar.import')}</span>
+                  <span className="menu-item-meta">{t('topbar.importMeta')}</span>
                 </button>
                 {onOpenUpdates && (
                   <button id="updates-btn" type="button" className="menu-item" onClick={runAndClose(onOpenUpdates)}>
                     <Sparkles size={15} aria-hidden="true" />
-                    <span>Novidades</span>
-                    <span className="menu-item-meta">Últimas actualizações</span>
+                    <span>{t('topbar.updates')}</span>
+                    <span className="menu-item-meta">{t('topbar.updatesMeta')}</span>
                   </button>
                 )}
-                <span className="menu-item-meta" style={{ padding: '2px 10px' }}>Aldeia Viva v{APP_VERSION}</span>
+                <span className="menu-item-meta" style={{ padding: '2px 10px' }}>{t('topbar.version', { version: APP_VERSION })}</span>
               </div>
             </div>
           )}
@@ -303,21 +343,55 @@ export function TopBar({
       </div>
 
       <div className="government-bar">
-        <div className="sound-bar" role="group" aria-label="Som ambiente da aldeia">
-          <button type="button" className="sound-btn" aria-label={sound.enabled ? 'Desligar som ambiente' : 'Ligar som ambiente'} aria-pressed={sound.enabled} title={sound.enabled ? 'Desligar som' : 'Ligar som'} onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}>
+        <div className="sound-bar" role="group" aria-label={t('topbar.ambientBarAria')}>
+          <button
+            type="button"
+            className="sound-btn"
+            aria-label={sound.enabled ? t('topbar.muteAmbientAria') : t('topbar.unmuteAmbientAria')}
+            aria-pressed={sound.enabled}
+            title={sound.enabled ? t('topbar.muteSoundTitle') : t('topbar.unmuteSoundTitle')}
+            onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}
+          >
             {sound.enabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
           </button>
-          <span className="sound-scene" title="Som ambiente conforme a vida da aldeia">{AMBIENT_SCENE_LABELS[soundScene]}</span>
-          <input className="sound-volume" type="range" min={0} max={100} value={Math.round(sound.volume * 100)} aria-label="Volume do som ambiente" title="Volume" onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })} />
+          <span className="sound-scene" title={t('topbar.ambientSceneTitle')}>{t(SCENE_KEYS[soundScene])}</span>
+          <input
+            className="sound-volume"
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(sound.volume * 100)}
+            aria-label={t('topbar.ambientVolumeAria')}
+            title={t('topbar.volumeTitle')}
+            onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })}
+          />
         </div>
-        <button id="visit-neighbors-btn" type="button" className="btn destiny-btn visit-neighbors-btn" onClick={onOpenVisitNeighbors} title="Visitar aldeias vizinhas (só leitura)" aria-label="Visitar aldeias vizinhas, só leitura">
+        <button
+          id="visit-neighbors-btn"
+          type="button"
+          className="btn destiny-btn visit-neighbors-btn"
+          onClick={onOpenVisitNeighbors}
+          title={t('topbar.visitNeighborsTitle')}
+          aria-label={t('topbar.visitNeighborsAria')}
+        >
           <Compass size={14} aria-hidden="true" />
-          <span className="destiny-label">Visitar aldeias</span>
+          <span className="destiny-label">{t('topbar.visitNeighbors')}</span>
         </button>
-        <button id="destiny-btn" type="button" className="btn destiny-btn" onClick={onOpenGovernment} title="Governo Local — Junta de Freguesia" aria-label={`Governo Local, orçamento ${eur(world.government?.budget ?? 0)}${world.pendingDecision || (world.government?.requests ?? []).some((r) => r.status === 'aguardar' || r.status === 'por_aprovar') ? ', pedido pendente' : ''}`}>
+        <button
+          id="destiny-btn"
+          type="button"
+          className="btn destiny-btn"
+          onClick={onOpenGovernment}
+          title={t('topbar.governmentTitle')}
+          aria-label={
+            hasPendingGov
+              ? t('topbar.governmentAriaPending', { budget: eur(world.government?.budget ?? 0) })
+              : t('topbar.governmentAria', { budget: eur(world.government?.budget ?? 0) })
+          }
+        >
           <Landmark size={14} aria-hidden="true" />
-          <span className="destiny-label">Governo</span>
-          <span className="destiny-points" aria-hidden="true">{world.pendingDecision || (world.government?.requests ?? []).some((r) => r.status === 'aguardar' || r.status === 'por_aprovar') ? '!' : eur(world.government?.budget ?? 0)}</span>
+          <span className="destiny-label">{t('topbar.government')}</span>
+          <span className="destiny-points" aria-hidden="true">{hasPendingGov ? '!' : eur(world.government?.budget ?? 0)}</span>
         </button>
       </div>
     </header>

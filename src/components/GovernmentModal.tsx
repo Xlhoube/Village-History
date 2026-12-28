@@ -32,6 +32,7 @@ import {
 import { PLATFORM_LABELS, computeGini, inferPlatformForResident } from '../engine/autonomy'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
+import { useI18n } from '../i18n'
 
 type GovTab = 'pedidos' | 'contas' | 'assembleia'
 type RequestFilter = 'todos' | 'ativos' | 'historico'
@@ -44,15 +45,9 @@ interface GovernmentModalProps {
   onClose: () => void
 }
 
-function giniLabel(gini: number): string {
-  if (gini < 0.25) return 'Baixa'
-  if (gini < 0.4) return 'Moderada'
-  return 'Elevada'
-}
-
-/** Governo Local organizado por separadores (Pedidos, Contas e Assembleia),
- *  com resumo no topo e destaque claro para o pedido que aguarda decisão. */
 export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyMode, onClose }: GovernmentModalProps) {
+  const { t } = useI18n()
+  const giniLabel = (gini: number): string => (gini < 0.25 ? t('government.giniLow') : gini < 0.4 ? t('government.giniModerate') : t('government.giniHigh'))
   const gov = ensureGovernment(world)
   const president = juntaPresident(world)
   const card = world.pendingDecision
@@ -82,7 +77,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
     ].filter(Boolean)
     void requestAiText('resumo', {
       facts,
-      context: `Breve nota ou discurso (2 frases) na Junta de Freguesia de ${world.villageName} sobre este pedido, com a voz local da comunidade.`,
+      context: `Breve nota ou discurso (2 frases) na Junta de Freguesia de ${world.villageName} sobre este pedido, com a voz local da comunidade.`, // i18n-ignore
       village: buildVillageAiContext(world),
     }).then((res) => {
       if (cancelled || !res?.text) return
@@ -117,7 +112,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
     ? gov.ledger
     : [
         ...((gov.totalTaxCollected ?? 0) > 0
-          ? [{ tick: 0, label: 'Imposto local cobrado até agora', amount: gov.totalTaxCollected ?? 0 }]
+          ? [{ tick: 0, label: t('government.taxCollectedSoFar'), amount: gov.totalTaxCollected ?? 0 }]
           : []),
         ...gov.history
           .filter((h) => h.outcome === 'aprovada' && h.cost > 0)
@@ -143,17 +138,17 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
   })
 
   const statusBadge = {
-    por_aprovar: { label: 'Por aprovar', cls: 'warn' },
-    aguardar: { label: 'A aguardar', cls: 'neutral' },
-    aprovado: { label: 'Aprovado', cls: 'pos' },
-    recusado: { label: 'Recusado', cls: 'neg' },
+    por_aprovar: { label: t('government.statusPending'), cls: 'warn' },
+    aguardar: { label: t('government.statusWaiting'), cls: 'neutral' },
+    aprovado: { label: t('government.statusApproved'), cls: 'pos' },
+    recusado: { label: t('government.statusRejected'), cls: 'neg' },
   } as const
 
   const findService = (type: string) => world.services.find((x) => x.type === type && !x.permanentlyClosed)
   const managerName = (type: string) => {
     const svc = findService(type)
     const owner = svc?.ownerId ? world.residents.find((r) => r.id === svc.ownerId) : null
-    return svc ? (owner ? `gere ${owner.firstName}` : 'sem gestor') : 'ainda não existe'
+    return svc ? (owner ? t('government.managerPrefix', { name: owner.firstName }) : t('government.noManager')) : t('government.notBuiltYet')
   }
 
   // Cartão curto de um serviço essencial: quem paga + conta corrente do dia.
@@ -174,18 +169,18 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
         {svc && (
           <span className="gov-row-meta">
             {managerName(type)}
-            {conn ? ` · ${conn.households + conn.buildings} clientes ligados${conn.arrears > 0 ? ` · ${eur(conn.arrears)} em atraso` : ''}` : ''}
+            {conn ? `${t('government.connectedClients', { count: conn.households + conn.buildings })}${conn.arrears > 0 ? t('government.arrearsSuffix', { amount: eur(conn.arrears) }) : ''}` : ''}
           </span>
         )}
         {svc && acc ? (
           <div className="gov-essential-ledger">
-            <span className="gov-metric-tile-label">Conta corrente — hoje</span>
-            {row('Entradas', acc.revenue, 'gov-pos')}
-            {row('Despesas', -acc.expenses, 'gov-neg')}
-            {row('Resultado', acc.result, acc.result >= 0 ? 'gov-pos' : 'gov-neg')}
+            <span className="gov-metric-tile-label">{t('services.currentAccountToday')}</span>
+            {row(t('services.entries'), acc.revenue, 'gov-pos')}
+            {row(t('services.expenses'), -acc.expenses, 'gov-neg')}
+            {row(t('services.result'), acc.result, acc.result >= 0 ? 'gov-pos' : 'gov-neg')}
           </div>
         ) : (
-          <span className="gov-row-meta">Ainda não existe na aldeia.</span>
+          <span className="gov-row-meta">{t('government.notBuiltInVillage')}</span>
         )}
         <span className="gov-row-meta" style={{ marginTop: 2 }}>{footer}</span>
       </div>
@@ -195,20 +190,20 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
   const tabs: { id: GovTab; label: string; icon: typeof ClipboardList; badge?: number | string; badgeKind?: 'default' | 'warm' | 'alert' }[] = [
     {
       id: 'pedidos',
-      label: 'Pedidos',
+      label: t('government.tabRequests'),
       icon: ClipboardList,
       badge: attentionCount > 0 ? attentionCount : undefined,
       badgeKind: card ? 'warm' : 'default',
     },
     {
       id: 'contas',
-      label: 'Contas',
+      label: t('government.tabAccounts'),
       icon: Wallet,
       badge: activeLoans.length > 0 ? activeLoans.length : undefined,
     },
     {
       id: 'assembleia',
-      label: 'Assembleia',
+      label: t('government.tabAssembly'),
       icon: Vote,
       badge: censureRisk ? '!' : undefined,
       badgeKind: censureRisk ? 'alert' : 'default',
@@ -227,53 +222,53 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
   }
 
   return (
-    <Modal label="Governo Local" className="gov-modal" onClose={onClose}>
+    <Modal label={t('government.title')} className="gov-modal" onClose={onClose}>
       <div className="panel-header">
         <div>
           <h2 className="panel-title gov-header-title">
             <span className="gov-header-icon" aria-hidden="true">
               <Landmark size={17} />
             </span>
-            Governo Local
+            {t('government.title')}
           </h2>
           <div className="panel-subtitle">
-            Junta de {world.villageName}
+            {t('government.subtitle', { village: world.villageName })}
             {president ? ` · ${presidentLabelOf(world)}: ${president.name}` : ''}
           </div>
         </div>
-        <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" onClick={onClose}>
+        <button type="button" className="zoom-btn modal-close-btn" aria-label={t('common.close')} onClick={onClose}>
           <X size={18} />
         </button>
       </div>
 
       {/* Resumo rápido sempre visível */}
-      <div className="gov-kpi-grid" aria-label="Resumo do Governo Local">
+      <div className="gov-kpi-grid" aria-label={t('government.summaryAria')}>
         <div className="gov-kpi">
-          <span className="gov-kpi-label"><Coins size={13} aria-hidden="true" /> Saldo da Junta</span>
+          <span className="gov-kpi-label"><Coins size={13} aria-hidden="true" /> {t('government.kpiBudget')}</span>
           <span className="gov-kpi-value">{eur(gov.budget)}</span>
-          <span className="gov-kpi-sub">Imposto {Math.round(rate * 100)}% · ≈ {eur(est.total)}/dia</span>
+          <span className="gov-kpi-sub">{t('government.kpiTaxSub', { rate: Math.round(rate * 100), daily: eur(est.total) })}</span>
         </div>
         <div className="gov-kpi">
-          <span className="gov-kpi-label"><Users size={13} aria-hidden="true" /> Aprovação popular</span>
+          <span className="gov-kpi-label"><Users size={13} aria-hidden="true" /> {t('government.kpiApproval')}</span>
           <span className={`gov-kpi-value ${approvalTextClass}`}>{approval}%</span>
           <div
             role="progressbar"
             aria-valuenow={approval}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="Aprovação popular do Presidente da Junta"
+            aria-label={t('government.approvalAria')}
             className="gov-progress"
             style={{ marginTop: 2 }}
           >
             <div className="gov-progress-fill" style={{ width: `${approval}%`, background: approvalVar }} />
           </div>
-          <span className="gov-kpi-sub">{president ? platformInfo.short : 'Sem presidente'}</span>
+          <span className="gov-kpi-sub">{president ? platformInfo.short : t('government.noPresident')}</span>
         </div>
         <div className="gov-kpi">
-          <span className="gov-kpi-label"><ClipboardList size={13} aria-hidden="true" /> Pedidos ativos</span>
+          <span className="gov-kpi-label"><ClipboardList size={13} aria-hidden="true" /> {t('government.kpiActiveRequests')}</span>
           <span className="gov-kpi-value">{attentionCount}</span>
           <span className="gov-kpi-sub">
-            {concerns.length === 0 ? 'Aldeia tranquila' : `${concerns.length} preocupaç${concerns.length === 1 ? 'ão' : 'ões'}`}
+            {concerns.length === 0 ? t('government.calmVillage') : concerns.length === 1 ? t('government.concernOne') : t('government.concernMany', { count: concerns.length })}
           </span>
         </div>
       </div>
@@ -283,13 +278,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
         <div className="gov-mode-info">
           <div className="gov-mode-title">
             <span className={`gov-pill ${autonomyOn ? 'pos' : 'warn'}`}>
-              {autonomyOn ? 'Autonomia total: Ativa' : 'Modo manual ativo'}
+              {autonomyOn ? t('government.autonomyActive') : t('government.manualActive')}
             </span>
           </div>
           <span className="gov-mode-desc">
-            {autonomyOn
-              ? 'A Assembleia vota pedidos e impostos e avalia o Presidente.'
-              : 'Decides manualmente os pedidos da Junta e a taxa de imposto.'}
+            {autonomyOn ? t('government.autonomyDesc') : t('government.manualDesc')}
           </span>
         </div>
         {onSetAutonomyMode && (
@@ -298,7 +291,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             className={autonomyOn ? 'btn' : 'btn primary'}
             onClick={() => onSetAutonomyMode(!autonomyOn)}
           >
-            {autonomyOn ? 'Passar a manual' : 'Ativar autonomia total'}
+            {autonomyOn ? t('government.switchToManual') : t('government.enableAutonomy')}
           </button>
         )}
       </div>
@@ -307,7 +300,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
       <div
         className="gov-tabs"
         role="tablist"
-        aria-label="Secções do Governo Local"
+        aria-label={t('government.tabsAria')}
         onKeyDown={onTabKeyDown}
       >
         {tabs.map((tab) => {
@@ -348,17 +341,17 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
         >
           {/* Pedido pendente em destaque no topo */}
           {card ? (
-            <section className="gov-section gov-section--featured" aria-label="Pedido pendente">
+            <section className="gov-section gov-section--featured" aria-label={t('government.pendingAria')}>
               <div className="gov-section-head">
                 <h3 className="gov-section-title">{card.title}</h3>
-                <span className="gov-pill info">Prazo: {daysLeft} dia(s)</span>
+                <span className="gov-pill info">{t('government.deadlineDays', { days: daysLeft })}</span>
               </div>
               <div className="gov-row-meta">
-                Pedido de <strong>{card.requesterName ?? 'um habitante'}</strong>
+                {t('government.requestedBy')}<strong>{card.requesterName ?? t('government.aResident')}</strong>
                 {' · '}
                 {card.kind === 'evento_inicial'
-                  ? `Opção A: ${eur(card.budgetCost ?? 0)} · Opção B: ${eur(card.rejectBudgetCost ?? 0)}`
-                  : `Custo: ${eur(card.budgetCost ?? 0)}`}
+                  ? t('government.optionsCost', { costA: eur(card.budgetCost ?? 0), costB: eur(card.rejectBudgetCost ?? 0) })
+                  : t('government.singleCost', { cost: eur(card.budgetCost ?? 0) })}
               </div>
               <p className="gov-body-text">{card.body}</p>
               {aiGovNote && (
@@ -374,11 +367,11 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               {card.publicOpinion && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                   <div className="gov-row-meta">
-                    <span className="gov-pos"><strong>{card.publicOpinion.support}</strong> apoiam</span>
+                    <span className="gov-pos"><strong>{card.publicOpinion.support}</strong> {t('government.opinionSupport')}</span>
                     {' · '}
-                    <span><strong>{card.publicOpinion.undecided}</strong> indecisos</span>
+                    <span><strong>{card.publicOpinion.undecided}</strong> {t('government.opinionUndecided')}</span>
                     {' · '}
-                    <span className="gov-neg"><strong>{card.publicOpinion.oppose}</strong> opõem-se</span>
+                    <span className="gov-neg"><strong>{card.publicOpinion.oppose}</strong> {t('government.opinionOppose')}</span>
                   </div>
                   <div aria-hidden="true" className="gov-split-bar">
                     <div style={{ flex: card.publicOpinion.support, background: 'var(--pinhal)' }} />
@@ -389,13 +382,13 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               )}
               {gov.budget < (card.budgetCost ?? 0) && (
                 <div className="gov-alert">
-                  Saldo insuficiente para aprovar agora.
+                  {t('government.insufficientBudget')}
                 </div>
               )}
               {autonomyOn ? (
                 <div className="gov-debate-note">
                   <Vote size={14} aria-hidden="true" />
-                  Em debate na Assembleia — votação automática em ~{hoursToVote}h
+                  {t('government.assemblyDebate', { hours: hoursToVote })}
                 </div>
               ) : (
                 <div className="gov-actions">
@@ -421,15 +414,15 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           ) : (
             <section className="gov-section">
               <div className="gov-section-head">
-                <h3 className="gov-section-title">Decisão em curso</h3>
+                <h3 className="gov-section-title">{t('government.currentDecision')}</h3>
                 <span className={`gov-pill ${activeRequestsCount > 0 ? 'warn' : 'neutral'}`}>
-                  {activeRequestsCount > 0 ? `${activeRequestsCount} em lista` : 'Livre'}
+                  {activeRequestsCount > 0 ? t('government.inList', { count: activeRequestsCount }) : t('government.free')}
                 </span>
               </div>
               <p className="gov-empty">
                 {activeRequestsCount > 0
-                  ? `Sem decisão imediata — tens ${activeRequestsCount} ${activeRequestsCount === 1 ? 'pedido em curso' : 'pedidos em curso'} na lista abaixo.`
-                  : 'Sem pedidos pendentes.'}
+                  ? (activeRequestsCount === 1 ? t('government.noImmediateDecisionOne') : t('government.noImmediateDecisionMany', { count: activeRequestsCount }))
+                  : t('government.noPendingRequests')}
               </p>
             </section>
           )}
@@ -438,14 +431,14 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <ClipboardList size={15} aria-hidden="true" /> Pedidos à Junta
+                <ClipboardList size={15} aria-hidden="true" /> {t('government.requestsHeading')}
               </h3>
               {requests.length > 0 && (
-                <div className="gov-filter-row" role="group" aria-label="Filtrar pedidos">
+                <div className="gov-filter-row" role="group" aria-label={t('government.filterRequestsAria')}>
                   {([
-                    { id: 'todos', label: `Todos (${requests.length})` },
-                    { id: 'ativos', label: `Ativos (${activeRequestsCount})` },
-                    { id: 'historico', label: `Histórico (${requests.length - activeRequestsCount})` },
+                    { id: 'todos', label: t('government.filterAll', { count: requests.length }) },
+                    { id: 'ativos', label: t('government.filterActive', { count: activeRequestsCount }) },
+                    { id: 'historico', label: t('government.filterHistory', { count: requests.length - activeRequestsCount }) },
                   ] as const).map((f) => (
                     <button
                       key={f.id}
@@ -462,9 +455,9 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             </div>
 
             {requests.length === 0 ? (
-              <p className="gov-empty">Ainda sem pedidos. Quando um habitante pedir alguma coisa, aparece aqui.</p>
+              <p className="gov-empty">{t('government.emptyRequests')}</p>
             ) : filteredRequests.length === 0 ? (
-              <p className="gov-empty">Sem pedidos neste filtro.</p>
+              <p className="gov-empty">{t('government.emptyFilterRequests')}</p>
             ) : (
               <div>
                 {filteredRequests.slice(0, 12).map((r) => {
@@ -490,28 +483,28 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                             type="button"
                             className="btn primary"
                             disabled={blockedByOther || noBudget}
-                            aria-label={`Aprovar pedido: ${r.title}`}
+                            aria-label={t('government.approveRequestAria', { title: r.title })}
                             onClick={() => onResolve(true, r.id)}
                           >
-                            {r.kind === 'evento_inicial' && r.card ? r.card.approveLabel : 'Aprovar'}
+                            {r.kind === 'evento_inicial' && r.card ? r.card.approveLabel : t('government.approve')}
                             {r.cost > 0 ? ` (−${eur(r.cost)})` : ''}
                           </button>
                           <button
                             type="button"
                             className="btn"
                             disabled={blockedByOther || (r.kind === 'evento_inicial' && gov.budget < (r.card?.rejectBudgetCost ?? 0))}
-                            aria-label={`Recusar pedido: ${r.title}`}
+                            aria-label={t('government.rejectRequestAria', { title: r.title })}
                             onClick={() => onResolve(false, r.id)}
                           >
                             {r.kind === 'evento_inicial' && r.card
                               ? `${r.card.rejectLabel} (−${eur(r.card.rejectBudgetCost ?? 0)})`
-                              : 'Recusar'}
+                              : t('government.reject')}
                           </button>
                           {blockedByOther ? (
-                            <span className="gov-row-meta">Responde primeiro ao pedido em destaque acima.</span>
+                            <span className="gov-row-meta">{t('government.answerFeaturedFirst')}</span>
                           ) : noBudget ? (
                             <span className="gov-row-meta gov-neg">
-                              Saldo insuficiente para {r.kind === 'evento_inicial' ? 'a opção A' : 'aprovar'} agora — podes {r.kind === 'evento_inicial' ? 'escolher a opção B' : 'recusar'} ou esperar.
+                              {r.kind === 'evento_inicial' ? t('government.noBudgetOptionA') : t('government.noBudgetApprove')}
                             </span>
                           ) : null}
                         </div>
@@ -527,14 +520,14 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <MessageSquareWarning size={15} aria-hidden="true" /> Preocupações dos habitantes
+                <MessageSquareWarning size={15} aria-hidden="true" /> {t('government.concernsHeading')}
               </h3>
               {concerns.length > 0 && (
                 <span className="gov-pill warn">{concerns.length}</span>
               )}
             </div>
             {concerns.length === 0 ? (
-              <p className="gov-empty">Sem preocupações de momento — os habitantes estão tranquilos.</p>
+              <p className="gov-empty">{t('government.noConcerns')}</p>
             ) : (
               <div>
                 {concerns.map((c) => (
@@ -542,7 +535,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                     <div className="gov-row-top">
                       <strong>{c.title}</strong>
                       <span className={`gov-pill ${c.severity === 3 ? 'neg' : c.severity === 2 ? 'warn' : 'info'}`}>
-                        {c.severity === 3 ? 'Alta' : c.severity === 2 ? 'Média' : 'Baixa'}
+                        {c.severity === 3 ? t('government.sevHigh') : c.severity === 2 ? t('government.sevMed') : t('government.sevLow')}
                       </span>
                     </div>
                     <span className="gov-row-meta">{c.detail}</span>
@@ -565,27 +558,25 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           {/* Conta corrente da Junta */}
           <section className="gov-section">
             <div className="gov-balance-summary">
-              <h3 className="gov-balance-total">Conta corrente da Junta · Saldo da Junta: <span className="gov-num">{eur(gov.budget)}</span></h3>
+              <h3 className="gov-balance-total">{t('government.juntaAccount')}<span className="gov-num">{eur(gov.budget)}</span></h3>
               <span className="gov-balance-flows">
-                <span className="gov-pos gov-num">▲ Entradas {eur(entradas)}</span>
-                <span className="gov-neg gov-num">▼ Saídas {eur(saidas)}</span>
+                <span className="gov-pos gov-num">{t('government.inflows', { amount: eur(entradas) })}</span>
+                <span className="gov-neg gov-num">{t('government.outflows', { amount: eur(saidas) })}</span>
               </span>
             </div>
             <div className="gov-subsidy-box">
-              <strong>Subsídio legislativo do Governo:</strong>{' '}
-              <span className="gov-num">{eur(legislativeSubsidyDaily(population))}/dia</span> (base + por habitante)
+              <strong>{t('government.subsidyTitle')}</strong>{' '}
+              <span className="gov-num">{t('government.subsidyDaily', { amount: eur(legislativeSubsidyDaily(population)) })}</span>{t('government.subsidyBaseNote')}
               {(gov.legislativeSubsidy?.foundingGrant ?? 0) > 0
-                ? ` · instalação da fundação: ${eur(gov.legislativeSubsidy!.foundingGrant)}`
+                ? t('government.subsidyFounding', { amount: eur(gov.legislativeSubsidy!.foundingGrant) })
                 : ''}
-              {' · total recebido: '}<span className="gov-num">{eur(gov.legislativeSubsidy?.totalReceived ?? 0)}</span>
+              {t('government.subsidyTotal')}<span className="gov-num">{eur(gov.legislativeSubsidy?.totalReceived ?? 0)}</span>
               {(gov.legislativeSubsidy?.objectiveBonus ?? 0) > 0
-                ? ` (inclui prémio do objetivo inicial: ${eur(gov.legislativeSubsidy!.objectiveBonus!)})`
+                ? t('government.subsidyBonus', { amount: eur(gov.legislativeSubsidy!.objectiveBonus!) })
                 : ''}
             </div>
             {ledger.length === 0 ? (
-              <p className="gov-empty">
-                Ainda sem movimentos. A dotação, o subsídio legislativo e o imposto entram todos os dias; os pedidos aprovados saem daqui.
-              </p>
+              <p className="gov-empty">{t('government.emptyLedger')}</p>
             ) : (
               <div>
                 {ledger.slice(0, 8).map((l, i) => (
@@ -604,17 +595,15 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <Scale size={15} aria-hidden="true" /> Imposto local: <span className="gov-num">{Math.round(rate * 100)}%</span>
+                <Scale size={15} aria-hidden="true" /> {t('government.localTaxHeading')}<span className="gov-num">{Math.round(rate * 100)}%</span>
               </h3>
-              <span className="gov-row-meta gov-num">cobrança diária ≈ {eur(est.total)}/dia</span>
+              <span className="gov-row-meta gov-num">{t('government.dailyCollection', { amount: eur(est.total) })}</span>
             </div>
             {autonomyOn ? (
-              <p className="gov-section-note">
-                Ajustado autonomamente pela Assembleia conforme o orçamento e a vontade dos habitantes.
-              </p>
+              <p className="gov-section-note">{t('government.taxAutonomyNote')}</p>
             ) : (
               <>
-                <div className="gov-tax-group" role="group" aria-label="Taxa de imposto local">
+                <div className="gov-tax-group" role="group" aria-label={t('government.taxRateAria')}>
                   {[0.05, 0.08, 0.1, 0.12, 0.15].map((r) => (
                     <button
                       key={r}
@@ -630,8 +619,8 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                 {pendingRate !== null && (
                   <div role="alert" className="gov-confirm-box">
                     <span>
-                      Mudar para <strong>{Math.round(pendingRate * 100)}%</strong>? Cobrança diária ≈{' '}
-                      <strong className="gov-num">{eur(estimateLocalTaxes(world, pendingRate).total)}/dia</strong>.
+                      {t('government.confirmTaxPrefix')}<strong>{Math.round(pendingRate * 100)}%</strong>{t('government.confirmTaxMid')}
+                      <strong className="gov-num">{t('government.subsidyDaily', { amount: eur(estimateLocalTaxes(world, pendingRate).total) })}</strong>.
                     </span>
                     <div className="gov-actions">
                       <button
@@ -639,10 +628,10 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                         className="btn primary"
                         onClick={() => { onSetTaxRate?.(pendingRate); setPendingRate(null) }}
                       >
-                        Confirmar {Math.round(pendingRate*100)}%
+                        {t('government.confirmTaxBtn', { rate: Math.round(pendingRate * 100) })}
                       </button>
                       <button type="button" className="btn" onClick={() => setPendingRate(null)}>
-                        Cancelar
+                        {t('common.cancel')}
                       </button>
                     </div>
                   </div>
@@ -655,26 +644,26 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <Building2 size={15} aria-hidden="true" /> Serviços essenciais
+                <Building2 size={15} aria-hidden="true" /> {t('government.essentialsHeading')}
               </h3>
             </div>
             <div className="gov-essential-rules">
-              <span className="gov-pill info">Água e luz: pagas por casa e por edifício</span>
-              <span className="gov-pill pos">Saúde e educação: grátis</span>
+              <span className="gov-pill info">{t('government.essentialsRuleUtilities')}</span>
+              <span className="gov-pill pos">{t('government.essentialsRulePublic')}</span>
             </div>
             <div className="gov-essential-grid">
-              {essentialCard('💧', 'Água', 'agua',
-                `Casa ${eur(UTILITY_DAILY_TARIFF.agua)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.agua)}/dia`,
-                `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
-              {essentialCard('⚡', 'Luz', 'luz',
-                `Casa ${eur(UTILITY_DAILY_TARIFF.luz)}/dia · edifício ${eur(UTILITY_BUILDING_DAILY_TARIFF.luz)}/dia`,
-                `${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}% do lucro diário reverte para a Junta.`)}
-              {essentialCard('✚', 'Saúde', 'centro_saude',
-                `Grátis para os habitantes · Junta paga ${eur(PUBLIC_DAILY_FUNDING.srv_saude)}/dia`,
-                'Sai da conta corrente da Junta (impostos), nas saídas acima.')}
+              {essentialCard('💧', t('government.essentialWater'), 'agua',
+                t('government.utilityTariffLine', { home: eur(UTILITY_DAILY_TARIFF.agua), building: eur(UTILITY_BUILDING_DAILY_TARIFF.agua) }),
+                t('government.utilityProfitShare', { pct: Math.round(UTILITY_PROFIT_SHARE_RATE * 100) }))}
+              {essentialCard('⚡', t('government.essentialPower'), 'luz',
+                t('government.utilityTariffLine', { home: eur(UTILITY_DAILY_TARIFF.luz), building: eur(UTILITY_BUILDING_DAILY_TARIFF.luz) }),
+                t('government.utilityProfitShare', { pct: Math.round(UTILITY_PROFIT_SHARE_RATE * 100) }))}
+              {essentialCard('✚', t('government.essentialHealth'), 'centro_saude',
+                t('government.healthFreeLine', { amount: eur(PUBLIC_DAILY_FUNDING.srv_saude) }),
+                t('government.healthFooter'))}
             </div>
             <p className="gov-section-note">
-              Educação igual à saúde: grátis, Junta paga {eur(PUBLIC_DAILY_FUNDING.srv_escola)}/dia dos impostos.
+              {t('government.educationNote', { amount: eur(PUBLIC_DAILY_FUNDING.srv_escola) })}
             </p>
           </section>
 
@@ -682,29 +671,27 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <Coins size={15} aria-hidden="true" /> Empréstimos a negócios
+                <Coins size={15} aria-hidden="true" /> {t('government.loansHeading')}
               </h3>
-              {activeLoans.length > 0 && <span className="gov-pill info">{activeLoans.length} ativo(s)</span>}
+              {activeLoans.length > 0 && <span className="gov-pill info">{t('government.loansActive', { count: activeLoans.length })}</span>}
             </div>
-            <p className="gov-section-note">
-              Construir ou salvar um negócio é financiado sem juros com reembolso diário. Subsídio a fundo perdido aplica-se só a serviços essenciais (água, luz, saúde e educação).
-            </p>
+            <p className="gov-section-note">{t('government.loansNote')}</p>
             {activeLoans.length === 0 ? (
-              <p className="gov-empty">Sem empréstimos por liquidar.</p>
+              <p className="gov-empty">{t('government.noLoans')}</p>
             ) : (
               <div>
                 {activeLoans.slice(0, 8).map((l) => (
                   <div key={l.id} className="gov-ledger-row">
                     <span>
                       <strong>{l.serviceName}</strong>
-                      <span className="gov-muted"> · prestação {eur(l.dailyPayment ?? l.monthlyPayment / 30)}/dia</span>
+                      <span className="gov-muted">{t('government.loanInstallment', { amount: eur(l.dailyPayment ?? l.monthlyPayment / 30) })}</span>
                       {l.missedPayments > 0 ? (
                         <span className="gov-neg">
-                          {' '}· {l.missedPayments} dias em falta{l.status === 'incumprimento' ? ' — incumprimento grave' : ''}
+                          {t('government.loanMissed', { count: l.missedPayments })}{l.status === 'incumprimento' ? t('government.loanDefault') : ''}
                         </span>
                       ) : null}
                     </span>
-                    <strong className="gov-num">deve {eur(l.outstanding)}</strong>
+                    <strong className="gov-num">{t('government.loanOwes', { amount: eur(l.outstanding) })}</strong>
                   </div>
                 ))}
               </div>
@@ -726,10 +713,10 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             <div className="gov-section-head">
               <h3 className="gov-section-title">
                 <Landmark size={15} aria-hidden="true" />{' '}
-                {president ? `${presidentLabelOf(world)}: ${president.name}` : 'Junta sem presidente'}
+                {president ? `${presidentLabelOf(world)}: ${president.name}` : t('government.juntaNoPresident')}
               </h3>
               {gov.nextElectionYear ? (
-                <span className="gov-pill info">Eleições: 12 out {gov.nextElectionYear}</span>
+                <span className="gov-pill info">{t('government.nextElections', { year: gov.nextElectionYear })}</span>
               ) : null}
             </div>
             <p className="gov-section-note">
@@ -737,7 +724,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <div className="gov-row-top" style={{ alignItems: 'center' }}>
-                <span className="gov-row-meta">Aprovação popular</span>
+                <span className="gov-row-meta">{t('government.kpiApproval')}</span>
                 <strong className={`gov-num ${approvalTextClass}`}>{approval}%</strong>
               </div>
               <div className="gov-progress" aria-hidden="true">
@@ -746,15 +733,15 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             </div>
             <div className="gov-metrics-3">
               <div className="gov-metric-tile">
-                <span className="gov-metric-tile-label">Sucessos</span>
+                <span className="gov-metric-tile-label">{t('government.successes')}</span>
                 <span className="gov-metric-tile-value gov-pos">{gov.presidentGoodDecisions ?? 0}</span>
               </div>
               <div className="gov-metric-tile">
-                <span className="gov-metric-tile-label">Falhas</span>
+                <span className="gov-metric-tile-label">{t('government.failures')}</span>
                 <span className="gov-metric-tile-value gov-neg">{gov.presidentBadDecisions ?? 0}</span>
               </div>
               <div className="gov-metric-tile">
-                <span className="gov-metric-tile-label">Desigualdade (Gini)</span>
+                <span className="gov-metric-tile-label">{t('government.inequalityGini')}</span>
                 <span className="gov-metric-tile-value">
                   {gini.toFixed(2).replace('.', ',')}
                   <span className="gov-row-meta" style={{ marginLeft: 5, fontWeight: 500 }}>({giniLabel(gini)})</span>
@@ -762,14 +749,10 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               </div>
             </div>
             {censureRisk && (
-              <div className="gov-alert">
-                Risco de Moção de Censura — os habitantes podem destituir o Presidente.
-              </div>
+              <div className="gov-alert">{t('government.censureRisk')}</div>
             )}
             <p className="gov-section-note">
-              {autonomyOn
-                ? 'Os habitantes debatem e votam pedidos e impostos, assumem sucessos e falhas, e elegem ou destituem o Presidente.'
-                : 'Em modo manual decides os pedidos diretamente. Podes devolver a autonomia total à Assembleia quando quiseres.'}
+              {autonomyOn ? t('government.assemblyAutonomyNote') : t('government.assemblyManualNote')}
             </p>
           </section>
 
@@ -777,32 +760,30 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <Vote size={15} aria-hidden="true" /> Votações & Avaliações da Aldeia
+                <Vote size={15} aria-hidden="true" /> {t('government.votesHeading')}
               </h3>
               {votes.length > 0 && <span className="gov-pill neutral">{votes.length}</span>}
             </div>
             {votes.length === 0 ? (
-              <p className="gov-empty">
-                Ainda sem votações concluídas. Assim que um pedido for a Assembleia, o resultado e a avaliação real aparecem aqui.
-              </p>
+              <p className="gov-empty">{t('government.emptyVotes')}</p>
             ) : (
               <div>
                 {votes.slice(0, 6).map((v) => {
                   const decisionLabel =
                     v.decision === 'opcao_a'
-                      ? 'Opção A'
+                      ? t('government.decisionOptionA')
                       : v.decision === 'opcao_b'
-                        ? 'Opção B'
+                        ? t('government.decisionOptionB')
                         : v.decision === 'aprovado'
-                          ? 'Aprovado'
-                          : 'Recusado'
+                          ? t('government.statusApproved')
+                          : t('government.statusRejected')
                   const evalBadge = !v.evaluation
-                    ? { label: 'Em avaliação', cls: 'neutral' }
+                    ? { label: t('government.evalPending'), cls: 'neutral' }
                     : v.evaluation.verdict === 'sucesso'
-                      ? { label: 'Sucesso', cls: 'pos' }
+                      ? { label: t('government.evalSuccess'), cls: 'pos' }
                       : v.evaluation.verdict === 'falha'
-                        ? { label: 'Falha', cls: 'neg' }
-                        : { label: 'Misto', cls: 'warn' }
+                        ? { label: t('government.evalFailure'), cls: 'neg' }
+                        : { label: t('government.evalMixed'), cls: 'warn' }
                   const totalBallots = v.votesFor + v.votesAgainst + v.abstentions
                   return (
                     <div key={v.id} className="gov-row">
@@ -827,13 +808,13 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                         {' · '}
                         <span>⚪ {v.abstentions}</span>
                         {' · '}
-                        <span>{v.turnoutPct}% participação</span>
+                        <span>{t('government.turnout', { pct: v.turnoutPct })}</span>
                       </div>
                       {v.evaluation ? (
                         <div className="gov-row-meta">
                           {v.evaluation.summary}{' '}
                           <span className={`gov-num ${v.evaluation.approvalDelta >= 0 ? 'gov-pos' : 'gov-neg'}`}>
-                            ({v.evaluation.approvalDelta >= 0 ? '+' : ''}{v.evaluation.approvalDelta} pts aprovação)
+                            {t('government.approvalDelta', { delta: `${v.evaluation.approvalDelta >= 0 ? '+' : ''}${v.evaluation.approvalDelta}` })}
                           </span>
                         </div>
                       ) : v.topVoices[0] ? (
@@ -852,12 +833,12 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           <section className="gov-section">
             <div className="gov-section-head">
               <h3 className="gov-section-title">
-                <Scale size={15} aria-hidden="true" /> Eleições & Moções de Censura
+                <Scale size={15} aria-hidden="true" /> {t('government.electionsHeading')}
               </h3>
             </div>
             {elections.length === 0 ? (
               <p className="gov-empty">
-                Ainda sem eleições registadas{gov.nextElectionYear ? ` — próximas previstas para 12 out ${gov.nextElectionYear}.` : '.'}
+                {gov.nextElectionYear ? t('government.noElectionsNext', { year: gov.nextElectionYear }) : t('government.noElections')}
               </p>
             ) : (
               <div>
@@ -866,12 +847,12 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                     <div className="gov-row-top">
                       <strong>
                         {e.kind === 'mocao_censura'
-                          ? 'Moção de Censura'
+                          ? t('government.motionOfCensure')
                           : e.kind === 'eleicao_antecipada'
-                            ? `Eleições antecipadas (${e.year})`
-                            : `Eleições (${e.year})`}
+                            ? t('government.earlyElections', { year: e.year })
+                            : t('government.regularElections', { year: e.year })}
                       </strong>
-                      <span className="gov-pill neutral">{e.turnoutPct}% participação</span>
+                      <span className="gov-pill neutral">{t('government.turnout', { pct: e.turnoutPct })}</span>
                     </div>
                     <span className="gov-row-meta">{e.summary}</span>
                     {e.candidates.length > 0 && (

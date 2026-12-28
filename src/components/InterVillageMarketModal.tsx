@@ -6,6 +6,7 @@ import { generateNeighborVillages } from '../engine/neighbors'
 import { eur } from '../format'
 import type { PartnerVillage, WorldState } from '../types/simulation'
 import { Modal } from './Modal'
+import { useI18n, tBiome } from '../i18n'
 
 export interface DispatchShipmentParams {
   partner: PartnerVillage
@@ -22,18 +23,12 @@ interface InterVillageMarketModalProps {
   onClose: () => void
 }
 
-function transportText(t: RealTransport): string {
-  if (t === 'comboio') return 'Comboio'
-  if (t === 'barco') return 'Barco'
-  if (t === 'autocarro') return 'Autocarro'
-  return 'Carrinha pela estrada'
-}
-
 export function InterVillageMarketModal({
   world,
   onDispatchShipment,
   onClose,
 }: InterVillageMarketModalProps) {
+  const { t } = useI18n()
   const iv = world.interVillage
   const adults = useMemo(
     () =>
@@ -92,6 +87,13 @@ export function InterVillageMarketModal({
   )
   const transport = selectedPartner ? realTransport(world, selectedPartner.biome) : 'carrinha'
 
+  const transportText = (tr: RealTransport): string => {
+    if (tr === 'comboio') return t('market.transportTrain')
+    if (tr === 'barco') return t('market.transportBoat')
+    if (tr === 'autocarro') return t('market.transportBus')
+    return t('market.transportVan')
+  }
+
   const handleDispatch = async () => {
     if (!manager || !selectedPartner || !selectedGoodEntry || safeQty < 5) return
     setBusy(true)
@@ -110,7 +112,13 @@ export function InterVillageMarketModal({
         setErr(error)
       } else {
         setMsg(
-          `✅ ${manager.firstName} despachou ${safeQty} un. de ${selectedGoodEntry[0]} para ${selectedPartner.name} (${eur(totalPrice)}).`,
+          t('market.dispatchedOk', {
+            manager: manager.firstName,
+            qty: safeQty,
+            good: selectedGoodEntry[0],
+            partner: selectedPartner.name,
+            price: eur(totalPrice),
+          }),
         )
       }
     } finally {
@@ -122,13 +130,13 @@ export function InterVillageMarketModal({
   const entrepostoLoc = world.locations.find((l) => l.id === 'entreposto')
 
   return (
-    <Modal label="Mercado Inter-Aldeias (Entreposto)" onClose={onClose}>
+    <Modal label={t('market.modalLabel')} onClose={onClose}>
       <div className="panel-header">
         <div>
-          <h2 className="panel-title">🏪 Mercado Inter-Aldeias</h2>
-          <div className="panel-subtitle">Entreposto comercial de {world.villageName} com aldeias vizinhas</div>
+          <h2 className="panel-title">{t('market.title')}</h2>
+          <div className="panel-subtitle">{t('market.subtitle', { village: world.villageName })}</div>
         </div>
-        <button type="button" className="zoom-btn modal-close-btn" aria-label="Fechar" onClick={onClose}>
+        <button type="button" className="zoom-btn modal-close-btn" aria-label={t('common.close')} onClick={onClose}>
           <X size={16} />
         </button>
       </div>
@@ -138,26 +146,26 @@ export function InterVillageMarketModal({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
           <div className="info-label">
             <UserCheck size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-            Gestor do entreposto
+            {t('market.managerLabel')}
           </div>
           {manager ? (
-            <span className="badge open">Gerido por {manager.firstName}</span>
+            <span className="badge open">{t('market.managedBy', { name: manager.firstName })}</span>
           ) : (
-            <span className="badge warm">A aguardar nomeação</span>
+            <span className="badge warm">{t('market.awaitingAppointment')}</span>
           )}
         </div>
         {manager ? (
           <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>
-            {manager.name} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({manager.age} anos · {manager.profession})</span>
+            {manager.name} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>{t('market.managerMeta', { age: manager.age, profession: manager.profession })}</span>
           </div>
         ) : (
           <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-            A aldeia nomeará automaticamente um habitante adulto e construirá o edifício do Entreposto assim que houver moradores adultos.
+            {t('market.managerAutoNote')}
           </p>
         )}
         {entrepostoLoc && (
           <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--pinhal)' }}>
-            Edifício no mapa: {entrepostoLoc.name}
+            {t('market.buildingOnMap', { name: entrepostoLoc.name })}
           </p>
         )}
       </div>
@@ -165,19 +173,19 @@ export function InterVillageMarketModal({
       {/* KPIs do comércio */}
       <div className="info-grid" style={{ marginBottom: 12 }}>
         <div className="info-box">
-          <div className="info-label">Receita exportação</div>
+          <div className="info-label">{t('market.exportRevenue')}</div>
           <div className="info-value" style={{ color: 'var(--pinhal)' }}>
             {eur(iv?.totalTradeRevenue ?? 0)}
           </div>
         </div>
         <div className="info-box">
-          <div className="info-label">Gasto importação</div>
+          <div className="info-label">{t('market.importSpent')}</div>
           <div className="info-value" style={{ color: 'var(--terracota)' }}>
             {eur(iv?.totalTradeSpent ?? 0)}
           </div>
         </div>
         <div className="info-box">
-          <div className="info-label">Aldeias parceiras</div>
+          <div className="info-label">{t('market.partnerVillages')}</div>
           <div className="info-value">{partners.length}</div>
         </div>
       </div>
@@ -185,21 +193,21 @@ export function InterVillageMarketModal({
       {/* Despachar remessa */}
       <section className="info-box" style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
         <div className="info-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <ArrowLeftRight size={13} /> Despachar remessa (exportação)
+          <ArrowLeftRight size={13} /> {t('market.dispatchTitle')}
         </div>
 
         {!selectedPartner ? (
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            Sem aldeias parceiras disponíveis agora.
+            {t('market.noPartners')}
           </p>
         ) : availableGoods.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            O armazém não tem nenhum bem com pelo menos 5 unidades para exportar.
+            {t('market.noGoods')}
           </p>
         ) : (
           <>
             <div className="form-row" style={{ marginBottom: 0 }}>
-              <label htmlFor="mkt-partner">Aldeia destino</label>
+              <label htmlFor="mkt-partner">{t('market.destVillage')}</label>
               <select
                 id="mkt-partner"
                 className="select"
@@ -210,7 +218,7 @@ export function InterVillageMarketModal({
                   const b = biomeById(p.biome)
                   return (
                     <option key={p.id} value={p.id}>
-                      {b.icon} {p.name} ({b.label}{p.real ? ' · real' : ' · vizinha'})
+                      {b.icon} {p.name} ({tBiome(t, p.biome)}{p.real ? t('market.partnerReal') : t('market.partnerNeighbor')})
                     </option>
                   )
                 })}
@@ -218,7 +226,7 @@ export function InterVillageMarketModal({
             </div>
 
             <div className="form-row" style={{ marginBottom: 0 }}>
-              <label htmlFor="mkt-good">Produto do armazém</label>
+              <label htmlFor="mkt-good">{t('market.warehouseProduct')}</label>
               <select
                 id="mkt-good"
                 className="select"
@@ -229,7 +237,7 @@ export function InterVillageMarketModal({
                   const needed = selectedPartner.lacks.some((l) => l.toLowerCase() === g.toLowerCase())
                   return (
                     <option key={g} value={g}>
-                      {g} — {Math.floor(qty)} un. disponíveis{needed ? ' ⭐ procura alta (+15%)' : ''}
+                      {t('market.availableUnits', { good: g, qty: Math.floor(qty) })}{needed ? t('market.highDemand') : ''}
                     </option>
                   )
                 })}
@@ -238,7 +246,7 @@ export function InterVillageMarketModal({
 
             <div className="form-row" style={{ marginBottom: 0 }}>
               <label htmlFor="mkt-qty">
-                Quantidade: <strong>{safeQty} un.</strong> (máx. {maxQty})
+                {t('market.quantityLabel')}<strong>{t('inventory.units', { count: safeQty })}</strong>{t('market.quantityMax', { max: maxQty })}
               </label>
               <input
                 id="mkt-qty"
@@ -254,7 +262,7 @@ export function InterVillageMarketModal({
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
                 <Truck size={14} /> {transportText(transport)}
               </span>
-              <strong>Receita: {eur(totalPrice)}</strong>
+              <strong>{t('market.revenueLabel', { amount: eur(totalPrice) })}</strong>
             </div>
 
             <button
@@ -263,7 +271,7 @@ export function InterVillageMarketModal({
               disabled={!manager || safeQty < 5 || busy}
               onClick={() => void handleDispatch()}
             >
-              <Package size={14} /> {busy ? 'A despachar…' : 'Despachar remessa'}
+              <Package size={14} /> {busy ? t('market.dispatching') : t('market.dispatchButton')}
             </button>
           </>
         )}
@@ -276,11 +284,11 @@ export function InterVillageMarketModal({
       <section className="info-box">
         <div className="info-label" style={{ marginBottom: 6 }}>
           <Store size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Registo recente do entreposto
+          {t('market.recentLogTitle')}
         </div>
         {recentLogs.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Ainda sem remessas registadas.
+            {t('market.emptyLog')}
           </p>
         ) : (
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>

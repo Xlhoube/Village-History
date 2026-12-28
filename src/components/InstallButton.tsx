@@ -1,11 +1,13 @@
 import { Download, Share, SquarePlus } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
+import { useT } from '../i18n'
 import { canPromptInstall, isIos, isStandalone, promptInstall, pwaBrowser, subscribeInstall } from '../pwa'
 
 /** Botão «Instalar app»: usa o prompt nativo quando existe; sem prompt
  *  (iOS/Safari, Android sem critério), mostra instruções claras.
  *  Desaparece quando a app já está instalada (standalone). */
 export function InstallButton() {
+  const t = useT()
   const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false)
   const standalone = useSyncExternalStore(subscribeInstall, isStandalone, () => false)
   const [showHelp, setShowHelp] = useState(false)
@@ -30,32 +32,30 @@ export function InstallButton() {
         className="btn install-btn"
         onClick={onClick}
         aria-expanded={showHelp}
-        title="Instalar a Aldeia Viva neste aparelho"
-        aria-label="Instalar a Aldeia Viva neste aparelho"
+        title={t('misc.installAria')}
+        aria-label={t('misc.installAria')}
       >
         <Download size={16} aria-hidden="true" />
-        <span>Instalar app</span>
+        <span>{t('misc.installBtn')}</span>
       </button>
       {showHelp && (
         <span className="install-help" role="note">
           {isIos() ? (
             <>
-              No iPhone/iPad: toca em <Share size={13} aria-hidden="true" /> <strong>Partilhar</strong> e
-              depois em <SquarePlus size={13} aria-hidden="true" /> <strong>Adicionar ao ecrã principal</strong>.
+              {t('misc.installIosPrefix')} <Share size={13} aria-hidden="true" /> <strong>{t('misc.installIosShare')}</strong> {t('misc.installIosMid')}{' '}
+              <SquarePlus size={13} aria-hidden="true" /> <strong>{t('misc.installIosAdd')}</strong>.
             </>
           ) : (
             pwaBrowser() === 'chrome' ? (
               <>
-                No menu do Chrome (<strong>⋮</strong>) escolhe <strong>Instalar app</strong> ou{' '}
-                <strong>Adicionar ao ecrã principal</strong>. O Chrome nem sempre mostra o
-                pop-up de instalação, sobretudo logo depois de desinstalar a app — o menu
-                funciona na mesma.
+                {t('misc.installChromeHelpPre')}<strong>⋮</strong>{t('misc.installChromeHelpMid')} <strong>{t('misc.installBtn')}</strong> {t('misc.installChromeBannerOr')}{' '}
+                <strong>{t('misc.installIosAdd')}</strong>. {t('misc.installChromeHelpPost')}
               </>
             ) : (
               <>
-                Este browser não oferece instalação direta. Abre{' '}
-                <strong>village-history.vercel.app</strong> no <strong>Chrome</strong> e toca em{' '}
-                <strong>Instalar app</strong> (ou menu <strong>⋮</strong> → Instalar app).
+                {t('misc.installOtherHelpPre')}{' '}
+                <strong>village-history.vercel.app</strong> {t('misc.installOtherIn')} <strong>Chrome</strong> {t('misc.installOtherHelpTap')}{' '} {/* i18n-ignore */}
+                <strong>{t('misc.installBtn')}</strong> {t('misc.installOtherHelpOr')} <strong>⋮</strong> → {t('misc.installBtn')}).
               </>
             )
           )}

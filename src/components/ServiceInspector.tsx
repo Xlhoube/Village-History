@@ -3,6 +3,7 @@ import type { Location, WorldState } from '../types/simulation'
 import { eur } from '../format'
 import { serviceDemand } from '../engine/staffing'
 import { serviceDailyAccount, utilityConnections, PUBLIC_DAILY_FUNDING } from '../engine/government'
+import { useI18n } from '../i18n'
 
 interface ServiceInspectorProps {
   location: Location
@@ -12,6 +13,7 @@ interface ServiceInspectorProps {
 }
 
 export function ServiceInspector({ location, world, onClose, onSelectResident }: ServiceInspectorProps) {
+  const { t } = useI18n()
   const service = location.serviceId ? world.services.find((s) => s.id === location.serviceId) : undefined
   const owner = service?.ownerId ? world.residents.find((r) => r.id === service.ownerId) : undefined
   const staff = (service?.employeeIds ?? [])
@@ -32,7 +34,11 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
           {service && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
               <span className={`badge ${service.isOpen ? 'open' : 'closed'}`}>
-                {service.isOpen ? 'Aberto agora' : `Fechado${service.closedReason ? `: ${service.closedReason}` : ''}`}
+                {service.isOpen
+                  ? t('services.openNow')
+                  : service.closedReason
+                    ? t('services.closedWithReason', { reason: service.closedReason })
+                    : t('services.closed')}
               </span>
               <span className="badge mono">
                 {String(service.openHour).padStart(2, '0')}h–{String(service.closeHour).padStart(2, '0')}h
@@ -40,7 +46,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             </div>
           )}
         </div>
-        <button type="button" className="zoom-btn" onClick={onClose} title="Fechar painel" aria-label="Fechar painel">
+        <button type="button" className="zoom-btn" onClick={onClose} title={t('services.closePanelAria')} aria-label={t('services.closePanelAria')}>
           <X size={15} />
         </button>
       </div>
@@ -49,17 +55,17 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
         <>
           <div className="info-grid">
             <div className="info-box">
-              <div className="info-label">Caixa atual</div>
+              <div className="info-label">{t('services.currentCash')}</div>
               <div className="info-value">{eur(service.cash)}</div>
             </div>
             {service.type === 'agua' || service.type === 'luz' ? (
               <>
                 <div className="info-box">
-                  <div className="info-label">Clientes ligados</div>
+                  <div className="info-label">{t('services.connectedClients')}</div>
                   <div className="info-value">{utilityConnections(world, service).households + utilityConnections(world, service).buildings}</div>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Faturas hoje</div>
+                  <div className="info-label">{t('services.invoicesToday')}</div>
                   <div className="info-value" style={{ color: 'var(--pinhal)' }}>
                     +{eur(service.utilityAccounts?.revenue ?? 0)}
                   </div>
@@ -68,11 +74,11 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             ) : service.id in PUBLIC_DAILY_FUNDING ? (
               <>
                 <div className="info-box">
-                  <div className="info-label">Grátis · Junta paga/dia</div>
+                  <div className="info-label">{t('services.freeJuntaPays')}</div>
                   <div className="info-value">{eur(PUBLIC_DAILY_FUNDING[service.id])}</div>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Entradas hoje</div>
+                  <div className="info-label">{t('services.incomeToday')}</div>
                   <div className="info-value" style={{ color: 'var(--pinhal)' }}>
                     +{eur(serviceDailyAccount(service).revenue)}
                   </div>
@@ -81,11 +87,11 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             ) : (
               <>
                 <div className="info-box">
-                  <div className="info-label">Clientes hoje</div>
+                  <div className="info-label">{t('services.clientsToday')}</div>
                   <div className="info-value">{service.todayCustomerIds.length}</div>
                 </div>
                 <div className="info-box">
-                  <div className="info-label">Receita hoje</div>
+                  <div className="info-label">{t('services.revenueToday')}</div>
                   <div className="info-value" style={{ color: 'var(--pinhal)' }}>
                     +{eur(service.dailyRevenue)}
                   </div>
@@ -93,7 +99,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
               </>
             )}
             <div className="info-box">
-              <div className="info-label">Despesa hoje</div>
+              <div className="info-label">{t('services.expenseToday')}</div>
               <div className="info-value" style={{ color: 'var(--terracota)' }}>
                 -{eur(service.dailyExpenses)}
               </div>
@@ -110,10 +116,10 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             )
             return (
               <div style={{ fontSize: '0.8rem', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <strong>Conta corrente — hoje</strong>
-                {row('Entradas', acc.revenue, 'var(--pinhal)')}
-                {row('Despesas', -acc.expenses, 'var(--terracota)')}
-                {row('Resultado', acc.result, acc.result >= 0 ? 'var(--pinhal)' : 'var(--terracota)')}
+                <strong>{t('services.currentAccountToday')}</strong>
+                {row(t('services.entries'), acc.revenue, 'var(--pinhal)')}
+                {row(t('services.expenses'), -acc.expenses, 'var(--terracota)')}
+                {row(t('services.result'), acc.result, acc.result >= 0 ? 'var(--pinhal)' : 'var(--terracota)')}
               </div>
             )
           })()}
@@ -121,46 +127,51 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
             const c = utilityConnections(world, service)
             return (
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>
-                {c.households} casa(s) e {c.buildings} edifício(s) ligados{c.arrears > 0 ? ` · ${eur(c.arrears)} em atraso` : ''} — faturas diárias de cerca de {eur(c.expectedDaily)} entram na caixa de quem gere a rede.
+                {t('services.utilitySummary', {
+                  households: c.households,
+                  buildings: c.buildings,
+                  arrears: c.arrears > 0 ? t('services.utilityArrears', { amount: eur(c.arrears) }) : '',
+                  expected: eur(c.expectedDaily),
+                })}
               </div>
             )
           })()}
           {Object.values(service.payrollDue ?? {}).reduce((a, b) => a + b, 0) > 0 && (
             <div style={{ fontSize: '0.78rem', color: 'var(--terracota)', marginTop: 8 }}>
-              Salários por pagar: {eur(Object.values(service.payrollDue ?? {}).reduce((a, b) => a + b, 0))} (pagamento diário; atraso fica registado)
+              {t('services.payrollDue', { amount: eur(Object.values(service.payrollDue ?? {}).reduce((a, b) => a + b, 0)) })}
             </div>
           )}
           {service.type !== 'igreja' && (() => {
             const info = serviceDemand(world, service)
             return (
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>
-                Demanda ≈ {Math.round(info.demand)}/dia · capacidade da equipa {info.capacity}/dia
-                {info.demand > info.capacity ? ' — acima da produção, a contratar' : ''}
-                {info.queue > 0 ? ` · fila agora: ${info.queue}` : ''}
+                {t('services.demandLine', { demand: Math.round(info.demand), capacity: info.capacity })}
+                {info.demand > info.capacity ? t('services.demandHiring') : ''}
+                {info.queue > 0 ? t('services.demandQueue', { queue: info.queue }) : ''}
               </div>
             )
           })()}
-          <div className="section-heading">Equipa</div>
+          <div className="section-heading">{t('services.teamSection')}</div>
           {owner ? (
             <button type="button" className="list-item clickable" onClick={() => onSelectResident(owner.id)}>
               <span>
-                <strong>{owner.name}</strong> <span className="badge blue">Responsável</span>
+                <strong>{owner.name}</strong> <span className="badge blue">{t('services.ownerBadge')}</span>
               </span>
-              {owner.isSick && <span className="badge closed">Doente</span>}
+              {owner.isSick && <span className="badge closed">{t('services.sickBadge')}</span>}
             </button>
           ) : (
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Sem responsável atribuído.</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('services.noOwnerAssigned')}</div>
           )}
           {staff.map((emp) => (
             <button type="button" key={emp.id} className="list-item clickable" onClick={() => onSelectResident(emp.id)}>
               <span>{emp.name}</span>
-              <span className="badge">{emp.isSick ? 'Doente' : `${eur(service.hourlyWage)}/h`}</span>
+              <span className="badge">{emp.isSick ? t('services.sickBadge') : t('services.wagePerHour', { wage: eur(service.hourlyWage) })}</span>
             </button>
           ))}
 
           {Object.keys(service.stock).length > 0 && (
             <>
-              <div className="section-heading">Stock e Preços</div>
+              <div className="section-heading">{t('services.stockPricesSection')}</div>
               {Object.values(service.stock).map((item) => {
                 const pct = Math.round((item.quantity / Math.max(1, item.maxQuantity)) * 100)
                 return (
@@ -191,24 +202,30 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
       {location.type === 'casa' && (
         <>
           <div className="section-heading">
-            {location.housingKind === 'apartamentos' ? `Apartamentos · ${location.units ?? 4} frações · ${location.floors ?? 4} pisos · ` : ''}Moradores ({houseResidents.length}/{location.capacity}){location.apartmentYear ? ` · Prédio de ${location.apartmentYear} no lugar de ${location.replacedHouseName}` : ` · Construída em ${location.builtYear}`}
+            {location.housingKind === 'apartamentos' ? t('services.apartmentsPrefix', { units: location.units ?? 4, floors: location.floors ?? 4 }) : ''}
+            {t('services.residentsHeader', { count: houseResidents.length, capacity: location.capacity })}
+            {location.apartmentYear
+              ? t('services.apartmentBuilt', { year: location.apartmentYear, replaced: location.replacedHouseName ?? '' })
+              : t('services.houseBuilt', { year: location.builtYear ?? '' })}
           </div>
           {houseResidents.length === 0 ? (
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{location.housingKind === 'apartamentos' ? 'Prédio atualmente desabitado.' : 'Casa atualmente desabitada.'}</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              {location.housingKind === 'apartamentos' ? t('services.buildingUninhabited') : t('services.houseUninhabited')}
+            </div>
           ) : (
             houseResidents.map((r) => (
               <button type="button" key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
                 <span>{r.name}</span>
-                <span className="badge">{r.age} anos</span>
+                <span className="badge">{t('services.ageYears', { age: r.age })}</span>
               </button>
             ))
           )}
         </>
       )}
 
-      <div className="section-heading">Presentes agora ({residentsHere.length})</div>
+      <div className="section-heading">{t('services.presentNow', { count: residentsHere.length })}</div>
       {residentsHere.length === 0 ? (
-        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ninguém neste local neste momento.</div>
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t('services.nobodyHere')}</div>
       ) : (
         residentsHere.map((r) => (
           <button type="button" key={r.id} className="list-item clickable" onClick={() => onSelectResident(r.id)}>
@@ -216,7 +233,7 @@ export function ServiceInspector({ location, world, onClose, onSelectResident }:
               <strong>{r.firstName}</strong>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.currentAction}</div>
             </div>
-            <span className="badge">{r.age}a</span>
+            <span className="badge">{t('services.ageShort', { age: r.age })}</span>
           </button>
         ))
       )}

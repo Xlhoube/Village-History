@@ -13,12 +13,14 @@ import {
 import type { WorldState } from '../types/simulation'
 import { summarizeSeries } from './statsSummary'
 import { eur } from '../format'
+import { useI18n } from '../i18n'
 
 interface StatsPanelProps {
   world: WorldState
 }
 
 export function StatsPanel({ world }: StatsPanelProps) {
+  const { t } = useI18n()
   const living = world.residents.filter((r) => r.alive && !r.emigrated)
   const avgWealth = living.length > 0 ? Math.round(living.reduce((a, r) => a + r.money, 0) / living.length) : 0
   const avgHappiness =
@@ -31,56 +33,56 @@ export function StatsPanel({ world }: StatsPanelProps) {
   const data = raw.length > 120 ? raw.filter((_, idx) => idx % Math.ceil(raw.length / 120) === 0 || idx === raw.length - 1) : raw
 
   const summaries = {
-    population: summarizeSeries(raw, 'population', 'Residentes'),
-    avgWealth: summarizeSeries(raw, 'avgWealth', 'Riqueza média', '€'),
+    population: summarizeSeries(raw, 'population', t('stats.seriesResidents')),
+    avgWealth: summarizeSeries(raw, 'avgWealth', t('stats.avgWealth'), '€'),
     happinessHealth:
-      summarizeSeries(raw, 'avgHappiness', 'Felicidade média', '%') +
+      summarizeSeries(raw, 'avgHappiness', t('stats.avgHappiness'), '%') +
       ' ' +
-      summarizeSeries(raw, 'avgHealth', 'Saúde média', '%'),
-    circulation: summarizeSeries(raw, 'totalCashCirculation', 'Circulação monetária diária', '€'),
+      summarizeSeries(raw, 'avgHealth', t('stats.avgHealth'), '%'),
+    circulation: summarizeSeries(raw, 'totalCashCirculation', t('stats.seriesDailyCirculation'), '€'),
   }
 
   return (
     <div>
       <div className="kpi-row">
         <div className="card">
-          <div className="info-label">População viva</div>
+          <div className="info-label">{t('stats.livingPopulation')}</div>
           <div className="panel-title">{living.length}</div>
         </div>
         <div className="card">
-          <div className="info-label">Riqueza média</div>
+          <div className="info-label">{t('stats.avgWealth')}</div>
           <div className="panel-title">{eur(avgWealth)}</div>
         </div>
         <div className="card">
-          <div className="info-label">Felicidade média</div>
+          <div className="info-label">{t('stats.avgHappiness')}</div>
           <div className="panel-title">{avgHappiness}%</div>
         </div>
         <div className="card">
-          <div className="info-label">Casas construídas</div>
+          <div className="info-label">{t('stats.housesBuilt')}</div>
           <div className="panel-title">{houses}</div>
         </div>
         <div className="card">
-          <div className="info-label">Liquidez nos serviços</div>
+          <div className="info-label">{t('stats.servicesLiquidity')}</div>
           <div className="panel-title">{eur(totalCashInServices)}</div>
         </div>
       </div>
 
       {data.length < 2 && (
-        <div className="card" style={{marginBottom:14,color:'var(--text-secondary)'}}>
-          Ainda há poucos dias registados para desenhar gráficos. Deixa a aldeia viver ao ritmo real — a história aparece aqui.
+        <div className="card" style={{ marginBottom: 14, color: 'var(--text-secondary)' }}>
+          {t('stats.notEnoughDays')}
         </div>
       )}
       <div className="charts-grid">
         <div className="card">
-          <h3 className="panel-title" style={{ fontSize: '1rem' }}>Evolução da População</h3>
-          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.population}`}>
+          <h3 className="panel-title" style={{ fontSize: '1rem' }}>{t('stats.chartPopulation')}</h3>
+          <div className="chart-box" role="img" aria-label={t('stats.chartAria', { summary: summaries.population })}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Area isAnimationActive={false} type="monotone" dataKey="population" name="Residentes" stroke="#1f5c99" fill="#d9e8f5" strokeWidth={2} />
+                <Area isAnimationActive={false} type="monotone" dataKey="population" name={t('stats.seriesResidents')} stroke="#1f5c99" fill="#d9e8f5" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -88,15 +90,15 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
 
         <div className="card">
-          <h3 className="panel-title" style={{ fontSize: '1rem' }}>Riqueza Média (€)</h3>
-          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.avgWealth}`}>
+          <h3 className="panel-title" style={{ fontSize: '1rem' }}>{t('stats.chartWealth')}</h3>
+          <div className="chart-box" role="img" aria-label={t('stats.chartAria', { summary: summaries.avgWealth })}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Line isAnimationActive={false} type="monotone" dataKey="avgWealth" name="Riqueza (€)" stroke="#2f6f55" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="avgWealth" name={t('stats.seriesWealth')} stroke="#2f6f55" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -104,8 +106,8 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
 
         <div className="card">
-          <h3 className="panel-title" style={{ fontSize: '1rem' }}>Felicidade & Saúde Médias (%)</h3>
-          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.happinessHealth}`}>
+          <h3 className="panel-title" style={{ fontSize: '1rem' }}>{t('stats.chartHappinessHealth')}</h3>
+          <div className="chart-box" role="img" aria-label={t('stats.chartAria', { summary: summaries.happinessHealth })}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
@@ -113,8 +115,8 @@ export function StatsPanel({ world }: StatsPanelProps) {
                 <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Legend />
-                <Line isAnimationActive={false} type="monotone" dataKey="avgHappiness" name="Felicidade (%)" stroke="#c78b1e" strokeWidth={2} dot={false} />
-                <Line isAnimationActive={false} type="monotone" dataKey="avgHealth" name="Saúde (%)" stroke="#1f5c99" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="avgHappiness" name={t('stats.seriesHappiness')} stroke="#c78b1e" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="avgHealth" name={t('stats.seriesHealth')} stroke="#1f5c99" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -122,15 +124,15 @@ export function StatsPanel({ world }: StatsPanelProps) {
         </div>
 
         <div className="card">
-          <h3 className="panel-title" style={{ fontSize: '1rem' }}>Circulação Monetária Diária (€)</h3>
-          <div className="chart-box" role="img" aria-label={`Gráfico — ${summaries.circulation}`}>
+          <h3 className="panel-title" style={{ fontSize: '1rem' }}>{t('stats.chartCirculation')}</h3>
+          <div className="chart-box" role="img" aria-label={t('stats.chartAria', { summary: summaries.circulation })}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4dccf" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Area isAnimationActive={false} type="monotone" dataKey="totalCashCirculation" name="Circulação (€)" stroke="#b8542f" fill="#f9ebe5" strokeWidth={2} />
+                <Area isAnimationActive={false} type="monotone" dataKey="totalCashCirculation" name={t('stats.seriesCirculation')} stroke="#b8542f" fill="#f9ebe5" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
