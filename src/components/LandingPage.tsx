@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, Users, Waves } from 'lucide-react'
+import { BookOpen, CloudRain, GitFork, Moon, Sparkles, Sun, TrainFront, Trash2, Users } from 'lucide-react'
 import { formatDateFull } from '../engine/clock'
 import { villageTimeLabelOf } from '../engine/generations'
 import type { AmbientPrefs } from '../engine/ambientSound'
@@ -93,7 +93,7 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
     <div className="landing">
       <a className="skip-link" href="#landing-entrar">{t('landing.skipToEnter')}</a>
       <header className="landing-top">
-        <span className="landing-brand"><Waves size={17} aria-hidden="true" /> Kinvale</span>
+        <span className="landing-brand"><img src="/icon-192.png" alt="Kinvale" width={28} height={28} className="landing-logo" /> Kinvale</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
             {LANGS.map((opt) => (
