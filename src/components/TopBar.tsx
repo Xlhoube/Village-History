@@ -19,22 +19,17 @@ import {
   Thermometer,
   Upload,
   User,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { simulatedClockProgress } from '../engine/config'
 import { villageTimeLabelOf } from '../engine/generations'
 import type { WorldState } from '../types/simulation'
-import type { AmbientPrefs, AmbientSceneId } from '../engine/ambientSound'
-import { ambientSceneFor } from '../engine/ambientSound'
-import { isPracaFestivalActive } from '../engine/festival'
+import type { AmbientPrefs } from '../engine/ambientSound'
 import { THEME_OPTIONS, type ThemePreference } from '../theme'
 import { InstallButton } from './InstallButton'
 import { APP_VERSION } from '../version'
 import { LANGS, useI18n, tSeason, tDayPhase, tWeather, tTheme } from '../i18n'
-import type { TKey } from '../i18n'
 
 interface TopBarProps {
   world: WorldState
@@ -82,14 +77,6 @@ function WeatherIcon({ condition }: { condition: WorldState['weather']['conditio
  * 1 hora real = 1 dia. Tudo o resto (Entrada, Som, Tema, Instalar,
  * Exportar/Importar, Definições) vive no Menu, agrupado por secções.
  */
-const SCENE_KEYS: Record<AmbientSceneId, TKey> = {
-  dia: 'topbar.sceneDia',
-  noite: 'topbar.sceneNoite',
-  festa: 'topbar.sceneFesta',
-  casamento: 'topbar.sceneCasamento',
-  circo: 'topbar.sceneCirco',
-}
-
 export function TopBar({
   world,
   onExport,
@@ -104,8 +91,6 @@ export function TopBar({
   onOpenVisitNeighbors,
   theme,
   onThemeChange,
-  sound,
-  onSoundChange,
   onOpenLanding,
 }: TopBarProps) {
   const { t, lang, setLang } = useI18n()
@@ -117,13 +102,6 @@ export function TopBar({
     return () => clearInterval(id)
   }, [clock.totalTicks, world.lastRealTimestampMs])
   const simClock = simulatedClockProgress(world, nowMs)
-  const soundScene = ambientSceneFor({
-    hour: clock.hour,
-    festival: isPracaFestivalActive(world),
-    wedding: world.diary.some((d) => d.category === 'casamento'
-      && d.day === clock.day && d.month === clock.month && d.year === clock.year),
-    circus: world.visitors.some((v) => v.kind === 'circo'),
-  })
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuWrapRef = useRef<HTMLDivElement>(null)
@@ -262,16 +240,6 @@ export function TopBar({
 
               <div className="menu-section" role="group" aria-label={t('topbar.sectionSoundAppearance')}>
                 <span className="menu-section-title" aria-hidden="true">{t('topbar.sectionSoundAppearance')}</span>
-                <button
-                  type="button"
-                  className="menu-item"
-                  aria-pressed={sound.enabled}
-                  onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}
-                >
-                  {sound.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-                  <span>{t('topbar.ambientSound')}</span>
-                  <span className="menu-item-meta">{sound.enabled ? t('topbar.soundOn') : t('topbar.soundOff')}</span>
-                </button>
                 <div className="menu-theme">
                   <span className="menu-theme-label">{t('topbar.theme')}</span>
                   <div className="theme-bar" role="group" aria-label={t('topbar.themeGroupAria')}>
@@ -294,9 +262,9 @@ export function TopBar({
                     })}
                   </div>
                 </div>
-                <div className="menu-theme menu-lang">
+                <div className="menu-theme">
                   <span className="menu-theme-label">{t('common.language')}</span>
-                  <div className="theme-bar lang-bar" role="group" aria-label={t('common.languageAria')}>
+                  <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
                     {LANGS.map((opt) => (
                       <button
                         key={opt.value}
@@ -343,29 +311,6 @@ export function TopBar({
       </div>
 
       <div className="government-bar">
-        <div className="sound-bar" role="group" aria-label={t('topbar.ambientBarAria')}>
-          <button
-            type="button"
-            className="sound-btn"
-            aria-label={sound.enabled ? t('topbar.muteAmbientAria') : t('topbar.unmuteAmbientAria')}
-            aria-pressed={sound.enabled}
-            title={sound.enabled ? t('topbar.muteSoundTitle') : t('topbar.unmuteSoundTitle')}
-            onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}
-          >
-            {sound.enabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
-          </button>
-          <span className="sound-scene" title={t('topbar.ambientSceneTitle')}>{t(SCENE_KEYS[soundScene])}</span>
-          <input
-            className="sound-volume"
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(sound.volume * 100)}
-            aria-label={t('topbar.ambientVolumeAria')}
-            title={t('topbar.volumeTitle')}
-            onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })}
-          />
-        </div>
         <button
           id="visit-neighbors-btn"
           type="button"

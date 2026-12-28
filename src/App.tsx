@@ -10,9 +10,7 @@ import { LandingPage } from './components/LandingPage'
 import { InstallBanner } from './components/InstallBanner'
 import { VisitNeighborsModal } from './components/VisitNeighborsModal'
 import {
-  AmbientSoundEngine, ambientSceneFor, readAmbientPrefs, storeAmbientPrefs,
-  AMBIENT_PREFS_KEY, LEGACY_MUSIC_PREFS_KEY,
-  type AmbientPrefs, type AmbientSceneId,
+  type AmbientPrefs,
 } from './engine/ambientSound'
 import { eur } from './format'
 import {
@@ -32,7 +30,6 @@ import { buildSetupConfig } from './engine/biomes'
 import { ensureAutoEntreposto } from './engine/evolution'
 import { ensureGovernment, PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, BUDGET_CAP, isInterimPresident, juntaPresidentIdOf, recordLedger } from './engine/government'
 import { earlyObjectiveView } from './engine/earlyGame'
-import { isPracaFestivalActive } from './engine/festival'
 import {
   GAME_UPDATES,
   UPDATES_SEEN_KEY,
@@ -140,17 +137,7 @@ export function App() {
       return localStorage.getItem(ENTERED_KEY) !== '1' && !window.location.hash
     } catch { return false }
   })
-  const [sound, setSound] = useState<AmbientPrefs>(() => {
-    const prefs = readAmbientPrefs()
-    try {
-      // Sem preferência guardada + reduced-motion: começa em silêncio.
-      if (!localStorage.getItem(AMBIENT_PREFS_KEY) && !localStorage.getItem(LEGACY_MUSIC_PREFS_KEY)
-        && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        return { ...prefs, enabled: false }
-      }
-    } catch { /* ignore */ }
-    return prefs
-  })
+  const [sound, setSound] = useState<AmbientPrefs>({ enabled: false, volume: 0 })
   const soundRef = useRef(sound)
   soundRef.current = sound
   const aiTriedRef = useRef<Set<string>>(new Set())
@@ -665,94 +652,23 @@ export function App() {
     }
   }
 
-  // Som ambiente procedural (sem músicas): cena conforme a vida da
-  // aldeia — dia, noite, festa, casamento, circo — e comboio pontual.
-  const soundEngineRef = useRef<AmbientSoundEngine | null>(null)
+  // Ambient sound permanently disabled
+  const soundEngineRef = useRef<{ running?: boolean; stop: () => void } | null>(null)
   const soundStartedRef = useRef(false)
   const soundPreviewSnapshotRef = useRef<{ prefs: AmbientPrefs; wasRunning: boolean; startedBefore: boolean } | null>(null)
-  const lastTrainHourRef = useRef<number | null>(null)
 
-  const currentScene = useCallback((): AmbientSceneId => {
-    const w = latestWorldRef.current
-    if (!w) return ambientSceneFor({ hour: new Date().getHours(), festival: false, wedding: false, circus: false })
-    const wedding = w.diary.some((d) => d.category === 'casamento'
-      && d.day === w.clock.day && d.month === w.clock.month && d.year === w.clock.year)
-    const circus = w.visitors.some((v) => v.kind === 'circo')
-    return ambientSceneFor({
-      hour: w.clock.hour,
-      festival: isPracaFestivalActive(w),
-      wedding,
-      circus,
-    })
+  const applySoundPrefs = useCallback((_prefs: AmbientPrefs, _startIfEnabled = false) => {
+    setSound({ enabled: false, volume: 0 })
   }, [])
 
-  const syncSound = useCallback((prefs: AmbientPrefs, startIfEnabled = true) => {
-    if (!soundEngineRef.current) soundEngineRef.current = new AmbientSoundEngine()
-    const engine = soundEngineRef.current
-    if (!prefs.enabled || !startIfEnabled) {
-      engine.stop()
-      return
-    }
-    engine.start(currentScene(), prefs.volume)
-  }, [currentScene])
-
-  const applySoundPrefs = useCallback((prefs: AmbientPrefs, startIfEnabled = true) => {
-    setSound(prefs)
-    storeAmbientPrefs(prefs)
-    syncSound(prefs, startIfEnabled)
-  }, [syncSound])
-
-  // Pré-visualização nas Definições: ouve-se o rascunho, nada persiste
-  // até «Aplicar»; cancelar repõe o que estava.
-  const previewSoundPrefs = useCallback((prefs: AmbientPrefs) => {
-    if (!soundPreviewSnapshotRef.current) {
-      soundPreviewSnapshotRef.current = {
-        prefs: soundRef.current,
-        wasRunning: Boolean(soundEngineRef.current?.running),
-        startedBefore: soundStartedRef.current,
-      }
-    }
-    syncSound(prefs)
-  }, [syncSound])
+  const previewSoundPrefs = useCallback((_prefs: AmbientPrefs) => {
+    void soundRef.current
+    void soundEngineRef.current
+    void soundPreviewSnapshotRef.current
+  }, [])
   const cancelSoundPreview = useCallback(() => {
-    const snap = soundPreviewSnapshotRef.current
     soundPreviewSnapshotRef.current = null
-    if (!snap) return
-    soundStartedRef.current = snap.startedBefore
-    if (snap.wasRunning && snap.prefs.enabled) syncSound(snap.prefs)
-    else soundEngineRef.current?.stop()
-  }, [syncSound])
-
-  // Cena segue a aldeia; comboio chega às 09h/15h e parte logo depois.
-  useEffect(() => {
-    if (!world || !sound.enabled || !soundStartedRef.current) return
-    syncSound(soundRef.current)
-    const hour = world.clock.hour
-    if (lastTrainHourRef.current !== null && lastTrainHourRef.current !== hour
-      && (hour === 9 || hour === 15)
-      && world.locations.some((l) => l.type === 'estacao_comboio')) {
-      const engine = soundEngineRef.current
-      engine?.playTrainArrival()
-      window.setTimeout(() => {
-        if (soundRef.current.enabled && soundStartedRef.current) engine?.playTrainDeparture()
-      }, 26000)
-    }
-    lastTrainHourRef.current = hour
-  }, [world, sound.enabled, syncSound])
-
-  // Aba escondida: pausa o som (bateria); volta ao regressar.
-  useEffect(() => {
-    const onVis = () => {
-      if (document.visibilityState === 'hidden') {
-        soundEngineRef.current?.stop()
-      } else if (soundRef.current.enabled && soundStartedRef.current
-        && localStorage.getItem(ENTERED_KEY) === '1') {
-        syncSound(soundRef.current)
-      }
-    }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
-  }, [syncSound])
+  }, [])
 
   const clearRestartSetup = useCallback(() => {
     setRestartSetup(false)
@@ -764,10 +680,6 @@ export function App() {
     try { localStorage.setItem(ENTERED_KEY, '1') } catch { /* ignore */ }
     setShowLanding(false)
     window.scrollTo({ top: 0 })
-    if (soundRef.current.enabled) {
-      soundStartedRef.current = true
-      syncSound(soundRef.current)
-    }
   }
 
   const handleLinkCode = async (code: string): Promise<string | null> => {

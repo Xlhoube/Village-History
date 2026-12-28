@@ -1,7 +1,7 @@
 // Menu de configuração antes de jogar: continuar a aldeia existente
 // ou fundar uma nova (nome, bioma, habitantes e opções).
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Compass, Dices, House, PenLine, Play, Sprout, UserRound, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Compass, Dices, House, PenLine, Play, Sprout, UserRound } from 'lucide-react'
 import { COLONIST_PREVIEW } from '../agents/initialResidents'
 import {
   generateRandomResidents, personalityForTemperament, rerollResident,
@@ -52,7 +52,7 @@ interface Props {
 
 const TEMPERAMENTS: Temperament[] = ['calmo', 'alegre', 'sociavel', 'reservado', 'impulsivo', 'melancolico']
 
-export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, sound, onSoundChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout, children }: Props) {
+export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, sound, onSoundChange: _onSoundChange, theme, onThemeChange, onContinue, onCreate, cloudPairingCode, onLinkCode, currentVillageId, accountEmail, onAccount, onLogout, children }: Props) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen || !hasSave)
   // Menu principal em três páginas separadas, uma de cada vez:
@@ -447,18 +447,6 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
                     onClick={() => onThemeChange(opt.value)}>{tTheme(t, opt.value)}</button>
                 ))}
               </div>
-              <button type="button" className="btn" aria-pressed={sound.enabled}
-                onClick={() => onSoundChange({ ...sound, enabled: !sound.enabled })}>
-                {sound.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                {t('setup.ambientSoundStatus', { status: sound.enabled ? t('common.on') : t('common.off') })}
-              </button>
-              <label className="landing-volume">
-                <Volume2 size={14} aria-hidden="true" />
-                <span className="sr-only">{t('setup.ambientVolumeAria')}</span>
-                <input type="range" min={0} max={100} value={Math.round(sound.volume * 100)}
-                  disabled={!sound.enabled} aria-label={t('setup.ambientVolumeAria')}
-                  onChange={(e) => onSoundChange({ ...sound, volume: Number(e.target.value) / 100 })} />
-              </label>
               <button type="button" className="btn" aria-pressed={notifications}
                 onClick={() => setNotifications((v) => !v)}>
                 <Bell size={15} /> {t('setup.notificationsStatus', { status: notifications ? t('common.onPlural') : t('common.offPlural') })}

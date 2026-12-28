@@ -59,10 +59,8 @@ export function ConfigModal({
     onSoundCancelPreview()
     onClose()
   }
-  const handleSoundDraft = (prefs: AmbientPrefs) => {
-    setDraftSound(prefs)
-    onSoundPreview(prefs)
-  }
+  void setDraftSound
+  void onSoundPreview
   // Notificações: preferência do aparelho, aplicada de imediato (não é
   // rascunho do modal — a permissão do browser também é imediata).
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => readNotificationPrefs())
@@ -246,17 +244,6 @@ export function ConfigModal({
               )}
             </>
           )}
-        </div>
-        <div className="info-label" style={{ marginBottom: 6 }}>{t('config.soundTitle')}</div>
-        <div className="form-row"><label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
-          <input type="checkbox" checked={draftSound.enabled}
-            onChange={(e) => handleSoundDraft({ ...draftSound, enabled: e.target.checked })} />
-          {t('config.soundDesc')}</label></div>
-        <div className="form-row">
-          <label htmlFor="cfg-sound-volume">{t('config.volumeLabel', { pct: Math.round(draftSound.volume * 100) })}</label>
-          <input id="cfg-sound-volume" type="range" min={0} max={100} value={Math.round(draftSound.volume * 100)}
-            disabled={!draftSound.enabled}
-            onChange={(e) => handleSoundDraft({ ...draftSound, volume: Number(e.target.value) / 100 })} />
         </div>
       </div>
       {confirmReset && (

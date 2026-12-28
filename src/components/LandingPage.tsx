@@ -209,11 +209,6 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
                 </div>
               )}
               <InstallButton />
-              <p className="landing-sound-note">
-                {sound.enabled
-                  ? t('landing.soundNoteOn')
-                  : t('landing.soundNoteOff')}
-              </p>
               </SetupMenu>
             </div>
           </div>
