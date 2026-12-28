@@ -22,6 +22,7 @@ import { addMemory } from '../agents/memory'
 import { shiftMood } from '../agents/personality'
 import { skillOf } from '../agents/skills'
 import { nextBusinessAvailable } from './evolution'
+import { detectVillageProblems } from './problems'
 
 export interface CourseDef {
   area: CourseArea
@@ -94,6 +95,12 @@ export function areaNeed(state: WorldState, area: CourseArea): number {
     if (srv.employeeIds.length < 2) need += 8
   }
   if (nextBusinessAvailable(state, area)) need += 18 // ofício novo à espera de fundador formado
+  const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state)
+  if (area === 'turismo' && problems.some((p) => p.kind === 'alojamento')) need += 25
+  if (area === 'saude' && problems.some((p) => p.id === 'prob_servico_em_falta_farmacia')) need += 30
+  if (area === 'educacao' && problems.some((p) => p.id === 'prob_servico_em_falta_creche')) need += 25
+  if (area === 'construcao' && problems.some((p) => p.kind === 'habitacao')) need += 20
+  if ((area === 'comercio' || area === 'agricultura') && problems.some((p) => p.kind === 'desemprego' && p.severity >= 2)) need += 15
   const alreadyTraining = state.residents.filter(
     (r) => r.alive && isStudent(r) && r.education?.courseArea === area,
   ).length

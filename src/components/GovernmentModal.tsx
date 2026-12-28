@@ -30,6 +30,7 @@ import {
   UTILITY_PROFIT_SHARE_RATE,
 } from '../engine/government'
 import { PLATFORM_LABELS, computeGini, inferPlatformForResident } from '../engine/autonomy'
+import { nextBusinessAvailable, villageVocationOf } from '../engine/evolution'
 import { residentConcerns } from '../engine/problems'
 import type { WorldState } from '../types/simulation'
 import { useI18n } from '../i18n'
@@ -124,6 +125,8 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
   const activeLoans = (gov.loans ?? []).filter((l) => l.status !== 'liquidado')
 
   const concerns = residentConcerns(world)
+  const vocation = villageVocationOf(world)
+  const nextPriority = nextBusinessAvailable(world)
   const requests = [...(gov.requests ?? [])].sort((a, b) => {
     const rank = { por_aprovar: 0, aguardar: 1, aprovado: 2, recusado: 3 } as const
     return rank[a.status] - rank[b.status] || b.updatedTick - a.updatedTick
@@ -525,6 +528,14 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               {concerns.length > 0 && (
                 <span className="gov-pill warn">{concerns.length}</span>
               )}
+            </div>
+            <div className="gov-row" style={{ marginBottom: 8 }}>
+              <div className="gov-row-top">
+                <span><strong>{t('government.vocationLabel')}:</strong> {t(`government.vocation_${vocation}`)}</span>
+                {nextPriority && (
+                  <span className="gov-pill info">{t('government.nextPriorityLabel')}: {nextPriority.name}</span>
+                )}
+              </div>
             </div>
             {concerns.length === 0 ? (
               <p className="gov-empty">{t('government.noConcerns')}</p>

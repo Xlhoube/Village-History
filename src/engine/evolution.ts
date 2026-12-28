@@ -5,6 +5,7 @@ import { buildPathNetwork, createInfrastructureLocations, createInitialLocations
 import { MAX_STATS_HISTORY } from './config'
 import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
+import { detectVillageProblems } from './problems'
 import { closeAndListForSale } from './subsidy'
 
 const NEW_HOUSE_NAMES = [
@@ -406,6 +407,11 @@ export function prioritizedBusinessesFor(state: WorldState, area?: CourseArea): 
   const hasSick = living.some((r) => r.isSick) || avgHealth < 65
   const hasVisitors = state.visitors.length > 0
   const avgMood = living.length > 0 ? living.reduce((acc, r) => acc + r.mood, 0) / living.length : 0
+  const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state)
+  const hasLodgingUrgent = problems.some((p) => p.kind === 'alojamento' && p.severity >= 2)
+  const needsPharmacy = problems.some((p) => p.id === 'prob_servico_em_falta_farmacia')
+  const needsDaycare = problems.some((p) => p.id === 'prob_servico_em_falta_creche')
+  const highUnemployment = problems.some((p) => p.kind === 'desemprego' && p.severity >= 2)
 
   const candidates = NEW_BUSINESSES.filter(
     (b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id),
@@ -417,6 +423,10 @@ export function prioritizedBusinessesFor(state: WorldState, area?: CourseArea): 
     if (hasSick && b.id === 'srv_farmacia') score += 25
     if (hasVisitors && (b.id === 'srv_pensao' || b.id === 'srv_cafe')) score += 20
     if (avgMood < 10 && (b.id === 'srv_cafe' || b.id === 'srv_florista' || b.id === 'srv_livraria')) score += 15
+    if (hasLodgingUrgent && b.id === 'srv_pensao') score += 45
+    if (needsPharmacy && b.id === 'srv_farmacia') score += 45
+    if (needsDaycare && b.id === 'srv_creche') score += 45
+    if (highUnemployment && ['srv_mercado', 'srv_padaria', 'srv_cafe', 'srv_carpintaria', 'srv_horta', 'srv_grafica'].includes(b.id)) score += 15
     score += stableTieBreaker(seed, b.id)
     return score
   }

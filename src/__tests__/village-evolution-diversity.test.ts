@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { areaNeed } from '../engine/education'
 import { biomeAdaptedBusiness, NEW_BUSINESSES, prioritizedBusinessesFor } from '../engine/evolution'
 import { createInitialWorld } from '../engine/simulation'
 import type { BiomeId } from '../types/simulation'
@@ -57,5 +58,32 @@ describe('village evolution diversity', () => {
 
     expect(afterRank).toBeGreaterThanOrEqual(0)
     expect(afterRank).toBeLessThan(beforeRank)
+  })
+
+  it('boosts pharmacy priority and health education need when pharmacy problem is active', () => {
+    const base = makeBiomeWorld('planicie', 100)
+    base.villageProblems = []
+    const baseFarmaciaRank = prioritizedBusinessesFor(base).findIndex((b) => b.id === 'srv_farmacia')
+    const baseHealthNeed = areaNeed(base, 'saude')
+
+    const pressured = makeBiomeWorld('planicie', 100)
+    pressured.villageProblems = [{
+      id: 'prob_servico_em_falta_farmacia',
+      kind: 'servico_em_falta',
+      severity: 2,
+      title: 'Falta uma farmácia',
+      detail: '3 habitantes 65+ sem farmácia.',
+      metric: 'habitantes 65+',
+      value: 3,
+      threshold: 3,
+      sinceTick: 0,
+      lastSeenTick: 24,
+    }]
+    const pressuredFarmaciaRank = prioritizedBusinessesFor(pressured).findIndex((b) => b.id === 'srv_farmacia')
+    const pressuredHealthNeed = areaNeed(pressured, 'saude')
+
+    expect(pressuredFarmaciaRank).toBeGreaterThanOrEqual(0)
+    expect(pressuredFarmaciaRank).toBeLessThan(baseFarmaciaRank)
+    expect(pressuredHealthNeed).toBeGreaterThan(baseHealthNeed)
   })
 })
