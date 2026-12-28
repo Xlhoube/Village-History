@@ -1,7 +1,7 @@
 // Namespace 'misc'. pt is the source of truth; en/es/fr must mirror its keys.
 const pt = {
-  installAria: 'Instalar a Aldeia Viva neste aparelho',
-  installTitle: 'Instalar a Aldeia Viva',
+  installAria: 'Instalar o Kinvale neste aparelho',
+  installTitle: 'Instalar o Kinvale',
   installBtn: 'Instalar app',
   installPromptDesc: 'Põe a aldeia no ecrã principal e abre-a como uma app, sem passar pelo browser.',
   installIosPre: 'Toca em',
@@ -28,8 +28,8 @@ const pt = {
 }
 
 const en: typeof pt = {
-  installAria: 'Install Aldeia Viva on this device',
-  installTitle: 'Install Aldeia Viva',
+  installAria: 'Install Kinvale on this device',
+  installTitle: 'Install Kinvale',
   installBtn: 'Install app',
   installPromptDesc: 'Put the village on your home screen and open it like an app, without going through the browser.',
   installIosPre: 'Tap',
@@ -56,8 +56,8 @@ const en: typeof pt = {
 }
 
 const es: typeof pt = {
-  installAria: 'Instalar Aldeia Viva en este dispositivo',
-  installTitle: 'Instalar Aldeia Viva',
+  installAria: 'Instalar Kinvale en este dispositivo',
+  installTitle: 'Instalar Kinvale',
   installBtn: 'Instalar app',
   installPromptDesc: 'Pon la aldea en tu pantalla de inicio y ábrela como una app, sin pasar por el navegador.',
   installIosPre: 'Toca en',
@@ -84,8 +84,8 @@ const es: typeof pt = {
 }
 
 const fr: typeof pt = {
-  installAria: 'Installer Aldeia Viva sur cet appareil',
-  installTitle: 'Installer Aldeia Viva',
+  installAria: 'Installer Kinvale sur cet appareil',
+  installTitle: 'Installer Kinvale',
   installBtn: 'Installer l’app',
   installPromptDesc: 'Ajoute le village à ton écran d’accueil et ouvre-le comme une application, sans passer par le navigateur.',
   installIosPre: 'Appuie sur',

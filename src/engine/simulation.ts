@@ -229,7 +229,7 @@ export function createInitialWorld(
     title: `Início da crónica de ${villageName}`,
     text: setup
       ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ''} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Objetivo dos primeiros 7 dias: água, luz e saúde — um pedido à Junta por dia e prémio do subsídio legislativo se cumprir a tempo. O orçamento inicial da Junta inclui 900€ desse subsídio; novos colonos chegam já nos primeiros dias.`
-      : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
+      : `Arranca a simulação autónoma do Kinvale: ${residents.length} ${state.villageProfile?.demonym ?? 'habitantes'} e ${services.length} serviços ativos.`, 
     locationId: 'praca',
     isMilestone: true,
   })

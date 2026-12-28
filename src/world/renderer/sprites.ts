@@ -375,6 +375,8 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
     : loc.type === 'agua' ? '#2471a3'
     : loc.type === 'luz' ? '#7d6608'
     : loc.type === 'escola' ? '#a04a28'
+    : loc.type === 'quinta' ? '#9c4221'
+    : loc.type === 'pecuaria' ? '#6d3b27'
     : loc.type === 'casa' ? variant.roofColor : '#b8542f'
   drawRoof(ctx, 2, 2, w - 4, roofH, roofBase, loc.type === 'casa' ? variant.roofShape : 'duas-aguas')
   // chaminé (casas e padaria) — o fumo é animado no mapa; lado varia por casa
@@ -402,6 +404,20 @@ export function getBuildingSprite(loc: Location, tileSize: number, lightsOn: boo
   } else if (loc.type === 'oficina_grafica') {
     ctx.fillStyle = '#1e293b'; rr(ctx, 10, wallY + 6, frontW - 10, 13, 3); ctx.fill()
     ctx.fillStyle = '#fbbf24'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('GRÁFICA', frontW / 2 + 3, wallY + 15.5)
+  } else if (loc.type === 'quinta') {
+    ctx.fillStyle = '#3f7d3a'; rr(ctx, 10, wallY + 6, frontW - 10, 13, 3); ctx.fill()
+    ctx.fillStyle = '#fef08a'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🌾 QUINTA', frontW / 2 + 3, wallY + 15.5)
+    // faixas de cultivo estilizadas à frente
+    ctx.fillStyle = '#d8b44c'; ctx.fillRect(10, h - 14, 18, 7)
+    ctx.fillStyle = '#4e9a45'; ctx.fillRect(30, h - 14, 18, 7)
+  } else if (loc.type === 'pecuaria') {
+    ctx.fillStyle = '#8c5a32'; rr(ctx, 10, wallY + 6, frontW - 10, 13, 3); ctx.fill()
+    ctx.fillStyle = '#fef3c7'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🐄 PECUÁRIA', frontW / 2 + 3, wallY + 15.5)
+    // pequena vedação com vaca/ovelha/galinha estilizadas
+    ctx.fillStyle = '#f5f2eb'; ctx.beginPath(); ctx.arc(16, h - 10, 3.2, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#3a332d'; ctx.beginPath(); ctx.arc(15, h - 11, 1.3, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#f2efe4'; ctx.beginPath(); ctx.arc(26, h - 10, 2.7, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#e8a848'; ctx.beginPath(); ctx.arc(34, h - 9, 1.7, 0, Math.PI * 2); ctx.fill()
   }
 
   // porta com arco, degrau e maçaneta

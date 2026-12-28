@@ -1,6 +1,6 @@
 // Namespace 'topbar'. pt is the source of truth; en/es/fr must mirror its keys.
 const pt = {
-  subtitle: 'Aldeia Viva · 1h real = 1 dia',
+  subtitle: 'Kinvale · 1h real = 1 dia',
   weatherSourceReal: ' · Tempo real',
   weatherSourceSim: ' · Simulado',
   clockTitle: 'Tempo da aldeia desde a fundação · 1h real = 1 dia na aldeia',
@@ -38,7 +38,7 @@ const pt = {
   importMeta: 'Abrir JSON',
   updates: 'Novidades',
   updatesMeta: 'Últimas atualizações',
-  version: 'Aldeia Viva v{version}',
+  version: 'Kinvale v{version}',
   ambientBarAria: 'Som ambiente da aldeia',
   muteAmbientAria: 'Desligar som ambiente',
   unmuteAmbientAria: 'Ligar som ambiente',
@@ -62,7 +62,7 @@ const pt = {
 }
 
 const en: typeof pt = {
-  subtitle: 'Aldeia Viva · 1 real h = 1 day',
+  subtitle: 'Kinvale · 1 real h = 1 day',
   weatherSourceReal: ' · Live weather',
   weatherSourceSim: ' · Simulated',
   clockTitle: 'Village time since founding · 1 real h = 1 village day',
@@ -100,7 +100,7 @@ const en: typeof pt = {
   importMeta: 'Open JSON',
   updates: 'Updates',
   updatesMeta: 'Latest releases',
-  version: 'Aldeia Viva v{version}',
+  version: 'Kinvale v{version}',
   ambientBarAria: 'Village ambient sound',
   muteAmbientAria: 'Mute ambient sound',
   unmuteAmbientAria: 'Unmute ambient sound',
@@ -124,7 +124,7 @@ const en: typeof pt = {
 }
 
 const es: typeof pt = {
-  subtitle: 'Aldeia Viva · 1 h real = 1 día',
+  subtitle: 'Kinvale · 1 h real = 1 día',
   weatherSourceReal: ' · Tiempo real',
   weatherSourceSim: ' · Simulado',
   clockTitle: 'Tiempo de la aldea desde la fundación · 1 h real = 1 día en la aldea',
@@ -162,7 +162,7 @@ const es: typeof pt = {
   importMeta: 'Abrir JSON',
   updates: 'Novedades',
   updatesMeta: 'Últimas actualizaciones',
-  version: 'Aldeia Viva v{version}',
+  version: 'Kinvale v{version}',
   ambientBarAria: 'Sonido ambiente de la aldea',
   muteAmbientAria: 'Silenciar sonido ambiente',
   unmuteAmbientAria: 'Activar sonido ambiente',
@@ -186,7 +186,7 @@ const es: typeof pt = {
 }
 
 const fr: typeof pt = {
-  subtitle: 'Aldeia Viva · 1 h réelle = 1 jour',
+  subtitle: 'Kinvale · 1 h réelle = 1 jour',
   weatherSourceReal: ' · Météo réelle',
   weatherSourceSim: ' · Simulé',
   clockTitle: 'Temps du village depuis la fondation · 1 h réelle = 1 jour au village',
@@ -224,7 +224,7 @@ const fr: typeof pt = {
   importMeta: 'Ouvrir JSON',
   updates: 'Nouveautés',
   updatesMeta: 'Dernières mises à jour',
-  version: 'Aldeia Viva v{version}',
+  version: 'Kinvale v{version}',
   ambientBarAria: 'Son ambiant du village',
   muteAmbientAria: 'Couper le son ambiant',
   unmuteAmbientAria: 'Activer le son ambiant',

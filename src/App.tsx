@@ -89,7 +89,7 @@ function readTabFromHash(): TabKey {
 export function App() {
   const { t, lang, setLang } = useI18n()
   const [world, setWorld] = useState<WorldState | null>(null)
-  const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash)
+  const [activeTab, setActiveTab] = useState<TabKey>('mapa')
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
   const [followResidentId, setFollowResidentId] = useState<string | null>(() => {
@@ -298,7 +298,7 @@ export function App() {
   // Atualizar título do browser quando o utilizador renomeia a aldeia
   useEffect(() => {
     if (world?.villageName) {
-      document.title = `Aldeia Viva — ${world.villageName}`
+      document.title = `Kinvale — ${world.villageName}`
     }
   }, [world?.villageName])
 
@@ -359,7 +359,10 @@ export function App() {
   useEffect(() => {
     if (!world || initialMapScrollRef.current) return
     initialMapScrollRef.current = true
-    if (window.location.hash === '#mapa') scrollMapIntoView('auto')
+    if (window.location.hash !== '#mapa') {
+      window.history.replaceState(null, '', '#mapa')
+    }
+    if (activeTabRef.current === 'mapa') scrollMapIntoView('auto')
   }, [world, scrollMapIntoView])
 
   const switchTab = (tab: TabKey) => {
@@ -1004,7 +1007,7 @@ export function App() {
     return (
       <div className="app-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
         <div className="card" style={{ textAlign: 'center', maxWidth: 320 }}>
-          <h1 className="brand-title" style={{ marginBottom: 6 }}>Aldeia Viva</h1>
+          <h1 className="brand-title" style={{ marginBottom: 6 }}>Kinvale</h1>
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
             {t('app.wakingResidents')}
           </div>
@@ -1410,7 +1413,7 @@ export function App() {
             </button>
           </div>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-            {t('app.importDesc1')}<code>{'.json'}</code>{t('app.importDesc2')}<strong>Aldeia Viva</strong>{t('app.importDesc3')}
+            {t('app.importDesc1')}<code>{'.json'}</code>{t('app.importDesc2')}<strong>Kinvale</strong>{t('app.importDesc3')}
             <code>{'clock'}</code>, <code>{'weather'}</code>, <code>{'locations'}</code>, <code>{'services'}</code>, <code>{'residents'}</code>, <code>{'diary'}</code>, <code>{'config'}</code>.
           </p>
           <p role="alert" style={{ fontSize: '0.84rem', color: 'var(--perigo)', marginTop: 0 }}>

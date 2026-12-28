@@ -1,6 +1,6 @@
 // Motor económico local: horários, feriados reais, abastecimento, salários, ajuste dinâmico de preços e apoios
 
-import type { Resident, Service, WorldState } from '../types/simulation'
+import type { EconomicSector, EconomicWheelFlow, Resident, Service, WorldState } from '../types/simulation'
 import { addMemory } from '../agents/memory'
 import { practiceSkill, wageMultiplier } from '../agents/skills'
 import { getHolidayDetails } from './clock'
@@ -13,6 +13,97 @@ function recordCashFlow(state: WorldState, amount: number): void {
   if (amount > 0) {
     state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100
   }
+}
+
+export function sectorOfService(type: Service['type']): EconomicSector {
+  if (type === 'quinta' || type === 'pecuaria' || type === 'pesca') return 'primario'
+  if (type === 'padaria' || type === 'cafe' || type === 'oficina_grafica') return 'transformacao'
+  if (type === 'escola' || type === 'centro_saude' || type === 'igreja' || type === 'agua' || type === 'luz') return 'junta'
+  return 'comercio'
+}
+
+function ensureEconomicWheel(state: WorldState) {
+  const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`
+  if (!state.economicWheel) {
+    state.economicWheel = {
+      dayKey,
+      todayFlows: [],
+      lastDayFlows: [],
+      todayVolume: 0,
+      lastDayVolume: 0,
+    }
+  }
+  return state.economicWheel
+}
+
+export function recordWheelFlow(
+  state: WorldState,
+  from: EconomicSector,
+  to: EconomicSector,
+  label: string,
+  amount: number,
+  quantity?: number,
+  unit?: string,
+): void {
+  const cleanAmount = Math.round(amount * 100) / 100
+  if (cleanAmount <= 0) return
+  const wheel = ensureEconomicWheel(state)
+  const existing = wheel.todayFlows.find((f) => f.from === from && f.to === to && f.label === label)
+  if (existing) {
+    existing.amount = Math.round((existing.amount + cleanAmount) * 100) / 100
+    if (quantity !== undefined && quantity > 0) {
+      existing.quantity = Math.round(((existing.quantity ?? 0) + quantity) * 100) / 100
+      if (!existing.unit && unit) existing.unit = unit
+    }
+  } else {
+    wheel.todayFlows.push({
+      from,
+      to,
+      label,
+      amount: cleanAmount,
+      ...(quantity !== undefined && quantity > 0 ? { quantity: Math.round(quantity * 100) / 100, unit } : {}),
+    })
+  }
+  wheel.todayVolume = Math.round((wheel.todayVolume + cleanAmount) * 100) / 100
+}
+
+export interface EconomicWheelSummary {
+  flows: EconomicWheelFlow[]
+  totalVolume: number
+  usingLastDay: boolean
+  sectors: Record<EconomicSector, { in: number; out: number }>
+  bottlenecks: string[]
+}
+
+export function getEconomicWheelSummary(state: WorldState): EconomicWheelSummary {
+  const wheel = ensureEconomicWheel(state)
+  const usingLastDay = wheel.todayFlows.length === 0 && wheel.lastDayFlows.length > 0
+  const flows = usingLastDay ? wheel.lastDayFlows : wheel.todayFlows
+  const totalVolume = usingLastDay ? wheel.lastDayVolume : wheel.todayVolume
+  const sectors: Record<EconomicSector, { in: number; out: number }> = {
+    primario: { in: 0, out: 0 },
+    transformacao: { in: 0, out: 0 },
+    comercio: { in: 0, out: 0 },
+    habitantes: { in: 0, out: 0 },
+    junta: { in: 0, out: 0 },
+  }
+  for (const f of flows) {
+    sectors[f.from].out = Math.round((sectors[f.from].out + f.amount) * 100) / 100
+    sectors[f.to].in = Math.round((sectors[f.to].in + f.amount) * 100) / 100
+  }
+  const bottlenecks: string[] = []
+  const hasQuinta = state.services.some((s) => s.type === 'quinta' && !s.permanentlyClosed)
+  const hasPecuaria = state.services.some((s) => s.type === 'pecuaria' && !s.permanentlyClosed)
+  if (!hasQuinta) {
+    bottlenecks.push('Sem Quinta Agrícola: cereais, vegetais e frutas dependem de reposição externa.')
+  }
+  if (!hasPecuaria) {
+    bottlenecks.push('Sem Quinta Pecuária: leite, ovos e lã ainda não são produzidos na aldeia.')
+  }
+  if (flows.length === 0) {
+    bottlenecks.push('Ainda sem trocas registadas hoje — avança o tempo para ver o dinheiro a circular.')
+  }
+  return { flows, totalVolume, usingLastDay, sectors, bottlenecks }
 }
 
 function getBlockingEvent(state: WorldState, service: Service): string | null {
@@ -62,6 +153,7 @@ export function payDailyPayroll(state: WorldState): number {
       if (due[residentId] <= 0) delete due[residentId]
       totalPaid = Math.round((totalPaid + paid) * 100) / 100
       recordCashFlow(state, paid)
+      recordWheelFlow(state, sectorOfService(srv.type), 'habitantes', 'Salários', paid)
     }
     srv.payrollDue = due
   }
@@ -75,6 +167,15 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const holiday = getHolidayDetails(clock.day, clock.month, clock.year)
 
   if (newDay) {
+    const wheel = ensureEconomicWheel(state)
+    const todayKey = `${clock.year}-${clock.month}-${clock.day}`
+    if (wheel.dayKey !== todayKey) {
+      wheel.lastDayFlows = wheel.todayFlows
+      wheel.lastDayVolume = wheel.todayVolume
+      wheel.todayFlows = []
+      wheel.todayVolume = 0
+      wheel.dayKey = todayKey
+    }
     for (const s of services) {
       // Fecha o dia anterior no histórico (diagnóstico p/ pedidos à Junta)
       if (s.dailyRevenue > 0 || s.dailyExpenses > 0 || s.todayCustomerIds.length > 0) {
@@ -123,7 +224,10 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         recordCashFlow(state, paid)
       }
     }
-    if (socialPaid > 0) recordLedger(state, 'Apoio social diário', -socialPaid)
+    if (socialPaid > 0) {
+      recordLedger(state, 'Apoio social diário', -socialPaid)
+      recordWheelFlow(state, 'junta', 'habitantes', 'Apoio social', socialPaid)
+    }
   }
 
   const touristsBonus = state.activeEvents.some((e) => e.type === 'turistas_verao') ? 1.45 : 1.0
@@ -208,6 +312,8 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const grafica = byId.get('srv_grafica')
   const autocarro = byId.get('srv_autocarro')
   const saude = byId.get('srv_saude')
+  const quinta = byId.get('srv_quinta')
+  const pecuaria = byId.get('srv_pecuaria')
 
   if (pesca && pesca.isOpen && pesca.stock.peixe) {
     const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca))
@@ -226,6 +332,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
           pesca.cash += cost
           pesca.dailyRevenue += cost
           recordCashFlow(state, cost)
+          recordWheelFlow(state, 'primario', 'comercio', 'Peixe fresco', cost, qty, 'kg')
         }
       }
     }
@@ -269,6 +376,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         mercado.cash += cost
         mercado.dailyRevenue += cost
         recordCashFlow(state, cost)
+        recordWheelFlow(state, 'comercio', 'transformacao', 'Farinha → Padaria', cost, qty, 'kg')
       }
     }
     const breadBatch = Math.round(8 * staffProduction(state, padaria))
@@ -280,6 +388,37 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   }
 
   if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
+    let mealIngredientsBought = false
+    if (quinta && quinta.isOpen && quinta.stock.vegetais && quinta.stock.vegetais.quantity >= 2) {
+      const qty = Math.min(3, quinta.stock.vegetais.quantity)
+      const cost = Math.round(qty * quinta.stock.vegetais.unitPrice * 100) / 100
+      if (cafe.cash >= cost) {
+        quinta.stock.vegetais.quantity -= qty
+        cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(6 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity)
+        cafe.cash = Math.round((cafe.cash - cost) * 100) / 100
+        cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100
+        quinta.cash = Math.round((quinta.cash + cost) * 100) / 100
+        quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100
+        recordCashFlow(state, cost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Vegetais → Café', cost, qty, 'kg')
+        mealIngredientsBought = true
+      }
+    }
+    if (pecuaria && pecuaria.isOpen && pecuaria.stock.leite && pecuaria.stock.leite.quantity >= 2) {
+      const qty = Math.min(3, pecuaria.stock.leite.quantity)
+      const cost = Math.round(qty * pecuaria.stock.leite.unitPrice * 100) / 100
+      if (cafe.cash >= cost) {
+        pecuaria.stock.leite.quantity -= qty
+        cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(5 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity)
+        cafe.cash = Math.round((cafe.cash - cost) * 100) / 100
+        cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100
+        pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100
+        pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100
+        recordCashFlow(state, cost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Leite → Café', cost, qty, 'L')
+        mealIngredientsBought = true
+      }
+    }
     if (mercado && mercado.stock.peixe && mercado.stock.peixe.quantity >= 3) {
       const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100
       if (cafe.cash >= cost) {
@@ -290,8 +429,10 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         mercado.cash += cost
         mercado.dailyRevenue += cost
         recordCashFlow(state, cost)
+        recordWheelFlow(state, 'comercio', 'transformacao', 'Peixe → Café', cost, 3, 'kg')
+        mealIngredientsBought = true
       }
-    } else if (cafe.cash >= 24) {
+    } else if (!mealIngredientsBought && cafe.cash >= 24) {
       cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity)
       cafe.cash -= 24
       cafe.dailyExpenses += 24
@@ -314,6 +455,113 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       grafica.cash += orderValue
       grafica.dailyRevenue += orderValue
       grafica.stock.papel.quantity -= 2
+      recordCashFlow(state, orderValue)
+    }
+  }
+
+  // Quinta Agrícola: produz cereais, vegetais e frutas; abastece padaria e mercado
+  if (quinta && quinta.isOpen && (clock.hour === 8 || clock.hour === 15)) {
+    const prod = staffProduction(state, quinta)
+    if (quinta.stock.cereais) {
+      quinta.stock.cereais.quantity = clamp(quinta.stock.cereais.quantity + Math.round(nextInt(state, 4, 8) * prod), 0, quinta.stock.cereais.maxQuantity)
+    }
+    if (quinta.stock.vegetais) {
+      quinta.stock.vegetais.quantity = clamp(quinta.stock.vegetais.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, quinta.stock.vegetais.maxQuantity)
+    }
+    if (quinta.stock.frutas) {
+      quinta.stock.frutas.quantity = clamp(quinta.stock.frutas.quantity + Math.round(nextInt(state, 2, 5) * prod), 0, quinta.stock.frutas.maxQuantity)
+    }
+    if (padaria && padaria.isOpen && padaria.stock.farinha && quinta.stock.cereais && quinta.stock.cereais.quantity >= 4) {
+      const space = padaria.stock.farinha.maxQuantity - padaria.stock.farinha.quantity
+      const qty = Math.min(6, space, quinta.stock.cereais.quantity)
+      if (qty > 0) {
+        const cost = Math.round(qty * quinta.stock.cereais.unitPrice * 100) / 100
+        if (padaria.cash >= cost) {
+          quinta.stock.cereais.quantity -= qty
+          padaria.stock.farinha.quantity += qty
+          padaria.cash = Math.round((padaria.cash - cost) * 100) / 100
+          padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100
+          quinta.cash = Math.round((quinta.cash + cost) * 100) / 100
+          quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'primario', 'transformacao', 'Cereais → Farinha', cost, qty, 'kg')
+        }
+      }
+    }
+    if (mercado && mercado.isOpen && mercado.stock.mantimentos) {
+      for (const itemKey of ['vegetais', 'frutas'] as const) {
+        const item = quinta.stock[itemKey]
+        if (!item || item.quantity < 2) continue
+        const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity
+        const qty = Math.min(4, space, item.quantity)
+        if (qty <= 0) continue
+        const cost = Math.round(qty * item.unitPrice * 100) / 100
+        if (mercado.cash >= cost) {
+          item.quantity -= qty
+          mercado.stock.mantimentos.quantity += qty
+          mercado.cash = Math.round((mercado.cash - cost) * 100) / 100
+          mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100
+          quinta.cash = Math.round((quinta.cash + cost) * 100) / 100
+          quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'primario', 'comercio', 'Vegetais & Frutas', cost, qty, 'kg')
+        }
+      }
+    }
+  }
+
+  // Quinta Pecuária: vacas (leite), ovelhas (lã) e galinhas (ovos)
+  if (pecuaria && pecuaria.isOpen && (clock.hour === 7 || clock.hour === 16)) {
+    const prod = staffProduction(state, pecuaria)
+    if (pecuaria.stock.leite) {
+      pecuaria.stock.leite.quantity = clamp(pecuaria.stock.leite.quantity + Math.round(nextInt(state, 4, 7) * prod), 0, pecuaria.stock.leite.maxQuantity)
+    }
+    if (pecuaria.stock.ovos) {
+      pecuaria.stock.ovos.quantity = clamp(pecuaria.stock.ovos.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, pecuaria.stock.ovos.maxQuantity)
+    }
+    if (pecuaria.stock.la) {
+      pecuaria.stock.la.quantity = clamp(pecuaria.stock.la.quantity + Math.round(nextInt(state, 1, 3) * prod), 0, pecuaria.stock.la.maxQuantity)
+    }
+    if (padaria && padaria.isOpen && padaria.stock.pao && pecuaria.stock.ovos && pecuaria.stock.ovos.quantity >= 2) {
+      const qty = Math.min(2, pecuaria.stock.ovos.quantity)
+      const cost = Math.round(qty * pecuaria.stock.ovos.unitPrice * 100) / 100
+      if (padaria.cash >= cost) {
+        pecuaria.stock.ovos.quantity -= qty
+        padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + qty * 2, 0, padaria.stock.pao.maxQuantity)
+        padaria.cash = Math.round((padaria.cash - cost) * 100) / 100
+        padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100
+        pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100
+        pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100
+        recordCashFlow(state, cost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Ovos → Padaria', cost, qty, 'dz')
+      }
+    }
+    if (mercado && mercado.isOpen && mercado.stock.mantimentos) {
+      for (const itemKey of ['leite', 'ovos'] as const) {
+        const item = pecuaria.stock[itemKey]
+        if (!item || item.quantity < 2) continue
+        const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity
+        const qty = Math.min(4, space, item.quantity)
+        if (qty <= 0) continue
+        const cost = Math.round(qty * item.unitPrice * 100) / 100
+        if (mercado.cash >= cost) {
+          item.quantity -= qty
+          mercado.stock.mantimentos.quantity += qty
+          mercado.cash = Math.round((mercado.cash - cost) * 100) / 100
+          mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100
+          pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100
+          pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'primario', 'comercio', 'Leite & Ovos', cost, qty, 'un')
+        }
+      }
+    }
+    if (clock.hour === 16 && pecuaria.stock.la && pecuaria.stock.la.quantity >= 6) {
+      const qty = 4
+      const orderValue = Math.round(qty * pecuaria.stock.la.unitPrice * 100) / 100
+      pecuaria.stock.la.quantity -= qty
+      pecuaria.cash = Math.round((pecuaria.cash + orderValue) * 100) / 100
+      pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + orderValue) * 100) / 100
       recordCashFlow(state, orderValue)
     }
   }
@@ -389,6 +637,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         hereSrv.stock.pao.quantity -= 1
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, price)
+        recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', price)
       }
     } else if (hereSrv.type === 'cafe' && (resident.statusIcon === 'eating' || resident.statusIcon === 'socializing') && canServe(hereSrv)) {
       const item = resident.statusIcon === 'eating' ? hereSrv.stock.refeicao : hereSrv.stock.cafe
@@ -399,6 +648,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         item.quantity -= 1
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
+        recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', item.unitPrice)
       }
     } else if (hereSrv.type === 'mercado' && resident.locationId === 'mercado' && canServe(hereSrv)) {
       const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0
@@ -412,6 +662,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100)
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
+        recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', item.unitPrice)
       }
     } else if (hereSrv.type === 'centro_saude' && resident.isSick && canServe(hereSrv)) {
       // Posto de Saúde grátis (pago pelos impostos); farmácia privada cobra.

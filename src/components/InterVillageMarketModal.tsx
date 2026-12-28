@@ -1,8 +1,7 @@
 import { ArrowLeftRight, Package, Store, Truck, UserCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { biomeById } from '../engine/biomes'
-import { GOODS, MAX_EXCHANGE_PRICE, MAX_EXCHANGE_QUANTITY, realTransport, type RealTransport } from '../engine/interactions'
-import { generateNeighborVillages } from '../engine/neighbors'
+import { GOODS, knownPartners, MAX_EXCHANGE_PRICE, MAX_EXCHANGE_QUANTITY, realTransport, type RealTransport } from '../engine/interactions'
 import { eur } from '../format'
 import type { PartnerVillage, WorldState } from '../types/simulation'
 import { Modal } from './Modal'
@@ -44,17 +43,8 @@ export function InterVillageMarketModal({
   )
 
   const partners = useMemo<PartnerVillage[]>(() => {
-    if (iv?.partners && iv.partners.length > 0) return iv.partners
-    return generateNeighborVillages().map((n) => ({
-      id: n.id,
-      name: n.name,
-      biome: n.biome,
-      specialties: n.specialties,
-      lacks: n.lacks,
-      population: n.population,
-      real: false,
-    }))
-  }, [iv?.partners])
+    return knownPartners(world)
+  }, [world, iv?.partners])
 
   const availableGoods = useMemo(() => {
     const raw = world.villageProfile?.resources ?? {}

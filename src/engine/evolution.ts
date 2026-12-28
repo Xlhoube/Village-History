@@ -50,6 +50,8 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
   { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 35.0, area: 'turismo', lodgingRooms: 6 },
   { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
+  { id: 'srv_quinta', name: 'Quinta Agrícola', locationId: 'quinta', type: 'quinta', fee: 4.5, area: 'agricultura' },
+  { id: 'srv_pecuaria', name: 'Quinta Pecuária', locationId: 'pecuaria', type: 'pecuaria', fee: 5.5, area: 'pecuaria' },
 ]
 
 /** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
@@ -362,10 +364,13 @@ const BIOME_AFFINITY: Record<BiomeId, Record<string, number>> = {
     srv_pensao: 22,
     srv_autocarro: 18,
     srv_farmacia: 16,
+    srv_pecuaria: 24,
     srv_peixaria: 14, // adapted to Queijaria da Serra
   },
   planicie: {
+    srv_quinta: 30,
     srv_horta: 28,
+    srv_pecuaria: 26,
     srv_padaria: 22,
     srv_mercado: 20,
     srv_florista: 16,
@@ -374,7 +379,9 @@ const BIOME_AFFINITY: Record<BiomeId, Record<string, number>> = {
   floresta: {
     srv_carpintaria: 28,
     srv_bicicletas: 20,
+    srv_quinta: 20,
     srv_horta: 18,
+    srv_pecuaria: 18,
     srv_grafica: 16,
     srv_peixaria: 14, // adapted to Produtos do Bosque
   },
@@ -382,7 +389,7 @@ const BIOME_AFFINITY: Record<BiomeId, Record<string, number>> = {
 
 const VOCATION_AFFINITY: Record<VillageVocation, Record<string, number>> = {
   turistica: { srv_pensao: 24, srv_cafe: 18, srv_gelataria: 16, srv_florista: 12, srv_autocarro: 10 },
-  agricola: { srv_horta: 24, srv_padaria: 18, srv_florista: 14, srv_mercado: 14, srv_peixaria: 10 },
+  agricola: { srv_quinta: 30, srv_pecuaria: 26, srv_horta: 24, srv_padaria: 18, srv_florista: 14, srv_mercado: 14, srv_peixaria: 10 },
   artesanal: { srv_carpintaria: 24, srv_grafica: 18, srv_livraria: 14, srv_informatica: 12, srv_bicicletas: 10 },
   comercial: { srv_mercado: 24, srv_padaria: 16, srv_cafe: 14, srv_autocarro: 14, srv_farmacia: 10 },
   familiar: { srv_escola: 24, srv_creche: 22, srv_farmacia: 16, srv_padaria: 14, srv_igreja: 12 },
@@ -477,6 +484,30 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       // Edifício novo ligado à rede de ruas (praça + vizinhos), com
       // traçado a contornar os edifícios existentes.
       state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
+    } else if (nextBiz.locationId === 'quinta' || nextBiz.locationId === 'pecuaria') {
+      const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed)
+        ?? { x: nextBiz.locationId === 'quinta' ? 3 : 10, y: 20, doorX: nextBiz.locationId === 'quinta' ? 5 : 12, doorY: 24 }
+      const isQuinta = nextBiz.locationId === 'quinta'
+      state.locations.push({
+        id: nextBiz.locationId,
+        name: nextBiz.name,
+        type: isQuinta ? 'quinta' : 'pecuaria',
+        x: plot.x,
+        y: plot.y,
+        w: 5,
+        h: 4,
+        doorX: plot.doorX,
+        doorY: plot.doorY,
+        capacity: 8,
+        facadeColor: isQuinta ? '#e8dfc8' : '#e6dccf',
+        accentColor: isQuinta ? '#3f7d3a' : '#8c5a32',
+        builtYear: state.clock.year,
+        isOutdoor: true,
+        description: isQuinta
+          ? 'Quinta agrícola dedicada ao cultivo de cereais, vegetais e frutas frescas para a aldeia.'
+          : 'Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos.',
+      })
+      state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
     }
   }
   const stockByType: Record<string, Service['stock']> = {
@@ -489,6 +520,16 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     igreja: {},
     agua: { agua: { id: 'agua', name: 'Água potável', quantity: 80, maxQuantity: 120, unitPrice: 2.0, restockCost: 0.5 } },
     luz: { energia: { id: 'energia', name: 'Energia elétrica', quantity: 80, maxQuantity: 120, unitPrice: 2.5, restockCost: 0.7 } },
+    quinta: {
+      cereais: { id: 'cereais', name: 'Cereais (kg)', quantity: 35, maxQuantity: 90, unitPrice: 1.4, restockCost: 0.4 },
+      vegetais: { id: 'vegetais', name: 'Vegetais (kg)', quantity: 30, maxQuantity: 80, unitPrice: 2.2, restockCost: 0.6 },
+      frutas: { id: 'frutas', name: 'Frutas (kg)', quantity: 25, maxQuantity: 70, unitPrice: 2.8, restockCost: 0.7 },
+    },
+    pecuaria: {
+      leite: { id: 'leite', name: 'Leite (L)', quantity: 30, maxQuantity: 80, unitPrice: 1.6, restockCost: 0.5 },
+      la: { id: 'la', name: 'Lã (kg)', quantity: 18, maxQuantity: 50, unitPrice: 5.5, restockCost: 1.5 },
+      ovos: { id: 'ovos', name: 'Ovos (dz)', quantity: 28, maxQuantity: 75, unitPrice: 2.4, restockCost: 0.6 },
+    },
   }
   const service: Service = {
     id: nextBiz.id,
@@ -523,6 +564,8 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     : nextBiz.type === 'igreja' ? 'Responsável pela igreja'
     : nextBiz.type === 'agua' ? (founder.gender === 'F' ? 'Técnica de Águas' : 'Técnico de Águas')
     : nextBiz.type === 'luz' ? (founder.gender === 'F' ? 'Eletricista' : 'Eletricista')
+    : nextBiz.type === 'quinta' ? (founder.gender === 'F' ? 'Agricultora' : 'Agricultor')
+    : nextBiz.type === 'pecuaria' ? (founder.gender === 'F' ? 'Criadora de animais' : 'Criador de animais')
     : `${founder.gender === 'F' ? 'Dona' : 'Dono'} (${nextBiz.name})`
   addDiaryEntry(state, {
     category: 'evolucao',

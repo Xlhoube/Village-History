@@ -28,7 +28,7 @@ describe('textos só com serviços reais + versão visível (auditoria madrugada
 
   it('versão visível no Menu e coerente com version.json', () => {
     const topbar = readFileSync('src/components/TopBar.tsx', 'utf8')
-    expect(topbar).toContain('Aldeia Viva v{APP_VERSION}')
+    expect(topbar).toContain('Kinvale v{APP_VERSION}')
     const versionJson = JSON.parse(readFileSync('public/version.json', 'utf8'))
     expect(versionJson.version).toBe(APP_VERSION)
   })

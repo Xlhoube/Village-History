@@ -1256,8 +1256,9 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .setup-card small{font-size:.74rem;color:var(--text-muted)}
 .setup-card.active{border-color:var(--pinhal);box-shadow:0 0 0 2px color-mix(in srgb,var(--pinhal) 25%,transparent)}
 .setup-note{margin:0;font-size:.8rem;color:var(--text-secondary)}
-.setup-residents{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
-.setup-resident{display:grid;grid-template-columns:1fr auto auto;gap:4px 8px;align-items:center}
+.setup-residents{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.setup-resident{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;align-items:center;min-width:0;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--bg-surface)}
+.setup-resident input,.setup-resident select{min-width:0;width:100%;box-sizing:border-box}
 .setup-resident span{font-size:.76rem;color:var(--text-muted);white-space:nowrap}
 .setup-resident select{grid-column:1/-1}
 .setup-reroll{min-height:44px;min-width:44px;padding:0 10px;justify-content:center}

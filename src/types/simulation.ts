@@ -102,7 +102,11 @@ export type LocationType =
   | 'pesca'
   | 'agua'
   | 'luz'
+  | 'quinta'
+  | 'pecuaria'
   | 'horta'
+  | 'quinta'
+  | 'pecuaria'
   | 'junta'
 
 /** Ponto de coordenadas na grelha lógica do mapa */
@@ -162,6 +166,8 @@ export type ServiceType =
   | 'autocarro'
   | 'agua'
   | 'luz'
+  | 'quinta'
+  | 'pecuaria'
 
 /** Item em stock num serviço */
 export interface ServiceStockItem {
@@ -429,7 +435,7 @@ export interface Resident {
 /** Áreas de formação / ofícios da aldeia */
 export type CourseArea =
   | 'saude' | 'educacao' | 'comercio' | 'artes_graficas' | 'mar_pesca'
-  | 'transportes' | 'agricultura' | 'tecnologia' | 'construcao' | 'turismo'
+  | 'transportes' | 'agricultura' | 'pecuaria' | 'tecnologia' | 'construcao' | 'turismo'
 
 export type EducationStage = 'pre_escolar' | 'basico' | 'secundario' | 'profissional' | 'concluido'
 
@@ -924,6 +930,27 @@ export interface WorldState {
   villageProfile?: VillageProfile
   /** Interação com outras aldeias (comércio, migrações, ideias) */
   interVillage?: InterVillageState
+  /** Registo diário dos fluxos da Roda Económica entre sectores */
+  economicWheel?: EconomicWheelState
+}
+
+export type EconomicSector = 'primario' | 'transformacao' | 'comercio' | 'habitantes' | 'junta'
+
+export interface EconomicWheelFlow {
+  from: EconomicSector
+  to: EconomicSector
+  label: string
+  amount: number
+  quantity?: number
+  unit?: string
+}
+
+export interface EconomicWheelState {
+  dayKey: string
+  todayFlows: EconomicWheelFlow[]
+  lastDayFlows: EconomicWheelFlow[]
+  todayVolume: number
+  lastDayVolume: number
 }
 
 /** Tipos de troca entre aldeias reais (rede Neon) ou vizinhas procedurais. */

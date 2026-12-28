@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { eur } from '../format'
 import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { Modal } from './Modal'
+import { EconomicWheel } from './EconomicWheel'
 
 const aiGovCache = new Map<string, string>()
 import {
@@ -678,6 +679,16 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
             </p>
           </section>
 
+          {/* Roda Económica */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">
+                <Scale size={15} aria-hidden="true" /> Roda Económica
+              </h3>
+            </div>
+            <EconomicWheel world={world} />
+          </section>
+
           {/* Empréstimos a negócios */}
           <section className="gov-section">
             <div className="gov-section-head">
@@ -702,7 +713,7 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
                         </span>
                       ) : null}
                     </span>
-                    <strong className="gov-num">{t('government.loanOwes', { amount: eur(l.outstanding) })}</strong>
+                    <strong className="gov-num">{t('government.loanOwes', { amount: eur(l.outstanding), total: eur(l.principal) })}</strong>
                   </div>
                 ))}
               </div>

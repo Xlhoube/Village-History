@@ -93,7 +93,7 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
     <div className="landing">
       <a className="skip-link" href="#landing-entrar">{t('landing.skipToEnter')}</a>
       <header className="landing-top">
-        <span className="landing-brand"><Waves size={17} aria-hidden="true" /> Aldeia Viva</span>
+        <span className="landing-brand"><Waves size={17} aria-hidden="true" /> Kinvale</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
             {LANGS.map((opt) => (

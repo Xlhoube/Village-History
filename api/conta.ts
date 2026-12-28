@@ -27,9 +27,10 @@ import {
   neonRunner, type SqlRunner,
 } from './_db.js'
 import {
-  burnPasswordTime, createSession, hashPassword, isValidPassword,
-  normalizeEmail, normalizeRecoveryCode, randomRecoveryCode, randomUserId,
-  recoveryCodeMatches, tokenAuthorized, verifyPassword,
+  buildClearSessionCookie, buildSessionCookie, burnPasswordTime, createSession,
+  hashPassword, isValidPassword, normalizeEmail, normalizeRecoveryCode,
+  randomRecoveryCode, randomUserId, readSessionCookie, recoveryCodeMatches,
+  tokenAuthorized, verifyPassword,
 } from './_auth.js'
 
 const rateLimiter = new RateLimiter()
@@ -83,6 +84,7 @@ async function sessionReply(
   extra: Record<string, unknown> = {},
 ): Promise<void> {
   const token = await createSession(run, account.id)
+  res.setHeader?.('Set-Cookie', buildSessionCookie(token))
   await run(`UPDATE utilizadores SET last_seen_at = now() WHERE id = $1`, [account.id])
     .catch(() => undefined)
   sendJson(res, 200, {
@@ -263,22 +265,27 @@ export async function handleConta(
       case 'entrar': await handleLogin(run, res, body); return
       case 'recuperar': await handleRecover(run, res, body); return
       case 'sair': {
-        if (isValidToken(body.token)) {
-          await run(`DELETE FROM sessoes WHERE token_hash = $1`, [hashToken(body.token)])
+        const cookieToken = readSessionCookie(req.headers?.cookie)
+        const tokenToClose = isValidToken(body.token) ? body.token : (isValidToken(cookieToken) ? cookieToken : null)
+        if (tokenToClose) {
+          await run(`DELETE FROM sessoes WHERE token_hash = $1`, [hashToken(tokenToClose)])
             .catch(() => undefined)
         }
+        res.setHeader?.('Set-Cookie', buildClearSessionCookie())
         sendJson(res, 200, { ok: true, configured: true })
         return
       }
       case 'estado': {
-        if (!isValidToken(body.token)) {
+        const cookieToken = readSessionCookie(req.headers?.cookie)
+        const activeToken = isValidToken(body.token) ? body.token : (isValidToken(cookieToken) ? cookieToken : null)
+        if (!activeToken) {
           sendJson(res, 200, { ok: true, configured: true, email: null, lang: null })
           return
         }
         const { rows } = await run(
           `SELECT u.email, u.lang FROM sessoes s JOIN utilizadores u ON u.id = s.user_id
             WHERE s.token_hash = $1 AND s.expires_at > now()`,
-          [hashToken(body.token)],
+          [hashToken(activeToken)],
         )
         sendJson(res, 200, {
           ok: true, configured: true,

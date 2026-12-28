@@ -46,7 +46,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { data = {} }
-  const title = typeof data.title === 'string' && data.title ? data.title : '🏘️ Aldeia Viva'
+  const title = typeof data.title === 'string' && data.title ? data.title : '🏘️ Kinvale'
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof data.body === 'string' ? data.body : 'Há novidades na aldeia.',
     tag: typeof data.tag === 'string' ? data.tag : 'aldeia-viva',

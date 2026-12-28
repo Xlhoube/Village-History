@@ -1,4 +1,4 @@
-# Aldeia Viva — Valadares, Vila Nova de Gaia
+# Kinvale — Valadares, Vila Nova de Gaia
 
 Simulação autónoma de uma aldeia portuguesa costeira que vive sozinha ao
 ritmo de **1 hora real = 1 dia na aldeia** (mesmo com a página fechada:

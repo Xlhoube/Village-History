@@ -1378,6 +1378,93 @@ function buildScene(
         const sign = symbolSign('🥕', 'rgba(70,130,60,0.94)')
         sign.position.set(-2.7, 1.85, 1.7); hg.add(sign)
         g.add(hg)
+      } else if (loc.type === 'quinta') {
+        // quinta agrícola: celeiro rústico + faixas de cereais, vegetais e árvores de fruta
+        const qg = new T.Group()
+        const ground = box(5.4, 0.2, 4.2, '#7b633f', 'terra')
+        ground.position.y = 0.1; ground.receiveShadow = true; qg.add(ground)
+        // celeiro pequeno ao fundo
+        const barn = box(2.2, 1.7, 1.5, '#e8dfc8', 'parede')
+        barn.position.set(-1.3, 1.05, -1.1); barn.castShadow = true; qg.add(barn)
+        const barnRoof = roofPrism(2.5, 0.75, 1.8, '#9c4221')
+        barnRoof.position.set(-1.3, 2.28, -1.1); qg.add(barnRoof)
+        const barnDoor = box(0.75, 1.05, 0.08, '#6e4b2e', 'madeira')
+        barnDoor.position.set(-1.3, 0.72, -0.32); qg.add(barnDoor)
+        // faixa de cereais dourados
+        for (let r = 0; r < 3; r++) {
+          const grain = box(2.3, 0.48, 0.42, '#d8b44c', 'folha')
+          grain.position.set(1.25, 0.44, -1.45 + r * 0.62); grain.castShadow = true; qg.add(grain)
+        }
+        // leiras de vegetais
+        for (let col = 0; col < 5; col++) {
+          const veg = ball(0.28, col % 2 === 0 ? '#4e9a45' : '#6db35b', 'folha')
+          veg.scale.y = 0.7
+          veg.position.set(-2.1 + col * 0.65, 0.42, 0.95); qg.add(veg)
+        }
+        // duas árvores de fruta
+        for (const [tx, tz, fruitCol] of [[1.35, 0.95, '#e0533c'], [2.15, 1.35, '#f29f29']] as [number, number, string][]) {
+          const trunk = cyl(0.11, 0.14, 0.95, '#6e4e32', 'madeira', 7)
+          trunk.position.set(tx, 0.67, tz); qg.add(trunk)
+          const crown = ball(0.58, '#4a8c44', 'folha')
+          crown.position.set(tx, 1.35, tz); crown.castShadow = true; qg.add(crown)
+          const f1 = ball(0.11, fruitCol)
+          f1.position.set(tx - 0.25, 1.45, tz + 0.35); qg.add(f1)
+          const f2 = ball(0.1, fruitCol)
+          f2.position.set(tx + 0.28, 1.25, tz + 0.3); qg.add(f2)
+        }
+        const signPost = cyl(0.05, 0.06, 1.55, '#7d5f3e', 'madeira', 7)
+        signPost.position.set(-2.35, 0.78, 1.75); qg.add(signPost)
+        const sign = symbolSign('🌾', 'rgba(63,125,58,0.94)')
+        sign.position.set(-2.35, 1.9, 1.75); qg.add(sign)
+        g.add(qg)
+      } else if (loc.type === 'pecuaria') {
+        // quinta pecuária: estábulo + cercado com vacas, ovelhas e galinhas
+        const pg = new T.Group()
+        const pasture = box(5.4, 0.18, 4.2, '#78a85a', 'folha')
+        pasture.position.y = 0.09; pasture.receiveShadow = true; pg.add(pasture)
+        // estábulo de madeira
+        const stable = box(2.3, 1.65, 1.55, '#8c5a32', 'madeira')
+        stable.position.set(-1.3, 1.0, -1.1); stable.castShadow = true; pg.add(stable)
+        const stableRoof = roofPrism(2.6, 0.7, 1.85, '#6d3b27')
+        stableRoof.position.set(-1.3, 2.18, -1.1); pg.add(stableRoof)
+        const stableDoor = box(0.85, 1.0, 0.08, '#54351d', 'madeira')
+        stableDoor.position.set(-1.3, 0.68, -0.3); pg.add(stableDoor)
+        // cerca de madeira à frente e nos lados
+        for (let i = 0; i <= 7; i++) {
+          const post = box(0.11, 0.65, 0.11, '#8a6844', 'madeira')
+          post.position.set(-2.55 + i * 0.73, 0.38, 1.92); pg.add(post)
+        }
+        const frontRail = box(5.2, 0.09, 0.08, '#a07a4e', 'madeira')
+        frontRail.position.set(0, 0.56, 1.92); pg.add(frontRail)
+        // vacas (branco com manchas escuras)
+        for (const [cx, cz] of [[1.15, -0.75], [1.95, 0.1]] as [number, number][]) {
+          const cowBody = box(0.62, 0.36, 0.32, '#f5f2eb')
+          cowBody.position.set(cx, 0.42, cz); cowBody.castShadow = true; pg.add(cowBody)
+          const spot = box(0.24, 0.22, 0.34, '#3a332d')
+          spot.position.set(cx - 0.08, 0.46, cz); pg.add(spot)
+          const cowHead = box(0.22, 0.22, 0.22, '#f5f2eb')
+          cowHead.position.set(cx + 0.38, 0.5, cz); pg.add(cowHead)
+        }
+        // ovelhas (lã clara)
+        for (const [sx, sz] of [[-0.55, 0.95], [0.25, 1.2]] as [number, number][]) {
+          const fleece = ball(0.24, '#f2efe4')
+          fleece.scale.set(1.25, 0.9, 0.95)
+          fleece.position.set(sx, 0.36, sz); fleece.castShadow = true; pg.add(fleece)
+          const sHead = ball(0.11, '#403a34')
+          sHead.position.set(sx + 0.24, 0.4, sz); pg.add(sHead)
+        }
+        // galinhas (pequenas, brancas e douradas)
+        for (const [gx, gz, col] of [[1.35, 1.25, '#ffffff'], [1.75, 1.05, '#e8a848'], [2.05, 1.32, '#ffffff']] as [number, number, string][]) {
+          const chick = ball(0.12, col)
+          chick.position.set(gx, 0.28, gz); pg.add(chick)
+          const beak = ball(0.04, '#e06020')
+          beak.position.set(gx + 0.11, 0.31, gz); pg.add(beak)
+        }
+        const signPost = cyl(0.05, 0.06, 1.55, '#7d5f3e', 'madeira', 7)
+        signPost.position.set(-2.35, 0.78, 1.65); pg.add(signPost)
+        const sign = symbolSign('🐄', 'rgba(140,90,50,0.94)')
+        sign.position.set(-2.35, 1.9, 1.65); pg.add(sign)
+        g.add(pg)
       } else if (loc.type === 'praia' || loc.type === 'pesca' || loc.type === 'cais') {
         if (loc.type === 'cais') {
           const pier = box(loc.w, 0.35, 1.6, '#9c7a50', 'madeira')
@@ -1919,6 +2006,8 @@ function buildScene(
           escola: ['🎒', 'rgba(43,108,176,0.94)'],
           centro_saude: ['✚', 'rgba(192,57,43,0.96)'],
           oficina_grafica: ['🖨️', 'rgba(90,74,138,0.94)'],
+          quinta: ['🌾', 'rgba(63,125,58,0.94)'],
+          pecuaria: ['🐄', 'rgba(140,90,50,0.94)'],
           igreja: ['⛪', 'rgba(138,74,58,0.94)'],
           junta: ['🏛️', 'rgba(46,94,78,0.96)'],
         }
@@ -2123,13 +2212,14 @@ function buildScene(
             : loc.type === 'estacao_comboio' ? 5.0
                 : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.9
                   : loc.type === 'horta' ? 3.1
+                    : loc.type === 'quinta' || loc.type === 'pecuaria' ? 3.8
                     : ['cais', 'pesca', 'praia', 'cemiterio', 'paragem_autocarro'].includes(loc.type) ? 4.1
                     : 4.9
         label.position.set(0, labelY, 0)
         g.add(label)
       }
       // candeeiro junto à porta
-      if (loc.type !== 'praia' && loc.type !== 'pesca' && loc.type !== 'horta') {
+      if (loc.type !== 'praia' && loc.type !== 'pesca' && loc.type !== 'horta' && loc.type !== 'quinta' && loc.type !== 'pecuaria') {
         const pole = box(0.09, 2.3, 0.09, '#44515c')
         pole.position.set(loc.w / 2 + 0.4, 1.15, loc.h / 2 + 0.3)
         g.add(pole)

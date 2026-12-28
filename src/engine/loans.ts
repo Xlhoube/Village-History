@@ -100,14 +100,15 @@ export function stepLoanRepayments(state: WorldState): LoanRepaymentReport {
     const available = service && !service.permanentlyClosed
       ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR))
       : 0
-    const paid = round2(Math.min(due, available, Math.max(0, BUDGET_CAP - gov.budget)))
+    const paid = round2(Math.min(due, available))
     if (paid > 0 && service) {
       service.cash = round2(service.cash - paid)
       service.dailyExpenses = round2(service.dailyExpenses + paid)
       loan.outstanding = round2(loan.outstanding - paid)
       const before = gov.budget
       gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + paid))
-      recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, gov.budget - before)
+      const credited = round2(gov.budget - before)
+      if (credited > 0) recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, credited)
       report.paid = round2(report.paid + paid)
     }
     if (loan.outstanding <= 0) {

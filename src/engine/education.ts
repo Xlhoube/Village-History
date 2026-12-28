@@ -40,7 +40,8 @@ export const COURSES: CourseDef[] = [
   { area: 'artes_graficas', courseName: 'Curso de Artes Gráficas e Design', serviceTypes: ['oficina_grafica'], title: ['Tipógrafo', 'Tipógrafa'] },
   { area: 'mar_pesca', courseName: 'Curso do Mar e da Pesca', serviceTypes: ['pesca'], title: ['Pescador', 'Pescadora'] },
   { area: 'transportes', courseName: 'Curso de Transportes e Mecânica', serviceTypes: ['autocarro'], title: ['Motorista', 'Motorista'] },
-  { area: 'agricultura', courseName: 'Curso de Agricultura e Alimentação', serviceTypes: ['mercado', 'padaria'], title: ['Agricultor', 'Agricultora'] },
+  { area: 'agricultura', courseName: 'Curso de Agricultura e Alimentação', serviceTypes: ['quinta', 'mercado', 'padaria'], title: ['Agricultor', 'Agricultora'] },
+  { area: 'pecuaria', courseName: 'Curso de Pecuária e Produção Animal', serviceTypes: ['pecuaria'], title: ['Criador de animais', 'Criadora de animais'] },
   { area: 'tecnologia', courseName: 'Curso de Tecnologia e Reparações', serviceTypes: ['oficina_grafica'], title: ['Técnico', 'Técnica'] },
   { area: 'construcao', courseName: 'Curso de Construção e Carpintaria', serviceTypes: ['mercado'], title: ['Carpinteiro', 'Carpinteira'] },
   { area: 'turismo', courseName: 'Curso de Turismo e Hotelaria', serviceTypes: ['cafe'], title: ['Guia de Turismo', 'Guia de Turismo'] },
@@ -76,6 +77,8 @@ function inferredArea(state: WorldState, r: Resident): CourseArea | null {
   if (/pescador|marinheiro/.test(p)) return 'mar_pesca'
   if (/tipógraf|gráfic|design/.test(p)) return 'artes_graficas'
   if (/motorista|comercial/.test(p)) return 'transportes'
+  if (/agricultor|quinta/.test(p)) return 'agricultura'
+  if (/criador|pecuár|gado|pastor/.test(p)) return 'pecuaria'
   if (/padeir|merceeir|café|comerciante|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return 'comercio'
   return null
 }
@@ -100,7 +103,7 @@ export function areaNeed(state: WorldState, area: CourseArea): number {
   if (area === 'saude' && problems.some((p) => p.id === 'prob_servico_em_falta_farmacia')) need += 30
   if (area === 'educacao' && problems.some((p) => p.id === 'prob_servico_em_falta_creche')) need += 25
   if (area === 'construcao' && problems.some((p) => p.kind === 'habitacao')) need += 20
-  if ((area === 'comercio' || area === 'agricultura') && problems.some((p) => p.kind === 'desemprego' && p.severity >= 2)) need += 15
+  if ((area === 'comercio' || area === 'agricultura' || area === 'pecuaria') && problems.some((p) => p.kind === 'desemprego' && p.severity >= 2)) need += 15
   const alreadyTraining = state.residents.filter(
     (r) => r.alive && isStudent(r) && r.education?.courseArea === area,
   ).length
@@ -119,6 +122,7 @@ export function chooseCourse(state: WorldState, r: Resident): CourseArea {
     mar_pesca: r.likes.some((l) => /mar|praia|pesca/i.test(l)) ? 30 : p.abertura * 0.15,
     transportes: p.abertura * 0.2 + (100 - p.neuroticismo) * 0.1,
     agricultura: p.conscienciosidade * 0.25,
+    pecuaria: p.amabilidade * 0.25 + p.conscienciosidade * 0.2,
     tecnologia: p.abertura * 0.3 + p.conscienciosidade * 0.15,
     construcao: p.conscienciosidade * 0.3,
     turismo: p.extroversao * 0.3 + p.abertura * 0.2,

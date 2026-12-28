@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createInitialWorld } from '../engine/simulation'
 import { resolveDecision, stepDecisions } from '../engine/decisions'
-import { ensureGovernment } from '../engine/government'
+import { BUDGET_CAP, ensureGovernment } from '../engine/government'
 import { activeLoanFor, createJuntaLoan, isEssentialBusiness, loanMonthlyPayment, stepLoanRepayments } from '../engine/loans'
 
 function worldWithStrugglingBakery(seed = 122) {
@@ -86,10 +86,25 @@ describe('Empréstimos a negócios, subsídio só para essenciais', () => {
     expect(w.diary.some((d) => d.title.includes('Incumprimento grave'))).toBe(true)
   })
 
+  it('cobra prestação e abate dívida mesmo com orçamento da Junta no tecto', () => {
+    const { w, padaria } = worldWithStrugglingBakery(125)
+    padaria.cash = 500
+    ensureGovernment(w).budget = BUDGET_CAP
+    const loan = createJuntaLoan(w, padaria, 250)
+    w.clock.day += 1
+    const report = stepLoanRepayments(w)
+    expect(report.paid).toBe(0.84)
+    expect(loan.outstanding).toBe(249.16)
+    expect(loan.missedPayments).toBe(0)
+    expect(ensureGovernment(w).budget).toBe(BUDGET_CAP)
+  })
+
   it('Governo mostra empréstimos por liquidar', async () => {
     const fs = await import('node:fs')
     const modal = fs.readFileSync('src/components/GovernmentModal.tsx', 'utf8')
-    expect(modal).toContain('Empréstimos a negócios')
-    expect(modal).toContain('deve {eur(l.outstanding)}')
+    expect(modal).toContain('government.loansHeading')
+    expect(modal).toContain('government.loanOwes')
+    expect(modal).toContain('l.outstanding')
+    expect(modal).toContain('l.principal')
   })
 })

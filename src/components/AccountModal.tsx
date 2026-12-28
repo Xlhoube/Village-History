@@ -1,8 +1,9 @@
-import { Copy, LogOut, RefreshCw, User, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Copy, Eye, EyeOff, KeyRound, LogOut, RefreshCw, ShieldCheck, User, X } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   listMyCloudVillages,
   loginAccount,
+  recoverAccount,
   registerAccount,
   type CloudIdentity,
   type CloudVillageSummary,
@@ -11,6 +12,8 @@ import { biomeById } from '../engine/biomes'
 import { generationForTicks, ordinalGeneration } from '../engine/generations'
 import { Modal } from './Modal'
 import { useI18n, tBiome } from '../i18n'
+
+type AuthTab = 'login' | 'register' | 'recover'
 
 interface AccountModalProps {
   identity: CloudIdentity | null
@@ -36,12 +39,17 @@ export function AccountModal({
   onClose,
 }: AccountModalProps) {
   const { t } = useI18n()
+  const [authTab, setAuthTab] = useState<AuthTab>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [recoveryInput, setRecoveryInput] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
   const [authMsg, setAuthMsg] = useState<string | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null)
+  const [copiedRecovery, setCopiedRecovery] = useState(false)
 
   const [myVillages, setMyVillages] = useState<CloudVillageSummary[]>([])
   const [loadingVillages, setLoadingVillages] = useState(false)
@@ -80,16 +88,47 @@ export function AccountModal({
     void loadMyVillages(identity)
   }, [identity, loadMyVillages])
 
-  const handleAuth = async (mode: 'login' | 'register') => {
+  const switchTab = (tab: AuthTab) => {
+    setAuthTab(tab)
+    setAuthError(null)
+    setAuthMsg(null)
+    setConfirmPassword('')
+  }
+
+  const passwordTooShort = password.length > 0 && password.length < 8
+  const passwordMismatch =
+    (authTab === 'register' || authTab === 'recover')
+    && confirmPassword.length > 0
+    && password !== confirmPassword
+
+  const canSubmitLogin = email.trim().length >= 5 && password.length >= 8
+  const canSubmitRegister = email.trim().length >= 5 && password.length >= 8 && password === confirmPassword
+  const canSubmitRecover =
+    email.trim().length >= 5
+    && recoveryInput.trim().length >= 10
+    && password.length >= 8
+    && password === confirmPassword
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (authBusy) return
+    if (authTab === 'login' && !canSubmitLogin) return
+    if (authTab === 'register' && !canSubmitRegister) return
+    if (authTab === 'recover' && !canSubmitRecover) return
+
     setAuthBusy(true)
     setAuthError(null)
     setAuthMsg(null)
     setRecoveryCode(null)
+    setCopiedRecovery(false)
     try {
+      const cleanEmail = email.trim()
       const outcome =
-        mode === 'login'
-          ? await loginAccount(email.trim(), password, identity)
-          : await registerAccount(email.trim(), password, identity)
+        authTab === 'login'
+          ? await loginAccount(cleanEmail, password, identity)
+          : authTab === 'register'
+            ? await registerAccount(cleanEmail, password, identity)
+            : await recoverAccount(cleanEmail, recoveryInput.trim(), password)
       if (outcome.kind === 'error') {
         setAuthError(outcome.message)
         return
@@ -99,13 +138,17 @@ export function AccountModal({
       }
       await onAccountAuth(outcome.result.identity)
       setAuthMsg(
-        mode === 'login'
+        authTab === 'login'
           ? t('account.loginSuccess')
-          : outcome.result.alreadyRegistered
-            ? t('account.alreadyRegistered')
-            : t('account.registerSuccess'),
+          : authTab === 'recover'
+            ? 'Palavra-passe atualizada e sessão iniciada com sucesso.'
+            : outcome.result.alreadyRegistered
+              ? t('account.alreadyRegistered')
+              : t('account.registerSuccess'),
       )
       setPassword('')
+      setConfirmPassword('')
+      setRecoveryInput('')
       void loadMyVillages(outcome.result.identity)
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : t('account.authErrorFallback'))
@@ -120,6 +163,17 @@ export function AccountModal({
       await navigator.clipboard.writeText(pairingCode)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Sem clipboard API
+    }
+  }
+
+  const handleCopyRecovery = async () => {
+    if (!recoveryCode) return
+    try {
+      await navigator.clipboard.writeText(recoveryCode)
+      setCopiedRecovery(true)
+      setTimeout(() => setCopiedRecovery(false), 2000)
     } catch {
       // Sem clipboard API
     }
@@ -153,6 +207,12 @@ export function AccountModal({
     }
   }
 
+  const tabItems: { id: AuthTab; label: string }[] = [
+    { id: 'login', label: t('account.login') },
+    { id: 'register', label: t('account.register') },
+    { id: 'recover', label: 'Recuperar' },
+  ]
+
   return (
     <Modal label={t('account.modalLabel')} onClose={onClose}>
       <div className="panel-header">
@@ -167,7 +227,7 @@ export function AccountModal({
 
       {/* Secção 1: Conta */}
       <div className="info-box" style={{ marginBottom: 12 }}>
-        <div className="info-label" style={{ marginBottom: 6 }}>
+        <div className="info-label" style={{ marginBottom: 8 }}>
           {accountEmail ? t('account.signedIn') : t('account.notSignedIn')}
         </div>
         {accountEmail ? (
@@ -181,48 +241,167 @@ export function AccountModal({
             </button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 8 }}>
-            <input
-              type="email"
-              className="input"
-              placeholder={t('account.emailPlaceholder')}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-            />
-            <input
-              type="password"
-              className="input"
-              placeholder={t('account.passwordPlaceholder')}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={authBusy || !email.trim() || password.length < 8}
-                onClick={() => void handleAuth('login')}
-              >
-                {t('account.login')}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={authBusy || !email.trim() || password.length < 8}
-                onClick={() => void handleAuth('register')}
-              >
-                {t('account.register')}
-              </button>
+          <>
+            <div
+              role="tablist"
+              aria-label="Acesso à conta"
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}
+            >
+              {tabItems.map((tab) => {
+                const active = authTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={active ? 'btn primary' : 'btn'}
+                    style={{ fontSize: '0.8rem', padding: '6px 8px' }}
+                    onClick={() => switchTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
             </div>
-          </div>
+
+            <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'grid', gap: 8 }}>
+              <label style={{ display: 'grid', gap: 4, fontSize: '0.78rem' }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Email</span>
+                <input
+                  type="email"
+                  className="input"
+                  placeholder={t('account.emailPlaceholder')}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </label>
+
+              {authTab === 'recover' && (
+                <label style={{ display: 'grid', gap: 4, fontSize: '0.78rem' }}>
+                  <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    <KeyRound size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    Código de recuperação
+                  </span>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="aldeia-xxxx-xxxx-xxxx"
+                    value={recoveryInput}
+                    onChange={(e) => setRecoveryInput(e.target.value)}
+                    autoComplete="one-time-code"
+                    required
+                  />
+                </label>
+              )}
+
+              <label style={{ display: 'grid', gap: 4, fontSize: '0.78rem' }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {authTab === 'recover' ? 'Nova palavra-passe' : 'Palavra-passe'}
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input"
+                    style={{ flex: 1 }}
+                    placeholder={t('account.passwordPlaceholder')}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                    onClick={() => setShowPassword((v) => !v)}
+                    style={{ padding: '0 10px' }}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+                {passwordTooShort && (
+                  <span style={{ color: 'var(--perigo)', fontSize: '0.74rem' }}>
+                    A palavra-passe precisa de pelo menos 8 caracteres.
+                  </span>
+                )}
+              </label>
+
+              {(authTab === 'register' || authTab === 'recover') && (
+                <label style={{ display: 'grid', gap: 4, fontSize: '0.78rem' }}>
+                  <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Confirmar palavra-passe
+                  </span>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input"
+                    placeholder="Repete a palavra-passe"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  {passwordMismatch && (
+                    <span style={{ color: 'var(--perigo)', fontSize: '0.74rem' }}>
+                      As palavras-passe não coincidem.
+                    </span>
+                  )}
+                </label>
+              )}
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+                <button
+                  type="submit"
+                  className="btn primary"
+                  disabled={
+                    authBusy
+                    || (authTab === 'login' ? !canSubmitLogin : authTab === 'register' ? !canSubmitRegister : !canSubmitRecover)
+                  }
+                >
+                  {authBusy
+                    ? 'A processar...'
+                    : authTab === 'login'
+                      ? t('account.login')
+                      : authTab === 'register'
+                        ? t('account.register')
+                        : 'Definir nova palavra-passe'}
+                </button>
+                {authTab === 'login' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: '0.74rem', padding: '4px 8px' }}
+                    onClick={() => switchTab('recover')}
+                  >
+                    Esqueceste-te da palavra-passe?
+                  </button>
+                )}
+              </div>
+            </form>
+          </>
         )}
+
         {authMsg && <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: 'var(--pinhal)' }}>{authMsg}</p>}
         {authError && <p role="alert" style={{ margin: '8px 0 0', fontSize: '0.8rem', color: 'var(--perigo)' }}>{authError}</p>}
+
         {recoveryCode && (
-          <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: 'var(--ouro-soft)', fontSize: '0.78rem' }}>
-            <strong>{t('account.recoveryCodeLabel')}</strong> <code>{recoveryCode}</code>
+          <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: 'var(--ouro-soft)', border: '1px solid var(--ouro)', fontSize: '0.78rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontWeight: 700 }}>
+              <ShieldCheck size={14} /> {t('account.recoveryCodeLabel')}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <code style={{ flex: 1, padding: '4px 8px', borderRadius: 6, background: 'rgba(0,0,0,0.08)', fontWeight: 700 }}>
+                {recoveryCode}
+              </code>
+              <button type="button" className="btn" style={{ padding: '4px 8px', fontSize: '0.74rem' }} onClick={() => void handleCopyRecovery()}>
+                <Copy size={12} /> {copiedRecovery ? t('common.copied') : t('common.copy')}
+              </button>
+            </div>
+            <div style={{ fontSize: '0.72rem', opacity: 0.9 }}>
+              Guarda este código em local seguro: é a única forma de recuperar a conta se esqueceres a palavra-passe.
+            </div>
           </div>
         )}
       </div>

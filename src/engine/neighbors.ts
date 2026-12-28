@@ -31,6 +31,7 @@ export interface NeighborVillage {
 }
 
 const NEIGHBORS: { name: string; biome: BiomeId; seed: number; population: number;
+  specialties?: string[]; lacks?: string[];
   posts: [string, string, number][]; headline: string; lines: string[] }[] = [
   {
     name: 'Alto da Serra', biome: 'montanha', seed: 7101, population: 18,
@@ -72,12 +73,66 @@ const NEIGHBORS: { name: string; biome: BiomeId; seed: number; population: numbe
     headline: 'Barco novo chega ao cais entre aplausos',
     lines: ['Pescadores pedem gelo mais barato à câmara.', 'Turistas elogiam o passeio marítimo renovado.'],
   },
+  {
+    name: 'Vale do Trigo', biome: 'planicie', seed: 7505, population: 21,
+    specialties: ['cereais', 'hortícolas', 'frutas'], lacks: ['peixe', 'leite', 'ovos', 'lã'],
+    posts: [
+      ['António Seara', 'Os cereais deste mês já deram para encher dois celeiros.', 10],
+      ['Inês Pomar', 'Temos frutas maduras prontas para trocar por leite ou peixe.', 12],
+      ['Tiago Horta', 'Os vegetais da várzea estão frescos e viçosos.', 8],
+    ],
+    headline: 'Excedente de cereais e frutas impulsiona trocas regionais',
+    lines: ['A cooperativa agrícola quer abastecer padarias e mercados vizinhos.', 'Falta leite fresco e ovos para o consumo semanal.'],
+  },
+  {
+    name: 'Prado das Ovelhas', biome: 'montanha', seed: 7606, population: 17,
+    specialties: ['leite', 'lã', 'ovos'], lacks: ['cereais', 'frutas', 'hortícolas', 'peixe'],
+    posts: [
+      ['Beatriz Rebanho', 'A tosquia rendeu lã macia de primeira qualidade.', 11],
+      ['Henrique Leiteiro', 'As vacas deram bom leite hoje de manhã.', 9],
+      ['Catarina Capoeira', 'Cestos cheios de ovos caseiros à espera de comprador.', 13],
+    ],
+    headline: 'Produtores de leite, lã e ovos procuram novos mercados',
+    lines: ['A quinta pecuária aumentou o rebanho para responder à procura.', 'Os moradores pedem mais cereais e frutas frescas.'],
+  },
+  {
+    name: 'Ribeira Nova', biome: 'floresta', seed: 7707, population: 15,
+    specialties: ['madeira', 'mel', 'frutas'], lacks: ['leite', 'ovos', 'cereais', 'sal'],
+    posts: [
+      ['Duarte Serraria', 'Pranchas de pinho secas e prontas a seguir viagem.', 7],
+      ['Rita Pomar', 'Maçãs e peras da ribeira com sabor doce.', 9],
+      ['Mário Colmeia', 'O mel da primavera esgotou em duas tardes.', 11],
+    ],
+    headline: 'Ribeira Nova reforça ligações comerciais com aldeias do vale',
+    lines: ['A estrada florestal foi limpa para facilitar as entregas.', 'Há procura constante de ovos, leite e cereais.'],
+  },
+  {
+    name: 'Porto Seguro', biome: 'costa', seed: 7808, population: 19,
+    specialties: ['peixe', 'marisco', 'sal'], lacks: ['hortícolas', 'frutas', 'lã', 'cereais'],
+    posts: [
+      ['Mestre Álvaro', 'Mar calmo e redes cheias de sardinha fresca.', 14],
+      ['Sofía Salina', 'O sal das marés de verão ficou bem seco.', 8],
+      ['Vasco Cais', 'Alguém tem lã ou vegetais frescos para enviar para a costa?', 10],
+    ],
+    headline: 'Porto Seguro abre rota regular de pescado fresco',
+    lines: ['Duas embarcações garantem entregas diárias às aldeias vizinhas.', 'A população local precisa de hortícolas, frutas e cereais.'],
+  },
 ]
 
+function phaseOfHour(hour: number): string {
+  if (hour < 6) return 'madrugada'
+  if (hour < 12) return 'manha'
+  if (hour < 19) return 'tarde'
+  return 'noite'
+}
+
 /** Gera as vizinhas garantindo fingerprints distintos entre si e do excluído. */
-export function generateNeighborVillages(excludeFingerprint?: string): NeighborVillage[] {
+export function generateNeighborVillages(
+  excludeFingerprint?: string,
+  clock?: { year: number; month: number; day: number; hour: number },
+): NeighborVillage[] {
   const seen = new Set<string>(excludeFingerprint ? [excludeFingerprint] : [])
-  return NEIGHBORS.map((n) => {
+  return NEIGHBORS.map((n, idx) => {
     let seed = n.seed
     let { locations } = createInitialLocations(seed, n.biome)
     let fp = layoutFingerprint(locations)
@@ -88,10 +143,15 @@ export function generateNeighborVillages(excludeFingerprint?: string): NeighborV
     }
     seen.add(fp)
     const def = biomeById(n.biome)
+    const hour = clock ? ((clock.hour % 24) + 24) % 24 : 10
+    const yearDelta = clock ? Math.max(0, clock.year - 2026) : 0
+    const popOffset = clock ? ((clock.day + idx + yearDelta) % 3) - 1 + Math.min(6, yearDelta) : 0
+    const population = Math.max(6, n.population + popOffset)
+    const generation = clock ? `Ano ${clock.year}, dia ${clock.day}` : '1ª Gen, dia 1 ano 1'
     return {
       id: `vizinha_${seed}`, name: n.name, biome: n.biome,
-      layoutSeed: seed, layoutFingerprint: fp, population: n.population, demonym: suggestDemonym(n.name),
-      specialties: def.specialties, lacks: def.lacks, locations,
+      layoutSeed: seed, layoutFingerprint: fp, population, demonym: suggestDemonym(n.name),
+      specialties: n.specialties ?? def.specialties, lacks: n.lacks ?? def.lacks, locations,
       residents: n.posts.map(([author], i) => {
         const spot = locations.find((l) => l.id === ['praca', 'cafe', 'mercado'][i % 3]) ?? locations[0]
         return {
@@ -101,7 +161,7 @@ export function generateNeighborVillages(excludeFingerprint?: string): NeighborV
           action: 'A passear pela aldeia', status: '🙂', president: i === 0,
         }
       }),
-      hour: 10, phase: 'manha', weather: 'sol', generation: '1ª Gen, dia 1 ano 1',
+      hour, phase: phaseOfHour(hour), weather: 'sol', generation,
       wallPosts: n.posts.map(([author, text, likes]) => ({ author, text, likes })),
       newspaper: { headline: n.headline, lines: n.lines },
     }

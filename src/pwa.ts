@@ -147,7 +147,7 @@ function showUpdatePopup() {
   const card = document.createElement('div')
   card.setAttribute('role', 'dialog')
   card.setAttribute('aria-modal', 'true')
-  card.setAttribute('aria-label', 'Nova versão da Aldeia Viva disponível')
+  card.setAttribute('aria-label', 'Nova versão do Kinvale disponível')
   card.style.cssText = 'background:var(--bg-surface,#fff);color:var(--text-primary,#222);border:1px solid var(--border,#ccc);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.3);max-width:430px;width:100%;padding:20px;font:400 .95rem/1.45 system-ui,sans-serif'
   const title = document.createElement('h2')
   title.textContent = '✨ Nova versão da aldeia'

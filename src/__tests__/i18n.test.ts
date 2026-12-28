@@ -21,8 +21,8 @@ function flatten(obj: Record<string, unknown>, prefix = ''): Record<string, stri
  */
 const SHARED_ALLOWLIST = new Set([
   // Brand / product / proper names / placeholders
-  'Aldeia Viva',
-  'Aldeia Viva v{version}',
+  'Kinvale',
+  'Kinvale v{version}',
   'Google Gemini',
   'Open-Meteo',
   'Gemini',

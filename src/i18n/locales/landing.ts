@@ -2,7 +2,7 @@
 const pt = {
   skipToEnter: 'Saltar para entrar na aldeia',
   themeAria: 'Tema da página',
-  eyebrow: 'Aldeia Viva · Mundo Fictício',
+  eyebrow: 'Kinvale · Mundo Fictício',
   foundNewTitle: 'Fundar uma nova aldeia',
   ledePre: 'Uma aldeia costeira que vive sozinha:',
   ledeBold: '1 hora real = 1 dia na aldeia',
@@ -46,7 +46,7 @@ const pt = {
 const en: typeof pt = {
   skipToEnter: 'Skip to enter the village',
   themeAria: 'Page theme',
-  eyebrow: 'Aldeia Viva · Fictional World',
+  eyebrow: 'Kinvale · Fictional World',
   foundNewTitle: 'Found a new village',
   ledePre: 'A coastal village that lives on its own:',
   ledeBold: '1 real hour = 1 village day',
@@ -90,7 +90,7 @@ const en: typeof pt = {
 const es: typeof pt = {
   skipToEnter: 'Saltar para entrar en la aldea',
   themeAria: 'Tema de la página',
-  eyebrow: 'Aldeia Viva · Mundo Ficticio',
+  eyebrow: 'Kinvale · Mundo Ficticio',
   foundNewTitle: 'Fundar una nueva aldea',
   ledePre: 'Una aldea costera que vive sola:',
   ledeBold: '1 hora real = 1 día en la aldea',
@@ -134,7 +134,7 @@ const es: typeof pt = {
 const fr: typeof pt = {
   skipToEnter: 'Aller directement à l’entrée du village',
   themeAria: 'Thème de la page',
-  eyebrow: 'Aldeia Viva · Monde Fictif',
+  eyebrow: 'Kinvale · Monde Fictif',
   foundNewTitle: 'Fonder un nouveau village',
   ledePre: 'Un village côtier qui vit de lui-même :',
   ledeBold: '1 heure réelle = 1 jour au village',

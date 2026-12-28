@@ -15,6 +15,41 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { hashToken, tokenMatches, type SqlRunner } from './_db.js'
 
 export const SESSION_DAYS = 180
+export const SESSION_COOKIE_NAME = 'av_session'
+
+export function buildSessionCookie(
+  token: string,
+  maxAgeDays = SESSION_DAYS,
+  secure = process.env.NODE_ENV === 'production',
+): string {
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeDays * 86400}${secure ? '; Secure' : ''}`
+}
+
+export function buildClearSessionCookie(
+  secure = process.env.NODE_ENV === 'production',
+): string {
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`
+}
+
+export function readSessionCookie(
+  cookieHeader: string | string[] | undefined,
+): string | null {
+  const raw = Array.isArray(cookieHeader) ? cookieHeader.join('; ') : cookieHeader
+  if (!raw) return null
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx < 0) continue
+    const name = part.slice(0, idx).trim()
+    if (name !== SESSION_COOKIE_NAME) continue
+    try {
+      const value = decodeURIComponent(part.slice(idx + 1).trim())
+      return value || null
+    } catch {
+      return null
+    }
+  }
+  return null
+}
 
 export function normalizeEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null

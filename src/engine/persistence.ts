@@ -617,7 +617,7 @@ export function assertResidentIdentityPreserved(current: WorldState, incoming: W
 
 export function parseWorldJson(jsonText: string, current?: WorldState | null): WorldState {
   if (jsonText.length > MAX_IMPORT_BYTES) {
-    throw new Error('Ficheiro demasiado grande para ser um save da Aldeia Viva.')
+    throw new Error('Ficheiro demasiado grande para ser um save do Kinvale.')
   }
   const parsed = JSON.parse(jsonText)
   if (!isValidWorldState(parsed)) {

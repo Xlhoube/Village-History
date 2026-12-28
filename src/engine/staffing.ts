@@ -27,6 +27,8 @@ export const STAFF_CAPACITY_PER_WORKER: Record<ServiceType, number> = {
   autocarro: 14,
   agua: 30,
   luz: 30,
+  quinta: 10,
+  pecuaria: 10,
 }
 
 /** Equipa total mínima (dono + funcionários): turnos que não se cortam. */

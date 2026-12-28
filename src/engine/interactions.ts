@@ -38,6 +38,8 @@ export const GOODS: Record<string, { label: string; basePrice: number }> = {
   'lã': { label: 'lã', basePrice: 4.2 },
   cereais: { label: 'cereais', basePrice: 1.9 },
   'hortícolas': { label: 'hortícolas', basePrice: 2.4 },
+  frutas: { label: 'frutas', basePrice: 2.8 },
+  ovos: { label: 'ovos', basePrice: 2.4 },
   azeite: { label: 'azeite', basePrice: 7.5 },
   madeira: { label: 'madeira', basePrice: 4.8 },
   cogumelos: { label: 'cogumelos', basePrice: 5.5 },
@@ -112,9 +114,18 @@ export interface Producer { serviceId: string; serviceName: string; workerNames:
  */
 export function producerOf(state: WorldState, good: string): Producer | null {
   const profile = ensureVillageProfile(state)
-  if (!profile.specialties.includes(good)) return null
-  const serviceIds = good === 'turismo' ? ['srv_pensao', 'srv_cafe'] : ['srv_pesca']
+  const isFarmGood = good === 'cereais' || good === 'hortícolas' || good === 'frutas'
+  const isLivestockGood = good === 'leite' || good === 'lã' || good === 'ovos'
+  if (!profile.specialties.includes(good) && !isFarmGood && !isLivestockGood) return null
+  const serviceIds = isFarmGood
+    ? ['srv_quinta', 'srv_pesca']
+    : isLivestockGood
+      ? ['srv_pecuaria', 'srv_pesca']
+      : good === 'turismo'
+        ? ['srv_pensao', 'srv_cafe']
+        : ['srv_pesca']
   for (const id of serviceIds) {
+    if (id === 'srv_pesca' && !profile.specialties.includes(good)) continue
     const svc = state.services.find((sv) => sv.id === id && !sv.permanentlyClosed)
     if (!svc) continue
     const workerIds = [svc.ownerId, ...(svc.employeeIds ?? [])]
@@ -201,23 +212,51 @@ function wallAnnouncement(state: WorldState, text: string): void {
 
 /** Parceiras procedurais (fallback sem rede/sem aldeias reais). */
 export function proceduralPartners(state: WorldState): PartnerVillage[] {
-  return generateNeighborVillages(state.villageProfile?.layoutFingerprint).map((n) => ({
+  return generateNeighborVillages(state.villageProfile?.layoutFingerprint, state.clock).map((n) => ({
     id: n.id, name: n.name, biome: n.biome,
     specialties: n.specialties, lacks: n.lacks,
     population: n.population, real: false,
   }))
 }
 
+function dedupePartners(partners: PartnerVillage[], excludeId?: string): PartnerVillage[] {
+  const byKey = new Map<string, PartnerVillage>()
+  for (const p of partners) {
+    if (excludeId && p.id === excludeId) continue
+    const key = `${p.name.trim().toLowerCase()}|${p.biome}`
+    const existing = byKey.get(key)
+    if (!existing || p.population > existing.population) {
+      byKey.set(key, p)
+    }
+  }
+  return [...byKey.values()]
+}
+
 export function knownPartners(state: WorldState): PartnerVillage[] {
   const iv = ensureInterVillage(state)
-  const real = iv.partners.filter((p) => p.real)
-  return real.length > 0 ? real : proceduralPartners(state)
+  const real = dedupePartners(
+    iv.partners.filter((p) => p.real),
+    state.villageProfile?.id,
+  )
+  if (real.length >= 4) return real
+  const bots = proceduralPartners(state)
+  const seenIds = new Set(real.map((p) => p.id))
+  const seenNames = new Set(real.map((p) => p.name.trim().toLowerCase()))
+  const combined = [...real]
+  for (const bot of bots) {
+    if (combined.length >= 6 && real.length > 0) break
+    if (seenIds.has(bot.id) || seenNames.has(bot.name.trim().toLowerCase())) continue
+    seenIds.add(bot.id)
+    seenNames.add(bot.name.trim().toLowerCase())
+    combined.push(bot)
+  }
+  return combined
 }
 
 /** Atualiza a lista de parceiras reais (vem da rede, via App). */
 export function setRealPartners(state: WorldState, partners: PartnerVillage[]): void {
   const iv = ensureInterVillage(state)
-  iv.partners = partners.filter((p) => p.id !== state.villageProfile?.id).slice(0, 50)
+  iv.partners = dedupePartners(partners, state.villageProfile?.id).slice(0, 50)
   const profile = ensureVillageProfile(state)
   profile.tradePartners = iv.partners.map((p) => p.id)
 }

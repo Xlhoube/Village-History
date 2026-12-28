@@ -24,6 +24,7 @@ export const PUBLIC_SERVICES = ['escola', 'centro_saude', 'igreja', 'agua', 'luz
 const AREA_BY_TYPE: Record<string, CourseArea> = {
   padaria: 'comercio', cafe: 'comercio', mercado: 'comercio',
   oficina_grafica: 'artes_graficas', pesca: 'mar_pesca', autocarro: 'transportes',
+  quinta: 'agricultura', pecuaria: 'pecuaria',
 }
 
 export function subsidyHistory(s: Service) { return s.subsidyHistory ?? [] }
