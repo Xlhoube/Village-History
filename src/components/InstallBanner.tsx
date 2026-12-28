@@ -5,6 +5,7 @@ import {
   canPromptInstall, isInstallSnoozed, isIos, isStandalone,
   promptInstall, pwaBrowser, snoozeInstall, subscribeInstall,
 } from '../pwa'
+import { Modal } from './Modal'
 
 /** Pop-up de instalação próprio, visível mesmo quando o Chrome não
  *  dispara o beforeinstallprompt (acontece, por exemplo, logo depois
@@ -19,15 +20,13 @@ export function InstallBanner() {
   const t = useT()
   const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false)
   const standalone = useSyncExternalStore(subscribeInstall, isStandalone, () => false)
-  const [visible, setVisible] = useState(false)
+  const [visible, setVisible] = useState(() => !isStandalone() && !isInstallSnoozed())
   const [showHelp, setShowHelp] = useState(false)
   const [done, setDone] = useState(false)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    if (standalone || done || isInstallSnoozed()) return
-    const t = window.setTimeout(() => setVisible(true), 900)
-    return () => window.clearTimeout(t)
+    if (standalone || done) setVisible(false)
   }, [standalone, done])
 
   if (standalone || done || !visible) return null
@@ -50,10 +49,28 @@ export function InstallBanner() {
   }
 
   return (
-    <section className="install-banner" aria-label={t('misc.installAria')}>
-      <img className="install-banner-icon" src="/icon-192.png" alt="" width={44} height={44} />
+    <Modal label={t('misc.installAria')} onClose={dismiss}>
+      <div className="panel-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <img
+            src="/icon-192.png"
+            alt=""
+            width={44}
+            height={44}
+            style={{ borderRadius: 12, flex: 'none' }}
+          />
+          <h2 className="panel-title">{t('misc.installTitle')}</h2>
+        </div>
+        <button
+          type="button"
+          className="zoom-btn modal-close-btn"
+          onClick={dismiss}
+          aria-label={t('misc.closeInstallBanner')}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
       <div className="install-banner-text">
-        <strong>{t('misc.installTitle')}</strong>
         {canPrompt && !showHelp ? (
           <p>{t('misc.installPromptDesc')}</p>
         ) : isIos() ? (
@@ -88,14 +105,6 @@ export function InstallBanner() {
           </button>
         </div>
       </div>
-      <button
-        type="button"
-        className="install-banner-close"
-        onClick={dismiss}
-        aria-label={t('misc.closeInstallBanner')}
-      >
-        <X size={16} aria-hidden="true" />
-      </button>
-    </section>
+    </Modal>
   )
 }
