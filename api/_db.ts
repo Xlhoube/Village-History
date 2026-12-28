@@ -176,6 +176,7 @@ export const SCHEMA_STATEMENTS = [
   `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS email TEXT`,
   `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS password_hash TEXT`,
   `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS recovery_hash TEXT`,
+  `ALTER TABLE utilizadores ADD COLUMN IF NOT EXISTS lang TEXT`,
   `CREATE UNIQUE INDEX IF NOT EXISTS utilizadores_email_idx
      ON utilizadores (lower(email)) WHERE email IS NOT NULL`,
   // Sessões de login por aparelho (só o hash do token; validade longa).

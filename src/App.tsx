@@ -42,8 +42,8 @@ import {
 } from './data/updates'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
-  listCloudVillages, listMyCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
-  logoutAccount, readRevision, resolveExchange, saveCloudVillage, storeIdentity,
+  fetchAccountLang, listCloudVillages, listMyCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
+  logoutAccount, readRevision, resolveExchange, saveAccountLang, saveCloudVillage, storeIdentity,
   storeRevision, type CloudIdentity,
 } from './engine/cloud'
 import {
@@ -91,7 +91,7 @@ function readTabFromHash(): TabKey {
 }
 
 export function App() {
-  const { t } = useI18n()
+  const { t, lang, setLang } = useI18n()
   const [world, setWorld] = useState<WorldState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash)
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null)
@@ -186,6 +186,30 @@ export function App() {
   const [cloudPairingCode, setCloudPairingCode] = useState<string | null>(null)
   const [accountEmail, setAccountEmail] = useState<string | null>(
     () => readIdentity()?.email ?? null)
+  const accountLangLoadedRef = useRef(false)
+  const lastSavedAccountLangRef = useRef<string | null>(null)
+
+  // Hydrate preferred language from the signed-in email account once on load
+  useEffect(() => {
+    const identity = readIdentity()
+    if (!accountEmail || !identity?.token || accountLangLoadedRef.current) return
+    accountLangLoadedRef.current = true
+    void fetchAccountLang(identity).then((remoteLang) => {
+      if (remoteLang) {
+        lastSavedAccountLangRef.current = remoteLang
+        setLang(remoteLang)
+      }
+    })
+  }, [accountEmail, setLang])
+
+  // Sync language changes back to the signed-in email account
+  useEffect(() => {
+    const identity = cloudIdentityRef.current ?? readIdentity()
+    if (!accountEmail || !identity?.token) return
+    if (lastSavedAccountLangRef.current === lang) return
+    lastSavedAccountLangRef.current = lang
+    void saveAccountLang(identity, lang)
+  }, [lang, accountEmail])
 
   // Sincroniza com a nuvem (best-effort): sem DATABASE_URL/rede, fica local.
   const syncToCloud = useCallback(async (state: WorldState, force = false) => {
@@ -777,6 +801,13 @@ export function App() {
     const generation = villageGenerationRef.current
     cloudIdentityRef.current = identity
     setAccountEmail(identity.email ?? null)
+    if (identity.lang) {
+      lastSavedAccountLangRef.current = identity.lang
+      setLang(identity.lang)
+    } else if (identity.email && identity.token) {
+      lastSavedAccountLangRef.current = lang
+      void saveAccountLang(identity, lang)
+    }
     if (identity.villageId) {
       const cloud = await loadCloudVillage(identity).catch(() => null)
       if (generation !== villageGenerationRef.current) return

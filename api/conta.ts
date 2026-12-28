@@ -35,12 +35,19 @@ import {
 const rateLimiter = new RateLimiter()
 const AUTH_LIMIT_PER_MIN = 10
 
+const VALID_LANGS = new Set(['pt', 'en', 'es', 'fr'])
+
+function normalizeLang(value: unknown): string | null {
+  return typeof value === 'string' && VALID_LANGS.has(value) ? value : null
+}
+
 interface AccountRow {
   id: string
   token_hash: string
   email: string | null
   password_hash: string | null
   recovery_hash: string | null
+  lang: string | null
 }
 
 function asAccount(row: Record<string, unknown> | undefined): AccountRow | null {
@@ -51,12 +58,13 @@ function asAccount(row: Record<string, unknown> | undefined): AccountRow | null 
     email: typeof row.email === 'string' ? row.email : null,
     password_hash: typeof row.password_hash === 'string' ? row.password_hash : null,
     recovery_hash: typeof row.recovery_hash === 'string' ? row.recovery_hash : null,
+    lang: normalizeLang(row.lang),
   }
 }
 
 async function accountByEmail(run: SqlRunner, email: string): Promise<AccountRow | null> {
   const { rows } = await run(
-    `SELECT id, token_hash, email, password_hash, recovery_hash
+    `SELECT id, token_hash, email, password_hash, recovery_hash, lang
        FROM utilizadores WHERE lower(email) = $1`, [email],
   )
   return asAccount(rows[0])
@@ -80,6 +88,7 @@ async function sessionReply(
   sendJson(res, 200, {
     ok: true, configured: true,
     userId: account.id, token, email: account.email,
+    lang: account.lang,
     villageId: await latestVillageId(run, account.id),
     ...extra,
   })
@@ -91,7 +100,7 @@ async function claimAnonymousVillage(
   if (!isValidId(claimUserId) || !isValidToken(claimToken) ||
       claimUserId === account.id || await latestVillageId(run, account.id)) return
   const { rows } = await run(
-    `SELECT id, token_hash, email, password_hash, recovery_hash
+    `SELECT id, token_hash, email, password_hash, recovery_hash, lang
        FROM utilizadores WHERE id = $1`, [claimUserId],
   )
   const claim = asAccount(rows[0])
@@ -131,7 +140,7 @@ async function handleRegister(
   let account: AccountRow | null = null
   if (isValidId(body.userId) && isValidToken(body.token)) {
     const { rows } = await run(
-      `SELECT id, token_hash, email, password_hash, recovery_hash
+      `SELECT id, token_hash, email, password_hash, recovery_hash, lang
          FROM utilizadores WHERE id = $1`, [body.userId],
     )
     const current = asAccount(rows[0])
@@ -148,16 +157,17 @@ async function handleRegister(
     await run(
       `INSERT INTO utilizadores (id, token_hash) VALUES ($1, $2)`, [id, secretHash],
     )
-    account = { id, token_hash: secretHash, email: null, password_hash: null, recovery_hash: null }
+    account = { id, token_hash: secretHash, email: null, password_hash: null, recovery_hash: null, lang: null }
   }
 
   const recoveryCode = randomRecoveryCode()
   const passwordHash = await hashPassword(body.password)
+  const reqLang = normalizeLang(body.lang)
   try {
     await run(
-      `UPDATE utilizadores SET email = $2, password_hash = $3, recovery_hash = $4
+      `UPDATE utilizadores SET email = $2, password_hash = $3, recovery_hash = $4, lang = COALESCE($5, lang)
         WHERE id = $1`,
-      [account.id, email, passwordHash, hashToken(recoveryCode)],
+      [account.id, email, passwordHash, hashToken(recoveryCode), reqLang],
     )
   } catch {
     // Corrida com outro registo do mesmo email (índice único).
@@ -165,6 +175,7 @@ async function handleRegister(
     return
   }
   account.email = email
+  if (reqLang) account.lang = reqLang
   await sessionReply(run, res, account, { recoveryCode })
 }
 
@@ -261,18 +272,38 @@ export async function handleConta(
       }
       case 'estado': {
         if (!isValidToken(body.token)) {
-          sendJson(res, 200, { ok: true, configured: true, email: null })
+          sendJson(res, 200, { ok: true, configured: true, email: null, lang: null })
           return
         }
         const { rows } = await run(
-          `SELECT u.email FROM sessoes s JOIN utilizadores u ON u.id = s.user_id
+          `SELECT u.email, u.lang FROM sessoes s JOIN utilizadores u ON u.id = s.user_id
             WHERE s.token_hash = $1 AND s.expires_at > now()`,
           [hashToken(body.token)],
         )
         sendJson(res, 200, {
           ok: true, configured: true,
           email: typeof rows[0]?.email === 'string' ? rows[0].email : null,
+          lang: normalizeLang(rows[0]?.lang),
         })
+        return
+      }
+      case 'idioma': {
+        const lang = normalizeLang(body.lang)
+        if (!lang || !isValidToken(body.token)) {
+          sendJson(res, 400, { ok: false, configured: true, error: 'invalid_request' })
+          return
+        }
+        const { rows } = await run(
+          `SELECT s.user_id FROM sessoes s WHERE s.token_hash = $1 AND s.expires_at > now()`,
+          [hashToken(body.token)],
+        )
+        const uid = typeof rows[0]?.user_id === 'string' ? rows[0].user_id : null
+        if (!uid) {
+          sendJson(res, 403, { ok: false, configured: true, error: 'bad_token' })
+          return
+        }
+        await run(`UPDATE utilizadores SET lang = $2 WHERE id = $1`, [uid, lang])
+        sendJson(res, 200, { ok: true, configured: true, lang })
         return
       }
       default:

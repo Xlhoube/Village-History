@@ -17,12 +17,20 @@ import { suggestDemonym } from './biomes'
 const IDENTITY_KEY = 'aldeia-viva-cloud-identity-v1'
 const REVISION_KEY = 'aldeia-viva-cloud-revision-v1'
 
+export type AccountLang = 'pt' | 'en' | 'es' | 'fr'
+
+function normalizeAccountLang(value: unknown): AccountLang | null {
+  return value === 'pt' || value === 'en' || value === 'es' || value === 'fr' ? value : null
+}
+
 export interface CloudIdentity {
   userId: string
   token: string
   villageId: string | null
   /** Email da conta, quando há login neste aparelho. */
   email?: string | null
+  /** Idioma preferido associado à conta. */
+  lang?: AccountLang | null
 }
 
 export interface CloudVillageSummary {
@@ -458,7 +466,7 @@ async function accountCall(body: Record<string, unknown>): Promise<AccountOutcom
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean; error?: string; userId?: unknown; token?: unknown
         email?: unknown; villageId?: unknown; recoveryCode?: unknown
-        alreadyRegistered?: unknown
+        alreadyRegistered?: unknown; lang?: unknown
       }
       if (!res.ok || data.ok !== true ||
           typeof data.userId !== 'string' || typeof data.token !== 'string') {
@@ -477,6 +485,7 @@ async function accountCall(body: Record<string, unknown>): Promise<AccountOutcom
         token: data.token,
         villageId: typeof data.villageId === 'string' ? data.villageId : null,
         email: typeof data.email === 'string' ? data.email : null,
+        lang: normalizeAccountLang(data.lang),
       }
       storeIdentity(identity)
       return {
@@ -500,12 +509,37 @@ async function accountCall(body: Record<string, unknown>): Promise<AccountOutcom
 
 /** Cria conta; com a identidade atual, a aldeia deste aparelho migra para ela. */
 export function registerAccount(
-  email: string, password: string, current: CloudIdentity | null,
+  email: string, password: string, current: CloudIdentity | null, lang?: AccountLang,
 ): Promise<AccountOutcome> {
   return accountCall({
     action: 'registar', email, password,
+    ...(lang ? { lang } : {}),
     ...(current ? { userId: current.userId, token: current.token } : {}),
   })
+}
+
+export async function fetchAccountLang(identity: CloudIdentity): Promise<AccountLang | null> {
+  try {
+    const res = await apiFetch('/api/conta', {
+      method: 'POST', body: JSON.stringify({ action: 'estado', token: identity.token }),
+    })
+    if (!res.ok) return null
+    const data = (await res.json().catch(() => ({}))) as { lang?: unknown }
+    return normalizeAccountLang(data.lang)
+  } catch {
+    return null
+  }
+}
+
+export async function saveAccountLang(identity: CloudIdentity, lang: AccountLang): Promise<boolean> {
+  try {
+    const res = await apiFetch('/api/conta', {
+      method: 'POST', body: JSON.stringify({ action: 'idioma', token: identity.token, lang }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }
 
 export function loginAccount(
