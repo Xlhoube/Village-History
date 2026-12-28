@@ -294,9 +294,9 @@ export function TopBar({
                     })}
                   </div>
                 </div>
-                <div className="menu-theme">
+                <div className="menu-theme menu-lang">
                   <span className="menu-theme-label">{t('common.language')}</span>
-                  <div className="theme-bar" role="group" aria-label={t('common.languageAria')}>
+                  <div className="theme-bar lang-bar" role="group" aria-label={t('common.languageAria')}>
                     {LANGS.map((opt) => (
                       <button
                         key={opt.value}

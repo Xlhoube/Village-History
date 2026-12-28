@@ -1095,6 +1095,9 @@ button.list-item { width:100%; font:inherit; color:inherit; text-align:left; }
 .menu-theme-label{font-size:.88rem;font-weight:600}
 .menu-theme .theme-bar{margin-left:auto}
 .menu-theme .theme-btn{min-height:40px;padding:4px 10px}
+.menu-lang{flex-direction:column;align-items:stretch;gap:6px}
+.menu-lang .lang-bar{margin-left:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%;padding:4px}
+.menu-lang .theme-btn{justify-content:center;width:100%;min-width:0;min-height:38px;padding:6px 8px;font-size:.82rem;white-space:nowrap}
 /* Instalar dentro do Menu: item de menu, ajuda inline (não flutuante) */
 .topbar-menu .install-wrap{display:grid;gap:6px;justify-items:stretch}
 .topbar-menu .install-btn{justify-content:flex-start;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;font-size:.88rem}
