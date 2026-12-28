@@ -61,4 +61,21 @@ describe('ensureEntrepostoBuilding', () => {
     expect(mgr?.workplaceServiceId).toBe('srv_entreposto')
     expect(mgr?.profession).toMatch(/^Gestor(a)? do Entreposto$/)
   })
+
+  it('does not auto-create entreposto or appoint a manager without external accesses', () => {
+    const world = createInitialWorld({ biome: 'floresta' }, 99)
+    world.locations = world.locations.filter(
+      (l) => l.id !== 'entreposto' && l.id !== 'estacao_comboio' && l.id !== 'paragem_autocarro' && l.id !== 'cais',
+    )
+    world.services = world.services.filter((s) => s.id !== 'srv_entreposto' && s.id !== 'srv_autocarro')
+    if (world.interVillage) {
+      world.interVillage.managerResidentId = null
+      world.interVillage.log = []
+    }
+
+    expect(ensureAutoEntreposto(world)).toBeNull()
+    expect(world.locations.filter((l) => l.id === 'entreposto')).toHaveLength(0)
+    expect(world.interVillage?.managerResidentId ?? null).toBeNull()
+    expect(world.interVillage?.log ?? []).toHaveLength(0)
+  })
 })

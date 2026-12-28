@@ -7,6 +7,7 @@ import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
 import { detectVillageProblems } from './problems'
 import { closeAndListForSale } from './subsidy'
+import { hasVisitorAccess } from './visitors'
 
 const NEW_HOUSE_NAMES = [
   'Casa do Mar',
@@ -61,6 +62,7 @@ export function stepEvolution(state: WorldState, newDay: boolean): void {
   const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`
   if (state.lastStatsDayKey === dayKey && state.statsHistory.length > 0) return
   state.lastStatsDayKey = dayKey
+  ensureAutoEntreposto(state)
 
   const living = state.residents.filter((r) => r.alive && !r.emigrated)
   const pop = living.length
@@ -666,6 +668,7 @@ export function ensureEntrepostoBuilding(
 export function ensureAutoEntreposto(
   state: WorldState,
 ): { location: Location; created: boolean } | null {
+  if (!hasVisitorAccess(state)) return null
   state.interVillage = state.interVillage ?? {
     partners: [],
     processedExchangeIds: [],

@@ -3308,1895 +3308,6 @@ function transferServiceSale(state, s, buyer) {
 	});
 	return `${s.name} vendido a ${buyer.name} por ${eur(paid)} e reaberto com nova gestão.`;
 }
-// src/engine/evolution.ts
-var NEW_HOUSE_NAMES = [
-	"Casa do Mar",
-	"Casa da Brisa",
-	"Casa do Jardim",
-	"Casa da Vela",
-	"Casa da Oliveira",
-	"Casa do Sol",
-	"Casa da Serra",
-	"Casa da Ribeira"
-];
-var ACCENT_COLORS = [
-	"#2b6cb0",
-	"#c05621",
-	"#2f855a",
-	"#b83227",
-	"#8c5a32",
-	"#3b6ea5"
-];
-/** Ofícios novos que um formando pode desbloquear e propor à Junta. */
-var NEW_BUSINESSES = [
-	{
-		id: "srv_agua",
-		name: "Rede de Água",
-		locationId: "deposito_agua",
-		type: "agua",
-		fee: 20,
-		area: "construcao",
-		foundingOnly: true
-	},
-	{
-		id: "srv_luz",
-		name: "Rede de Eletricidade",
-		locationId: "posto_luz",
-		type: "luz",
-		fee: 28,
-		area: "tecnologia",
-		foundingOnly: true
-	},
-	{
-		id: "srv_saude",
-		name: "Posto de Saúde",
-		locationId: "centro_saude",
-		type: "centro_saude",
-		fee: 0,
-		area: "saude",
-		foundingOnly: true
-	},
-	{
-		id: "srv_mercado",
-		name: "Mercado da Aldeia",
-		locationId: "mercado",
-		type: "mercado",
-		fee: 6.5,
-		area: "comercio"
-	},
-	{
-		id: "srv_padaria",
-		name: "Padaria do Largo",
-		locationId: "padaria",
-		type: "padaria",
-		fee: 2.5,
-		area: "comercio"
-	},
-	{
-		id: "srv_cafe",
-		name: "Café da Praça",
-		locationId: "cafe",
-		type: "cafe",
-		fee: 5.5,
-		area: "turismo"
-	},
-	{
-		id: "srv_escola",
-		name: "Escola Básica",
-		locationId: "escola",
-		type: "escola",
-		fee: 0,
-		area: "educacao"
-	},
-	{
-		id: "srv_igreja",
-		name: "Igreja da Aldeia",
-		locationId: "igreja",
-		type: "igreja",
-		fee: 0,
-		area: "educacao"
-	},
-	{
-		id: "srv_autocarro",
-		name: "Autocarro para a Cidade",
-		locationId: "paragem_autocarro",
-		type: "autocarro",
-		fee: 2.5,
-		area: "transportes"
-	},
-	{
-		id: "srv_grafica",
-		name: "Oficina Gráfica",
-		locationId: "oficina_grafica",
-		type: "oficina_grafica",
-		fee: 18,
-		area: "artes_graficas"
-	},
-	{
-		id: "srv_gelataria",
-		name: "Gelataria da Praia",
-		locationId: "praia",
-		type: "cafe",
-		fee: 3.5,
-		area: "comercio"
-	},
-	{
-		id: "srv_florista",
-		name: "Florista da Praça",
-		locationId: "praca",
-		type: "mercado",
-		fee: 6,
-		area: "agricultura"
-	},
-	{
-		id: "srv_livraria",
-		name: "Livraria Atlântica",
-		locationId: "oficina_grafica",
-		type: "oficina_grafica",
-		fee: 12,
-		area: "artes_graficas"
-	},
-	{
-		id: "srv_farmacia",
-		name: "Farmácia da Aldeia",
-		locationId: "centro_saude",
-		type: "centro_saude",
-		fee: 7,
-		area: "saude"
-	},
-	{
-		id: "srv_creche",
-		name: "Creche O Farolinho",
-		locationId: "escola",
-		type: "escola",
-		fee: 5,
-		area: "educacao"
-	},
-	{
-		id: "srv_peixaria",
-		name: "Peixaria do Cais",
-		locationId: "cais",
-		type: "mercado",
-		fee: 8.5,
-		area: "mar_pesca"
-	},
-	{
-		id: "srv_bicicletas",
-		name: "Oficina de Bicicletas",
-		locationId: "paragem_autocarro",
-		type: "autocarro",
-		fee: 6,
-		area: "transportes"
-	},
-	{
-		id: "srv_carpintaria",
-		name: "Carpintaria do Largo",
-		locationId: "oficina_grafica",
-		type: "oficina_grafica",
-		fee: 14,
-		area: "construcao"
-	},
-	{
-		id: "srv_informatica",
-		name: "Reparações & Informática",
-		locationId: "oficina_grafica",
-		type: "oficina_grafica",
-		fee: 15,
-		area: "tecnologia"
-	},
-	{
-		id: "srv_pensao",
-		name: "Pensão Maré Alta",
-		locationId: "praia",
-		type: "cafe",
-		fee: 35,
-		area: "turismo",
-		lodgingRooms: 6
-	},
-	{
-		id: "srv_horta",
-		name: "Horta Comunitária & Mercearia",
-		locationId: "praca",
-		type: "mercado",
-		fee: 5.5,
-		area: "agricultura"
-	},
-	{
-		id: "srv_quinta",
-		name: "Quinta Agrícola",
-		locationId: "quinta",
-		type: "quinta",
-		fee: 4.5,
-		area: "agricultura"
-	},
-	{
-		id: "srv_pecuaria",
-		name: "Quinta Pecuária",
-		locationId: "pecuaria",
-		type: "pecuaria",
-		fee: 5.5,
-		area: "pecuaria"
-	}
-];
-/** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
-function stepEvolution(state, newDay) {
-	if (!newDay && state.statsHistory.length > 0) return;
-	const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
-	if (state.lastStatsDayKey === dayKey && state.statsHistory.length > 0) return;
-	state.lastStatsDayKey = dayKey;
-	const living = state.residents.filter((r) => r.alive && !r.emigrated);
-	const pop = living.length;
-	const avgWealth = pop > 0 ? living.reduce((a, r) => a + r.money, 0) / pop : 0;
-	const avgHappiness = pop > 0 ? living.reduce((a, r) => a + (r.mood + 100) / 2, 0) / pop : 0;
-	const avgHealth = pop > 0 ? living.reduce((a, r) => a + r.needs.saude, 0) / pop : 0;
-	const openServices = state.services.filter((s) => !s.permanentlyClosed && s.isOpen).length;
-	const sickCount = living.filter((r) => r.isSick).length;
-	const houses = state.locations.filter((l) => l.type === "casa");
-	const snap = {
-		tick: state.clock.totalTicks,
-		year: state.clock.year,
-		month: state.clock.month,
-		day: state.clock.day,
-		label: `${String(state.clock.day).padStart(2, "0")}/${String(state.clock.month).padStart(2, "0")}/${String(state.clock.year).slice(-2)}`,
-		population: pop,
-		avgWealth: Math.round(avgWealth),
-		avgHappiness: Math.round(avgHappiness),
-		avgHealth: Math.round(avgHealth),
-		openServices,
-		totalCashCirculation: Math.round(state.todayCashCirculation),
-		sickCount,
-		housesCount: houses.length
-	};
-	state.statsHistory.push(snap);
-	if (state.statsHistory.length > 2e3) {
-		const first = state.statsHistory.slice(0, 2);
-		const rest = state.statsHistory.slice(2).filter((_, i) => i % 2 === 0 || i > state.statsHistory.length - 400);
-		state.statsHistory = [...first, ...rest];
-	}
-	state.todayCashCirculation = 0;
-	const isFounding = Boolean(state.villageProfile?.founding);
-	const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0);
-	if (!isFounding && (pop > totalCapacity * .7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
-		const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed);
-		if (slot) buildNewHouse(state, slot);
-	}
-	if (!isFounding && pop >= 16 && avgWealth >= 950) {
-		const nextBiz = nextBusinessAvailable(state);
-		const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600);
-		if (nextBiz && founder) openNextBusiness(state, founder);
-	}
-	for (const s of state.services) {
-		if (s.permanentlyClosed || [
-			"escola",
-			"centro_saude",
-			"igreja",
-			"agua",
-			"luz"
-		].includes(s.type)) continue;
-		if (s.cash <= 0 && s.dailyRevenue === 0) s.insolvencyDays += 1;
-		else s.insolvencyDays = Math.max(0, s.insolvencyDays - 1);
-		if (s.insolvencyDays >= 45 && !s.ownerId) closeAndListForSale(state, s, `Após ${s.insolvencyDays} dias de insolvência sem cliente nem responsável, ${s.name} encerrou.`);
-	}
-}
-function buildNewHouse(state, slot) {
-	const maxHouse = state.locations.reduce((max, l) => {
-		const m = /^casa_(\d+)$/.exec(l.id);
-		return m ? Math.max(max, Number(m[1])) : max;
-	}, 0);
-	state.counters.house = Math.max(state.counters.house ?? 0, maxHouse) + 1;
-	const id = `casa_${state.counters.house}`;
-	const takenNames = new Set(state.locations.map((l) => l.name));
-	const name = NEW_HOUSE_NAMES.find((n) => !takenNames.has(n)) ?? `Casa Nova ${state.counters.house}`;
-	const loc = {
-		id,
-		name,
-		type: "casa",
-		x: slot.x,
-		y: slot.y,
-		w: 4,
-		h: 4,
-		doorX: slot.doorX,
-		doorY: slot.doorY,
-		capacity: 5,
-		residentIds: [],
-		facadeColor: "#f7f3eb",
-		accentColor: pickOne(state, ACCENT_COLORS),
-		builtYear: state.clock.year,
-		isOutdoor: false,
-		description: `Moradia construída em ${state.clock.year} para acompanhar o crescimento de ${state.villageName}.`
-	};
-	state.locations.push(loc);
-	slot.connectTo;
-	state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-	const candidate = state.residents.find((r) => {
-		if (!r.alive || r.emigrated || r.age < 22) return false;
-		const oldHome = state.locations.find((l) => l.id === r.homeId);
-		return Boolean(oldHome && (oldHome.residentIds?.length ?? 0) >= 3);
-	});
-	if (candidate) {
-		const oldHome = state.locations.find((l) => l.id === candidate.homeId);
-		if (oldHome?.residentIds) oldHome.residentIds = oldHome.residentIds.filter((rid) => rid !== candidate.id);
-		candidate.homeId = id;
-		loc.residentIds.push(candidate.id);
-		if (candidate.partnerId) {
-			const partner = state.residents.find((p) => p.id === candidate.partnerId && p.alive);
-			if (partner) {
-				const pOld = state.locations.find((l) => l.id === partner.homeId);
-				if (pOld?.residentIds) pOld.residentIds = pOld.residentIds.filter((rid) => rid !== partner.id);
-				partner.homeId = id;
-				loc.residentIds.push(partner.id);
-			}
-		}
-	}
-	addDiaryEntry(state, {
-		category: "evolucao",
-		title: `Nova moradia construída: ${name}`,
-		text: `Com o crescimento de ${state.villageName}, foi erguida a ${name} em ${state.clock.year}.`,
-		locationId: id,
-		isMilestone: true
-	});
-}
-var APARTMENT_COST = 1800;
-var APARTMENT_NAMES = [
-	"Edifício Horizonte",
-	"Edifício das Camélias",
-	"Edifício Atlântico",
-	"Edifício da Praça",
-	"Edifício do Largo",
-	"Edifício Maré Alta"
-];
-/** Casa candidata a demolição quando já não há terreno para moradias:
-*  a moradia mais antiga (desempate: menos moradores), nunca um prédio
-*  já existente. Null se todas as habitações já forem apartamentos. */
-function apartmentCandidate(state) {
-	const seed = state.villageProfile?.layoutSeed;
-	if (seed !== void 0) {
-		const tip = findFreeApartmentTip(state.locations, seed);
-		if (!tip) return null;
-		return {
-			id: tip.id,
-			name: tip.id.endsWith("_norte") ? "lote da ponta norte" : "lote da ponta sul",
-			type: "casa",
-			x: tip.x,
-			y: tip.y,
-			w: tip.w,
-			h: tip.h,
-			doorX: tip.doorX,
-			doorY: tip.doorY,
-			capacity: 0,
-			residentIds: [],
-			isOutdoor: false,
-			description: "Lote reservado a apartamentos numa ponta da aldeia, para não tapar as vistas."
-		};
-	}
-	const houses = state.locations.filter((l) => l.type === "casa" && l.housingKind !== "apartamentos");
-	if (houses.length === 0) return null;
-	return [...houses].sort((a, b) => (a.builtYear ?? 9999) - (b.builtYear ?? 9999) || (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) || a.id.localeCompare(b.id))[0];
-}
-/** Demole a moradia antiga e ergue um prédio de apartamentos no mesmo
-*  lote. O id, a posição, os caminhos e os moradores mantêm-se: quem lá
-*  vivia é realojado numa fração do prédio, sem perder casa nem história
-*  (nome antigo e ano ficam registados na descrição e no diário).
-*  Regra dura: só com TODOS os lotes de habitação esgotados — havendo
-*  um lote livre, constrói-se moradia nova, nunca se demole. */
-function buildApartments(state, targetId) {
-	if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null;
-	const seed = state.villageProfile?.layoutSeed;
-	if (seed !== void 0) {
-		const tip = findFreeApartmentTip(state.locations, seed);
-		if (!tip || targetId !== tip.id && !targetId.startsWith("lote_apartamentos")) return null;
-		const ponta = tip.id.endsWith("_norte") ? "ponta norte" : "ponta sul";
-		const taken = new Set(state.locations.map((l) => l.name));
-		const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
-		const loc = {
-			id: `predio_${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`,
-			name,
-			type: "casa",
-			x: tip.x,
-			y: tip.y,
-			w: tip.w,
-			h: tip.h,
-			doorX: tip.doorX,
-			doorY: tip.doorY,
-			capacity: 20,
-			residentIds: [],
-			housingKind: "apartamentos",
-			floors: 4,
-			units: 4,
-			apartmentYear: state.clock.year,
-			builtYear: state.clock.year,
-			facadeColor: "#f7f3eb",
-			accentColor: "#b7791f",
-			isOutdoor: false,
-			description: `Prédio de 4 pisos e 4 frações na ${ponta} da aldeia, erguido em ${state.clock.year} quando os lotes de habitação se esgotaram — nas pontas, para não tapar as vistas do centro nem do mar.`
-		};
-		state.locations.push(loc);
-		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `Apartamentos inaugurados: ${name}`,
-			text: `Com os lotes de habitação todos esgotados, a aldeia cresceu em altura na ${ponta}: nasceu o ${name}, com 4 pisos e 4 frações para vários agregados, sem demolir casa nenhuma nem tapar as vistas.`,
-			locationId: loc.id,
-			residentIds: [],
-			isMilestone: true
-		});
-		return {
-			location: loc,
-			oldName: `lote da ${ponta}`,
-			residentIds: [],
-			capacityBefore: 0,
-			capacityAfter: loc.capacity
-		};
-	}
-	const loc = state.locations.find((l) => l.id === targetId && l.type === "casa");
-	if (!loc || loc.housingKind === "apartamentos") return null;
-	const oldName = loc.name;
-	const capacityBefore = loc.capacity;
-	const residentIds = [...loc.residentIds ?? []];
-	const taken = new Set(state.locations.map((l) => l.name));
-	const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
-	loc.name = name;
-	loc.housingKind = "apartamentos";
-	loc.floors = 4;
-	loc.units = 4;
-	loc.apartmentYear = state.clock.year;
-	loc.replacedHouseName = oldName;
-	loc.capacity = Math.max(20, capacityBefore + 12);
-	loc.description = `Prédio de 4 pisos e 4 frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ""}. Com os lotes destinados a habitação todos esgotados, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`;
-	addDiaryEntry(state, {
-		category: "evolucao",
-		title: `Apartamentos inaugurados: ${name}`,
-		text: `Com os lotes de habitação todos esgotados, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: 4 pisos, 4 frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
-		locationId: loc.id,
-		residentIds,
-		isMilestone: true
-	});
-	return {
-		location: loc,
-		oldName,
-		residentIds,
-		capacityBefore,
-		capacityAfter: loc.capacity
-	};
-}
-var VOCATIONS = [
-	"turistica",
-	"agricola",
-	"artesanal",
-	"comercial",
-	"familiar"
-];
-function villageVocationOf(state) {
-	return VOCATIONS[Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0)) % VOCATIONS.length];
-}
-function biomeAdaptedBusiness(biz, biome) {
-	if (biome === "costa") return biz;
-	if (biz.id === "srv_gelataria") return {
-		...biz,
-		name: "Gelataria do Largo",
-		locationId: "praca"
-	};
-	if (biz.id === "srv_peixaria") {
-		const name = biome === "montanha" ? "Queijaria da Serra" : biome === "planicie" ? "Mercearia do Campo" : "Produtos do Bosque";
-		return {
-			...biz,
-			name,
-			locationId: "mercado"
-		};
-	}
-	if (biz.id === "srv_pensao") {
-		const name = biome === "montanha" ? "Estalagem da Serra" : biome === "planicie" ? "Hospedaria do Campo" : "Refúgio da Floresta";
-		return {
-			...biz,
-			name,
-			locationId: "praca"
-		};
-	}
-	if (biz.id === "srv_livraria") return {
-		...biz,
-		name: "Livraria da Aldeia"
-	};
-	if (biz.id === "srv_creche") return {
-		...biz,
-		name: "Creche da Aldeia"
-	};
-	return biz;
-}
-var BIOME_AFFINITY = {
-	costa: {
-		srv_peixaria: 28,
-		srv_pensao: 22,
-		srv_gelataria: 18,
-		srv_cafe: 16,
-		srv_mercado: 12
-	},
-	montanha: {
-		srv_carpintaria: 26,
-		srv_pensao: 22,
-		srv_autocarro: 18,
-		srv_farmacia: 16,
-		srv_pecuaria: 24,
-		srv_peixaria: 14
-	},
-	planicie: {
-		srv_quinta: 30,
-		srv_horta: 28,
-		srv_pecuaria: 26,
-		srv_padaria: 22,
-		srv_mercado: 20,
-		srv_florista: 16,
-		srv_peixaria: 12
-	},
-	floresta: {
-		srv_carpintaria: 28,
-		srv_bicicletas: 20,
-		srv_quinta: 20,
-		srv_horta: 18,
-		srv_pecuaria: 18,
-		srv_grafica: 16,
-		srv_peixaria: 14
-	}
-};
-var VOCATION_AFFINITY = {
-	turistica: {
-		srv_pensao: 24,
-		srv_cafe: 18,
-		srv_gelataria: 16,
-		srv_florista: 12,
-		srv_autocarro: 10
-	},
-	agricola: {
-		srv_quinta: 30,
-		srv_pecuaria: 26,
-		srv_horta: 24,
-		srv_padaria: 18,
-		srv_florista: 14,
-		srv_mercado: 14,
-		srv_peixaria: 10
-	},
-	artesanal: {
-		srv_carpintaria: 24,
-		srv_grafica: 18,
-		srv_livraria: 14,
-		srv_informatica: 12,
-		srv_bicicletas: 10
-	},
-	comercial: {
-		srv_mercado: 24,
-		srv_padaria: 16,
-		srv_cafe: 14,
-		srv_autocarro: 14,
-		srv_farmacia: 10
-	},
-	familiar: {
-		srv_escola: 24,
-		srv_creche: 22,
-		srv_farmacia: 16,
-		srv_padaria: 14,
-		srv_igreja: 12
-	}
-};
-function stableTieBreaker(seed, id) {
-	let h = seed >>> 0;
-	for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x9e3779b1) >>> 0;
-	return h % 100 / 20;
-}
-/** Candidate businesses ordered by biome, village vocation, and live resident needs. */
-function prioritizedBusinessesFor(state, area) {
-	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
-	const vocation = villageVocationOf(state);
-	const seed = Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0));
-	const living = state.residents.filter((r) => r.alive && !r.emigrated);
-	const hasChildren = living.some((r) => r.age < 15);
-	const avgHealth = living.length > 0 ? living.reduce((acc, r) => acc + r.needs.saude, 0) / living.length : 100;
-	const hasSick = living.some((r) => r.isSick) || avgHealth < 65;
-	const hasVisitors = state.visitors.length > 0;
-	const avgMood = living.length > 0 ? living.reduce((acc, r) => acc + r.mood, 0) / living.length : 0;
-	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
-	const hasLodgingUrgent = problems.some((p) => p.kind === "alojamento" && p.severity >= 2);
-	const needsPharmacy = problems.some((p) => p.id === "prob_servico_em_falta_farmacia");
-	const needsDaycare = problems.some((p) => p.id === "prob_servico_em_falta_creche");
-	const highUnemployment = problems.some((p) => p.kind === "desemprego" && p.severity >= 2);
-	const candidates = NEW_BUSINESSES.filter((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id));
-	const scoreOf = (b) => {
-		let score = (BIOME_AFFINITY[biome]?.[b.id] ?? 0) + (VOCATION_AFFINITY[vocation]?.[b.id] ?? 0);
-		if (hasChildren && (b.id === "srv_escola" || b.id === "srv_creche")) score += 30;
-		if (hasSick && b.id === "srv_farmacia") score += 25;
-		if (hasVisitors && (b.id === "srv_pensao" || b.id === "srv_cafe")) score += 20;
-		if (avgMood < 10 && (b.id === "srv_cafe" || b.id === "srv_florista" || b.id === "srv_livraria")) score += 15;
-		if (hasLodgingUrgent && b.id === "srv_pensao") score += 45;
-		if (needsPharmacy && b.id === "srv_farmacia") score += 45;
-		if (needsDaycare && b.id === "srv_creche") score += 45;
-		if (highUnemployment && [
-			"srv_mercado",
-			"srv_padaria",
-			"srv_cafe",
-			"srv_carpintaria",
-			"srv_horta",
-			"srv_grafica"
-		].includes(b.id)) score += 15;
-		score += stableTieBreaker(seed, b.id);
-		return score;
-	};
-	return candidates.map((b) => ({
-		b,
-		score: scoreOf(b)
-	})).sort((a, b) => b.score - a.score).map(({ b }) => biomeAdaptedBusiness(b, biome));
-}
-/** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
-function nextBusinessAvailable(state, area) {
-	return prioritizedBusinessesFor(state, area)[0] ?? null;
-}
-/** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
-function openNextBusiness(state, founder, businessId) {
-	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
-	const rawBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : null;
-	const nextBiz = rawBiz ? biomeAdaptedBusiness(rawBiz, biome) : nextBusinessAvailable(state);
-	if (!nextBiz) return null;
-	const founderResident = state.residents.find((r) => r.id === founder.id);
-	if (founderResident && (!founderResident.alive || founderResident.emigrated)) return null;
-	if (state.services.some((sv) => sv.ownerId === founder.id && !sv.permanentlyClosed)) return null;
-	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== founder.id);
-	if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
-		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId);
-		if (template) {
-			if (state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)) {
-				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, {
-					x: template.x,
-					y: template.y
-				});
-				if (plot) {
-					template.x = plot.x;
-					template.y = plot.y;
-					template.doorX = plot.doorX;
-					template.doorY = plot.doorY;
-				}
-			}
-			template.name = nextBiz.name;
-			template.builtYear = state.clock.year;
-			state.locations.push(template);
-			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-		} else if (nextBiz.locationId === "quinta" || nextBiz.locationId === "pecuaria") {
-			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed) ?? {
-				x: nextBiz.locationId === "quinta" ? 3 : 10,
-				y: 20,
-				doorX: nextBiz.locationId === "quinta" ? 5 : 12,
-				doorY: 24
-			};
-			const isQuinta = nextBiz.locationId === "quinta";
-			state.locations.push({
-				id: nextBiz.locationId,
-				name: nextBiz.name,
-				type: isQuinta ? "quinta" : "pecuaria",
-				x: plot.x,
-				y: plot.y,
-				w: 5,
-				h: 4,
-				doorX: plot.doorX,
-				doorY: plot.doorY,
-				capacity: 8,
-				facadeColor: isQuinta ? "#e8dfc8" : "#e6dccf",
-				accentColor: isQuinta ? "#3f7d3a" : "#8c5a32",
-				builtYear: state.clock.year,
-				isOutdoor: true,
-				description: isQuinta ? "Quinta agrícola dedicada ao cultivo de cereais, vegetais e frutas frescas para a aldeia." : "Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos."
-			});
-			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-		}
-	}
-	const service = {
-		id: nextBiz.id,
-		name: nextBiz.name,
-		type: nextBiz.type,
-		locationId: nextBiz.locationId,
-		ownerId: founder.id,
-		employeeIds: [],
-		openHour: 9,
-		closeHour: 19,
-		openDays: [
-			1,
-			2,
-			3,
-			4,
-			5,
-			6
-		],
-		isOpen: true,
-		closedReason: null,
-		stock: {
-			padaria: {
-				farinha: {
-					id: "farinha",
-					name: "Farinha (kg)",
-					quantity: 40,
-					maxQuantity: 80,
-					unitPrice: 1.5,
-					restockCost: 1.1
-				},
-				pao: {
-					id: "pao",
-					name: "Pão & Broa",
-					quantity: 36,
-					maxQuantity: 70,
-					unitPrice: 2.5,
-					restockCost: .7
-				}
-			},
-			cafe: {
-				cafe: {
-					id: "cafe",
-					name: "Café & Bebidas",
-					quantity: 60,
-					maxQuantity: 100,
-					unitPrice: 2,
-					restockCost: .6
-				},
-				refeicao: {
-					id: "refeicao",
-					name: "Refeições",
-					quantity: 28,
-					maxQuantity: 55,
-					unitPrice: 7.5,
-					restockCost: 3
-				}
-			},
-			mercado: {
-				farinha: {
-					id: "farinha",
-					name: "Farinha (kg)",
-					quantity: 45,
-					maxQuantity: 100,
-					unitPrice: 1.4,
-					restockCost: .85
-				},
-				mantimentos: {
-					id: "mantimentos",
-					name: "Fruta & Mercearia",
-					quantity: 50,
-					maxQuantity: 100,
-					unitPrice: 6,
-					restockCost: 3.2
-				}
-			},
-			centro_saude: { medicamentos: {
-				id: "medicamentos",
-				name: "Medicamentos",
-				quantity: 40,
-				maxQuantity: 80,
-				unitPrice: 4.5,
-				restockCost: 2
-			} },
-			escola: { material: {
-				id: "material",
-				name: "Material Escolar",
-				quantity: 35,
-				maxQuantity: 60,
-				unitPrice: 0,
-				restockCost: 1.5
-			} },
-			oficina_grafica: { papel: {
-				id: "papel",
-				name: "Papel & Tinta",
-				quantity: 55,
-				maxQuantity: 100,
-				unitPrice: 12,
-				restockCost: 3.5
-			} },
-			igreja: {},
-			agua: { agua: {
-				id: "agua",
-				name: "Água potável",
-				quantity: 80,
-				maxQuantity: 120,
-				unitPrice: 2,
-				restockCost: .5
-			} },
-			luz: { energia: {
-				id: "energia",
-				name: "Energia elétrica",
-				quantity: 80,
-				maxQuantity: 120,
-				unitPrice: 2.5,
-				restockCost: .7
-			} },
-			quinta: {
-				cereais: {
-					id: "cereais",
-					name: "Cereais (kg)",
-					quantity: 35,
-					maxQuantity: 90,
-					unitPrice: 1.4,
-					restockCost: .4
-				},
-				vegetais: {
-					id: "vegetais",
-					name: "Vegetais (kg)",
-					quantity: 30,
-					maxQuantity: 80,
-					unitPrice: 2.2,
-					restockCost: .6
-				},
-				frutas: {
-					id: "frutas",
-					name: "Frutas (kg)",
-					quantity: 25,
-					maxQuantity: 70,
-					unitPrice: 2.8,
-					restockCost: .7
-				}
-			},
-			pecuaria: {
-				leite: {
-					id: "leite",
-					name: "Leite (L)",
-					quantity: 30,
-					maxQuantity: 80,
-					unitPrice: 1.6,
-					restockCost: .5
-				},
-				la: {
-					id: "la",
-					name: "Lã (kg)",
-					quantity: 18,
-					maxQuantity: 50,
-					unitPrice: 5.5,
-					restockCost: 1.5
-				},
-				ovos: {
-					id: "ovos",
-					name: "Ovos (dz)",
-					quantity: 28,
-					maxQuantity: 75,
-					unitPrice: 2.4,
-					restockCost: .6
-				}
-			}
-		}[nextBiz.type] ?? { produtos: {
-			id: "produtos",
-			name: "Produtos",
-			quantity: 25,
-			maxQuantity: 60,
-			unitPrice: nextBiz.fee,
-			restockCost: nextBiz.fee * .45
-		} },
-		cash: 900,
-		hourlyWage: 7,
-		serviceFee: nextBiz.fee,
-		dailyRevenue: 0,
-		dailyExpenses: 0,
-		todayCustomerIds: [],
-		totalCustomers: 0,
-		insolvencyDays: 0,
-		permanentlyClosed: false,
-		...nextBiz.lodgingRooms ? { lodgingRooms: nextBiz.lodgingRooms } : {}
-	};
-	state.services.push(service);
-	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
-	addDiaryEntry(state, {
-		category: "evolucao",
-		title: `Novo negócio: abriu ${nextBiz.name}!`,
-		text: `${founder.name} inaugurou ${nextBiz.name} para acompanhar o crescimento de ${state.villageName}.`,
-		residentIds: [founder.id],
-		locationId: nextBiz.locationId,
-		isMilestone: true
-	});
-	return service;
-}
-function ensureEntrepostoBuilding(state, managerId) {
-	let loc = state.locations.find((l) => l.id === "entreposto");
-	let created = false;
-	if (!loc) {
-		const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed);
-		if (!plot) return null;
-		loc = {
-			id: "entreposto",
-			name: `Entreposto de ${state.villageName}`,
-			type: "mercado",
-			x: plot.x,
-			y: plot.y,
-			w: 5,
-			h: 4,
-			doorX: plot.doorX,
-			doorY: plot.doorY,
-			capacity: 12,
-			facadeColor: "#efe7d6",
-			accentColor: "#b7791f",
-			builtYear: state.clock.year,
-			isOutdoor: false,
-			description: `Entreposto comercial inter-aldeias inaugurado em ${state.clock.year}, ponto de carga e descarga de mercadorias com aldeias vizinhas.`
-		};
-		state.locations.push(loc);
-		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `Entreposto inaugurado: ${loc.name}`,
-			text: `Nasceu o ${loc.name}, novo edifício dedicado às trocas comerciais com aldeias vizinhas.`,
-			locationId: loc.id,
-			residentIds: [managerId],
-			isMilestone: true
-		});
-		created = true;
-	}
-	const existingService = state.services.find((s) => s.id === "srv_entreposto");
-	if (existingService) {
-		existingService.ownerId = managerId;
-		existingService.isOpen = true;
-		existingService.closedReason = null;
-		existingService.permanentlyClosed = false;
-	} else state.services.push({
-		id: "srv_entreposto",
-		name: loc.name,
-		type: "mercado",
-		locationId: "entreposto",
-		ownerId: managerId,
-		employeeIds: [],
-		openHour: 8,
-		closeHour: 19,
-		openDays: [
-			1,
-			2,
-			3,
-			4,
-			5,
-			6
-		],
-		isOpen: true,
-		closedReason: null,
-		stock: {},
-		cash: 250,
-		hourlyWage: 7,
-		serviceFee: 0,
-		dailyRevenue: 0,
-		dailyExpenses: 0,
-		todayCustomerIds: [],
-		totalCustomers: 0,
-		insolvencyDays: 0,
-		permanentlyClosed: false
-	});
-	const mgr = state.residents.find((r) => r.id === managerId);
-	if (mgr) {
-		mgr.workplaceServiceId = "srv_entreposto";
-		mgr.profession = mgr.gender === "F" ? "Gestora do Entreposto" : "Gestor do Entreposto";
-	}
-	return {
-		location: loc,
-		created
-	};
-}
-function ensureAutoEntreposto(state) {
-	state.interVillage = state.interVillage ?? {
-		partners: [],
-		processedExchangeIds: [],
-		lastTradeDayKey: "",
-		lastMigrationDayKey: "",
-		lastIdeaDayKey: "",
-		log: [],
-		totalTradeRevenue: 0,
-		totalTradeSpent: 0,
-		migrantsIn: 0,
-		migrantsOut: 0
-	};
-	const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
-	if (adults.length === 0) return null;
-	if (!(state.interVillage.managerResidentId ? adults.find((r) => r.id === state.interVillage.managerResidentId) ?? null : null)) {
-		const chosen = adults.find((r) => !state.services.some((s) => s.ownerId === r.id && !s.permanentlyClosed)) ?? adults[0];
-		state.interVillage.managerResidentId = chosen.id;
-		state.interVillage.log.unshift({
-			tick: state.clock.totalTicks,
-			text: `${chosen.name} foi nomeado(a) para gerir o Entreposto de ${state.villageName}.`
-		});
-	}
-	const result = ensureEntrepostoBuilding(state, state.interVillage.managerResidentId);
-	if (result?.created) state.interVillage.log.unshift({
-		tick: state.clock.totalTicks,
-		text: `Edifício «${result.location.name}» construído no mapa da aldeia.`
-	});
-	return result;
-}
-// src/engine/education.ts
-var COURSES = [
-	{
-		area: "saude",
-		courseName: "Curso de Saúde e Cuidados",
-		serviceTypes: ["centro_saude"],
-		title: ["Enfermeiro", "Enfermeira"]
-	},
-	{
-		area: "educacao",
-		courseName: "Curso de Educação e Infância",
-		serviceTypes: ["escola"],
-		title: ["Professor", "Professora"]
-	},
-	{
-		area: "comercio",
-		courseName: "Curso de Comércio e Restauração",
-		serviceTypes: [
-			"cafe",
-			"padaria",
-			"mercado"
-		],
-		title: ["Comerciante", "Comerciante"]
-	},
-	{
-		area: "artes_graficas",
-		courseName: "Curso de Artes Gráficas e Design",
-		serviceTypes: ["oficina_grafica"],
-		title: ["Tipógrafo", "Tipógrafa"]
-	},
-	{
-		area: "mar_pesca",
-		courseName: "Curso do Mar e da Pesca",
-		serviceTypes: ["pesca"],
-		title: ["Pescador", "Pescadora"]
-	},
-	{
-		area: "transportes",
-		courseName: "Curso de Transportes e Mecânica",
-		serviceTypes: ["autocarro"],
-		title: ["Motorista", "Motorista"]
-	},
-	{
-		area: "agricultura",
-		courseName: "Curso de Agricultura e Alimentação",
-		serviceTypes: [
-			"quinta",
-			"mercado",
-			"padaria"
-		],
-		title: ["Agricultor", "Agricultora"]
-	},
-	{
-		area: "pecuaria",
-		courseName: "Curso de Pecuária e Produção Animal",
-		serviceTypes: ["pecuaria"],
-		title: ["Criador de animais", "Criadora de animais"]
-	},
-	{
-		area: "tecnologia",
-		courseName: "Curso de Tecnologia e Reparações",
-		serviceTypes: ["oficina_grafica"],
-		title: ["Técnico", "Técnica"]
-	},
-	{
-		area: "construcao",
-		courseName: "Curso de Construção e Carpintaria",
-		serviceTypes: ["mercado"],
-		title: ["Carpinteiro", "Carpinteira"]
-	},
-	{
-		area: "turismo",
-		courseName: "Curso de Turismo e Hotelaria",
-		serviceTypes: ["cafe"],
-		title: ["Guia de Turismo", "Guia de Turismo"]
-	}
-];
-var courseOf = (area) => COURSES.find((c) => c.area === area);
-var areasForServiceType = (type) => COURSES.filter((c) => c.serviceTypes.includes(type)).map((c) => c.area);
-/** A escola existe mesmo? (aldeia de colonos pode ainda não a ter) */
-var hasSchool = (state) => state.services.some((sv) => sv.id === "srv_escola" && !sv.permanentlyClosed) && state.locations.some((l) => l.id === "escola");
-var isStudent = (r) => r.education?.stage === "basico" || r.education?.stage === "secundario" || r.education?.stage === "profissional";
-var isQualifiedFor = (r, type) => (r.education?.completedAreas ?? []).some((a) => courseOf(a).serviceTypes.includes(type));
-function g$1(r, masc, fem) {
-	return r.gender === "F" ? fem : masc;
-}
-/** Área inferida do trabalho/profissão atual (adultos de saves antigos). */
-function inferredArea(state, r) {
-	const srv = state.services.find((s) => s.id === r.workplaceServiceId);
-	if (srv) {
-		const areas = areasForServiceType(srv.type);
-		if (areas.length) return areas[0];
-	}
-	const p = r.profession.toLowerCase();
-	if (/professor|educador/.test(p)) return "educacao";
-	if (/médic|enfermeir|saúde/.test(p)) return "saude";
-	if (/pescador|marinheiro/.test(p)) return "mar_pesca";
-	if (/tipógraf|gráfic|design/.test(p)) return "artes_graficas";
-	if (/motorista|comercial/.test(p)) return "transportes";
-	if (/agricultor|quinta/.test(p)) return "agricultura";
-	if (/criador|pecuár|gado|pastor/.test(p)) return "pecuaria";
-	if (/padeir|merceeir|café|comerciante|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return "comercio";
-	return null;
-}
-/** Necessidade da aldeia por área: vagas, reformas a caminho, ofícios por abrir. */
-function areaNeed(state, area) {
-	const def = courseOf(area);
-	let need = 0;
-	for (const srv of state.services) {
-		if (srv.permanentlyClosed || !def.serviceTypes.includes(srv.type)) continue;
-		if (!srv.ownerId) need += 40;
-		else {
-			const owner = state.residents.find((r) => r.id === srv.ownerId);
-			if (owner && owner.age >= 58) need += 30;
-			else if (owner && owner.age >= 50) need += 12;
-		}
-		if (srv.employeeIds.length < 2) need += 8;
-	}
-	if (nextBusinessAvailable(state, area)) need += 18;
-	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
-	if (area === "turismo" && problems.some((p) => p.kind === "alojamento")) need += 25;
-	if (area === "saude" && problems.some((p) => p.id === "prob_servico_em_falta_farmacia")) need += 30;
-	if (area === "educacao" && problems.some((p) => p.id === "prob_servico_em_falta_creche")) need += 25;
-	if (area === "construcao" && problems.some((p) => p.kind === "habitacao")) need += 20;
-	if ((area === "comercio" || area === "agricultura" || area === "pecuaria") && problems.some((p) => p.kind === "desemprego" && p.severity >= 2)) need += 15;
-	const alreadyTraining = state.residents.filter((r) => r.alive && isStudent(r) && r.education?.courseArea === area).length;
-	need -= alreadyTraining * 14;
-	return need;
-}
-/** Escolhe o curso de um jovem: necessidade da aldeia + personalidade + família. */
-function chooseCourse(state, r) {
-	const p = r.personality;
-	const affinity = {
-		saude: p.amabilidade * .35,
-		educacao: p.amabilidade * .25 + p.conscienciosidade * .2,
-		comercio: p.extroversao * .35,
-		artes_graficas: p.abertura * .4,
-		mar_pesca: r.likes.some((l) => /mar|praia|pesca/i.test(l)) ? 30 : p.abertura * .15,
-		transportes: p.abertura * .2 + (100 - p.neuroticismo) * .1,
-		agricultura: p.conscienciosidade * .25,
-		pecuaria: p.amabilidade * .25 + p.conscienciosidade * .2,
-		tecnologia: p.abertura * .3 + p.conscienciosidade * .15,
-		construcao: p.conscienciosidade * .3,
-		turismo: p.extroversao * .3 + p.abertura * .2
-	};
-	const parentAreas = /* @__PURE__ */ new Set();
-	for (const pid of r.parentIds) {
-		const parent = state.residents.find((x) => x.id === pid);
-		const a = parent && inferredArea(state, parent);
-		if (a) parentAreas.add(a);
-	}
-	let best = "comercio";
-	let bestScore = -1e400;
-	for (const def of COURSES) {
-		let h = 0;
-		const seed = `${r.id}|${def.area}`;
-		for (let i = 0; i < seed.length; i++) h = h * 31 + seed.charCodeAt(i) | 0;
-		const jitter = Math.abs(h) % 100 / 100 * 22;
-		const score = areaNeed(state, def.area) + affinity[def.area] + (parentAreas.has(def.area) ? 16 : 0) + jitter;
-		if (score > bestScore) {
-			bestScore = score;
-			best = def.area;
-		}
-	}
-	return best;
-}
-function detachFromWork(state, r) {
-	for (const srv of state.services) {
-		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
-		if (srv.ownerId === r.id && r.age < 18) srv.ownerId = null;
-	}
-}
-/** Matricula um jovem (13-18) no secundário/profissional. */
-function enrolInCourse(state, r, announce = true) {
-	const area = r.education?.courseArea ?? chooseCourse(state, r);
-	const def = courseOf(area);
-	const professional = area !== "educacao" && area !== "saude" && r.personality.conscienciosidade >= 45;
-	detachFromWork(state, r);
-	r.education = {
-		stage: professional ? "profissional" : "secundario",
-		courseArea: area,
-		courseName: def.courseName,
-		progress: r.education?.progress ?? Math.max(0, Math.min(85, (r.age - 13) * 17)),
-		startedAge: r.education?.startedAge ?? r.age,
-		completedAreas: r.education?.completedAreas ?? []
-	};
-	const school = hasSchool(state);
-	r.workplaceServiceId = school ? "srv_escola" : null;
-	r.profession = `${g$1(r, "Estudante", "Estudante")} (${def.courseName.replace(/^Curso de /, "")})`;
-	if (announce) {
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `${r.firstName} entrou no ${def.courseName}`,
-			text: school ? `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.` : `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, a estudar em casa enquanto a aldeia não tem escola. Só trabalha a tempo inteiro depois de se formar.`,
-			residentIds: [r.id],
-			locationId: school ? "escola" : r.homeId,
-			isMilestone: true
-		});
-		addMemory(state, r, {
-			type: "trabalho",
-			summary: `Comecei o ${def.courseName}. É o meu caminho para um ofício na aldeia.`,
-			importance: 7,
-			valence: 6,
-			locationId: school ? "escola" : r.homeId
-		});
-	}
-}
-/**
-* Garante o percurso académico de todos (migração de saves + mundo novo):
-* crianças no básico, jovens 13-18 em curso (nunca a trabalhar tempo
-* inteiro), adultos com qualificação inferida do ofício que já exercem.
-* Idempotente e sem apagar progresso.
-*/
-function ensureEducation(state) {
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated) continue;
-		const edu = r.education;
-		if (r.age < 6) r.education = {
-			stage: "pre_escolar",
-			progress: 0,
-			completedAreas: edu?.completedAreas ?? []
-		};
-		else if (r.age <= 12) {
-			detachFromWork(state, r);
-			r.education = {
-				stage: "basico",
-				progress: Math.round((r.age - 6) / 7 * 100),
-				completedAreas: edu?.completedAreas ?? []
-			};
-			r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
-			if (!/estudante/i.test(r.profession)) r.profession = "Estudante";
-		} else if (r.age <= 18) {
-			if (!edu || edu.stage !== "secundario" && edu.stage !== "profissional") enrolInCourse(state, r, false);
-			else {
-				if (r.workplaceServiceId && r.workplaceServiceId !== "srv_escola") detachFromWork(state, r);
-				r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
-			}
-		} else if (!edu || edu.stage === "basico" || edu.stage === "secundario" || edu.stage === "profissional") {
-			const area = edu?.courseArea ?? inferredArea(state, r);
-			const completed = new Set(edu?.completedAreas ?? []);
-			if (area) completed.add(area);
-			r.education = {
-				stage: "concluido",
-				courseArea: area ?? void 0,
-				courseName: area ? courseOf(area).courseName : void 0,
-				progress: 100,
-				completedAreas: [...completed],
-				qualification: area ? g$1(r, courseOf(area).title[0], courseOf(area).title[1]) : void 0
-			};
-			if (r.workplaceServiceId === "srv_escola" && !isQualifiedFor(r, "escola")) {
-				r.workplaceServiceId = null;
-				if (/estudante/i.test(r.profession)) r.profession = "A procurar trabalho";
-			}
-			r.educationLevel = Math.max(r.educationLevel ?? 0, 65);
-		}
-	}
-}
-/**
-* Melhor substituto formado para um serviço (reforma/morte do dono):
-* qualificado na área, funcionário da casa, desempregado, competente.
-*/
-function findSuccessor(state, srv, excludeId) {
-	const candidates = state.residents.filter((r) => r.alive && !r.emigrated && r.id !== excludeId && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !state.services.some((s) => s.ownerId === r.id && s.id !== srv.id));
-	let best = null;
-	let bestScore = 0;
-	for (const r of candidates) {
-		let score = 0;
-		if (isQualifiedFor(r, srv.type)) score += 50;
-		if (srv.employeeIds.includes(r.id)) score += 30;
-		if (!r.workplaceServiceId) score += 20;
-		if (r.workplaceServiceId === srv.id) score += 10;
-		score += skillOf(r) / 5;
-		if (score > bestScore) {
-			bestScore = score;
-			best = r;
-		}
-	}
-	return bestScore >= 40 ? best : null;
-}
-/** Coloca um recém-formado: vaga de dono na área > funcionário > espera por ofício novo. */
-function assignGraduateCareer(state, r) {
-	const areas = r.education?.completedAreas ?? [];
-	const types = new Set(areas.flatMap((a) => courseOf(a).serviceTypes));
-	detachFromWork(state, r);
-	const ownerVacancy = state.services.find((s) => !s.permanentlyClosed && !s.ownerId && s.type !== "igreja" && types.has(s.type));
-	if (ownerVacancy) {
-		ownerVacancy.ownerId = r.id;
-		r.workplaceServiceId = ownerVacancy.id;
-		r.profession = `Responsável (${ownerVacancy.name})`;
-		return `assumiu a responsabilidade de ${ownerVacancy.name}, substituindo quem saiu`;
-	}
-	const hiring = state.services.filter((s) => !s.permanentlyClosed && s.type !== "igreja" && types.has(s.type) && s.employeeIds.length < 3).sort((a, b) => a.employeeIds.length - b.employeeIds.length)[0];
-	if (hiring) {
-		hiring.employeeIds.push(r.id);
-		r.workplaceServiceId = hiring.id;
-		const area = areas.find((a) => courseOf(a).serviceTypes.includes(hiring.type)) ?? areas[0];
-		r.profession = area ? `${g$1(r, courseOf(area).title[0], courseOf(area).title[1])} (${hiring.name})` : `Colaborador (${hiring.name})`;
-		return `começou a trabalhar em ${hiring.name}, na área em que se formou`;
-	}
-	r.workplaceServiceId = null;
-	const area = areas[0];
-	r.profession = area ? `${g$1(r, courseOf(area).title[0], courseOf(area).title[1])} (à procura de colocação)` : "A procurar trabalho";
-	return "ficou à espera de colocação — pode propor um ofício novo à Junta";
-}
-/** Conclui o curso de um jovem que fez 18 e atingiu o progresso total. */
-function completeCourse(state, r) {
-	const edu = r.education;
-	const area = edu.courseArea ?? chooseCourse(state, r);
-	const def = courseOf(area);
-	const completed = new Set(edu.completedAreas);
-	completed.add(area);
-	r.education = {
-		...edu,
-		stage: "concluido",
-		progress: 100,
-		completedAreas: [...completed],
-		qualification: g$1(r, def.title[0], def.title[1])
-	};
-	r.educationLevel = Math.max(r.educationLevel, 88);
-	r.skillLevel = Math.max(skillOf(r), 55 + Math.round((r.personality.conscienciosidade - 50) / 5));
-	shiftMood(r, 14);
-	const placement = assignGraduateCareer(state, r);
-	addDiaryEntry(state, {
-		category: "evolucao",
-		title: `${r.firstName} concluiu o ${def.courseName} 🎓`,
-		text: `${r.name} terminou o percurso académico e está ${g$1(r, "formado", "formada")} como ${r.education.qualification}. Para já, ${placement}.`,
-		residentIds: [r.id],
-		locationId: hasSchool(state) ? "escola" : "praca",
-		isMilestone: true
-	});
-	addMemory(state, r, {
-		type: "trabalho",
-		summary: `Concluí o ${def.courseName}. Agora sou ${r.education.qualification?.toLowerCase()} a sério.`,
-		importance: 9,
-		valence: 9,
-		locationId: hasSchool(state) ? "escola" : r.homeId
-	});
-}
-/** Preenche vagas de dono com formados e coloca formados desempregados. */
-function fillVacancies(state) {
-	for (const srv of state.services) {
-		if (srv.permanentlyClosed || srv.ownerId || srv.type === "igreja") continue;
-		const successor = findSuccessor(state, srv);
-		if (!successor) continue;
-		detachFromWork(state, successor);
-		srv.ownerId = successor.id;
-		successor.workplaceServiceId = srv.id;
-		successor.profession = `Responsável (${srv.name})`;
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `${successor.firstName} assumiu ${srv.name}`,
-			text: `${successor.name}, com formação na área, passou a ser responsável por ${srv.name} — a aldeia forma os seus próprios substitutos.`,
-			residentIds: [successor.id],
-			locationId: srv.locationId,
-			isMilestone: true
-		});
-	}
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated || r.age < 18 || r.workplaceServiceId || isStudent(r)) continue;
-		if ((r.education?.completedAreas.length ?? 0) === 0) continue;
-		if (/reformad/i.test(r.profession)) continue;
-		assignGraduateCareer(state, r);
-	}
-}
-/** Passo diário: progresso escolar, conclusões e vagas. */
-function stepEducation(state, newDay) {
-	if (!newDay) return;
-	ensureEducation(state);
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated || !r.education) continue;
-		const edu = r.education;
-		if (edu.stage === "basico") {
-			edu.progress = Math.min(100, edu.progress + 100 / 2555);
-			r.educationLevel = Math.min(60, (r.educationLevel ?? 0) + .05);
-		} else if (edu.stage === "secundario" || edu.stage === "profissional") {
-			const startedAge = edu.startedAge ?? 13;
-			const years = Math.max(1, 18.2 - startedAge);
-			const diligence = .8 + (r.personality.conscienciosidade + r.personality.abertura) / 250;
-			edu.progress = Math.min(r.age >= 18 ? 100 : 99, edu.progress + 100 / (years * 365) * diligence);
-			r.educationLevel = Math.min(92, Math.max(r.educationLevel ?? 0, 55 + edu.progress * .4));
-			const cap = 30 + edu.progress * .4;
-			if (skillOf(r) < cap) r.skillLevel = Math.min(cap, skillOf(r) + .08 * diligence);
-			if (r.age >= 18 && edu.progress >= 100) completeCourse(state, r);
-		}
-	}
-	fillVacancies(state);
-}
-/** Ordinal feminino em pt-PT: 1ª, 2ª, … */
-function ordinalGeneration(generation) {
-	return `${Math.max(1, Math.floor(generation))}ª`;
-}
-function infoFor(yearsSinceFounding, dayInYear) {
-	const years = Math.max(1, Math.floor(yearsSinceFounding));
-	const day = Math.min(365, Math.max(1, Math.floor(dayInYear)));
-	const generation = Math.floor((years - 1) / 25) + 1;
-	const yearInGeneration = (years - 1) % 25 + 1;
-	const label = `${ordinalGeneration(generation)} Gen, dia ${day} ano ${yearInGeneration}`;
-	return {
-		generation,
-		yearInGeneration,
-		yearsSinceFounding: years,
-		dayInYear: day,
-		daysSinceFounding: (years - 1) * 365 + day,
-		label,
-		longLabel: `${label} (ano ${years} desde a fundação)`
-	};
-}
-/**
-* Tempo da aldeia a partir dos ticks vividos (1 tick = 1 hora simulada).
-* Tick 0 é a fundação: «1ª Gen, dia 1 ano 1».
-*/
-function generationForTicks(totalTicks) {
-	const days = Math.floor(Math.max(0, totalTicks) / 24);
-	return infoFor(Math.floor(days / 365) + 1, days % 365 + 1);
-}
-/**
-* Ano simulado da fundação. Aldeias novas guardam-no no perfil; saves
-* antigos (sem esse campo) estimam-no a partir dos ticks já vividos
-* (1 tick = 1 hora simulada), sem tocar em progresso nem residentes.
-*/
-function foundedYearOf(world) {
-	const stored = world.villageProfile?.foundedYear;
-	if (typeof stored === "number" && Number.isFinite(stored)) return Math.floor(stored);
-	const yearsLived = Math.floor(Math.max(0, world.clock.totalTicks) / 8760);
-	return world.clock.year - yearsLived;
-}
-/** Grava o ano de fundação no perfil se ainda não existir (migração). */
-function ensureFoundedYear(world) {
-	const year = foundedYearOf(world);
-	if (world.villageProfile && world.villageProfile.foundedYear !== year) world.villageProfile.foundedYear = year;
-	return year;
-}
-/**
-* Tempo da aldeia numa data do calendário simulado, derivado da
-* distância ao relógio atual (resumos/Gazeta antigos, sem tick guardado).
-*/
-function generationLabelForDate(world, year, month, day) {
-	const diffDays = Math.round((Date.UTC(world.clock.year, world.clock.month - 1, world.clock.day) - Date.UTC(year, month - 1, day)) / 864e5);
-	return generationForTicks(Math.max(0, world.clock.totalTicks - diffDays * 24)).label;
-}
-// src/engine/biomes.ts
-var BIOMES = [
-	{
-		id: "costa",
-		label: "Costa",
-		icon: "🌊",
-		description: "Mar, pesca e turistas. Peixe fresco todos os dias — mas pouco pasto e pouca madeira.",
-		specialties: [
-			"peixe",
-			"marisco",
-			"turismo"
-		],
-		lacks: [
-			"queijo",
-			"leite",
-			"madeira"
-		],
-		startingResources: {
-			peixe: 145,
-			marisco: 50,
-			sal: 35
-		},
-		nameSuggestions: [
-			"Baía Clara",
-			"Maré Alta",
-			"Porto Pequeno",
-			"Areia Branca"
-		],
-		configPatch: {
-			touristsEnabled: true,
-			visitorFrequency: "normal"
-		}
-	},
-	{
-		id: "montanha",
-		label: "Montanha",
-		icon: "⛰️",
-		description: "Pastos altos, vacas e queijo curado. Invernos duros e o mar fica longe.",
-		specialties: [
-			"queijo",
-			"leite",
-			"lã"
-		],
-		lacks: [
-			"peixe",
-			"marisco",
-			"cereais"
-		],
-		startingResources: {
-			queijo: 85,
-			leite: 100,
-			lã: 45
-		},
-		nameSuggestions: [
-			"Alto da Serra",
-			"Pedra Fria",
-			"Vale das Vacas",
-			"Cume Alto"
-		],
-		configPatch: {
-			touristsEnabled: true,
-			visitorFrequency: "raro",
-			illnessProbability: 3e-4
-		}
-	},
-	{
-		id: "planicie",
-		label: "Planície",
-		icon: "🌾",
-		description: "Terras de pão: cereais, hortas e feiras. Sem mar nem montanha, vive da terra.",
-		specialties: [
-			"cereais",
-			"hortícolas",
-			"azeite"
-		],
-		lacks: [
-			"peixe",
-			"madeira",
-			"queijo"
-		],
-		startingResources: {
-			cereais: 125,
-			hortícolas: 70,
-			azeite: 35
-		},
-		nameSuggestions: [
-			"Campo Largo",
-			"Terra Boa",
-			"Seára Nova",
-			"Planície Serena"
-		],
-		configPatch: { visitorFrequency: "normal" }
-	},
-	{
-		id: "floresta",
-		label: "Floresta",
-		icon: "🌲",
-		description: "Pinheiros, madeira e cogumelos. Sombra fresca, caminhos estreitos, poucos turistas.",
-		specialties: [
-			"madeira",
-			"cogumelos",
-			"mel"
-		],
-		lacks: [
-			"peixe",
-			"cereais",
-			"leite"
-		],
-		startingResources: {
-			madeira: 150,
-			cogumelos: 45,
-			mel: 35
-		},
-		nameSuggestions: [
-			"Pinhal Fundo",
-			"Clareira",
-			"Bosque Velho",
-			"Fonte Fria"
-		],
-		configPatch: {
-			visitorFrequency: "raro",
-			circusEnabled: false
-		}
-	}
-];
-/** Gentílicos conhecidos (nome normalizado → plural). */
-var KNOWN_DEMONYMS = {
-	valadares: "valadarenses",
-	"alto da serra": "serranos",
-	"campo largo": "campo-larguenses",
-	"pinhal fundo": "pinhalenses",
-	"mare alta": "maré-altenses",
-	"porto pequeno": "porto-pequenenses",
-	"areia branca": "areia-branquenses",
-	"pedra fria": "pedra-frienses",
-	"vale das vacas": "vale-vacenses",
-	"cume alto": "cume-altenses",
-	"terra boa": "terra-boenses",
-	"seara nova": "seara-novenses",
-	"planicie serena": "planície-serenenses",
-	clareira: "clareirenses",
-	"bosque velho": "bosque-velhenses",
-	"fonte fria": "fonte-frienses"
-};
-var normalizeName = (name) => name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
-/**
-* Sugere o gentílico (plural, minúsculas) a partir do nome da aldeia.
-* É só uma sugestão editável no menu de fundação: Valadares →
-* valadarenses, Pinhal → pinhalenses, Clareira → clareirenses…
-*/
-function suggestDemonym(villageName) {
-	const clean = villageName.trim().replace(/\s+/g, " ");
-	if (!clean) return "aldeões";
-	const known = KNOWN_DEMONYMS[normalizeName(clean)];
-	if (known) return known;
-	const words = clean.split(" ").filter((w) => !/^(de|da|do|das|dos|e)$/i.test(w));
-	let base = (words[words.length - 1] ?? clean).toLowerCase();
-	if (base.endsWith("ão")) base = `${base.slice(0, -2)}on`;
-	else if (base.endsWith("es")) base = base.slice(0, -1);
-	else if (/[aeo]$/.test(base)) base = base.slice(0, -1);
-	if (base.endsWith("g")) base = `${base}u`;
-	if (base.endsWith("c")) base = `${base.slice(0, -1)}qu`;
-	return base.endsWith("e") ? `${base}nses` : `${base}enses`;
-}
-/** Limpa um gentílico escrito pelo utilizador (plural, minúsculas). */
-function normalizeDemonym(raw, villageName) {
-	return (raw ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 40) || suggestDemonym(villageName);
-}
-/** Gentílico da aldeia (plural); saves antigos ganham a sugestão. */
-function demonymOf(world) {
-	return normalizeDemonym(world.villageProfile?.demonym, world.villageName ?? "Valadares");
-}
-var biomeById = (id) => BIOMES.find((b) => b.id === id) ?? BIOMES[0];
-/**
-* Config a partir do bioma escolhido. Não há dificuldade à escolha:
-* dinheiro, caixa dos serviços, orçamento da Junta e total de
-* recursos iniciais são iguais para todos os jogadores — muda só o
-* tipo de recursos de cada bioma, para haver comércio entre aldeias.
-*/
-function buildSetupConfig(biome) {
-	return {
-		biome,
-		...biomeById(biome).configPatch
-	};
-}
-function createVillageProfile(villageName, biome, nowMs = Date.now(), demonym) {
-	const def = biomeById(biome);
-	return {
-		id: `aldeia_${villageName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}_${nowMs.toString(36)}`,
-		biome,
-		foundedAtRealMs: nowMs,
-		demonym: normalizeDemonym(demonym, villageName),
-		resources: { ...def.startingResources },
-		specialties: [...def.specialties],
-		lacks: [...def.lacks],
-		tradePartners: []
-	};
-}
-/** Aldeias fora da costa criadas antes da correção: sem praia/cais/pesca. */
-function adaptCoastalNames(world) {
-	const biome = world.villageProfile?.biome ?? world.config?.biome ?? "costa";
-	if (biome === "costa") return;
-	const names = {
-		floresta: [
-			"Clareira do Bosque",
-			"Serraria do Pinhal",
-			"Paragem da Floresta",
-			"Café da Clareira",
-			"Mercado do Bosque"
-		],
-		montanha: [
-			"Miradouro da Serra",
-			"Queijaria da Serra",
-			"Paragem da Serra",
-			"Café da Serra",
-			"Mercado da Serra"
-		],
-		planicie: [
-			"Largo da Feira",
-			"Celeiro da Terra Boa",
-			"Paragem do Campo",
-			"Café da Terra Boa",
-			"Mercado do Campo"
-		]
-	}[biome];
-	const loc = (id) => world.locations?.find((l) => l.id === id);
-	const praia = loc("praia");
-	if (praia && /praia/i.test(praia.name)) {
-		praia.name = names[0];
-		praia.type = "praca";
-	}
-	const pesca = loc("pesca");
-	if (pesca && /cais|pesca/i.test(pesca.name)) pesca.name = names[1];
-	const cais = loc("cais");
-	if (cais && /cais|embarcadouro/i.test(cais.name)) {
-		cais.name = names[2];
-		cais.type = "paragem_autocarro";
-	}
-	const cafe = loc("cafe");
-	if (cafe && /atlântico/i.test(cafe.name)) cafe.name = names[3];
-	const mercado = loc("mercado");
-	if (mercado && /maré/i.test(mercado.name)) mercado.name = names[4];
-	for (const sv of world.services ?? []) {
-		if (sv.id === "srv_pesca" && /pesca/i.test(sv.name)) sv.name = names[1];
-		if (sv.id === "srv_cafe" && /atlântico/i.test(sv.name)) sv.name = names[3];
-		if (sv.id === "srv_mercado" && /maré/i.test(sv.name)) sv.name = names[4];
-	}
-}
-/**
-* Saves antigos (Valadares costeira) ganham perfil sem tocar em mais
-* nada: progresso, residentes e nome ficam exatamente como estavam.
-*/
-function ensureVillageProfile(world) {
-	if (world.villageProfile && biomeById(world.villageProfile.biome)) {
-		world.villageProfile.tradePartners ??= [];
-		world.villageProfile.resources ??= {};
-		world.villageProfile.layoutFingerprint ??= "lay_classico_valadares";
-		world.villageProfile.demonym = normalizeDemonym(world.villageProfile.demonym, world.villageName ?? "Valadares");
-		delete world.villageProfile.difficulty;
-		ensureFoundedYear(world);
-		adaptCoastalNames(world);
-		return world.villageProfile;
-	}
-	world.villageProfile = createVillageProfile(world.villageName ?? "Valadares", world.config?.biome ?? "costa", world.lastRealTimestampMs || Date.now());
-	ensureFoundedYear(world);
-	return world.villageProfile;
-}
-// src/engine/wall.ts
-function hashText(text) {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) {
-		h ^= text.charCodeAt(i);
-		h = Math.imul(h, 16777619);
-	}
-	return h >>> 0;
-}
-function makePost(state, r, tick, variant = 0) {
-	const alive = state.residents.filter((x) => x.alive && !x.emigrated && x.age >= 12);
-	const refl = r.reflections?.[0];
-	const ev = state.activeEvents?.[0];
-	const milestone = state.diary.find((d) => d.isMilestone);
-	let text;
-	if (variant === 0 && refl) text = refl.text;
-	else if (variant === 1 && milestone) text = `Ainda penso nisto: ${milestone.title}. ${state.villageName} guarda bem as suas histórias.`;
-	else if (ev && variant === 2) text = `${ev.title} — quem mais está a acompanhar isto em ${state.villageName}?`;
-	else if (state.weather.condition === "chuva" || state.weather.condition === "temporal") text = state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? `Chuva outra vez em ${state.villageName}. Café e conversa, é o remédio.` : `Chuva outra vez em ${state.villageName}. Conversa em casa, é o remédio.`;
-	else if (r.mood > 35) text = pickOne(state, [
-		`Bom dia, ${demonymOf(state)}! Hoje sinto-me capaz de tudo.`,
-		`${r.currentAction} — e de coração cheio.`,
-		"Há dias em que viver aqui sabe mesmo bem."
-	]);
-	else if (r.mood < -25) text = pickOne(state, ["Dia difícil. Um abraço a quem também anda em baixo.", state.locations.some((l) => l.id === "praia") ? "Preciso de mar, silêncio e tempo." : "Preciso de silêncio e tempo."]);
-	else text = pickOne(state, [
-		`${r.currentAction}. A vida segue em ${state.villageName}.`,
-		state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Alguém para um café mais logo?" : "Alguém para uma conversa na praça mais logo?",
-		state.locations.some((l) => l.id === "praia") ? "O mar estava bonito hoje de manhã." : "A praça estava bonita hoje de manhã.",
-		`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`
-	]);
-	const friends = alive.filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25);
-	const comments = friends.slice(0, 2).map((f) => ({
-		residentName: f.firstName,
-		text: pickOne(state, [
-			"Concordo!",
-			"Estou contigo.",
-			"😄",
-			state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Aparece no café e falamos." : "Aparece na praça e falamos."
-		])
-	}));
-	return {
-		id: `wall_${tick}_${r.id}_${variant}`,
-		tick,
-		residentId: r.id,
-		residentName: r.name,
-		text,
-		mood: Math.round(r.mood),
-		likes: Math.min(20, friends.length + Math.max(0, Math.round(r.mood / 12))),
-		comments
-	};
-}
-/** Garante posts visíveis em saves antigos/novos, sem duplicar os existentes. */
-function ensureWallPosts(state, minimum = 6) {
-	state.wallPosts ??= [];
-	if (state.wallPosts.length >= minimum) return 0;
-	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 12).sort((a, b) => b.personality.extroversao - a.personality.extroversao || a.id.localeCompare(b.id));
-	if (alive.length === 0) return 0;
-	let added = 0;
-	while (state.wallPosts.length < minimum) {
-		const i = state.wallPosts.length;
-		const post = makePost(state, alive[(i * 2 + hashText(state.villageName) % Math.max(1, alive.length)) % alive.length], Math.max(0, state.clock.totalTicks - (minimum - i) * 24 + 9), i % 4);
-		if (state.wallPosts.some((p) => p.id === post.id)) post.id = `${post.id}_bf${i}`;
-		state.wallPosts.push(post);
-		added++;
-	}
-	state.wallPosts.sort((a, b) => b.tick - a.tick);
-	return added;
-}
-function stepWall(state, newDay) {
-	if (!newDay) return;
-	state.wallPosts ??= [];
-	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 12);
-	if (alive.length === 0) return;
-	const day = Math.floor(state.clock.totalTicks / 24);
-	const ranked = [...alive].sort((a, b) => hashText(`${day}|${a.id}`) - hashText(`${day}|${b.id}`));
-	const count = Math.min(alive.length, 2 + (chance(state, .55) ? 1 : 0));
-	ranked.slice(0, count).forEach((r, i) => {
-		if (state.wallPosts.some((p) => p.residentId === r.id && Math.floor(p.tick / 24) === day)) return;
-		state.wallPosts.unshift(makePost(state, r, state.clock.totalTicks, i));
-	});
-	state.wallPosts = state.wallPosts.slice(0, 60);
-}
-var alive = (w) => w.residents.filter((r) => r.alive && !r.emigrated).length;
-/** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
-var hasRealBirth = (w) => w.diary.some((d) => d.category === "nascimento" && d.title.startsWith("Nascimento de"));
-var ACHIEVEMENT_DEFS = [
-	{
-		id: "pop20",
-		title: "Aldeia a crescer",
-		description: "20 residentes vivos",
-		test: (w) => alive(w) >= 20,
-		progress: (w) => [alive(w), 20]
-	},
-	{
-		id: "pop30",
-		title: "Quase uma vila",
-		description: "30 residentes vivos",
-		test: (w) => alive(w) >= 30,
-		progress: (w) => [alive(w), 30]
-	},
-	{
-		id: "primeiro_bebe",
-		title: "Primeiro bebé",
-		description: "Nasceu uma criança na aldeia",
-		test: (w) => hasRealBirth(w),
-		progress: (w) => [hasRealBirth(w) ? 1 : 0, 1]
-	},
-	{
-		id: "primeiro_casamento",
-		title: "Primeiro casamento",
-		description: "Celebrou-se um casamento",
-		test: (w) => w.diary.some((d) => d.category === "casamento"),
-		progress: (w) => [w.diary.some((d) => d.category === "casamento") ? 1 : 0, 1]
-	},
-	{
-		id: "ano1",
-		title: "Um ano de história",
-		description: "A crónica fez um ano",
-		test: (w) => w.clock.totalTicks >= 8760,
-		progress: (w) => [Math.min(365, Math.floor(w.clock.totalTicks / 24)), 365]
-	},
-	{
-		id: "jornal10",
-		title: "Gazeta consolidada",
-		description: "10 edições da Gazeta",
-		test: (w) => w.newspapers.length >= 10,
-		progress: (w) => [w.newspapers.length, 10]
-	},
-	{
-		id: "album7",
-		title: "Semana em imagens",
-		description: "7 fotos diárias no álbum",
-		test: (w) => w.photos.length >= 7,
-		progress: (w) => [w.photos.length, 7]
-	},
-	{
-		id: "mural20",
-		title: "Mural animado",
-		description: "20 posts no mural",
-		test: (w) => (w.wallPosts?.length ?? 0) >= 20,
-		progress: (w) => [w.wallPosts?.length ?? 0, 20]
-	},
-	{
-		id: "presidente",
-		title: "Junta eleita",
-		description: "Há presidente da Junta",
-		test: (w) => Boolean(w.juntaPresidentId),
-		progress: (w) => [w.juntaPresidentId ? 1 : 0, 1]
-	},
-	{
-		id: "rico",
-		title: "Prosperidade",
-		description: "Um residente passou dos 5000€",
-		test: (w) => w.residents.some((r) => r.alive && r.money >= 5e3),
-		progress: (w) => [Math.min(5e3, Math.max(0, ...w.residents.filter((r) => r.alive).map((r) => r.money))), 5e3]
-	}
-];
-function stepAchievements(state, newDay, silent = false) {
-	if (!newDay) return 0;
-	state.achievements ??= [];
-	let n = 0;
-	for (const d of ACHIEVEMENT_DEFS) {
-		if (state.achievements.some((a) => a.id === d.id) || !d.test(state)) continue;
-		state.achievements.unshift({
-			id: d.id,
-			title: d.title,
-			description: d.description,
-			tick: state.clock.totalTicks
-		});
-		n++;
-		if (!silent) {
-			const gov = ensureGovernment(state);
-			gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + 200) * 100) / 100);
-			gov.ledger = gov.ledger ?? [];
-			gov.ledger.unshift({
-				tick: state.clock.totalTicks,
-				label: `Governo Central — Marco: ${d.title}`,
-				amount: 200
-			});
-			addDiaryEntry(state, {
-				category: "evolucao",
-				title: `🏆 Marco: ${d.title}`,
-				text: `${d.description} (+200€ do Governo Central para a Junta)`,
-				isMilestone: true
-			});
-		}
-	}
-	return n;
-}
-/** Saves antigos: desbloquear já o que a história passada já cumpriu, sem spam no diário. */
-function backfillAchievements(state) {
-	if (!hasRealBirth(state)) state.achievements = (state.achievements ?? []).filter((a) => a.id !== "primeiro_bebe");
-	return stepAchievements(state, true, true);
-}
-ACHIEVEMENT_DEFS.length;
 // src/agents/initialResidents.ts
 function getLifeStage(age) {
 	if (age < 3) return "bebe";
@@ -5979,6 +4090,3549 @@ INITIAL_SEEDS.slice(0, 8).map((s) => ({
 	gender: s.gender,
 	personality: { ...s.personality }
 }));
+// src/agents/relationships.ts
+/** Obtém ou inicializa a relação entre dois residentes */
+function ensureRelationship(a, b) {
+	if (!a.relationships[b.id]) a.relationships[b.id] = {
+		targetId: b.id,
+		friendship: 12,
+		romance: 0,
+		rivalry: 0,
+		pendingPromise: null,
+		promiseTick: null,
+		promiseLocationId: null,
+		lastInteractionTick: 0
+	};
+	return a.relationships[b.id];
+}
+/** Verifica se dois residentes são parentes próximos (impede romance entre familiares) */
+function areCloseFamily(a, b) {
+	if (a.parentIds.includes(b.id) || b.parentIds.includes(a.id)) return true;
+	if (a.childIds.includes(b.id) || b.childIds.includes(a.id)) return true;
+	const role = a.relationships[b.id]?.familyRole;
+	if (role && [
+		"pai",
+		"mae",
+		"filho",
+		"filha",
+		"irmao",
+		"irma",
+		"avo"
+	].includes(role)) return true;
+	return a.parentIds.length > 0 && a.parentIds.some((pid) => b.parentIds.includes(pid));
+}
+/** Aplica ajuste simétrico de amizade, romance e rivalidade */
+function adjustRelationship(a, b, tick, deltas) {
+	const ra = ensureRelationship(a, b);
+	const rb = ensureRelationship(b, a);
+	if (deltas.friendship) {
+		const multA = deltas.friendship > 0 && ra.friendship >= 80 && !ra.familyRole ? .35 : 1;
+		const multB = deltas.friendship > 0 && rb.friendship >= 80 && !rb.familyRole ? .35 : 1;
+		ra.friendship = clamp(Math.round(ra.friendship + deltas.friendship * multA), -100, 100);
+		rb.friendship = clamp(Math.round(rb.friendship + deltas.friendship * multB), -100, 100);
+	}
+	if (deltas.romance && !areCloseFamily(a, b)) {
+		ra.romance = clamp(Math.round(ra.romance + deltas.romance), 0, 100);
+		rb.romance = clamp(Math.round(rb.romance + deltas.romance), 0, 100);
+	}
+	if (deltas.rivalry) {
+		ra.rivalry = clamp(Math.round(ra.rivalry + deltas.rivalry), 0, 100);
+		rb.rivalry = clamp(Math.round(rb.rivalry + deltas.rivalry), 0, 100);
+	}
+	if (deltas.promise !== void 0) {
+		ra.pendingPromise = deltas.promise;
+		rb.pendingPromise = deltas.promise;
+		ra.promiseTick = deltas.promise ? tick : null;
+		rb.promiseTick = deltas.promise ? tick : null;
+		ra.promiseLocationId = deltas.promiseLocationId ?? null;
+		rb.promiseLocationId = deltas.promiseLocationId ?? null;
+	}
+	ra.lastInteractionTick = tick;
+	rb.lastInteractionTick = tick;
+}
+/** Decaimento diário natural de amizades/rivalidades sem interação (evita saturação a 100 com todos) */
+function decayRelationships(state) {
+	const tick = state.clock.totalTicks;
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated) continue;
+		for (const rel of Object.values(r.relationships)) {
+			const idleTicks = tick - rel.lastInteractionTick;
+			if (idleTicks < 72) continue;
+			if (!rel.familyRole && rel.friendship > 32) rel.friendship = Math.max(32, rel.friendship - 1);
+			if (!rel.familyRole && rel.rivalry > 0 && idleTicks > 120) rel.rivalry = Math.max(0, rel.rivalry - 1);
+			if (!rel.familyRole && rel.romance > 0 && idleTicks > 120) rel.romance = Math.max(0, rel.romance - 1);
+		}
+	}
+}
+/** Gera ciúmes e consequências reais quando alguém demonstra carinho por outra pessoa */
+function handleJealousyIfApplicable(state, a, b, locId) {
+	let triggered = false;
+	for (const person of [a, b]) {
+		const other = person.id === a.id ? b : a;
+		for (const rel of Object.values(person.relationships)) {
+			if (rel.targetId === other.id) continue;
+			if (rel.romance < 42) continue;
+			const rival = state.residents.find((r) => r.id === rel.targetId && r.alive && !r.emigrated);
+			if (!rival) continue;
+			adjustRelationship(rival, person, state.clock.totalTicks, {
+				rivalry: 14,
+				friendship: -10,
+				romance: -12
+			});
+			adjustRelationship(rival, other, state.clock.totalTicks, {
+				rivalry: 18,
+				friendship: -12
+			});
+			shiftMood(rival, -14);
+			addMemory(state, rival, {
+				type: "conflito",
+				summary: `Senti ciúmes ao saber do carinho entre ${person.firstName} e ${other.firstName}.`,
+				importance: 7,
+				valence: -7,
+				relatedResidentId: person.id,
+				locationId: locId
+			});
+			addDiaryEntry(state, {
+				category: "relacao",
+				title: `Ciúmes entre ${rival.firstName}, ${person.firstName} e ${other.firstName}`,
+				text: `${rival.firstName} não gostou da proximidade crescente entre ${person.firstName} e ${other.firstName}, o que criou tensão na aldeia.`,
+				residentIds: [
+					rival.id,
+					person.id,
+					other.id
+				],
+				locationId: locId
+			});
+			triggered = true;
+			break;
+		}
+	}
+	return triggered;
+}
+/** Celebra um casamento na Igreja Matriz e junta a família na mesma casa */
+function celebrateMarriage(state, a, b) {
+	a.partnerId = b.id;
+	b.partnerId = a.id;
+	a.isMarried = true;
+	b.isMarried = true;
+	const ra = ensureRelationship(a, b);
+	const rb = ensureRelationship(b, a);
+	ra.familyRole = "conjuge";
+	rb.familyRole = "conjuge";
+	ra.romance = Math.max(ra.romance, 88);
+	rb.romance = Math.max(rb.romance, 88);
+	ra.friendship = Math.max(ra.friendship, 82);
+	rb.friendship = Math.max(rb.friendship, 82);
+	ra.rivalry = 0;
+	rb.rivalry = 0;
+	const homeA = state.locations.find((l) => l.id === a.homeId);
+	const homeB = state.locations.find((l) => l.id === b.homeId);
+	if (homeA && (homeA.residentIds?.length ?? 0) < homeA.capacity && a.homeId !== b.homeId) {
+		if (homeB?.residentIds) homeB.residentIds = homeB.residentIds.filter((id) => id !== b.id);
+		if (!homeA.residentIds) homeA.residentIds = [];
+		homeA.residentIds.push(b.id);
+		b.homeId = homeA.id;
+	}
+	shiftMood(a, 28);
+	shiftMood(b, 28);
+	driftPersonality(a, {
+		amabilidade: 2,
+		neuroticismo: -2.5,
+		extroversao: 1.5
+	}, state.config.traitDriftRate);
+	driftPersonality(b, {
+		amabilidade: 2,
+		neuroticismo: -2.5,
+		extroversao: 1.5
+	}, state.config.traitDriftRate);
+	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
+	const place = church ? church.name : "praça da aldeia";
+	const placeId = church ? church.locationId : "praca";
+	addMemory(state, a, {
+		type: "romance",
+		summary: `Casei-me com ${b.firstName} na ${place}.`,
+		importance: 10,
+		valence: 10,
+		relatedResidentId: b.id,
+		locationId: placeId
+	});
+	addMemory(state, b, {
+		type: "romance",
+		summary: `Casei-me com ${a.firstName} na ${place}.`,
+		importance: 10,
+		valence: 10,
+		relatedResidentId: a.id,
+		locationId: placeId
+	});
+	addDiaryEntry(state, {
+		category: "casamento",
+		title: `Casamento de ${a.firstName} e ${b.firstName}`,
+		text: church ? `Os sinos da ${church.name} tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.` : `Na praça da aldeia, entre os colonos, celebrou-se o casamento de ${a.name} e ${b.name} — a aldeia ainda não tem igreja.`,
+		residentIds: [a.id, b.id],
+		locationId: placeId,
+		isMilestone: true
+	});
+}
+/** Verifica compatibilidade amorosa entre dois residentes adultos solteiros (respeita clero e família) */
+function canStartRomance(a, b) {
+	if (!a.alive || !b.alive || a.emigrated || b.emigrated) return false;
+	if (a.isClergy || b.isClergy) return false;
+	if (a.age < 19 || b.age < 19) return false;
+	if (a.isMarried || b.isMarried) return false;
+	if (areCloseFamily(a, b)) return false;
+	if (Math.abs(a.age - b.age) > 22) return false;
+	return true;
+}
+/** Ordinal feminino em pt-PT: 1ª, 2ª, … */
+function ordinalGeneration(generation) {
+	return `${Math.max(1, Math.floor(generation))}ª`;
+}
+function infoFor(yearsSinceFounding, dayInYear) {
+	const years = Math.max(1, Math.floor(yearsSinceFounding));
+	const day = Math.min(365, Math.max(1, Math.floor(dayInYear)));
+	const generation = Math.floor((years - 1) / 25) + 1;
+	const yearInGeneration = (years - 1) % 25 + 1;
+	const label = `${ordinalGeneration(generation)} Gen, dia ${day} ano ${yearInGeneration}`;
+	return {
+		generation,
+		yearInGeneration,
+		yearsSinceFounding: years,
+		dayInYear: day,
+		daysSinceFounding: (years - 1) * 365 + day,
+		label,
+		longLabel: `${label} (ano ${years} desde a fundação)`
+	};
+}
+/**
+* Tempo da aldeia a partir dos ticks vividos (1 tick = 1 hora simulada).
+* Tick 0 é a fundação: «1ª Gen, dia 1 ano 1».
+*/
+function generationForTicks(totalTicks) {
+	const days = Math.floor(Math.max(0, totalTicks) / 24);
+	return infoFor(Math.floor(days / 365) + 1, days % 365 + 1);
+}
+/**
+* Ano simulado da fundação. Aldeias novas guardam-no no perfil; saves
+* antigos (sem esse campo) estimam-no a partir dos ticks já vividos
+* (1 tick = 1 hora simulada), sem tocar em progresso nem residentes.
+*/
+function foundedYearOf(world) {
+	const stored = world.villageProfile?.foundedYear;
+	if (typeof stored === "number" && Number.isFinite(stored)) return Math.floor(stored);
+	const yearsLived = Math.floor(Math.max(0, world.clock.totalTicks) / 8760);
+	return world.clock.year - yearsLived;
+}
+/** Grava o ano de fundação no perfil se ainda não existir (migração). */
+function ensureFoundedYear(world) {
+	const year = foundedYearOf(world);
+	if (world.villageProfile && world.villageProfile.foundedYear !== year) world.villageProfile.foundedYear = year;
+	return year;
+}
+/**
+* Tempo da aldeia numa data do calendário simulado, derivado da
+* distância ao relógio atual (resumos/Gazeta antigos, sem tick guardado).
+*/
+function generationLabelForDate(world, year, month, day) {
+	const diffDays = Math.round((Date.UTC(world.clock.year, world.clock.month - 1, world.clock.day) - Date.UTC(year, month - 1, day)) / 864e5);
+	return generationForTicks(Math.max(0, world.clock.totalTicks - diffDays * 24)).label;
+}
+// src/engine/arrivals.ts
+var ORIGINS$1 = [
+	"Vale Verde",
+	"Porto Claro",
+	"Serra Branca",
+	"Ribeira Alta",
+	"Monte Azul",
+	"Vila do Rio",
+	"Pedra Clara",
+	"Campos do Sul",
+	"Baía Serena",
+	"Pinhal Novo"
+];
+var COLONIST_REASONS = [
+	"souberam que a aldeia nova precisava de mãos e quiseram ajudar a fundá-la",
+	"procuravam uma vida mais calma, com casa e terra para recomeçar",
+	"vieram pelo trabalho e pela promessa de uma aldeia a nascer",
+	"quiseram criar os filhos longe da cidade e perto da comunidade"
+];
+function hash$1(text) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return Math.abs(h);
+}
+var normalize$1 = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Origem estável para uma chave (casal/família partilha a mesma). */
+function originFor(state, key) {
+	const pool = ORIGINS$1.filter((o) => normalize$1(o) !== normalize$1(state.villageName));
+	return pool[hash$1(`${state.villageName}|${key}`) % pool.length];
+}
+function reasonFor(state, key) {
+	return COLONIST_REASONS[hash$1(`razao|${state.villageName}|${key}`) % COLONIST_REASONS.length];
+}
+/**
+* Como chegaram, só com meios que já existem na aldeia nesse momento.
+* Sem estação/paragem/cais, é caminho de terra e veículo próprio.
+*/
+function transportFor(state, key) {
+	const options = ["de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra", "de carro próprio, com as malas e caixas da mudança, pela estrada da aldeia"];
+	if (state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) options.push("de autocarro, com as malas da mudança");
+	if (state.locations.some((l) => l.id === "estacao_comboio")) options.push("de comboio, apeando-se na estação da aldeia com as malas");
+	if (state.locations.some((l) => l.id === "cais" && l.type === "cais")) options.push("de barco de passageiros, desembarcando no cais com as malas");
+	return options[hash$1(`transporte|${state.villageName}|${key}`) % options.length];
+}
+/** Data do calendário simulado correspondente a um tick. */
+function calendarForTick(state, tick) {
+	const diffHours = state.clock.totalTicks - tick;
+	const d = /* @__PURE__ */ new Date(Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day, state.clock.hour) - diffHours * 36e5);
+	return {
+		year: d.getUTCFullYear(),
+		month: d.getUTCMonth() + 1,
+		day: d.getUTCDate(),
+		hour: d.getUTCHours()
+	};
+}
+function makeArrival(state, input) {
+	const tick = input.tick ?? state.clock.totalTicks;
+	return {
+		tick,
+		...calendarForTick(state, tick),
+		...input
+	};
+}
+var FOUNDER_IDS = /* @__PURE__ */ new Set([
+	"res_1",
+	"res_2",
+	"res_4",
+	"res_5"
+]);
+function founderArrival(state, r) {
+	const partner = r.partnerId ? state.residents.find((x) => x.id === r.partnerId) : void 0;
+	const key = `fundadores|${r.homeId}`;
+	const home = state.locations.find((l) => l.id === r.homeId);
+	return makeArrival(state, {
+		kind: "fundador",
+		tick: 0,
+		origin: originFor(state, key),
+		transport: "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra",
+		reason: `vieram fundar ${state.villageName} do zero — praça, duas casas e nenhum serviço ainda`,
+		companionNames: partner ? [partner.name] : [],
+		homeName: home?.name
+	});
+}
+/**
+* Completa o registo de chegada de quem ainda não o tem (saves
+* antigos), a partir do diário. Idempotente: quem já tem registo
+* fica como está, e o diário só ganha a frase de origem uma vez.
+*/
+function ensureResidentArrivals(state) {
+	let filled = 0;
+	const founding = Boolean(state.villageProfile?.founding);
+	const hasActiveSchool = state.services.some((s) => s.type === "escola" && !s.permanentlyClosed);
+	const diaryAsc = [...state.diary ?? []].sort((a, b) => a.tick - b.tick);
+	const byId = new Map(state.residents.map((r) => [r.id, r]));
+	for (const r of state.residents) {
+		if (r.arrival && r.arrival.kind === "colono" && !FOUNDER_IDS.has(r.id) && r.parentIds.length > 0 && r.birthYear >= r.arrival.year) {
+			const birthParents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
+			r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: birthParents.map((p) => p.name)
+			});
+			filled++;
+		}
+		if (!hasActiveSchool && r.alive && r.age < 13 && !r.workplaceServiceId && r.profession === "Estudante") r.profession = "Criança";
+		if (r.arrival) continue;
+		if (founding && FOUNDER_IDS.has(r.id)) {
+			r.arrival = founderArrival(state, r);
+			filled++;
+			continue;
+		}
+		const entry = diaryAsc.find((d) => d.residentIds.includes(r.id) && (d.title.startsWith("Novos colonos") || d.title.startsWith("Nascimento de") || d.title.endsWith("ficou para sempre") || d.title.startsWith("Novo habitante:") || d.title.includes(" chegou a ")));
+		if (entry) {
+			const companions = entry.residentIds.filter((id) => id !== r.id).map((id) => byId.get(id)?.name).filter((n) => Boolean(n));
+			const home = state.locations.find((l) => l.id === r.homeId);
+			if (entry.title.startsWith("Novos colonos")) {
+				const origin = originFor(state, entry.id);
+				const transport = "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra";
+				r.arrival = makeArrival(state, {
+					kind: "colono",
+					tick: entry.tick,
+					origin,
+					transport,
+					reason: reasonFor(state, entry.id),
+					companionNames: companions,
+					homeName: home?.name
+				});
+				if (!entry.text.includes("Vieram de ")) entry.text += ` Vieram de ${origin}, ${transport} — ${reasonFor(state, entry.id)}.`;
+			} else if (entry.title.startsWith("Nascimento de")) r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: entry.tick,
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: companions,
+				homeName: home?.name
+			});
+			else if (entry.title.endsWith("ficou para sempre")) {
+				const origin = /viera de ([^,]+)/.exec(entry.text)?.[1] ?? originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "visitante",
+					tick: entry.tick,
+					origin,
+					transport: "chegou como visitante e decidiu ficar",
+					reason: "apaixonou-se pela aldeia e tornou-se residente",
+					companionNames: companions,
+					homeName: home?.name
+				});
+			} else if (entry.title.startsWith("Novo habitante:")) {
+				const origin = /vindo de ([^ ]+(?: [^ ]+)*?) (?:de|no|na) /.exec(entry.text)?.[1] ?? /de ([^.]+)\./.exec(entry.text)?.[1] ?? originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "migracao",
+					tick: entry.tick,
+					origin,
+					transport: "veio de outra aldeia da rede",
+					reason: "em busca de vida nova",
+					companionNames: companions,
+					homeName: home?.name
+				});
+			} else {
+				const origin = originFor(state, entry.id);
+				r.arrival = makeArrival(state, {
+					kind: "mudanca",
+					tick: entry.tick,
+					origin,
+					transport: transportFor(state, entry.id),
+					reason: "mudou-se para a aldeia",
+					companionNames: companions,
+					homeName: home?.name
+				});
+				if (!entry.text.includes("Veio de ")) entry.text += ` Veio de ${origin}, ${r.arrival.transport}.`;
+			}
+			filled++;
+			continue;
+		}
+		const parents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
+		const parentArrival = parents.find((p) => p.arrival?.kind === "colono")?.arrival;
+		if (parentArrival && r.age < 18 && r.birthYear < parentArrival.year) {
+			r.arrival = {
+				...parentArrival,
+				companionNames: parents.map((p) => p.name),
+				reason: "veio com os pais, ainda criança"
+			};
+			filled++;
+			continue;
+		}
+		if (parents.length && r.age < 18) {
+			r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: parents.map((p) => p.name)
+			});
+			filled++;
+			continue;
+		}
+		r.arrival = makeArrival(state, {
+			kind: "habitante_inicial",
+			tick: 0,
+			origin: state.villageName,
+			transport: "já cá vivia quando a crónica começou",
+			reason: "habitante da aldeia desde o início do registo"
+		});
+		filled++;
+	}
+	if (founding) {
+		const start = diaryAsc.find((d) => d.title.startsWith("Início da crónica"));
+		if (start && !start.text.includes("Chegaram de ")) {
+			const couples = [...new Map(state.residents.filter((r) => FOUNDER_IDS.has(r.id) && r.arrival).map((r) => [r.homeId, r])).values()];
+			if (couples.length) start.text += " Chegaram " + couples.map((r) => {
+				const partner = r.partnerId ? byId.get(r.partnerId) : void 0;
+				return `${r.firstName}${partner ? ` e ${partner.firstName}` : ""} de ${r.arrival.origin}`;
+			}).join(" e ") + ", de carrinha própria pelo caminho de terra, com móveis e ferramentas.";
+		}
+	}
+	return filled;
+}
+// src/engine/lifecycle.ts
+var FEMALE_NAMES = [
+	"Matilde",
+	"Leonor",
+	"Carolina",
+	"Clara",
+	"Margarida",
+	"Alice",
+	"Joana",
+	"Marta",
+	"Diana",
+	"Catarina",
+	"Laura",
+	"Rita"
+];
+var MALE_NAMES = [
+	"Francisco",
+	"Afonso",
+	"Tomás",
+	"Miguel",
+	"Guilherme",
+	"Martim",
+	"Pedro",
+	"Rafael",
+	"Gonçalo",
+	"Diogo",
+	"João",
+	"Henrique"
+];
+var HAIR_COLORS = [
+	"#2d1f18",
+	"#4a321f",
+	"#6d3f22",
+	"#8d5524",
+	"#3b2f2f",
+	"#543525"
+];
+var SKIN_TONES = [
+	"#f0cbb0",
+	"#e7be9c",
+	"#dfb08a",
+	"#d9a47e"
+];
+var SHIRT_COLORS = [
+	"#2563a6",
+	"#c96f3a",
+	"#2f6f55",
+	"#b54c3b",
+	"#e0a938",
+	"#486581",
+	"#c26e75"
+];
+/** Helper de concordância de género em português */
+function g$1(r, masc, fem) {
+	return r.gender === "F" ? fem : masc;
+}
+/** Maior número N entre ids res_N existentes (0 se nenhum). */
+function maxResidentNumber(residents) {
+	return residents.reduce((max, r) => {
+		const m = /^res_(\d+)$/.exec(r.id);
+		return m ? Math.max(max, Number(m[1])) : max;
+	}, 0);
+}
+/**
+* Próximo id de residente, sempre único: o contador nunca fica atrás
+* do maior id existente. (Fundação: ids 1,2,4,5 com contador=len=4
+* fazia o primeiro colono novo nascer res_5 duplicado.)
+*/
+function nextResidentId(state) {
+	state.counters.resident = Math.max(state.counters.resident ?? 0, maxResidentNumber(state.residents)) + 1;
+	return `res_${state.counters.resident}`;
+}
+/** Executa a lógica horária e diária de saúde, envelhecimento, natalidade e mortalidade */
+function stepLifecycle(state, newDay, newMonth) {
+	const { clock, weather } = state;
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated) continue;
+		if (r.isSick) {
+			r.sicknessTicksLeft -= 1;
+			if (r.sicknessTicksLeft <= 0) {
+				r.isSick = false;
+				r.sicknessSeverity = 0;
+				shiftMood(r, 10);
+				addMemory(state, r, {
+					type: "doenca",
+					summary: "Recuperei da doença e voltei à rotina normal.",
+					importance: 5,
+					valence: 5,
+					locationId: r.homeId
+				});
+			} else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, .004)) {
+				handleDeath(state, r, "complicações de saúde");
+				continue;
+			}
+		} else {
+			const ageRisk = r.age >= 68 ? 2.8 : r.age >= 55 ? 1.5 : r.lifeStage === "bebe" ? 1.3 : .85;
+			if (chance(state, state.config.illnessProbability * weather.illnessRiskMultiplier * ageRisk)) {
+				r.isSick = true;
+				r.sicknessSeverity = nextInt(state, 1, r.age >= 66 ? 3 : 2);
+				r.sicknessTicksLeft = nextInt(state, 18, 46);
+				shiftMood(r, -12);
+				addMemory(state, r, {
+					type: "doenca",
+					summary: "Fiquei doente e tive de abrandar o ritmo.",
+					importance: 5,
+					valence: -5,
+					locationId: r.homeId
+				});
+				if (r.sicknessSeverity >= 2 || r.age >= 65 || r.lifeStage === "bebe") addDiaryEntry(state, {
+					category: "saude",
+					title: `${r.firstName} adoeceu`,
+					text: `${r.name} não se sentiu bem e precisa de descanso ou visita ao Centro de Saúde.`,
+					residentIds: [r.id],
+					locationId: r.homeId
+				});
+			}
+		}
+	}
+	if (newDay) {
+		repairServiceOwners(state);
+		for (const r of [...state.residents]) {
+			if (!r.alive || r.emigrated) continue;
+			if (r.birthMonth === clock.month && r.birthDay === clock.day) {
+				handleBirthday(state, r);
+				if (!r.alive) continue;
+			}
+			if (r.age >= 72) {
+				if (chance(state, (r.age >= 87 ? .5 : r.age >= 80 ? .28 : .14) / 365)) handleDeath(state, r, "causas naturais");
+			}
+		}
+		if (chance(state, .012)) {
+			const youngAdult = state.residents.find((r) => r.alive && !r.emigrated && !r.isClergy && r.age >= 20 && r.age <= 35 && (!r.workplaceServiceId || r.money < 180) && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed));
+			if (youngAdult) {
+				const targetSrv = state.services.find((s) => !s.permanentlyClosed && s.id !== youngAdult.workplaceServiceId && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
+				if (targetSrv) {
+					if (youngAdult.workplaceServiceId) {
+						const old = state.services.find((s) => s.id === youngAdult.workplaceServiceId);
+						if (old) old.employeeIds = old.employeeIds.filter((id) => id !== youngAdult.id);
+					}
+					if (!targetSrv.employeeIds.includes(youngAdult.id)) targetSrv.employeeIds.push(youngAdult.id);
+					youngAdult.workplaceServiceId = targetSrv.id;
+					youngAdult.profession = `${g$1(youngAdult, "Colaborador", "Colaboradora")} (${targetSrv.name})`;
+					addDiaryEntry(state, {
+						category: "evolucao",
+						title: `${youngAdult.firstName} mudou de emprego`,
+						text: `${youngAdult.name} aceitou um novo desafio em ${targetSrv.name}.`,
+						residentIds: [youngAdult.id],
+						locationId: targetSrv.locationId
+					});
+				}
+			}
+		}
+	}
+	if (newMonth) handlePregnanciesAndBirths(state);
+}
+/** Processa aniversário, mudanças de fase de vida, escolha de emprego e reforma */
+function handleBirthday(state, r) {
+	const prevStage = r.lifeStage;
+	r.age += 1;
+	r.lifeStage = getLifeStage(r.age);
+	applyAgingPersonalityDrift(r, state.config.traitDriftRate);
+	shiftMood(r, 12);
+	if (r.age === 6 && !r.workplaceServiceId) {
+		const school = hasSchool(state);
+		r.workplaceServiceId = school ? "srv_escola" : null;
+		r.profession = school ? "Estudante" : "Criança";
+		r.education = {
+			stage: "basico",
+			progress: 0,
+			completedAreas: r.education?.completedAreas ?? []
+		};
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: school ? `${r.firstName} entrou na Escola Básica` : `${r.firstName} começou o ensino básico em casa`,
+			text: school ? `${r.name} começou a frequentar as aulas na escola da aldeia.` : `${r.name} fez 6 anos e começou o ensino básico em casa — a aldeia ainda não tem escola.`,
+			residentIds: [r.id],
+			locationId: school ? "escola" : r.homeId,
+			isMilestone: true
+		});
+	}
+	if (r.age === 13 && !isStudent(r)) enrolInCourse(state, r);
+	if (r.age === 19 && isStudent(r) && r.education) r.education.progress = 100;
+	if (prevStage !== "adulto" && r.lifeStage === "adulto" && !r.workplaceServiceId && !isStudent(r)) assignAdultCareer(state, r);
+	if (r.age === 66 && r.workplaceServiceId && !r.isClergy) {
+		const srv = state.services.find((s) => s.id === r.workplaceServiceId);
+		if (srv) {
+			srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
+			if (srv.ownerId === r.id) {
+				const heir = findSuccessor(state, srv, r.id) ?? findHeir(state, r);
+				if (heir) {
+					for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== heir.id);
+					srv.ownerId = heir.id;
+					heir.workplaceServiceId = srv.id;
+					heir.profession = `Responsável (${srv.name})`;
+					addDiaryEntry(state, {
+						category: "evolucao",
+						title: `${r.firstName} reformou-se e passou ${srv.name} a ${heir.firstName}`,
+						text: `Após uma vida de dedicação, ${r.name} passou o testemunho a ${heir.name}.`,
+						residentIds: [r.id, heir.id],
+						locationId: srv.locationId,
+						isMilestone: true
+					});
+				} else srv.ownerId = null;
+			}
+		}
+		r.workplaceServiceId = null;
+		r.profession = g$1(r, "Reformado", "Reformada");
+		addMemory(state, r, {
+			type: "trabalho",
+			summary: `Chegou o dia da minha reforma em ${state.villageName}.`,
+			importance: 9,
+			valence: 5,
+			locationId: r.homeId
+		});
+	}
+	if (r.age % 10 === 0 || r.age === 18) addDiaryEntry(state, {
+		category: "evento",
+		title: `Aniversário de ${r.firstName} (${r.age} anos)`,
+		text: `A família e os amigos cantaram os parabéns a ${r.name}.`,
+		residentIds: [r.id],
+		locationId: r.homeId
+	});
+}
+/** Atribui profissão a um jovem que chegou à idade adulta */
+function assignAdultCareer(state, r) {
+	if (r.age < 18) {
+		enrolInCourse(state, r);
+		return;
+	}
+	if ((r.education?.completedAreas.length ?? 0) > 0) {
+		const placement = assignGraduateCareer(state, r);
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `${r.firstName} iniciou carreira profissional`,
+			text: `${r.name} ${placement}.`,
+			residentIds: [r.id],
+			isMilestone: true
+		});
+		return;
+	}
+	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
+	const needsOwner = state.services.find((s) => !s.permanentlyClosed && !s.ownerId && s.type !== "igreja" && s.type !== "escola");
+	if (needsOwner) {
+		needsOwner.ownerId = r.id;
+		r.workplaceServiceId = needsOwner.id;
+		r.profession = `${g$1(r, "Gestor", "Gestora")} (${needsOwner.name})`;
+	} else {
+		const hiring = state.services.filter((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
+		const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services.find((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola");
+		if (!chosen) {
+			r.workplaceServiceId = null;
+			r.profession = "A procurar trabalho";
+			addDiaryEntry(state, {
+				category: "evolucao",
+				title: `${r.firstName} procura trabalho`,
+				text: `${r.name} chegou à idade adulta, mas a aldeia ainda não tem serviços onde trabalhar — ajuda nas tarefas dos colonos enquanto espera que nasçam.`,
+				residentIds: [r.id],
+				locationId: r.homeId,
+				isMilestone: true
+			});
+			return;
+		}
+		chosen.employeeIds.push(r.id);
+		r.workplaceServiceId = chosen.id;
+		r.profession = `${g$1(r, "Colaborador", "Colaboradora")} (${chosen.name})`;
+	}
+	driftPersonality(r, {
+		conscienciosidade: 3,
+		extroversao: 1
+	}, state.config.traitDriftRate);
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `${r.firstName} iniciou carreira profissional`,
+		text: `${r.name} começou a trabalhar como ${r.profession}.`,
+		residentIds: [r.id],
+		isMilestone: true
+	});
+}
+/** Evolui gravidezes e gera conceções com probabilidade visível em 6–12 meses */
+function handlePregnanciesAndBirths(state) {
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	for (const mother of [...living]) {
+		if (!mother.pregnancy) continue;
+		mother.pregnancy.monthsRemaining -= 1;
+		if (mother.pregnancy.monthsRemaining <= 0) {
+			const father = state.residents.find((r) => r.id === mother.pregnancy.partnerId);
+			mother.pregnancy = null;
+			spawnBaby(state, mother, father);
+		}
+	}
+	if (living.length >= 42) return;
+	const baseMonthlyChance = .085;
+	for (const r of living) {
+		if (r.gender !== "F" || !r.isMarried || !r.partnerId || r.pregnancy || r.isClergy) continue;
+		if (r.age < 20 || r.age > 42) continue;
+		if (r.childIds.length >= 3) continue;
+		const partner = living.find((p) => p.id === r.partnerId && !p.isClergy);
+		if (!partner) continue;
+		if (chance(state, baseMonthlyChance)) {
+			r.pregnancy = {
+				partnerId: partner.id,
+				monthsRemaining: 9,
+				conceivedTick: state.clock.totalTicks
+			};
+			addDiaryEntry(state, {
+				category: "gravidez",
+				title: `${r.firstName} e ${partner.firstName} esperam um bebé`,
+				text: `Boas notícias em ${state.villageName}: ${r.name} está grávida! O bebé ainda está a caminho e deve nascer daqui a cerca de 9 meses (tempo da aldeia); até lá aparece na árvore genealógica como «bebé a caminho».`,
+				residentIds: [r.id, partner.id],
+				locationId: r.homeId,
+				isMilestone: true
+			});
+		}
+	}
+}
+/** Cria um novo residente bebé ligado à árvore genealógica */
+function spawnBaby(state, mother, father) {
+	const babyId = nextResidentId(state);
+	const gender = chance(state, .5) ? "F" : "M";
+	const firstName = gender === "F" ? pickOne(state, FEMALE_NAMES) : pickOne(state, MALE_NAMES);
+	const lastName = father?.lastName ?? mother.lastName;
+	const home = state.locations.find((l) => l.id === mother.homeId);
+	const childLabel = gender === "F" ? "a minha filha" : "o meu filho";
+	const baby = {
+		id: babyId,
+		name: `${firstName} ${lastName}`,
+		firstName,
+		lastName,
+		gender,
+		age: 0,
+		birthMonth: state.clock.month,
+		birthDay: state.clock.day,
+		birthYear: state.clock.year,
+		alive: true,
+		emigrated: false,
+		isClergy: false,
+		lifeStage: "bebe",
+		profession: "Bebé",
+		homeId: mother.homeId,
+		workplaceServiceId: null,
+		money: 0,
+		mood: 40,
+		personality: (() => {
+			const inheritTrait = (key, min, max) => {
+				const rand = nextInt(state, min, max);
+				const parentAvg = father ? (mother.personality[key] + father.personality[key]) / 2 : mother.personality[key];
+				return Math.max(15, Math.min(95, Math.round(parentAvg * .4 + rand * .6)));
+			};
+			return {
+				abertura: inheritTrait("abertura", 35, 85),
+				conscienciosidade: inheritTrait("conscienciosidade", 35, 80),
+				extroversao: inheritTrait("extroversao", 35, 85),
+				amabilidade: inheritTrait("amabilidade", 45, 90),
+				neuroticismo: inheritTrait("neuroticismo", 25, 65)
+			};
+		})(),
+		temperament: "alegre",
+		values: ["Família", "Afecto"],
+		likes: ["Colo dos pais", "Som das ondas"],
+		fears: ["Barulhos altos"],
+		lifeGoal: `Crescer feliz em ${state.villageName}`,
+		needs: {
+			fome: 85,
+			sono: 85,
+			energia: 85,
+			saude: 96,
+			dinheiro: 50,
+			socializacao: 80,
+			diversao: 75,
+			proposito: 60
+		},
+		isSick: false,
+		sicknessSeverity: 0,
+		sicknessTicksLeft: 0,
+		griefTicksLeft: 0,
+		pregnancy: null,
+		parentIds: father ? [mother.id, father.id] : [mother.id],
+		partnerId: null,
+		isMarried: false,
+		childIds: [],
+		locationId: mother.homeId,
+		targetLocationId: mother.homeId,
+		x: home?.doorX ?? mother.x,
+		y: home?.doorY ?? mother.y,
+		currentPath: [],
+		currentAction: "A dormir no berço",
+		statusIcon: "sleeping",
+		relationships: {},
+		memories: [],
+		knownRumorIds: [],
+		workStreak: 0,
+		appearance: {
+			skinTone: pickOne(state, SKIN_TONES),
+			hairColor: pickOne(state, HAIR_COLORS),
+			shirtColor: pickOne(state, SHIRT_COLORS),
+			pantsColor: "#374151",
+			hairStyle: gender === "F" ? "comprido" : "curto"
+		},
+		educationLevel: 0,
+		arrival: makeArrival(state, {
+			kind: "nascimento",
+			origin: state.villageName,
+			transport: "nasceu na aldeia",
+			reason: "filho/a da terra, nascido/a cá",
+			companionNames: [mother.name, ...father ? [father.name] : []],
+			homeName: home?.name
+		})
+	};
+	state.residents.push(baby);
+	if (home) {
+		if (!home.residentIds) home.residentIds = [];
+		if (!home.residentIds.includes(baby.id)) home.residentIds.push(baby.id);
+	}
+	if (!mother.childIds.includes(baby.id)) mother.childIds.push(baby.id);
+	adjustRelationship(mother, baby, state.clock.totalTicks, { friendship: 92 });
+	mother.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
+	baby.relationships[mother.id].familyRole = "mae";
+	shiftMood(mother, 30);
+	addMemory(state, mother, {
+		type: "familia",
+		summary: `Nasceu ${childLabel} ${baby.firstName}!`,
+		importance: 10,
+		valence: 10,
+		relatedResidentId: baby.id,
+		locationId: mother.homeId
+	});
+	if (father) {
+		if (!father.childIds.includes(baby.id)) father.childIds.push(baby.id);
+		adjustRelationship(father, baby, state.clock.totalTicks, { friendship: 92 });
+		father.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
+		baby.relationships[father.id].familyRole = "pai";
+		shiftMood(father, 30);
+		addMemory(state, father, {
+			type: "familia",
+			summary: `Nasceu ${childLabel} ${baby.firstName}!`,
+			importance: 10,
+			valence: 10,
+			relatedResidentId: baby.id,
+			locationId: mother.homeId
+		});
+	}
+	addDiaryEntry(state, {
+		category: "nascimento",
+		title: `Nascimento de ${baby.firstName} ${baby.lastName}`,
+		text: `${state.villageName} deu as boas-vindas a ${baby.name}, ${gender === "F" ? "filha" : "filho"} de ${mother.name}${father ? ` e ${father.name}` : ""}.`,
+		residentIds: [
+			baby.id,
+			mother.id,
+			...father ? [father.id] : []
+		],
+		locationId: mother.homeId,
+		isMilestone: true
+	});
+	return baby;
+}
+/** Adiciona um novo residente personalizado criado pelo utilizador */
+function addCustomResident(state, input) {
+	const newId = nextResidentId(state);
+	const firstName = input.firstName.trim() || "Novo";
+	const lastName = input.lastName.trim() || "Vizinho";
+	const age = Math.max(0, Math.min(95, Math.round(input.age)));
+	const home = state.locations.find((l) => l.id === input.homeId) ?? state.locations.find((l) => l.type === "casa");
+	const resident = {
+		id: newId,
+		name: `${firstName} ${lastName}`,
+		firstName,
+		lastName,
+		gender: input.gender,
+		age,
+		birthMonth: state.clock.month,
+		birthDay: state.clock.day,
+		birthYear: state.clock.year - age,
+		alive: true,
+		emigrated: false,
+		isClergy: false,
+		lifeStage: getLifeStage(age),
+		profession: input.profession.trim() || (age < 18 ? "Estudante" : "Artesão"),
+		homeId: home.id,
+		workplaceServiceId: input.workplaceServiceId,
+		money: age < 18 ? 40 : 950,
+		mood: 30,
+		personality: { ...{
+			calmo: {
+				abertura: 58,
+				conscienciosidade: 76,
+				extroversao: 52,
+				amabilidade: 78,
+				neuroticismo: 30
+			},
+			impulsivo: {
+				abertura: 68,
+				conscienciosidade: 42,
+				extroversao: 74,
+				amabilidade: 56,
+				neuroticismo: 72
+			},
+			melancolico: {
+				abertura: 62,
+				conscienciosidade: 68,
+				extroversao: 32,
+				amabilidade: 68,
+				neuroticismo: 74
+			},
+			alegre: {
+				abertura: 70,
+				conscienciosidade: 64,
+				extroversao: 76,
+				amabilidade: 82,
+				neuroticismo: 34
+			},
+			reservado: {
+				abertura: 54,
+				conscienciosidade: 78,
+				extroversao: 28,
+				amabilidade: 64,
+				neuroticismo: 48
+			},
+			sociavel: {
+				abertura: 66,
+				conscienciosidade: 62,
+				extroversao: 88,
+				amabilidade: 80,
+				neuroticismo: 40
+			}
+		}[input.temperament] },
+		temperament: input.temperament,
+		values: ["Boa vizinhança", "Esperança"],
+		likes: ["Passear na praia", "Café quente"],
+		fears: ["Ficar isolado"],
+		lifeGoal: input.lifeGoal.trim() || `Fazer parte da história de ${state.villageName}`,
+		needs: {
+			fome: 80,
+			sono: 80,
+			energia: 80,
+			saude: 92,
+			dinheiro: age < 18 ? 40 : 58,
+			socializacao: 55,
+			diversao: 65,
+			proposito: 68
+		},
+		isSick: false,
+		sicknessSeverity: 0,
+		sicknessTicksLeft: 0,
+		griefTicksLeft: 0,
+		pregnancy: null,
+		parentIds: [],
+		partnerId: null,
+		isMarried: false,
+		childIds: [],
+		locationId: home.id,
+		targetLocationId: home.id,
+		x: home.doorX,
+		y: home.doorY,
+		currentPath: [],
+		currentAction: `Acabou de chegar a ${state.villageName}`,
+		statusIcon: "none",
+		relationships: {},
+		memories: [],
+		knownRumorIds: [],
+		workStreak: 0,
+		appearance: {
+			skinTone: pickOne(state, SKIN_TONES),
+			hairColor: pickOne(state, HAIR_COLORS),
+			shirtColor: pickOne(state, SHIRT_COLORS),
+			pantsColor: "#374151",
+			hairStyle: input.gender === "F" ? "comprido" : "curto"
+		},
+		educationLevel: age >= 18 ? 72 : age * 6,
+		arrival: makeArrival(state, {
+			kind: input.arrival?.kind ?? "mudanca",
+			origin: input.arrival?.origin ?? originFor(state, newId),
+			transport: input.arrival?.transport ?? transportFor(state, newId),
+			reason: input.arrival?.reason ?? "mudou-se para a aldeia em busca de vida nova",
+			companionNames: input.arrival?.companionNames,
+			homeName: home.name
+		})
+	};
+	state.residents.push(resident);
+	if (!home.residentIds) home.residentIds = [];
+	home.residentIds.push(resident.id);
+	if (input.workplaceServiceId) {
+		const srv = state.services.find((s) => s.id === input.workplaceServiceId);
+		if (srv && !srv.employeeIds.includes(resident.id) && srv.ownerId !== resident.id) srv.employeeIds.push(resident.id);
+	}
+	addMemory(state, resident, {
+		type: "social",
+		summary: `Cheguei a ${state.villageName} vindo/a de ${resident.arrival.origin}, ${resident.arrival.transport}. Instalei-me em ${home.name}.`,
+		importance: 9,
+		valence: 7,
+		locationId: home.id
+	});
+	if (!input.suppressArrivalDiary) addDiaryEntry(state, {
+		category: "evolucao",
+		title: `${resident.firstName} chegou a ${state.villageName}`,
+		text: `${resident.name} (${resident.age} anos, ${resident.profession}) veio de ${resident.arrival.origin}, ${resident.arrival.transport} — ${resident.arrival.reason}. Mudou-se para ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+		residentIds: [resident.id],
+		locationId: home.id,
+		isMilestone: true
+	});
+	return resident;
+}
+function findHeir(state, r) {
+	const living = state.residents.filter((x) => x.alive && !x.emigrated && x.id !== r.id);
+	if (r.partnerId) {
+		const partner = living.find((x) => x.id === r.partnerId);
+		if (partner) return partner;
+	}
+	const adultChildren = living.filter((x) => r.childIds.includes(x.id) && x.age >= 18);
+	if (adultChildren.length > 0) return adultChildren[0];
+	const anyChild = living.filter((x) => r.childIds.includes(x.id));
+	if (anyChild.length > 0) return anyChild[0];
+	return living.find((x) => x.homeId === r.homeId) ?? living[0] ?? null;
+}
+/**
+* Sucessão de um serviço cujo dono saiu (morte/emigração/reforma):
+* formado da área/funcionário da casa primeiro, herdeiro adulto depois.
+* Quem assume sai de funcionário (aqui e noutro serviço) e passa a
+* trabalhar neste — dono que trabalha noutro sítio é incoerência.
+* Devolve nota para o diário, ou '' se ficou sem dono (vaga aberta).
+*/
+function assignServiceSuccessor(state, srv, former) {
+	const heir = former ? findHeir(state, former) : null;
+	const heirOk = heir && heir.age >= 18 && heir.id !== former?.id && !state.services.some((x) => x.ownerId === heir.id && x.id !== srv.id) ? heir : null;
+	const successor = findSuccessor(state, srv, former?.id) ?? heirOk;
+	if (!successor) {
+		srv.ownerId = null;
+		return "";
+	}
+	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== successor.id);
+	srv.ownerId = successor.id;
+	successor.workplaceServiceId = srv.id;
+	successor.profession = `Responsável (${srv.name})`;
+	return ` ${successor.name} assumiu a gestão de ${srv.name}.`;
+}
+/**
+* Limpa os papéis de quem sai da aldeia (morte ou emigração): sai da
+* casa, de funcionário e de dono (com sucessão), da campanha eleitoral
+* e do local de trabalho. Sem isto, emigrante continuava dono/
+* funcionário/morador fantasma e bloqueava vagas e casas.
+* Devolve notas de sucessão para o diário.
+*/
+function detachResidentFromVillage(state, r) {
+	const notes = [];
+	for (const loc of state.locations) if (loc.residentIds?.includes(r.id)) loc.residentIds = loc.residentIds.filter((id) => id !== r.id);
+	for (const srv of state.services) {
+		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
+		if (srv.ownerId === r.id) {
+			const note = assignServiceSuccessor(state, srv, r);
+			if (note) notes.push(note.trim());
+		}
+	}
+	r.workplaceServiceId = null;
+	if (state.campaign?.candidateIds.includes(r.id)) state.campaign.candidateIds = state.campaign.candidateIds.filter((id) => id !== r.id);
+	return notes;
+}
+/** Emigração completa: marca e limpa dono/funcionário/casa/campanha. */
+function emigrateResident(state, r, destination) {
+	r.emigrated = true;
+	const notes = detachResidentFromVillage(state, r);
+	r.currentAction = `A caminho de ${destination}`;
+	return notes;
+}
+/**
+* Reparação diária de coerência (saves antigos incluídos):
+* - funcionário morto/emigrado/inexistente sai da equipa;
+* - dono morto/emigrado/inexistente tem sucessão (ou vaga aberta);
+* - dono válido trabalha no seu serviço;
+* - residentIds das casas = quem lá vive (vivo, não emigrado).
+*/
+function repairServiceOwners(state) {
+	const byId = new Map(state.residents.map((r) => [r.id, r]));
+	const present = (id) => {
+		const r = byId.get(id);
+		return Boolean(r && r.alive && !r.emigrated);
+	};
+	for (const r of state.residents) {
+		const owned = state.services.filter((sv) => sv.ownerId === r.id && !sv.permanentlyClosed);
+		if (owned.length > 1) {
+			const keep = owned.find((sv) => sv.id === r.workplaceServiceId) ?? owned[0];
+			for (const sv of owned) if (sv.id !== keep.id) sv.ownerId = null;
+			r.workplaceServiceId = keep.id;
+		}
+		const listed = state.services.filter((sv) => sv.employeeIds.includes(r.id));
+		if (listed.length > 1) {
+			const keep = listed.find((sv) => sv.id === r.workplaceServiceId) ?? listed[0];
+			for (const sv of listed) if (sv.id !== keep.id) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
+		}
+		if (r.workplaceServiceId && !state.services.some((sv) => sv.id === r.workplaceServiceId && !sv.permanentlyClosed) && r.workplaceServiceId !== "srv_escola") r.workplaceServiceId = null;
+	}
+	const ownerIds = new Set(state.services.map((sv) => sv.ownerId).filter(Boolean));
+	for (const srv of state.services) srv.employeeIds = srv.employeeIds.filter((id) => !ownerIds.has(id));
+	for (const srv of state.services) {
+		srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))];
+		if (srv.permanentlyClosed) continue;
+		if (srv.ownerId && !present(srv.ownerId)) {
+			const former = byId.get(srv.ownerId) ?? null;
+			const note = assignServiceSuccessor(state, srv, former);
+			if (note) addDiaryEntry(state, {
+				category: "evolucao",
+				title: `Nova gestão em ${srv.name}`,
+				text: `${former?.name ?? "O anterior responsável"} já não está na aldeia.${note}`,
+				residentIds: srv.ownerId ? [srv.ownerId] : [],
+				locationId: srv.locationId
+			});
+		} else if (srv.ownerId) {
+			const owner = byId.get(srv.ownerId);
+			if (owner.workplaceServiceId !== srv.id) {
+				for (const other of state.services) if (other.id !== srv.id) other.employeeIds = other.employeeIds.filter((id) => id !== owner.id);
+				owner.workplaceServiceId = srv.id;
+			}
+		}
+		for (const id of srv.employeeIds) {
+			const emp = byId.get(id);
+			if (emp && emp.workplaceServiceId !== srv.id && !state.services.some((x) => x.ownerId === id)) emp.workplaceServiceId = srv.id;
+		}
+	}
+	for (const loc of state.locations) {
+		if (loc.type !== "casa") continue;
+		loc.residentIds = state.residents.filter((r) => r.alive && !r.emigrated && r.homeId === loc.id).map((r) => r.id);
+	}
+}
+/** Trata morte, funeral na igreja/cemitério, luto com deriva de personalidade e herança de casa/negócio */
+function handleDeath(state, r, cause) {
+	if (!r.alive) return;
+	r.alive = false;
+	r.deathYear = state.clock.year;
+	r.deathCause = cause;
+	r.currentAction = g$1(r, "Falecido", "Falecida");
+	r.statusIcon = "none";
+	r.locationId = "cemiterio";
+	if (ensureCemeteryLocation(state.locations, state.villageProfile?.layoutSeed)) state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+	const heir = findHeir(state, r);
+	let inheritanceText = "";
+	if (heir && r.money > 0) {
+		inheritanceText = ` ${heir.name} herdou ${eur(r.money)}.`;
+		heir.money = Math.round((heir.money + r.money) * 100) / 100;
+		r.money = 0;
+	}
+	for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`;
+	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
+	if (r.partnerId) {
+		const partner = state.residents.find((x) => x.id === r.partnerId);
+		if (partner) {
+			partner.isMarried = false;
+			partner.partnerId = null;
+		}
+	}
+	for (const other of state.residents) {
+		if (!other.alive || other.emigrated) continue;
+		const rel = other.relationships[r.id];
+		const isFamily = Boolean(rel?.familyRole);
+		const isFriend = Boolean(rel && rel.friendship >= 45);
+		if (isFamily || isFriend) {
+			other.griefTicksLeft = isFamily ? 96 : 36;
+			shiftMood(other, isFamily ? -36 : -18);
+			driftPersonality(other, isFamily ? {
+				extroversao: -3.5,
+				neuroticismo: 4
+			} : { neuroticismo: 1.5 }, state.config.traitDriftRate);
+			addMemory(state, other, {
+				type: "luto",
+				summary: `Faleceu ${r.name} (${cause}). Fui ao funeral${church ? ` na ${church.name}` : " no cemitério da aldeia"}.`,
+				importance: isFamily ? 10 : 7,
+				valence: isFamily ? -10 : -6,
+				relatedResidentId: r.id,
+				locationId: "cemiterio"
+			});
+		}
+	}
+	addDiaryEntry(state, {
+		category: "morte",
+		title: `Falecimento de ${r.name}`,
+		text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. ${church ? `O funeral realizou-se na ${church.name} e no cemitério da aldeia.` : "A despedida fez-se no cemitério da aldeia — ainda não há igreja."}${inheritanceText}`,
+		residentIds: [r.id, ...heir ? [heir.id] : []],
+		locationId: "cemiterio",
+		isMilestone: true
+	});
+}
+// src/engine/visitors.ts
+var FEMALE = [
+	"Ana",
+	"Beatriz",
+	"Clara",
+	"Diana",
+	"Filipa",
+	"Helena",
+	"Joana",
+	"Leonor",
+	"Mariana",
+	"Sofia"
+];
+var MALE = [
+	"André",
+	"Bruno",
+	"Diogo",
+	"Filipe",
+	"Gonçalo",
+	"Hugo",
+	"João",
+	"Miguel",
+	"Pedro",
+	"Rui"
+];
+var SURNAMES$1 = [
+	"Almeida",
+	"Costa",
+	"Ferreira",
+	"Lopes",
+	"Marques",
+	"Oliveira",
+	"Pereira",
+	"Ribeiro",
+	"Santos",
+	"Silva",
+	"Teixeira",
+	"Vieira"
+];
+var ORIGINS = [
+	"Vale Verde",
+	"Porto Claro",
+	"Serra Branca",
+	"Ribeira Alta",
+	"Monte Azul",
+	"Vila do Rio",
+	"Pedra Clara",
+	"Campos do Sul",
+	"Baía Serena",
+	"Pinhal Novo"
+];
+var KIND_LABEL = {
+	parente: "parente",
+	turista: "turista",
+	circo: "artista de circo",
+	feirante: "feirante",
+	musico: "músico de rua",
+	emigrante: "emigrante de férias",
+	tecnico: "técnico",
+	noivo: "noivo(a) de fora"
+};
+function freqFactor(state) {
+	return state.config.visitorFrequency === "raro" ? .45 : state.config.visitorFrequency === "frequente" ? 1.8 : 1;
+}
+function seasonFactor(state) {
+	const m = state.clock.month;
+	let f = m >= 6 && m <= 8 ? 1.9 : m === 12 || m === 5 ? 1.35 : m >= 11 || m <= 2 ? .55 : 1;
+	if (state.clock.activeHoliday) f *= 1.6;
+	if (state.weather.condition === "temporal") f *= .35;
+	return f;
+}
+/**
+* Transporte que existe mesmo nesta aldeia: comboio só com estação,
+* barco só com cais de passageiros. Sem nenhum dos dois (aldeia de
+* colonos), quem vem chega de carrinha pela estrada até à praça —
+* nunca «de comboio» para uma estação que ainda não nasceu.
+* (Auditoria da madrugada, 24 dez: visitantes chegavam/partiam de
+* comboio e barco em aldeias sem estação nem cais, e passavam o dia
+* em praia/café/mercado inexistentes.)
+*/
+function resolveVisitorTransport(state, requested) {
+	if (requested === "comboio" && state.locations.some((l) => l.id === "estacao_comboio")) return "comboio";
+	if (requested === "barco" && state.locations.some((l) => l.id === "cais" && l.type === "cais")) return "barco";
+	return "carrinha";
+}
+function visitorArrivalLocationId(transport) {
+	return transport === "comboio" ? "estacao_comboio" : transport === "barco" ? "cais" : "praca";
+}
+function spawnVisitor(state, requestedTransport, forcedKind) {
+	const transport = resolveVisitorTransport(state, requestedTransport);
+	if (state.visitors.length >= state.config.maxVisitors) return null;
+	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
+	if (!alive.length) return null;
+	const month = state.clock.month;
+	const entries = [
+		{
+			item: "parente",
+			weight: 26
+		},
+		{
+			item: "turista",
+			weight: state.config.touristsEnabled ? month >= 6 && month <= 8 ? 34 : 10 : 0
+		},
+		{
+			item: "circo",
+			weight: state.config.circusEnabled && transport !== "barco" && !state.visitors.some((v) => v.kind === "circo") ? 4 : 0
+		},
+		{
+			item: "feirante",
+			weight: state.clock.day <= 7 ? 10 : 3
+		},
+		{
+			item: "musico",
+			weight: 6
+		},
+		{
+			item: "emigrante",
+			weight: month === 8 || month === 12 ? 22 : 3
+		},
+		{
+			item: "tecnico",
+			weight: 7
+		},
+		{
+			item: "noivo",
+			weight: 5
+		}
+	];
+	const kind = forcedKind ?? weightedPick(state, entries);
+	const gender = chance(state, .5) ? "F" : "M";
+	const firstName = pickOne(state, gender === "F" ? FEMALE : MALE);
+	const host = kind === "parente" || kind === "emigrante" || kind === "noivo" ? pickOne(state, alive) : null;
+	const lastName = host && kind === "parente" ? host.lastName : pickOne(state, SURNAMES$1);
+	const stayDays = kind === "circo" ? nextInt(state, 2, 4) : kind === "turista" ? nextInt(state, 2, 7) : kind === "tecnico" ? nextInt(state, 1, 3) : nextInt(state, 3, 14);
+	const arrivalLoc = visitorArrivalLocationId(transport);
+	const loc = state.locations.find((l) => l.id === arrivalLoc);
+	state.counters.visitor += 1;
+	const visitor = {
+		id: `vis_${state.counters.visitor}`,
+		name: `${firstName} ${lastName}`,
+		firstName,
+		lastName,
+		gender,
+		age: nextInt(state, kind === "turista" ? 18 : 22, 72),
+		kind,
+		origin: kind === "emigrante" ? pickOne(state, [
+			"Terras do Norte",
+			"Vales do Leste",
+			"Costa do Sul",
+			"Ilhas Claras"
+		]) : pickOne(state, ORIGINS),
+		reason: kind === "parente" ? `visitar ${host?.name ?? "a família"}` : kind === "circo" ? "espetáculos na praça" : kind === "turista" ? state.locations.some((l) => l.id === "praia") ? "férias e praia" : "conhecer a aldeia" : kind === "emigrante" ? "férias na terra" : kind === "tecnico" ? state.services.some((sv) => !sv.permanentlyClosed) ? "tratar de um serviço" : "visitar a aldeia" : kind === "feirante" ? "feira mensal" : kind === "musico" ? "tocar na praça" : "conhecer a família",
+		transport,
+		arrivalTick: state.clock.totalTicks,
+		departureTick: state.clock.totalTicks + stayDays * 24,
+		hostResidentId: host?.id ?? null,
+		lodgingLocationId: host?.homeId ?? "praca",
+		locationId: arrivalLoc,
+		x: loc?.doorX ?? 30,
+		y: loc?.doorY ?? 21,
+		money: nextInt(state, 80, 600),
+		spent: 0,
+		temperament: pickOne(state, [
+			"calmo",
+			"alegre",
+			"sociavel",
+			"reservado",
+			"impulsivo"
+		]),
+		status: "presente",
+		knownFace: chance(state, kind === "turista" ? .25 : .1),
+		promiseToReturn: false
+	};
+	state.visitors.push(visitor);
+	assignLodging(state, visitor);
+	const transportLabel = transport;
+	const title = kind === "circo" ? "🎪 O circo chegou à praça!" : `${visitor.name} chegou de ${transportLabel}`;
+	addDiaryEntry(state, {
+		category: "visitante",
+		title,
+		text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin} de ${transportLabel}${transport === "carrinha" ? " pela estrada" : ""}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus === "anfitriao" ? `Dorme em casa de ${host?.name ?? "família"}.` : visitor.lodgingStatus === "hospedado" ? "Ficou hospedado na pensão da aldeia." : "Não encontrou alojamento livre e pode partir mais cedo."}`,
+		residentIds: host ? [host.id] : [],
+		locationId: kind === "circo" ? "praca" : arrivalLoc,
+		isMilestone: kind === "circo"
+	});
+	state.recentNews.unshift(title);
+	state.recentNews = state.recentNews.slice(0, 8);
+	if (host) addMemory(state, host, {
+		type: "familia",
+		summary: `${visitor.name} chegou de ${visitor.origin} para ${visitor.reason}.`,
+		importance: 7,
+		valence: 6,
+		locationId: arrivalLoc
+	});
+	return visitor;
+}
+function spendAt(state, v, serviceType, amount) {
+	const svc = state.services.find((s) => s.type === serviceType && !s.permanentlyClosed);
+	if (!svc || !svc.isOpen || v.money < amount) return;
+	const highSeason = state.clock.month >= 6 && state.clock.month <= 8;
+	const paid = Math.round(amount * (highSeason ? 1.15 : 1) * 100) / 100;
+	v.money -= paid;
+	v.spent += paid;
+	svc.cash += paid;
+	svc.dailyRevenue += paid;
+	svc.totalCustomers += 1;
+	if (!svc.todayCustomerIds.includes(v.id)) svc.todayCustomerIds.push(v.id);
+	state.todayCashCirculation += paid;
+}
+function convertToResident(state, v, host) {
+	const newId = nextResidentId(state);
+	const home = host?.homeId ?? state.locations.find((l) => l.type === "casa")?.id ?? "casa_1";
+	const resident = {
+		id: newId,
+		name: v.name,
+		firstName: v.firstName,
+		lastName: v.lastName,
+		gender: v.gender,
+		age: v.age,
+		birthMonth: state.clock.month,
+		birthDay: state.clock.day,
+		birthYear: state.clock.year - v.age,
+		alive: true,
+		emigrated: false,
+		lifeStage: getLifeStage(v.age),
+		profession: v.kind === "circo" ? "artista" : v.kind === "musico" ? "músico" : "a procurar trabalho",
+		homeId: home,
+		workplaceServiceId: null,
+		money: Math.max(50, v.money),
+		mood: 78,
+		personality: {
+			abertura: 65,
+			conscienciosidade: 55,
+			extroversao: 65,
+			amabilidade: 70,
+			neuroticismo: 35
+		},
+		temperament: v.temperament,
+		values: ["comunidade"],
+		likes: ["mar"],
+		fears: ["solidão"],
+		lifeGoal: "criar raízes na aldeia",
+		needs: {
+			fome: 80,
+			sono: 80,
+			energia: 80,
+			saude: 90,
+			dinheiro: 60,
+			socializacao: 80,
+			diversao: 70,
+			proposito: 70
+		},
+		isSick: false,
+		sicknessSeverity: 0,
+		sicknessTicksLeft: 0,
+		griefTicksLeft: 0,
+		pregnancy: null,
+		parentIds: [],
+		partnerId: null,
+		isMarried: false,
+		childIds: [],
+		locationId: "praca",
+		targetLocationId: "praca",
+		x: v.x,
+		y: v.y,
+		currentPath: [],
+		currentAction: "a instalar-se",
+		statusIcon: "in_love",
+		relationships: {},
+		memories: [],
+		knownRumorIds: [],
+		workStreak: 0,
+		appearance: {
+			skinTone: "#e2b48f",
+			hairColor: "#3b2f2f",
+			shirtColor: "#2f6f55",
+			pantsColor: "#374151",
+			hairStyle: v.gender === "F" ? "comprido" : "curto"
+		},
+		educationLevel: 48,
+		arrival: makeArrival(state, {
+			kind: "visitante",
+			tick: v.arrivalTick,
+			origin: v.origin,
+			transport: `de ${v.transport}, como ${KIND_LABEL[v.kind]}`,
+			reason: `veio para ${v.reason} e decidiu ficar para sempre`,
+			companionNames: host ? [host.name] : [],
+			homeName: state.locations.find((l) => l.id === home)?.name
+		})
+	};
+	const romance = v.kind === "noivo" && host && !host.isMarried && !host.isClergy ? 45 : 0;
+	if (host) {
+		resident.relationships[host.id] = {
+			targetId: host.id,
+			friendship: 75,
+			romance,
+			rivalry: 0,
+			lastInteractionTick: state.clock.totalTicks
+		};
+		host.relationships[resident.id] = {
+			targetId: resident.id,
+			friendship: 75,
+			romance,
+			rivalry: 0,
+			lastInteractionTick: state.clock.totalTicks
+		};
+	}
+	for (const r of state.residents) delete r.relationships[v.id];
+	state.residents.push(resident);
+	const homeLoc = state.locations.find((l) => l.id === home);
+	if (homeLoc && !(homeLoc.residentIds ?? []).includes(resident.id)) homeLoc.residentIds = [...homeLoc.residentIds ?? [], resident.id];
+	addDiaryEntry(state, {
+		category: "visitante",
+		title: `${v.name} ficou para sempre`,
+		text: `${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host ? ` e por ${host.firstName}` : ""} e tornou-se residente de ${state.villageName}.`,
+		residentIds: host ? [host.id, resident.id] : [resident.id],
+		locationId: "praca",
+		isMilestone: true
+	});
+}
+/** Infraestruturas de acesso externo em falta para receber visitantes (comboio, autocarro/estrada ou barco). */
+function visitorAccessMissing(state) {
+	const missing = [];
+	if (!state.locations.some((l) => l.id === "estacao_comboio")) missing.push("Estação de Comboio");
+	if (!state.locations.some((l) => l.id === "paragem_autocarro") && !state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) missing.push("Autocarro / Estrada");
+	if (!state.locations.some((l) => l.id === "cais" && l.type === "cais")) missing.push("Cais / Barco");
+	return missing;
+}
+function hasVisitorAccess(state) {
+	return visitorAccessMissing(state).length < 3;
+}
+/** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
+function stepVisitors(state, _newDay) {
+	if (state.villageProfile?.founding && state.residents.filter((r) => r.alive && !r.emigrated).length < 10) return;
+	ensureVisitorLodging(state);
+	stepLodgingNight(state);
+	const hour = state.clock.hour;
+	const arrivals = [
+		{
+			hour: 9,
+			transport: "comboio",
+			base: .16
+		},
+		{
+			hour: 15,
+			transport: "comboio",
+			base: .12
+		},
+		{
+			hour: 11,
+			transport: "barco",
+			base: .12
+		},
+		{
+			hour: 17,
+			transport: "barco",
+			base: .1
+		}
+	];
+	if (hasVisitorAccess(state)) for (const a of arrivals) {
+		if (hour !== a.hour) continue;
+		if (state.weather.isSevereStorm) {
+			const real = resolveVisitorTransport(state, a.transport);
+			if (real !== "carrinha" && chance(state, .5)) addDiaryEntry(state, {
+				category: "visitante",
+				title: real === "barco" ? "Barco cancelado pelo temporal" : "Comboio atrasado pelo temporal",
+				text: `O mau tempo perturbou as chegadas a ${state.villageName}.`,
+				locationId: visitorArrivalLocationId(real)
+			});
+			continue;
+		}
+		if (chance(state, Math.min(.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport);
+	}
+	for (const v of [...state.visitors]) {
+		const wanted = hour >= 22 || hour < 7 ? v.lodgingLocationId : v.kind === "circo" ? "praca" : v.kind === "turista" ? state.weather.condition === "chuva" || state.weather.condition === "temporal" ? "cafe" : "praia" : v.kind === "feirante" ? "mercado" : v.kind === "musico" ? "praca" : v.kind === "tecnico" ? "oficina_grafica" : v.hostResidentId ? "cafe" : "praca";
+		v.locationId = state.locations.some((l) => l.id === wanted) ? wanted : state.locations.some((l) => l.id === v.lodgingLocationId) ? v.lodgingLocationId : "praca";
+		const loc = state.locations.find((l) => l.id === v.locationId);
+		if (loc) {
+			v.x = loc.doorX;
+			v.y = loc.doorY;
+		}
+		if (hour === 10) spendAt(state, v, "padaria", 3);
+		if (hour === 13) spendAt(state, v, "cafe", v.kind === "turista" ? 14 : 8);
+		if (hour === 18) spendAt(state, v, "mercado", 9);
+		if (v.kind === "circo" && hour === 21) {
+			const audience = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 4);
+			const takings = Math.min(180, audience.length * 6);
+			v.money += takings;
+			v.spent -= 0;
+			addDiaryEntry(state, {
+				category: "visitante",
+				title: "Espetáculo do circo na praça",
+				text: `A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${eur(takings)}.`,
+				locationId: "praca"
+			});
+			for (const r of audience.slice(0, 5)) addMemory(state, r, {
+				type: "evento",
+				summary: "Vi o espetáculo do circo na praça.",
+				importance: 6,
+				valence: 8,
+				locationId: "praca"
+			});
+		}
+		if (hour === 16) {
+			const host = v.hostResidentId ? state.residents.find((r) => r.id === v.hostResidentId) : pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated));
+			if (host) {
+				const rel = host.relationships[v.id] ?? {
+					targetId: v.id,
+					friendship: 20,
+					romance: 0,
+					rivalry: 0,
+					lastInteractionTick: 0
+				};
+				rel.friendship = Math.min(100, rel.friendship + (chance(state, .85) ? 6 : -8));
+				rel.lastInteractionTick = state.clock.totalTicks;
+				host.relationships[v.id] = rel;
+				addMemory(state, host, {
+					type: "social",
+					summary: `Conversei com ${v.name}, ${KIND_LABEL[v.kind]} de ${v.origin}; trouxe notícias de fora.`,
+					importance: 5,
+					valence: rel.friendship > 30 ? 6 : -3,
+					locationId: v.locationId
+				});
+				if (chance(state, .35)) {
+					state.recentNews.unshift(`Notícias de ${v.origin} trazidas por ${v.firstName}`);
+					state.recentNews = state.recentNews.slice(0, 8);
+				}
+			}
+		}
+		if (state.clock.totalTicks >= v.departureTick) {
+			state.visitors = state.visitors.filter((x) => x.id !== v.id);
+			const host = v.hostResidentId ? state.residents.find((r) => r.id === v.hostResidentId) ?? null : null;
+			const baseStay = v.kind === "noivo" ? .12 : v.kind === "parente" ? .02 : v.kind === "musico" ? .03 : v.kind === "circo" ? .01 : .008;
+			const livingPop = state.residents.filter((r) => r.alive && !r.emigrated).length;
+			if (chance(state, baseStay * Math.min(1, Math.max(.12, 26 / Math.max(1, livingPop))))) {
+				convertToResident(state, v, host);
+				continue;
+			}
+			for (const r of state.residents) delete r.relationships[v.id];
+			v.promiseToReturn = chance(state, .55);
+			addDiaryEntry(state, {
+				category: "visitante",
+				title: `${v.name} partiu de ${v.transport}`,
+				text: `${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid ?? 0) > 0 ? ` (inclui ${eur(v.lodgingPaid ?? 0)} de alojamento)` : ""}.${v.lodgingStatus === "sem_cama" ? " Partiu desiludido por não ter encontrado cama na aldeia." : v.promiseToReturn ? " Prometeu voltar — e deixou uma carta de agradecimento." : " A aldeia ficou um pouco mais vazia."}`,
+				residentIds: host ? [host.id] : [],
+				locationId: visitorArrivalLocationId(v.transport)
+			});
+			if (host) addMemory(state, host, {
+				type: "social",
+				summary: `${v.name} partiu para ${v.origin}${v.promiseToReturn ? " e prometeu voltar" : ""}.`,
+				importance: 6,
+				valence: -2
+			});
+		}
+	}
+}
+// src/engine/evolution.ts
+var NEW_HOUSE_NAMES = [
+	"Casa do Mar",
+	"Casa da Brisa",
+	"Casa do Jardim",
+	"Casa da Vela",
+	"Casa da Oliveira",
+	"Casa do Sol",
+	"Casa da Serra",
+	"Casa da Ribeira"
+];
+var ACCENT_COLORS = [
+	"#2b6cb0",
+	"#c05621",
+	"#2f855a",
+	"#b83227",
+	"#8c5a32",
+	"#3b6ea5"
+];
+/** Ofícios novos que um formando pode desbloquear e propor à Junta. */
+var NEW_BUSINESSES = [
+	{
+		id: "srv_agua",
+		name: "Rede de Água",
+		locationId: "deposito_agua",
+		type: "agua",
+		fee: 20,
+		area: "construcao",
+		foundingOnly: true
+	},
+	{
+		id: "srv_luz",
+		name: "Rede de Eletricidade",
+		locationId: "posto_luz",
+		type: "luz",
+		fee: 28,
+		area: "tecnologia",
+		foundingOnly: true
+	},
+	{
+		id: "srv_saude",
+		name: "Posto de Saúde",
+		locationId: "centro_saude",
+		type: "centro_saude",
+		fee: 0,
+		area: "saude",
+		foundingOnly: true
+	},
+	{
+		id: "srv_mercado",
+		name: "Mercado da Aldeia",
+		locationId: "mercado",
+		type: "mercado",
+		fee: 6.5,
+		area: "comercio"
+	},
+	{
+		id: "srv_padaria",
+		name: "Padaria do Largo",
+		locationId: "padaria",
+		type: "padaria",
+		fee: 2.5,
+		area: "comercio"
+	},
+	{
+		id: "srv_cafe",
+		name: "Café da Praça",
+		locationId: "cafe",
+		type: "cafe",
+		fee: 5.5,
+		area: "turismo"
+	},
+	{
+		id: "srv_escola",
+		name: "Escola Básica",
+		locationId: "escola",
+		type: "escola",
+		fee: 0,
+		area: "educacao"
+	},
+	{
+		id: "srv_igreja",
+		name: "Igreja da Aldeia",
+		locationId: "igreja",
+		type: "igreja",
+		fee: 0,
+		area: "educacao"
+	},
+	{
+		id: "srv_autocarro",
+		name: "Autocarro para a Cidade",
+		locationId: "paragem_autocarro",
+		type: "autocarro",
+		fee: 2.5,
+		area: "transportes"
+	},
+	{
+		id: "srv_grafica",
+		name: "Oficina Gráfica",
+		locationId: "oficina_grafica",
+		type: "oficina_grafica",
+		fee: 18,
+		area: "artes_graficas"
+	},
+	{
+		id: "srv_gelataria",
+		name: "Gelataria da Praia",
+		locationId: "praia",
+		type: "cafe",
+		fee: 3.5,
+		area: "comercio"
+	},
+	{
+		id: "srv_florista",
+		name: "Florista da Praça",
+		locationId: "praca",
+		type: "mercado",
+		fee: 6,
+		area: "agricultura"
+	},
+	{
+		id: "srv_livraria",
+		name: "Livraria Atlântica",
+		locationId: "oficina_grafica",
+		type: "oficina_grafica",
+		fee: 12,
+		area: "artes_graficas"
+	},
+	{
+		id: "srv_farmacia",
+		name: "Farmácia da Aldeia",
+		locationId: "centro_saude",
+		type: "centro_saude",
+		fee: 7,
+		area: "saude"
+	},
+	{
+		id: "srv_creche",
+		name: "Creche O Farolinho",
+		locationId: "escola",
+		type: "escola",
+		fee: 5,
+		area: "educacao"
+	},
+	{
+		id: "srv_peixaria",
+		name: "Peixaria do Cais",
+		locationId: "cais",
+		type: "mercado",
+		fee: 8.5,
+		area: "mar_pesca"
+	},
+	{
+		id: "srv_bicicletas",
+		name: "Oficina de Bicicletas",
+		locationId: "paragem_autocarro",
+		type: "autocarro",
+		fee: 6,
+		area: "transportes"
+	},
+	{
+		id: "srv_carpintaria",
+		name: "Carpintaria do Largo",
+		locationId: "oficina_grafica",
+		type: "oficina_grafica",
+		fee: 14,
+		area: "construcao"
+	},
+	{
+		id: "srv_informatica",
+		name: "Reparações & Informática",
+		locationId: "oficina_grafica",
+		type: "oficina_grafica",
+		fee: 15,
+		area: "tecnologia"
+	},
+	{
+		id: "srv_pensao",
+		name: "Pensão Maré Alta",
+		locationId: "praia",
+		type: "cafe",
+		fee: 35,
+		area: "turismo",
+		lodgingRooms: 6
+	},
+	{
+		id: "srv_horta",
+		name: "Horta Comunitária & Mercearia",
+		locationId: "praca",
+		type: "mercado",
+		fee: 5.5,
+		area: "agricultura"
+	},
+	{
+		id: "srv_quinta",
+		name: "Quinta Agrícola",
+		locationId: "quinta",
+		type: "quinta",
+		fee: 4.5,
+		area: "agricultura"
+	},
+	{
+		id: "srv_pecuaria",
+		name: "Quinta Pecuária",
+		locationId: "pecuaria",
+		type: "pecuaria",
+		fee: 5.5,
+		area: "pecuaria"
+	}
+];
+/** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
+function stepEvolution(state, newDay) {
+	if (!newDay && state.statsHistory.length > 0) return;
+	const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+	if (state.lastStatsDayKey === dayKey && state.statsHistory.length > 0) return;
+	state.lastStatsDayKey = dayKey;
+	ensureAutoEntreposto(state);
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const pop = living.length;
+	const avgWealth = pop > 0 ? living.reduce((a, r) => a + r.money, 0) / pop : 0;
+	const avgHappiness = pop > 0 ? living.reduce((a, r) => a + (r.mood + 100) / 2, 0) / pop : 0;
+	const avgHealth = pop > 0 ? living.reduce((a, r) => a + r.needs.saude, 0) / pop : 0;
+	const openServices = state.services.filter((s) => !s.permanentlyClosed && s.isOpen).length;
+	const sickCount = living.filter((r) => r.isSick).length;
+	const houses = state.locations.filter((l) => l.type === "casa");
+	const snap = {
+		tick: state.clock.totalTicks,
+		year: state.clock.year,
+		month: state.clock.month,
+		day: state.clock.day,
+		label: `${String(state.clock.day).padStart(2, "0")}/${String(state.clock.month).padStart(2, "0")}/${String(state.clock.year).slice(-2)}`,
+		population: pop,
+		avgWealth: Math.round(avgWealth),
+		avgHappiness: Math.round(avgHappiness),
+		avgHealth: Math.round(avgHealth),
+		openServices,
+		totalCashCirculation: Math.round(state.todayCashCirculation),
+		sickCount,
+		housesCount: houses.length
+	};
+	state.statsHistory.push(snap);
+	if (state.statsHistory.length > 2e3) {
+		const first = state.statsHistory.slice(0, 2);
+		const rest = state.statsHistory.slice(2).filter((_, i) => i % 2 === 0 || i > state.statsHistory.length - 400);
+		state.statsHistory = [...first, ...rest];
+	}
+	state.todayCashCirculation = 0;
+	const isFounding = Boolean(state.villageProfile?.founding);
+	const totalCapacity = houses.reduce((acc, h) => acc + h.capacity, 0);
+	if (!isFounding && (pop > totalCapacity * .7 || houses.some((h) => (h.residentIds?.length ?? 0) >= h.capacity))) {
+		const slot = findAvailableHouseSlot(state.locations, state.villageProfile?.layoutSeed);
+		if (slot) buildNewHouse(state, slot);
+	}
+	if (!isFounding && pop >= 16 && avgWealth >= 950) {
+		const nextBiz = nextBusinessAvailable(state);
+		const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600);
+		if (nextBiz && founder) openNextBusiness(state, founder);
+	}
+	for (const s of state.services) {
+		if (s.permanentlyClosed || [
+			"escola",
+			"centro_saude",
+			"igreja",
+			"agua",
+			"luz"
+		].includes(s.type)) continue;
+		if (s.cash <= 0 && s.dailyRevenue === 0) s.insolvencyDays += 1;
+		else s.insolvencyDays = Math.max(0, s.insolvencyDays - 1);
+		if (s.insolvencyDays >= 45 && !s.ownerId) closeAndListForSale(state, s, `Após ${s.insolvencyDays} dias de insolvência sem cliente nem responsável, ${s.name} encerrou.`);
+	}
+}
+function buildNewHouse(state, slot) {
+	const maxHouse = state.locations.reduce((max, l) => {
+		const m = /^casa_(\d+)$/.exec(l.id);
+		return m ? Math.max(max, Number(m[1])) : max;
+	}, 0);
+	state.counters.house = Math.max(state.counters.house ?? 0, maxHouse) + 1;
+	const id = `casa_${state.counters.house}`;
+	const takenNames = new Set(state.locations.map((l) => l.name));
+	const name = NEW_HOUSE_NAMES.find((n) => !takenNames.has(n)) ?? `Casa Nova ${state.counters.house}`;
+	const loc = {
+		id,
+		name,
+		type: "casa",
+		x: slot.x,
+		y: slot.y,
+		w: 4,
+		h: 4,
+		doorX: slot.doorX,
+		doorY: slot.doorY,
+		capacity: 5,
+		residentIds: [],
+		facadeColor: "#f7f3eb",
+		accentColor: pickOne(state, ACCENT_COLORS),
+		builtYear: state.clock.year,
+		isOutdoor: false,
+		description: `Moradia construída em ${state.clock.year} para acompanhar o crescimento de ${state.villageName}.`
+	};
+	state.locations.push(loc);
+	slot.connectTo;
+	state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+	const candidate = state.residents.find((r) => {
+		if (!r.alive || r.emigrated || r.age < 22) return false;
+		const oldHome = state.locations.find((l) => l.id === r.homeId);
+		return Boolean(oldHome && (oldHome.residentIds?.length ?? 0) >= 3);
+	});
+	if (candidate) {
+		const oldHome = state.locations.find((l) => l.id === candidate.homeId);
+		if (oldHome?.residentIds) oldHome.residentIds = oldHome.residentIds.filter((rid) => rid !== candidate.id);
+		candidate.homeId = id;
+		loc.residentIds.push(candidate.id);
+		if (candidate.partnerId) {
+			const partner = state.residents.find((p) => p.id === candidate.partnerId && p.alive);
+			if (partner) {
+				const pOld = state.locations.find((l) => l.id === partner.homeId);
+				if (pOld?.residentIds) pOld.residentIds = pOld.residentIds.filter((rid) => rid !== partner.id);
+				partner.homeId = id;
+				loc.residentIds.push(partner.id);
+			}
+		}
+	}
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `Nova moradia construída: ${name}`,
+		text: `Com o crescimento de ${state.villageName}, foi erguida a ${name} em ${state.clock.year}.`,
+		locationId: id,
+		isMilestone: true
+	});
+}
+var APARTMENT_COST = 1800;
+var APARTMENT_NAMES = [
+	"Edifício Horizonte",
+	"Edifício das Camélias",
+	"Edifício Atlântico",
+	"Edifício da Praça",
+	"Edifício do Largo",
+	"Edifício Maré Alta"
+];
+/** Casa candidata a demolição quando já não há terreno para moradias:
+*  a moradia mais antiga (desempate: menos moradores), nunca um prédio
+*  já existente. Null se todas as habitações já forem apartamentos. */
+function apartmentCandidate(state) {
+	const seed = state.villageProfile?.layoutSeed;
+	if (seed !== void 0) {
+		const tip = findFreeApartmentTip(state.locations, seed);
+		if (!tip) return null;
+		return {
+			id: tip.id,
+			name: tip.id.endsWith("_norte") ? "lote da ponta norte" : "lote da ponta sul",
+			type: "casa",
+			x: tip.x,
+			y: tip.y,
+			w: tip.w,
+			h: tip.h,
+			doorX: tip.doorX,
+			doorY: tip.doorY,
+			capacity: 0,
+			residentIds: [],
+			isOutdoor: false,
+			description: "Lote reservado a apartamentos numa ponta da aldeia, para não tapar as vistas."
+		};
+	}
+	const houses = state.locations.filter((l) => l.type === "casa" && l.housingKind !== "apartamentos");
+	if (houses.length === 0) return null;
+	return [...houses].sort((a, b) => (a.builtYear ?? 9999) - (b.builtYear ?? 9999) || (a.residentIds?.length ?? 0) - (b.residentIds?.length ?? 0) || a.id.localeCompare(b.id))[0];
+}
+/** Demole a moradia antiga e ergue um prédio de apartamentos no mesmo
+*  lote. O id, a posição, os caminhos e os moradores mantêm-se: quem lá
+*  vivia é realojado numa fração do prédio, sem perder casa nem história
+*  (nome antigo e ano ficam registados na descrição e no diário).
+*  Regra dura: só com TODOS os lotes de habitação esgotados — havendo
+*  um lote livre, constrói-se moradia nova, nunca se demole. */
+function buildApartments(state, targetId) {
+	if (!housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed)) return null;
+	const seed = state.villageProfile?.layoutSeed;
+	if (seed !== void 0) {
+		const tip = findFreeApartmentTip(state.locations, seed);
+		if (!tip || targetId !== tip.id && !targetId.startsWith("lote_apartamentos")) return null;
+		const ponta = tip.id.endsWith("_norte") ? "ponta norte" : "ponta sul";
+		const taken = new Set(state.locations.map((l) => l.name));
+		const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
+		const loc = {
+			id: `predio_${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`,
+			name,
+			type: "casa",
+			x: tip.x,
+			y: tip.y,
+			w: tip.w,
+			h: tip.h,
+			doorX: tip.doorX,
+			doorY: tip.doorY,
+			capacity: 20,
+			residentIds: [],
+			housingKind: "apartamentos",
+			floors: 4,
+			units: 4,
+			apartmentYear: state.clock.year,
+			builtYear: state.clock.year,
+			facadeColor: "#f7f3eb",
+			accentColor: "#b7791f",
+			isOutdoor: false,
+			description: `Prédio de 4 pisos e 4 frações na ${ponta} da aldeia, erguido em ${state.clock.year} quando os lotes de habitação se esgotaram — nas pontas, para não tapar as vistas do centro nem do mar.`
+		};
+		state.locations.push(loc);
+		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `Apartamentos inaugurados: ${name}`,
+			text: `Com os lotes de habitação todos esgotados, a aldeia cresceu em altura na ${ponta}: nasceu o ${name}, com 4 pisos e 4 frações para vários agregados, sem demolir casa nenhuma nem tapar as vistas.`,
+			locationId: loc.id,
+			residentIds: [],
+			isMilestone: true
+		});
+		return {
+			location: loc,
+			oldName: `lote da ${ponta}`,
+			residentIds: [],
+			capacityBefore: 0,
+			capacityAfter: loc.capacity
+		};
+	}
+	const loc = state.locations.find((l) => l.id === targetId && l.type === "casa");
+	if (!loc || loc.housingKind === "apartamentos") return null;
+	const oldName = loc.name;
+	const capacityBefore = loc.capacity;
+	const residentIds = [...loc.residentIds ?? []];
+	const taken = new Set(state.locations.map((l) => l.name));
+	const name = APARTMENT_NAMES.find((n) => !taken.has(n)) ?? `Edifício ${state.locations.filter((l) => l.housingKind === "apartamentos").length + 1}`;
+	loc.name = name;
+	loc.housingKind = "apartamentos";
+	loc.floors = 4;
+	loc.units = 4;
+	loc.apartmentYear = state.clock.year;
+	loc.replacedHouseName = oldName;
+	loc.capacity = Math.max(20, capacityBefore + 12);
+	loc.description = `Prédio de 4 pisos e 4 frações, erguido em ${state.clock.year} no lote da antiga ${oldName}${loc.builtYear ? ` (construída em ${loc.builtYear})` : ""}. Com os lotes destinados a habitação todos esgotados, a aldeia cresceu em altura: vários agregados partilham o mesmo edifício e os antigos moradores foram realojados aqui.`;
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `Apartamentos inaugurados: ${name}`,
+		text: `Com os lotes de habitação todos esgotados, a antiga ${oldName} foi demolida e no seu lugar nasceu o ${name}: 4 pisos, 4 frações para vários agregados. Os moradores da casa antiga foram realojados no prédio, e o nome ${oldName} fica na história do lugar.`,
+		locationId: loc.id,
+		residentIds,
+		isMilestone: true
+	});
+	return {
+		location: loc,
+		oldName,
+		residentIds,
+		capacityBefore,
+		capacityAfter: loc.capacity
+	};
+}
+var VOCATIONS = [
+	"turistica",
+	"agricola",
+	"artesanal",
+	"comercial",
+	"familiar"
+];
+function villageVocationOf(state) {
+	return VOCATIONS[Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0)) % VOCATIONS.length];
+}
+function biomeAdaptedBusiness(biz, biome) {
+	if (biome === "costa") return biz;
+	if (biz.id === "srv_gelataria") return {
+		...biz,
+		name: "Gelataria do Largo",
+		locationId: "praca"
+	};
+	if (biz.id === "srv_peixaria") {
+		const name = biome === "montanha" ? "Queijaria da Serra" : biome === "planicie" ? "Mercearia do Campo" : "Produtos do Bosque";
+		return {
+			...biz,
+			name,
+			locationId: "mercado"
+		};
+	}
+	if (biz.id === "srv_pensao") {
+		const name = biome === "montanha" ? "Estalagem da Serra" : biome === "planicie" ? "Hospedaria do Campo" : "Refúgio da Floresta";
+		return {
+			...biz,
+			name,
+			locationId: "praca"
+		};
+	}
+	if (biz.id === "srv_livraria") return {
+		...biz,
+		name: "Livraria da Aldeia"
+	};
+	if (biz.id === "srv_creche") return {
+		...biz,
+		name: "Creche da Aldeia"
+	};
+	return biz;
+}
+var BIOME_AFFINITY = {
+	costa: {
+		srv_peixaria: 28,
+		srv_pensao: 22,
+		srv_gelataria: 18,
+		srv_cafe: 16,
+		srv_mercado: 12
+	},
+	montanha: {
+		srv_carpintaria: 26,
+		srv_pensao: 22,
+		srv_autocarro: 18,
+		srv_farmacia: 16,
+		srv_pecuaria: 24,
+		srv_peixaria: 14
+	},
+	planicie: {
+		srv_quinta: 30,
+		srv_horta: 28,
+		srv_pecuaria: 26,
+		srv_padaria: 22,
+		srv_mercado: 20,
+		srv_florista: 16,
+		srv_peixaria: 12
+	},
+	floresta: {
+		srv_carpintaria: 28,
+		srv_bicicletas: 20,
+		srv_quinta: 20,
+		srv_horta: 18,
+		srv_pecuaria: 18,
+		srv_grafica: 16,
+		srv_peixaria: 14
+	}
+};
+var VOCATION_AFFINITY = {
+	turistica: {
+		srv_pensao: 24,
+		srv_cafe: 18,
+		srv_gelataria: 16,
+		srv_florista: 12,
+		srv_autocarro: 10
+	},
+	agricola: {
+		srv_quinta: 30,
+		srv_pecuaria: 26,
+		srv_horta: 24,
+		srv_padaria: 18,
+		srv_florista: 14,
+		srv_mercado: 14,
+		srv_peixaria: 10
+	},
+	artesanal: {
+		srv_carpintaria: 24,
+		srv_grafica: 18,
+		srv_livraria: 14,
+		srv_informatica: 12,
+		srv_bicicletas: 10
+	},
+	comercial: {
+		srv_mercado: 24,
+		srv_padaria: 16,
+		srv_cafe: 14,
+		srv_autocarro: 14,
+		srv_farmacia: 10
+	},
+	familiar: {
+		srv_escola: 24,
+		srv_creche: 22,
+		srv_farmacia: 16,
+		srv_padaria: 14,
+		srv_igreja: 12
+	}
+};
+function stableTieBreaker(seed, id) {
+	let h = seed >>> 0;
+	for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x9e3779b1) >>> 0;
+	return h % 100 / 20;
+}
+/** Candidate businesses ordered by biome, village vocation, and live resident needs. */
+function prioritizedBusinessesFor(state, area) {
+	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
+	const vocation = villageVocationOf(state);
+	const seed = Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0));
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const hasChildren = living.some((r) => r.age < 15);
+	const avgHealth = living.length > 0 ? living.reduce((acc, r) => acc + r.needs.saude, 0) / living.length : 100;
+	const hasSick = living.some((r) => r.isSick) || avgHealth < 65;
+	const hasVisitors = state.visitors.length > 0;
+	const avgMood = living.length > 0 ? living.reduce((acc, r) => acc + r.mood, 0) / living.length : 0;
+	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
+	const hasLodgingUrgent = problems.some((p) => p.kind === "alojamento" && p.severity >= 2);
+	const needsPharmacy = problems.some((p) => p.id === "prob_servico_em_falta_farmacia");
+	const needsDaycare = problems.some((p) => p.id === "prob_servico_em_falta_creche");
+	const highUnemployment = problems.some((p) => p.kind === "desemprego" && p.severity >= 2);
+	const candidates = NEW_BUSINESSES.filter((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id));
+	const scoreOf = (b) => {
+		let score = (BIOME_AFFINITY[biome]?.[b.id] ?? 0) + (VOCATION_AFFINITY[vocation]?.[b.id] ?? 0);
+		if (hasChildren && (b.id === "srv_escola" || b.id === "srv_creche")) score += 30;
+		if (hasSick && b.id === "srv_farmacia") score += 25;
+		if (hasVisitors && (b.id === "srv_pensao" || b.id === "srv_cafe")) score += 20;
+		if (avgMood < 10 && (b.id === "srv_cafe" || b.id === "srv_florista" || b.id === "srv_livraria")) score += 15;
+		if (hasLodgingUrgent && b.id === "srv_pensao") score += 45;
+		if (needsPharmacy && b.id === "srv_farmacia") score += 45;
+		if (needsDaycare && b.id === "srv_creche") score += 45;
+		if (highUnemployment && [
+			"srv_mercado",
+			"srv_padaria",
+			"srv_cafe",
+			"srv_carpintaria",
+			"srv_horta",
+			"srv_grafica"
+		].includes(b.id)) score += 15;
+		score += stableTieBreaker(seed, b.id);
+		return score;
+	};
+	return candidates.map((b) => ({
+		b,
+		score: scoreOf(b)
+	})).sort((a, b) => b.score - a.score).map(({ b }) => biomeAdaptedBusiness(b, biome));
+}
+/** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
+function nextBusinessAvailable(state, area) {
+	return prioritizedBusinessesFor(state, area)[0] ?? null;
+}
+/** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
+function openNextBusiness(state, founder, businessId) {
+	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
+	const rawBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : null;
+	const nextBiz = rawBiz ? biomeAdaptedBusiness(rawBiz, biome) : nextBusinessAvailable(state);
+	if (!nextBiz) return null;
+	const founderResident = state.residents.find((r) => r.id === founder.id);
+	if (founderResident && (!founderResident.alive || founderResident.emigrated)) return null;
+	if (state.services.some((sv) => sv.ownerId === founder.id && !sv.permanentlyClosed)) return null;
+	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== founder.id);
+	if (!state.locations.some((l) => l.id === nextBiz.locationId)) {
+		const template = createInitialLocations(state.villageProfile?.layoutSeed, state.config.biome ?? "costa").locations.find((l) => l.id === nextBiz.locationId) ?? createInfrastructureLocations(state.villageProfile?.layoutSeed).find((l) => l.id === nextBiz.locationId);
+		if (template) {
+			if (state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)) {
+				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, {
+					x: template.x,
+					y: template.y
+				});
+				if (plot) {
+					template.x = plot.x;
+					template.y = plot.y;
+					template.doorX = plot.doorX;
+					template.doorY = plot.doorY;
+				}
+			}
+			template.name = nextBiz.name;
+			template.builtYear = state.clock.year;
+			state.locations.push(template);
+			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		} else if (nextBiz.locationId === "quinta" || nextBiz.locationId === "pecuaria") {
+			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed) ?? {
+				x: nextBiz.locationId === "quinta" ? 3 : 10,
+				y: 20,
+				doorX: nextBiz.locationId === "quinta" ? 5 : 12,
+				doorY: 24
+			};
+			const isQuinta = nextBiz.locationId === "quinta";
+			state.locations.push({
+				id: nextBiz.locationId,
+				name: nextBiz.name,
+				type: isQuinta ? "quinta" : "pecuaria",
+				x: plot.x,
+				y: plot.y,
+				w: 5,
+				h: 4,
+				doorX: plot.doorX,
+				doorY: plot.doorY,
+				capacity: 8,
+				facadeColor: isQuinta ? "#e8dfc8" : "#e6dccf",
+				accentColor: isQuinta ? "#3f7d3a" : "#8c5a32",
+				builtYear: state.clock.year,
+				isOutdoor: true,
+				description: isQuinta ? "Quinta agrícola dedicada ao cultivo de cereais, vegetais e frutas frescas para a aldeia." : "Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos."
+			});
+			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		}
+	}
+	const service = {
+		id: nextBiz.id,
+		name: nextBiz.name,
+		type: nextBiz.type,
+		locationId: nextBiz.locationId,
+		ownerId: founder.id,
+		employeeIds: [],
+		openHour: 9,
+		closeHour: 19,
+		openDays: [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6
+		],
+		isOpen: true,
+		closedReason: null,
+		stock: {
+			padaria: {
+				farinha: {
+					id: "farinha",
+					name: "Farinha (kg)",
+					quantity: 40,
+					maxQuantity: 80,
+					unitPrice: 1.5,
+					restockCost: 1.1
+				},
+				pao: {
+					id: "pao",
+					name: "Pão & Broa",
+					quantity: 36,
+					maxQuantity: 70,
+					unitPrice: 2.5,
+					restockCost: .7
+				}
+			},
+			cafe: {
+				cafe: {
+					id: "cafe",
+					name: "Café & Bebidas",
+					quantity: 60,
+					maxQuantity: 100,
+					unitPrice: 2,
+					restockCost: .6
+				},
+				refeicao: {
+					id: "refeicao",
+					name: "Refeições",
+					quantity: 28,
+					maxQuantity: 55,
+					unitPrice: 7.5,
+					restockCost: 3
+				}
+			},
+			mercado: {
+				farinha: {
+					id: "farinha",
+					name: "Farinha (kg)",
+					quantity: 45,
+					maxQuantity: 100,
+					unitPrice: 1.4,
+					restockCost: .85
+				},
+				mantimentos: {
+					id: "mantimentos",
+					name: "Fruta & Mercearia",
+					quantity: 50,
+					maxQuantity: 100,
+					unitPrice: 6,
+					restockCost: 3.2
+				}
+			},
+			centro_saude: { medicamentos: {
+				id: "medicamentos",
+				name: "Medicamentos",
+				quantity: 40,
+				maxQuantity: 80,
+				unitPrice: 4.5,
+				restockCost: 2
+			} },
+			escola: { material: {
+				id: "material",
+				name: "Material Escolar",
+				quantity: 35,
+				maxQuantity: 60,
+				unitPrice: 0,
+				restockCost: 1.5
+			} },
+			oficina_grafica: { papel: {
+				id: "papel",
+				name: "Papel & Tinta",
+				quantity: 55,
+				maxQuantity: 100,
+				unitPrice: 12,
+				restockCost: 3.5
+			} },
+			igreja: {},
+			agua: { agua: {
+				id: "agua",
+				name: "Água potável",
+				quantity: 80,
+				maxQuantity: 120,
+				unitPrice: 2,
+				restockCost: .5
+			} },
+			luz: { energia: {
+				id: "energia",
+				name: "Energia elétrica",
+				quantity: 80,
+				maxQuantity: 120,
+				unitPrice: 2.5,
+				restockCost: .7
+			} },
+			quinta: {
+				cereais: {
+					id: "cereais",
+					name: "Cereais (kg)",
+					quantity: 35,
+					maxQuantity: 90,
+					unitPrice: 1.4,
+					restockCost: .4
+				},
+				vegetais: {
+					id: "vegetais",
+					name: "Vegetais (kg)",
+					quantity: 30,
+					maxQuantity: 80,
+					unitPrice: 2.2,
+					restockCost: .6
+				},
+				frutas: {
+					id: "frutas",
+					name: "Frutas (kg)",
+					quantity: 25,
+					maxQuantity: 70,
+					unitPrice: 2.8,
+					restockCost: .7
+				}
+			},
+			pecuaria: {
+				leite: {
+					id: "leite",
+					name: "Leite (L)",
+					quantity: 30,
+					maxQuantity: 80,
+					unitPrice: 1.6,
+					restockCost: .5
+				},
+				la: {
+					id: "la",
+					name: "Lã (kg)",
+					quantity: 18,
+					maxQuantity: 50,
+					unitPrice: 5.5,
+					restockCost: 1.5
+				},
+				ovos: {
+					id: "ovos",
+					name: "Ovos (dz)",
+					quantity: 28,
+					maxQuantity: 75,
+					unitPrice: 2.4,
+					restockCost: .6
+				}
+			}
+		}[nextBiz.type] ?? { produtos: {
+			id: "produtos",
+			name: "Produtos",
+			quantity: 25,
+			maxQuantity: 60,
+			unitPrice: nextBiz.fee,
+			restockCost: nextBiz.fee * .45
+		} },
+		cash: 900,
+		hourlyWage: 7,
+		serviceFee: nextBiz.fee,
+		dailyRevenue: 0,
+		dailyExpenses: 0,
+		todayCustomerIds: [],
+		totalCustomers: 0,
+		insolvencyDays: 0,
+		permanentlyClosed: false,
+		...nextBiz.lodgingRooms ? { lodgingRooms: nextBiz.lodgingRooms } : {}
+	};
+	state.services.push(service);
+	founder.workplaceServiceId = nextBiz.id;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `Novo negócio: abriu ${nextBiz.name}!`,
+		text: `${founder.name} inaugurou ${nextBiz.name} para acompanhar o crescimento de ${state.villageName}.`,
+		residentIds: [founder.id],
+		locationId: nextBiz.locationId,
+		isMilestone: true
+	});
+	return service;
+}
+function ensureEntrepostoBuilding(state, managerId) {
+	let loc = state.locations.find((l) => l.id === "entreposto");
+	let created = false;
+	if (!loc) {
+		const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed);
+		if (!plot) return null;
+		loc = {
+			id: "entreposto",
+			name: `Entreposto de ${state.villageName}`,
+			type: "mercado",
+			x: plot.x,
+			y: plot.y,
+			w: 5,
+			h: 4,
+			doorX: plot.doorX,
+			doorY: plot.doorY,
+			capacity: 12,
+			facadeColor: "#efe7d6",
+			accentColor: "#b7791f",
+			builtYear: state.clock.year,
+			isOutdoor: false,
+			description: `Entreposto comercial inter-aldeias inaugurado em ${state.clock.year}, ponto de carga e descarga de mercadorias com aldeias vizinhas.`
+		};
+		state.locations.push(loc);
+		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `Entreposto inaugurado: ${loc.name}`,
+			text: `Nasceu o ${loc.name}, novo edifício dedicado às trocas comerciais com aldeias vizinhas.`,
+			locationId: loc.id,
+			residentIds: [managerId],
+			isMilestone: true
+		});
+		created = true;
+	}
+	const existingService = state.services.find((s) => s.id === "srv_entreposto");
+	if (existingService) {
+		existingService.ownerId = managerId;
+		existingService.isOpen = true;
+		existingService.closedReason = null;
+		existingService.permanentlyClosed = false;
+	} else state.services.push({
+		id: "srv_entreposto",
+		name: loc.name,
+		type: "mercado",
+		locationId: "entreposto",
+		ownerId: managerId,
+		employeeIds: [],
+		openHour: 8,
+		closeHour: 19,
+		openDays: [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6
+		],
+		isOpen: true,
+		closedReason: null,
+		stock: {},
+		cash: 250,
+		hourlyWage: 7,
+		serviceFee: 0,
+		dailyRevenue: 0,
+		dailyExpenses: 0,
+		todayCustomerIds: [],
+		totalCustomers: 0,
+		insolvencyDays: 0,
+		permanentlyClosed: false
+	});
+	const mgr = state.residents.find((r) => r.id === managerId);
+	if (mgr) {
+		mgr.workplaceServiceId = "srv_entreposto";
+		mgr.profession = mgr.gender === "F" ? "Gestora do Entreposto" : "Gestor do Entreposto";
+	}
+	return {
+		location: loc,
+		created
+	};
+}
+function ensureAutoEntreposto(state) {
+	if (!hasVisitorAccess(state)) return null;
+	state.interVillage = state.interVillage ?? {
+		partners: [],
+		processedExchangeIds: [],
+		lastTradeDayKey: "",
+		lastMigrationDayKey: "",
+		lastIdeaDayKey: "",
+		log: [],
+		totalTradeRevenue: 0,
+		totalTradeSpent: 0,
+		migrantsIn: 0,
+		migrantsOut: 0
+	};
+	const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
+	if (adults.length === 0) return null;
+	if (!(state.interVillage.managerResidentId ? adults.find((r) => r.id === state.interVillage.managerResidentId) ?? null : null)) {
+		const chosen = adults.find((r) => !state.services.some((s) => s.ownerId === r.id && !s.permanentlyClosed)) ?? adults[0];
+		state.interVillage.managerResidentId = chosen.id;
+		state.interVillage.log.unshift({
+			tick: state.clock.totalTicks,
+			text: `${chosen.name} foi nomeado(a) para gerir o Entreposto de ${state.villageName}.`
+		});
+	}
+	const result = ensureEntrepostoBuilding(state, state.interVillage.managerResidentId);
+	if (result?.created) state.interVillage.log.unshift({
+		tick: state.clock.totalTicks,
+		text: `Edifício «${result.location.name}» construído no mapa da aldeia.`
+	});
+	return result;
+}
+// src/engine/education.ts
+var COURSES = [
+	{
+		area: "saude",
+		courseName: "Curso de Saúde e Cuidados",
+		serviceTypes: ["centro_saude"],
+		title: ["Enfermeiro", "Enfermeira"]
+	},
+	{
+		area: "educacao",
+		courseName: "Curso de Educação e Infância",
+		serviceTypes: ["escola"],
+		title: ["Professor", "Professora"]
+	},
+	{
+		area: "comercio",
+		courseName: "Curso de Comércio e Restauração",
+		serviceTypes: [
+			"cafe",
+			"padaria",
+			"mercado"
+		],
+		title: ["Comerciante", "Comerciante"]
+	},
+	{
+		area: "artes_graficas",
+		courseName: "Curso de Artes Gráficas e Design",
+		serviceTypes: ["oficina_grafica"],
+		title: ["Tipógrafo", "Tipógrafa"]
+	},
+	{
+		area: "mar_pesca",
+		courseName: "Curso do Mar e da Pesca",
+		serviceTypes: ["pesca"],
+		title: ["Pescador", "Pescadora"]
+	},
+	{
+		area: "transportes",
+		courseName: "Curso de Transportes e Mecânica",
+		serviceTypes: ["autocarro"],
+		title: ["Motorista", "Motorista"]
+	},
+	{
+		area: "agricultura",
+		courseName: "Curso de Agricultura e Alimentação",
+		serviceTypes: [
+			"quinta",
+			"mercado",
+			"padaria"
+		],
+		title: ["Agricultor", "Agricultora"]
+	},
+	{
+		area: "pecuaria",
+		courseName: "Curso de Pecuária e Produção Animal",
+		serviceTypes: ["pecuaria"],
+		title: ["Criador de animais", "Criadora de animais"]
+	},
+	{
+		area: "tecnologia",
+		courseName: "Curso de Tecnologia e Reparações",
+		serviceTypes: ["oficina_grafica"],
+		title: ["Técnico", "Técnica"]
+	},
+	{
+		area: "construcao",
+		courseName: "Curso de Construção e Carpintaria",
+		serviceTypes: ["mercado"],
+		title: ["Carpinteiro", "Carpinteira"]
+	},
+	{
+		area: "turismo",
+		courseName: "Curso de Turismo e Hotelaria",
+		serviceTypes: ["cafe"],
+		title: ["Guia de Turismo", "Guia de Turismo"]
+	}
+];
+var courseOf = (area) => COURSES.find((c) => c.area === area);
+var areasForServiceType = (type) => COURSES.filter((c) => c.serviceTypes.includes(type)).map((c) => c.area);
+/** A escola existe mesmo? (aldeia de colonos pode ainda não a ter) */
+var hasSchool = (state) => state.services.some((sv) => sv.id === "srv_escola" && !sv.permanentlyClosed) && state.locations.some((l) => l.id === "escola");
+var isStudent = (r) => r.education?.stage === "basico" || r.education?.stage === "secundario" || r.education?.stage === "profissional";
+var isQualifiedFor = (r, type) => (r.education?.completedAreas ?? []).some((a) => courseOf(a).serviceTypes.includes(type));
+function g(r, masc, fem) {
+	return r.gender === "F" ? fem : masc;
+}
+/** Área inferida do trabalho/profissão atual (adultos de saves antigos). */
+function inferredArea(state, r) {
+	const srv = state.services.find((s) => s.id === r.workplaceServiceId);
+	if (srv) {
+		const areas = areasForServiceType(srv.type);
+		if (areas.length) return areas[0];
+	}
+	const p = r.profession.toLowerCase();
+	if (/professor|educador/.test(p)) return "educacao";
+	if (/médic|enfermeir|saúde/.test(p)) return "saude";
+	if (/pescador|marinheiro/.test(p)) return "mar_pesca";
+	if (/tipógraf|gráfic|design/.test(p)) return "artes_graficas";
+	if (/motorista|comercial/.test(p)) return "transportes";
+	if (/agricultor|quinta/.test(p)) return "agricultura";
+	if (/criador|pecuár|gado|pastor/.test(p)) return "pecuaria";
+	if (/padeir|merceeir|café|comerciante|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return "comercio";
+	return null;
+}
+/** Necessidade da aldeia por área: vagas, reformas a caminho, ofícios por abrir. */
+function areaNeed(state, area) {
+	const def = courseOf(area);
+	let need = 0;
+	for (const srv of state.services) {
+		if (srv.permanentlyClosed || !def.serviceTypes.includes(srv.type)) continue;
+		if (!srv.ownerId) need += 40;
+		else {
+			const owner = state.residents.find((r) => r.id === srv.ownerId);
+			if (owner && owner.age >= 58) need += 30;
+			else if (owner && owner.age >= 50) need += 12;
+		}
+		if (srv.employeeIds.length < 2) need += 8;
+	}
+	if (nextBusinessAvailable(state, area)) need += 18;
+	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
+	if (area === "turismo" && problems.some((p) => p.kind === "alojamento")) need += 25;
+	if (area === "saude" && problems.some((p) => p.id === "prob_servico_em_falta_farmacia")) need += 30;
+	if (area === "educacao" && problems.some((p) => p.id === "prob_servico_em_falta_creche")) need += 25;
+	if (area === "construcao" && problems.some((p) => p.kind === "habitacao")) need += 20;
+	if ((area === "comercio" || area === "agricultura" || area === "pecuaria") && problems.some((p) => p.kind === "desemprego" && p.severity >= 2)) need += 15;
+	const alreadyTraining = state.residents.filter((r) => r.alive && isStudent(r) && r.education?.courseArea === area).length;
+	need -= alreadyTraining * 14;
+	return need;
+}
+/** Escolhe o curso de um jovem: necessidade da aldeia + personalidade + família. */
+function chooseCourse(state, r) {
+	const p = r.personality;
+	const affinity = {
+		saude: p.amabilidade * .35,
+		educacao: p.amabilidade * .25 + p.conscienciosidade * .2,
+		comercio: p.extroversao * .35,
+		artes_graficas: p.abertura * .4,
+		mar_pesca: r.likes.some((l) => /mar|praia|pesca/i.test(l)) ? 30 : p.abertura * .15,
+		transportes: p.abertura * .2 + (100 - p.neuroticismo) * .1,
+		agricultura: p.conscienciosidade * .25,
+		pecuaria: p.amabilidade * .25 + p.conscienciosidade * .2,
+		tecnologia: p.abertura * .3 + p.conscienciosidade * .15,
+		construcao: p.conscienciosidade * .3,
+		turismo: p.extroversao * .3 + p.abertura * .2
+	};
+	const parentAreas = /* @__PURE__ */ new Set();
+	for (const pid of r.parentIds) {
+		const parent = state.residents.find((x) => x.id === pid);
+		const a = parent && inferredArea(state, parent);
+		if (a) parentAreas.add(a);
+	}
+	let best = "comercio";
+	let bestScore = -1e400;
+	for (const def of COURSES) {
+		let h = 0;
+		const seed = `${r.id}|${def.area}`;
+		for (let i = 0; i < seed.length; i++) h = h * 31 + seed.charCodeAt(i) | 0;
+		const jitter = Math.abs(h) % 100 / 100 * 22;
+		const score = areaNeed(state, def.area) + affinity[def.area] + (parentAreas.has(def.area) ? 16 : 0) + jitter;
+		if (score > bestScore) {
+			bestScore = score;
+			best = def.area;
+		}
+	}
+	return best;
+}
+function detachFromWork(state, r) {
+	for (const srv of state.services) {
+		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
+		if (srv.ownerId === r.id && r.age < 18) srv.ownerId = null;
+	}
+}
+/** Matricula um jovem (13-18) no secundário/profissional. */
+function enrolInCourse(state, r, announce = true) {
+	const area = r.education?.courseArea ?? chooseCourse(state, r);
+	const def = courseOf(area);
+	const professional = area !== "educacao" && area !== "saude" && r.personality.conscienciosidade >= 45;
+	detachFromWork(state, r);
+	r.education = {
+		stage: professional ? "profissional" : "secundario",
+		courseArea: area,
+		courseName: def.courseName,
+		progress: r.education?.progress ?? Math.max(0, Math.min(85, (r.age - 13) * 17)),
+		startedAge: r.education?.startedAge ?? r.age,
+		completedAreas: r.education?.completedAreas ?? []
+	};
+	const school = hasSchool(state);
+	r.workplaceServiceId = school ? "srv_escola" : null;
+	r.profession = `${g(r, "Estudante", "Estudante")} (${def.courseName.replace(/^Curso de /, "")})`;
+	if (announce) {
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `${r.firstName} entrou no ${def.courseName}`,
+			text: school ? `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, com aulas na escola e estágio na aldeia. Só trabalha a tempo inteiro depois de se formar.` : `${r.name} terminou o ensino básico e segue agora o percurso académico: ${def.courseName}, a estudar em casa enquanto a aldeia não tem escola. Só trabalha a tempo inteiro depois de se formar.`,
+			residentIds: [r.id],
+			locationId: school ? "escola" : r.homeId,
+			isMilestone: true
+		});
+		addMemory(state, r, {
+			type: "trabalho",
+			summary: `Comecei o ${def.courseName}. É o meu caminho para um ofício na aldeia.`,
+			importance: 7,
+			valence: 6,
+			locationId: school ? "escola" : r.homeId
+		});
+	}
+}
+/**
+* Garante o percurso académico de todos (migração de saves + mundo novo):
+* crianças no básico, jovens 13-18 em curso (nunca a trabalhar tempo
+* inteiro), adultos com qualificação inferida do ofício que já exercem.
+* Idempotente e sem apagar progresso.
+*/
+function ensureEducation(state) {
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated) continue;
+		const edu = r.education;
+		if (r.age < 6) r.education = {
+			stage: "pre_escolar",
+			progress: 0,
+			completedAreas: edu?.completedAreas ?? []
+		};
+		else if (r.age <= 12) {
+			detachFromWork(state, r);
+			r.education = {
+				stage: "basico",
+				progress: Math.round((r.age - 6) / 7 * 100),
+				completedAreas: edu?.completedAreas ?? []
+			};
+			r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
+			if (!/estudante/i.test(r.profession)) r.profession = "Estudante";
+		} else if (r.age <= 18) {
+			if (!edu || edu.stage !== "secundario" && edu.stage !== "profissional") enrolInCourse(state, r, false);
+			else {
+				if (r.workplaceServiceId && r.workplaceServiceId !== "srv_escola") detachFromWork(state, r);
+				r.workplaceServiceId = hasSchool(state) ? "srv_escola" : null;
+			}
+		} else if (!edu || edu.stage === "basico" || edu.stage === "secundario" || edu.stage === "profissional") {
+			const area = edu?.courseArea ?? inferredArea(state, r);
+			const completed = new Set(edu?.completedAreas ?? []);
+			if (area) completed.add(area);
+			r.education = {
+				stage: "concluido",
+				courseArea: area ?? void 0,
+				courseName: area ? courseOf(area).courseName : void 0,
+				progress: 100,
+				completedAreas: [...completed],
+				qualification: area ? g(r, courseOf(area).title[0], courseOf(area).title[1]) : void 0
+			};
+			if (r.workplaceServiceId === "srv_escola" && !isQualifiedFor(r, "escola")) {
+				r.workplaceServiceId = null;
+				if (/estudante/i.test(r.profession)) r.profession = "A procurar trabalho";
+			}
+			r.educationLevel = Math.max(r.educationLevel ?? 0, 65);
+		}
+	}
+}
+/**
+* Melhor substituto formado para um serviço (reforma/morte do dono):
+* qualificado na área, funcionário da casa, desempregado, competente.
+*/
+function findSuccessor(state, srv, excludeId) {
+	const candidates = state.residents.filter((r) => r.alive && !r.emigrated && r.id !== excludeId && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !state.services.some((s) => s.ownerId === r.id && s.id !== srv.id));
+	let best = null;
+	let bestScore = 0;
+	for (const r of candidates) {
+		let score = 0;
+		if (isQualifiedFor(r, srv.type)) score += 50;
+		if (srv.employeeIds.includes(r.id)) score += 30;
+		if (!r.workplaceServiceId) score += 20;
+		if (r.workplaceServiceId === srv.id) score += 10;
+		score += skillOf(r) / 5;
+		if (score > bestScore) {
+			bestScore = score;
+			best = r;
+		}
+	}
+	return bestScore >= 40 ? best : null;
+}
+/** Coloca um recém-formado: vaga de dono na área > funcionário > espera por ofício novo. */
+function assignGraduateCareer(state, r) {
+	const areas = r.education?.completedAreas ?? [];
+	const types = new Set(areas.flatMap((a) => courseOf(a).serviceTypes));
+	detachFromWork(state, r);
+	const ownerVacancy = state.services.find((s) => !s.permanentlyClosed && !s.ownerId && s.type !== "igreja" && types.has(s.type));
+	if (ownerVacancy) {
+		ownerVacancy.ownerId = r.id;
+		r.workplaceServiceId = ownerVacancy.id;
+		r.profession = `Responsável (${ownerVacancy.name})`;
+		return `assumiu a responsabilidade de ${ownerVacancy.name}, substituindo quem saiu`;
+	}
+	const hiring = state.services.filter((s) => !s.permanentlyClosed && s.type !== "igreja" && types.has(s.type) && s.employeeIds.length < 3).sort((a, b) => a.employeeIds.length - b.employeeIds.length)[0];
+	if (hiring) {
+		hiring.employeeIds.push(r.id);
+		r.workplaceServiceId = hiring.id;
+		const area = areas.find((a) => courseOf(a).serviceTypes.includes(hiring.type)) ?? areas[0];
+		r.profession = area ? `${g(r, courseOf(area).title[0], courseOf(area).title[1])} (${hiring.name})` : `Colaborador (${hiring.name})`;
+		return `começou a trabalhar em ${hiring.name}, na área em que se formou`;
+	}
+	r.workplaceServiceId = null;
+	const area = areas[0];
+	r.profession = area ? `${g(r, courseOf(area).title[0], courseOf(area).title[1])} (à procura de colocação)` : "A procurar trabalho";
+	return "ficou à espera de colocação — pode propor um ofício novo à Junta";
+}
+/** Conclui o curso de um jovem que fez 18 e atingiu o progresso total. */
+function completeCourse(state, r) {
+	const edu = r.education;
+	const area = edu.courseArea ?? chooseCourse(state, r);
+	const def = courseOf(area);
+	const completed = new Set(edu.completedAreas);
+	completed.add(area);
+	r.education = {
+		...edu,
+		stage: "concluido",
+		progress: 100,
+		completedAreas: [...completed],
+		qualification: g(r, def.title[0], def.title[1])
+	};
+	r.educationLevel = Math.max(r.educationLevel, 88);
+	r.skillLevel = Math.max(skillOf(r), 55 + Math.round((r.personality.conscienciosidade - 50) / 5));
+	shiftMood(r, 14);
+	const placement = assignGraduateCareer(state, r);
+	addDiaryEntry(state, {
+		category: "evolucao",
+		title: `${r.firstName} concluiu o ${def.courseName} 🎓`,
+		text: `${r.name} terminou o percurso académico e está ${g(r, "formado", "formada")} como ${r.education.qualification}. Para já, ${placement}.`,
+		residentIds: [r.id],
+		locationId: hasSchool(state) ? "escola" : "praca",
+		isMilestone: true
+	});
+	addMemory(state, r, {
+		type: "trabalho",
+		summary: `Concluí o ${def.courseName}. Agora sou ${r.education.qualification?.toLowerCase()} a sério.`,
+		importance: 9,
+		valence: 9,
+		locationId: hasSchool(state) ? "escola" : r.homeId
+	});
+}
+/** Preenche vagas de dono com formados e coloca formados desempregados. */
+function fillVacancies(state) {
+	for (const srv of state.services) {
+		if (srv.permanentlyClosed || srv.ownerId || srv.type === "igreja") continue;
+		const successor = findSuccessor(state, srv);
+		if (!successor) continue;
+		detachFromWork(state, successor);
+		srv.ownerId = successor.id;
+		successor.workplaceServiceId = srv.id;
+		successor.profession = `Responsável (${srv.name})`;
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `${successor.firstName} assumiu ${srv.name}`,
+			text: `${successor.name}, com formação na área, passou a ser responsável por ${srv.name} — a aldeia forma os seus próprios substitutos.`,
+			residentIds: [successor.id],
+			locationId: srv.locationId,
+			isMilestone: true
+		});
+	}
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated || r.age < 18 || r.workplaceServiceId || isStudent(r)) continue;
+		if ((r.education?.completedAreas.length ?? 0) === 0) continue;
+		if (/reformad/i.test(r.profession)) continue;
+		assignGraduateCareer(state, r);
+	}
+}
+/** Passo diário: progresso escolar, conclusões e vagas. */
+function stepEducation(state, newDay) {
+	if (!newDay) return;
+	ensureEducation(state);
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated || !r.education) continue;
+		const edu = r.education;
+		if (edu.stage === "basico") {
+			edu.progress = Math.min(100, edu.progress + 100 / 2555);
+			r.educationLevel = Math.min(60, (r.educationLevel ?? 0) + .05);
+		} else if (edu.stage === "secundario" || edu.stage === "profissional") {
+			const startedAge = edu.startedAge ?? 13;
+			const years = Math.max(1, 18.2 - startedAge);
+			const diligence = .8 + (r.personality.conscienciosidade + r.personality.abertura) / 250;
+			edu.progress = Math.min(r.age >= 18 ? 100 : 99, edu.progress + 100 / (years * 365) * diligence);
+			r.educationLevel = Math.min(92, Math.max(r.educationLevel ?? 0, 55 + edu.progress * .4));
+			const cap = 30 + edu.progress * .4;
+			if (skillOf(r) < cap) r.skillLevel = Math.min(cap, skillOf(r) + .08 * diligence);
+			if (r.age >= 18 && edu.progress >= 100) completeCourse(state, r);
+		}
+	}
+	fillVacancies(state);
+}
+// src/engine/biomes.ts
+var BIOMES = [
+	{
+		id: "costa",
+		label: "Costa",
+		icon: "🌊",
+		description: "Mar, pesca e turistas. Peixe fresco todos os dias — mas pouco pasto e pouca madeira.",
+		specialties: [
+			"peixe",
+			"marisco",
+			"turismo"
+		],
+		lacks: [
+			"queijo",
+			"leite",
+			"madeira"
+		],
+		startingResources: {
+			peixe: 145,
+			marisco: 50,
+			sal: 35
+		},
+		nameSuggestions: [
+			"Baía Clara",
+			"Maré Alta",
+			"Porto Pequeno",
+			"Areia Branca"
+		],
+		configPatch: {
+			touristsEnabled: true,
+			visitorFrequency: "normal"
+		}
+	},
+	{
+		id: "montanha",
+		label: "Montanha",
+		icon: "⛰️",
+		description: "Pastos altos, vacas e queijo curado. Invernos duros e o mar fica longe.",
+		specialties: [
+			"queijo",
+			"leite",
+			"lã"
+		],
+		lacks: [
+			"peixe",
+			"marisco",
+			"cereais"
+		],
+		startingResources: {
+			queijo: 85,
+			leite: 100,
+			lã: 45
+		},
+		nameSuggestions: [
+			"Alto da Serra",
+			"Pedra Fria",
+			"Vale das Vacas",
+			"Cume Alto"
+		],
+		configPatch: {
+			touristsEnabled: true,
+			visitorFrequency: "raro",
+			illnessProbability: 3e-4
+		}
+	},
+	{
+		id: "planicie",
+		label: "Planície",
+		icon: "🌾",
+		description: "Terras de pão: cereais, hortas e feiras. Sem mar nem montanha, vive da terra.",
+		specialties: [
+			"cereais",
+			"hortícolas",
+			"azeite"
+		],
+		lacks: [
+			"peixe",
+			"madeira",
+			"queijo"
+		],
+		startingResources: {
+			cereais: 125,
+			hortícolas: 70,
+			azeite: 35
+		},
+		nameSuggestions: [
+			"Campo Largo",
+			"Terra Boa",
+			"Seára Nova",
+			"Planície Serena"
+		],
+		configPatch: { visitorFrequency: "normal" }
+	},
+	{
+		id: "floresta",
+		label: "Floresta",
+		icon: "🌲",
+		description: "Pinheiros, madeira e cogumelos. Sombra fresca, caminhos estreitos, poucos turistas.",
+		specialties: [
+			"madeira",
+			"cogumelos",
+			"mel"
+		],
+		lacks: [
+			"peixe",
+			"cereais",
+			"leite"
+		],
+		startingResources: {
+			madeira: 150,
+			cogumelos: 45,
+			mel: 35
+		},
+		nameSuggestions: [
+			"Pinhal Fundo",
+			"Clareira",
+			"Bosque Velho",
+			"Fonte Fria"
+		],
+		configPatch: {
+			visitorFrequency: "raro",
+			circusEnabled: false
+		}
+	}
+];
+/** Gentílicos conhecidos (nome normalizado → plural). */
+var KNOWN_DEMONYMS = {
+	valadares: "valadarenses",
+	"alto da serra": "serranos",
+	"campo largo": "campo-larguenses",
+	"pinhal fundo": "pinhalenses",
+	"mare alta": "maré-altenses",
+	"porto pequeno": "porto-pequenenses",
+	"areia branca": "areia-branquenses",
+	"pedra fria": "pedra-frienses",
+	"vale das vacas": "vale-vacenses",
+	"cume alto": "cume-altenses",
+	"terra boa": "terra-boenses",
+	"seara nova": "seara-novenses",
+	"planicie serena": "planície-serenenses",
+	clareira: "clareirenses",
+	"bosque velho": "bosque-velhenses",
+	"fonte fria": "fonte-frienses"
+};
+var normalizeName = (name) => name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+/**
+* Sugere o gentílico (plural, minúsculas) a partir do nome da aldeia.
+* É só uma sugestão editável no menu de fundação: Valadares →
+* valadarenses, Pinhal → pinhalenses, Clareira → clareirenses…
+*/
+function suggestDemonym(villageName) {
+	const clean = villageName.trim().replace(/\s+/g, " ");
+	if (!clean) return "aldeões";
+	const known = KNOWN_DEMONYMS[normalizeName(clean)];
+	if (known) return known;
+	const words = clean.split(" ").filter((w) => !/^(de|da|do|das|dos|e)$/i.test(w));
+	let base = (words[words.length - 1] ?? clean).toLowerCase();
+	if (base.endsWith("ão")) base = `${base.slice(0, -2)}on`;
+	else if (base.endsWith("es")) base = base.slice(0, -1);
+	else if (/[aeo]$/.test(base)) base = base.slice(0, -1);
+	if (base.endsWith("g")) base = `${base}u`;
+	if (base.endsWith("c")) base = `${base.slice(0, -1)}qu`;
+	return base.endsWith("e") ? `${base}nses` : `${base}enses`;
+}
+/** Limpa um gentílico escrito pelo utilizador (plural, minúsculas). */
+function normalizeDemonym(raw, villageName) {
+	return (raw ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 40) || suggestDemonym(villageName);
+}
+/** Gentílico da aldeia (plural); saves antigos ganham a sugestão. */
+function demonymOf(world) {
+	return normalizeDemonym(world.villageProfile?.demonym, world.villageName ?? "Valadares");
+}
+var biomeById = (id) => BIOMES.find((b) => b.id === id) ?? BIOMES[0];
+/**
+* Config a partir do bioma escolhido. Não há dificuldade à escolha:
+* dinheiro, caixa dos serviços, orçamento da Junta e total de
+* recursos iniciais são iguais para todos os jogadores — muda só o
+* tipo de recursos de cada bioma, para haver comércio entre aldeias.
+*/
+function buildSetupConfig(biome) {
+	return {
+		biome,
+		...biomeById(biome).configPatch
+	};
+}
+function createVillageProfile(villageName, biome, nowMs = Date.now(), demonym) {
+	const def = biomeById(biome);
+	return {
+		id: `aldeia_${villageName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}_${nowMs.toString(36)}`,
+		biome,
+		foundedAtRealMs: nowMs,
+		demonym: normalizeDemonym(demonym, villageName),
+		resources: { ...def.startingResources },
+		specialties: [...def.specialties],
+		lacks: [...def.lacks],
+		tradePartners: []
+	};
+}
+/** Aldeias fora da costa criadas antes da correção: sem praia/cais/pesca. */
+function adaptCoastalNames(world) {
+	const biome = world.villageProfile?.biome ?? world.config?.biome ?? "costa";
+	if (biome === "costa") return;
+	const names = {
+		floresta: [
+			"Clareira do Bosque",
+			"Serraria do Pinhal",
+			"Paragem da Floresta",
+			"Café da Clareira",
+			"Mercado do Bosque"
+		],
+		montanha: [
+			"Miradouro da Serra",
+			"Queijaria da Serra",
+			"Paragem da Serra",
+			"Café da Serra",
+			"Mercado da Serra"
+		],
+		planicie: [
+			"Largo da Feira",
+			"Celeiro da Terra Boa",
+			"Paragem do Campo",
+			"Café da Terra Boa",
+			"Mercado do Campo"
+		]
+	}[biome];
+	const loc = (id) => world.locations?.find((l) => l.id === id);
+	const praia = loc("praia");
+	if (praia && /praia/i.test(praia.name)) {
+		praia.name = names[0];
+		praia.type = "praca";
+	}
+	const pesca = loc("pesca");
+	if (pesca && /cais|pesca/i.test(pesca.name)) pesca.name = names[1];
+	const cais = loc("cais");
+	if (cais && /cais|embarcadouro/i.test(cais.name)) {
+		cais.name = names[2];
+		cais.type = "paragem_autocarro";
+	}
+	const cafe = loc("cafe");
+	if (cafe && /atlântico/i.test(cafe.name)) cafe.name = names[3];
+	const mercado = loc("mercado");
+	if (mercado && /maré/i.test(mercado.name)) mercado.name = names[4];
+	for (const sv of world.services ?? []) {
+		if (sv.id === "srv_pesca" && /pesca/i.test(sv.name)) sv.name = names[1];
+		if (sv.id === "srv_cafe" && /atlântico/i.test(sv.name)) sv.name = names[3];
+		if (sv.id === "srv_mercado" && /maré/i.test(sv.name)) sv.name = names[4];
+	}
+}
+/**
+* Saves antigos (Valadares costeira) ganham perfil sem tocar em mais
+* nada: progresso, residentes e nome ficam exatamente como estavam.
+*/
+function ensureVillageProfile(world) {
+	if (world.villageProfile && biomeById(world.villageProfile.biome)) {
+		world.villageProfile.tradePartners ??= [];
+		world.villageProfile.resources ??= {};
+		world.villageProfile.layoutFingerprint ??= "lay_classico_valadares";
+		world.villageProfile.demonym = normalizeDemonym(world.villageProfile.demonym, world.villageName ?? "Valadares");
+		delete world.villageProfile.difficulty;
+		ensureFoundedYear(world);
+		adaptCoastalNames(world);
+		return world.villageProfile;
+	}
+	world.villageProfile = createVillageProfile(world.villageName ?? "Valadares", world.config?.biome ?? "costa", world.lastRealTimestampMs || Date.now());
+	ensureFoundedYear(world);
+	return world.villageProfile;
+}
+// src/engine/wall.ts
+function hashText(text) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return h >>> 0;
+}
+function makePost(state, r, tick, variant = 0) {
+	const alive = state.residents.filter((x) => x.alive && !x.emigrated && x.age >= 12);
+	const refl = r.reflections?.[0];
+	const ev = state.activeEvents?.[0];
+	const milestone = state.diary.find((d) => d.isMilestone);
+	let text;
+	if (variant === 0 && refl) text = refl.text;
+	else if (variant === 1 && milestone) text = `Ainda penso nisto: ${milestone.title}. ${state.villageName} guarda bem as suas histórias.`;
+	else if (ev && variant === 2) text = `${ev.title} — quem mais está a acompanhar isto em ${state.villageName}?`;
+	else if (state.weather.condition === "chuva" || state.weather.condition === "temporal") text = state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? `Chuva outra vez em ${state.villageName}. Café e conversa, é o remédio.` : `Chuva outra vez em ${state.villageName}. Conversa em casa, é o remédio.`;
+	else if (r.mood > 35) text = pickOne(state, [
+		`Bom dia, ${demonymOf(state)}! Hoje sinto-me capaz de tudo.`,
+		`${r.currentAction} — e de coração cheio.`,
+		"Há dias em que viver aqui sabe mesmo bem."
+	]);
+	else if (r.mood < -25) text = pickOne(state, ["Dia difícil. Um abraço a quem também anda em baixo.", state.locations.some((l) => l.id === "praia") ? "Preciso de mar, silêncio e tempo." : "Preciso de silêncio e tempo."]);
+	else text = pickOne(state, [
+		`${r.currentAction}. A vida segue em ${state.villageName}.`,
+		state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Alguém para um café mais logo?" : "Alguém para uma conversa na praça mais logo?",
+		state.locations.some((l) => l.id === "praia") ? "O mar estava bonito hoje de manhã." : "A praça estava bonita hoje de manhã.",
+		`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`
+	]);
+	const friends = alive.filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25);
+	const comments = friends.slice(0, 2).map((f) => ({
+		residentName: f.firstName,
+		text: pickOne(state, [
+			"Concordo!",
+			"Estou contigo.",
+			"😄",
+			state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Aparece no café e falamos." : "Aparece na praça e falamos."
+		])
+	}));
+	return {
+		id: `wall_${tick}_${r.id}_${variant}`,
+		tick,
+		residentId: r.id,
+		residentName: r.name,
+		text,
+		mood: Math.round(r.mood),
+		likes: Math.min(20, friends.length + Math.max(0, Math.round(r.mood / 12))),
+		comments
+	};
+}
+/** Garante posts visíveis em saves antigos/novos, sem duplicar os existentes. */
+function ensureWallPosts(state, minimum = 6) {
+	state.wallPosts ??= [];
+	if (state.wallPosts.length >= minimum) return 0;
+	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 12).sort((a, b) => b.personality.extroversao - a.personality.extroversao || a.id.localeCompare(b.id));
+	if (alive.length === 0) return 0;
+	let added = 0;
+	while (state.wallPosts.length < minimum) {
+		const i = state.wallPosts.length;
+		const post = makePost(state, alive[(i * 2 + hashText(state.villageName) % Math.max(1, alive.length)) % alive.length], Math.max(0, state.clock.totalTicks - (minimum - i) * 24 + 9), i % 4);
+		if (state.wallPosts.some((p) => p.id === post.id)) post.id = `${post.id}_bf${i}`;
+		state.wallPosts.push(post);
+		added++;
+	}
+	state.wallPosts.sort((a, b) => b.tick - a.tick);
+	return added;
+}
+function stepWall(state, newDay) {
+	if (!newDay) return;
+	state.wallPosts ??= [];
+	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 12);
+	if (alive.length === 0) return;
+	const day = Math.floor(state.clock.totalTicks / 24);
+	const ranked = [...alive].sort((a, b) => hashText(`${day}|${a.id}`) - hashText(`${day}|${b.id}`));
+	const count = Math.min(alive.length, 2 + (chance(state, .55) ? 1 : 0));
+	ranked.slice(0, count).forEach((r, i) => {
+		if (state.wallPosts.some((p) => p.residentId === r.id && Math.floor(p.tick / 24) === day)) return;
+		state.wallPosts.unshift(makePost(state, r, state.clock.totalTicks, i));
+	});
+	state.wallPosts = state.wallPosts.slice(0, 60);
+}
+var alive = (w) => w.residents.filter((r) => r.alive && !r.emigrated).length;
+/** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
+var hasRealBirth = (w) => w.diary.some((d) => d.category === "nascimento" && d.title.startsWith("Nascimento de"));
+var ACHIEVEMENT_DEFS = [
+	{
+		id: "pop20",
+		title: "Aldeia a crescer",
+		description: "20 residentes vivos",
+		test: (w) => alive(w) >= 20,
+		progress: (w) => [alive(w), 20]
+	},
+	{
+		id: "pop30",
+		title: "Quase uma vila",
+		description: "30 residentes vivos",
+		test: (w) => alive(w) >= 30,
+		progress: (w) => [alive(w), 30]
+	},
+	{
+		id: "primeiro_bebe",
+		title: "Primeiro bebé",
+		description: "Nasceu uma criança na aldeia",
+		test: (w) => hasRealBirth(w),
+		progress: (w) => [hasRealBirth(w) ? 1 : 0, 1]
+	},
+	{
+		id: "primeiro_casamento",
+		title: "Primeiro casamento",
+		description: "Celebrou-se um casamento",
+		test: (w) => w.diary.some((d) => d.category === "casamento"),
+		progress: (w) => [w.diary.some((d) => d.category === "casamento") ? 1 : 0, 1]
+	},
+	{
+		id: "ano1",
+		title: "Um ano de história",
+		description: "A crónica fez um ano",
+		test: (w) => w.clock.totalTicks >= 8760,
+		progress: (w) => [Math.min(365, Math.floor(w.clock.totalTicks / 24)), 365]
+	},
+	{
+		id: "jornal10",
+		title: "Gazeta consolidada",
+		description: "10 edições da Gazeta",
+		test: (w) => w.newspapers.length >= 10,
+		progress: (w) => [w.newspapers.length, 10]
+	},
+	{
+		id: "album7",
+		title: "Semana em imagens",
+		description: "7 fotos diárias no álbum",
+		test: (w) => w.photos.length >= 7,
+		progress: (w) => [w.photos.length, 7]
+	},
+	{
+		id: "mural20",
+		title: "Mural animado",
+		description: "20 posts no mural",
+		test: (w) => (w.wallPosts?.length ?? 0) >= 20,
+		progress: (w) => [w.wallPosts?.length ?? 0, 20]
+	},
+	{
+		id: "presidente",
+		title: "Junta eleita",
+		description: "Há presidente da Junta",
+		test: (w) => Boolean(w.juntaPresidentId),
+		progress: (w) => [w.juntaPresidentId ? 1 : 0, 1]
+	},
+	{
+		id: "rico",
+		title: "Prosperidade",
+		description: "Um residente passou dos 5000€",
+		test: (w) => w.residents.some((r) => r.alive && r.money >= 5e3),
+		progress: (w) => [Math.min(5e3, Math.max(0, ...w.residents.filter((r) => r.alive).map((r) => r.money))), 5e3]
+	}
+];
+function stepAchievements(state, newDay, silent = false) {
+	if (!newDay) return 0;
+	state.achievements ??= [];
+	let n = 0;
+	for (const d of ACHIEVEMENT_DEFS) {
+		if (state.achievements.some((a) => a.id === d.id) || !d.test(state)) continue;
+		state.achievements.unshift({
+			id: d.id,
+			title: d.title,
+			description: d.description,
+			tick: state.clock.totalTicks
+		});
+		n++;
+		if (!silent) {
+			const gov = ensureGovernment(state);
+			gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + 200) * 100) / 100);
+			gov.ledger = gov.ledger ?? [];
+			gov.ledger.unshift({
+				tick: state.clock.totalTicks,
+				label: `Governo Central — Marco: ${d.title}`,
+				amount: 200
+			});
+			addDiaryEntry(state, {
+				category: "evolucao",
+				title: `🏆 Marco: ${d.title}`,
+				text: `${d.description} (+200€ do Governo Central para a Junta)`,
+				isMilestone: true
+			});
+		}
+	}
+	return n;
+}
+/** Saves antigos: desbloquear já o que a história passada já cumpriu, sem spam no diário. */
+function backfillAchievements(state) {
+	if (!hasRealBirth(state)) state.achievements = (state.achievements ?? []).filter((a) => a.id !== "primeiro_bebe");
+	return stepAchievements(state, true, true);
+}
+ACHIEVEMENT_DEFS.length;
 // src/agents/dialogueLibraryA.ts
 var DIALOGUE_SCENES_A = {
 	quotidiano: [
@@ -9814,7 +11468,7 @@ function weightedLocal(state, entries, salt) {
 function render(template, vars) {
 	return template.replace(/\{(\w+)\}/g, (_m, key) => vars[key] ?? "").replace(/\s+([,.!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
 }
-var normalize$1 = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function rotating(items, seed, fallback) {
 	if (!items || items.length === 0) return fallback;
 	return items[Math.abs(seed) % items.length];
@@ -10006,7 +11660,7 @@ function pickDialogueFromCategory(state, category, a, b, locId, extra = {}) {
 	};
 }
 function professionCategory(a) {
-	const p = normalize$1(a.profession || "");
+	const p = normalize(a.profession || "");
 	if (/pescador|pescadora|marinheiro|peixe/.test(p)) return "profissao_pesca";
 	if (/padeir|padaria/.test(p)) return "profissao_padaria";
 	if (/cafe|barista/.test(p)) return "profissao_cafe";
@@ -10135,199 +11789,6 @@ function pickVisitorDialogue(state, a, v, locId) {
 		origem: v.origin,
 		motivo: v.reason
 	});
-}
-// src/agents/relationships.ts
-/** Obtém ou inicializa a relação entre dois residentes */
-function ensureRelationship(a, b) {
-	if (!a.relationships[b.id]) a.relationships[b.id] = {
-		targetId: b.id,
-		friendship: 12,
-		romance: 0,
-		rivalry: 0,
-		pendingPromise: null,
-		promiseTick: null,
-		promiseLocationId: null,
-		lastInteractionTick: 0
-	};
-	return a.relationships[b.id];
-}
-/** Verifica se dois residentes são parentes próximos (impede romance entre familiares) */
-function areCloseFamily(a, b) {
-	if (a.parentIds.includes(b.id) || b.parentIds.includes(a.id)) return true;
-	if (a.childIds.includes(b.id) || b.childIds.includes(a.id)) return true;
-	const role = a.relationships[b.id]?.familyRole;
-	if (role && [
-		"pai",
-		"mae",
-		"filho",
-		"filha",
-		"irmao",
-		"irma",
-		"avo"
-	].includes(role)) return true;
-	return a.parentIds.length > 0 && a.parentIds.some((pid) => b.parentIds.includes(pid));
-}
-/** Aplica ajuste simétrico de amizade, romance e rivalidade */
-function adjustRelationship(a, b, tick, deltas) {
-	const ra = ensureRelationship(a, b);
-	const rb = ensureRelationship(b, a);
-	if (deltas.friendship) {
-		const multA = deltas.friendship > 0 && ra.friendship >= 80 && !ra.familyRole ? .35 : 1;
-		const multB = deltas.friendship > 0 && rb.friendship >= 80 && !rb.familyRole ? .35 : 1;
-		ra.friendship = clamp(Math.round(ra.friendship + deltas.friendship * multA), -100, 100);
-		rb.friendship = clamp(Math.round(rb.friendship + deltas.friendship * multB), -100, 100);
-	}
-	if (deltas.romance && !areCloseFamily(a, b)) {
-		ra.romance = clamp(Math.round(ra.romance + deltas.romance), 0, 100);
-		rb.romance = clamp(Math.round(rb.romance + deltas.romance), 0, 100);
-	}
-	if (deltas.rivalry) {
-		ra.rivalry = clamp(Math.round(ra.rivalry + deltas.rivalry), 0, 100);
-		rb.rivalry = clamp(Math.round(rb.rivalry + deltas.rivalry), 0, 100);
-	}
-	if (deltas.promise !== void 0) {
-		ra.pendingPromise = deltas.promise;
-		rb.pendingPromise = deltas.promise;
-		ra.promiseTick = deltas.promise ? tick : null;
-		rb.promiseTick = deltas.promise ? tick : null;
-		ra.promiseLocationId = deltas.promiseLocationId ?? null;
-		rb.promiseLocationId = deltas.promiseLocationId ?? null;
-	}
-	ra.lastInteractionTick = tick;
-	rb.lastInteractionTick = tick;
-}
-/** Decaimento diário natural de amizades/rivalidades sem interação (evita saturação a 100 com todos) */
-function decayRelationships(state) {
-	const tick = state.clock.totalTicks;
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated) continue;
-		for (const rel of Object.values(r.relationships)) {
-			const idleTicks = tick - rel.lastInteractionTick;
-			if (idleTicks < 72) continue;
-			if (!rel.familyRole && rel.friendship > 32) rel.friendship = Math.max(32, rel.friendship - 1);
-			if (!rel.familyRole && rel.rivalry > 0 && idleTicks > 120) rel.rivalry = Math.max(0, rel.rivalry - 1);
-			if (!rel.familyRole && rel.romance > 0 && idleTicks > 120) rel.romance = Math.max(0, rel.romance - 1);
-		}
-	}
-}
-/** Gera ciúmes e consequências reais quando alguém demonstra carinho por outra pessoa */
-function handleJealousyIfApplicable(state, a, b, locId) {
-	let triggered = false;
-	for (const person of [a, b]) {
-		const other = person.id === a.id ? b : a;
-		for (const rel of Object.values(person.relationships)) {
-			if (rel.targetId === other.id) continue;
-			if (rel.romance < 42) continue;
-			const rival = state.residents.find((r) => r.id === rel.targetId && r.alive && !r.emigrated);
-			if (!rival) continue;
-			adjustRelationship(rival, person, state.clock.totalTicks, {
-				rivalry: 14,
-				friendship: -10,
-				romance: -12
-			});
-			adjustRelationship(rival, other, state.clock.totalTicks, {
-				rivalry: 18,
-				friendship: -12
-			});
-			shiftMood(rival, -14);
-			addMemory(state, rival, {
-				type: "conflito",
-				summary: `Senti ciúmes ao saber do carinho entre ${person.firstName} e ${other.firstName}.`,
-				importance: 7,
-				valence: -7,
-				relatedResidentId: person.id,
-				locationId: locId
-			});
-			addDiaryEntry(state, {
-				category: "relacao",
-				title: `Ciúmes entre ${rival.firstName}, ${person.firstName} e ${other.firstName}`,
-				text: `${rival.firstName} não gostou da proximidade crescente entre ${person.firstName} e ${other.firstName}, o que criou tensão na aldeia.`,
-				residentIds: [
-					rival.id,
-					person.id,
-					other.id
-				],
-				locationId: locId
-			});
-			triggered = true;
-			break;
-		}
-	}
-	return triggered;
-}
-/** Celebra um casamento na Igreja Matriz e junta a família na mesma casa */
-function celebrateMarriage(state, a, b) {
-	a.partnerId = b.id;
-	b.partnerId = a.id;
-	a.isMarried = true;
-	b.isMarried = true;
-	const ra = ensureRelationship(a, b);
-	const rb = ensureRelationship(b, a);
-	ra.familyRole = "conjuge";
-	rb.familyRole = "conjuge";
-	ra.romance = Math.max(ra.romance, 88);
-	rb.romance = Math.max(rb.romance, 88);
-	ra.friendship = Math.max(ra.friendship, 82);
-	rb.friendship = Math.max(rb.friendship, 82);
-	ra.rivalry = 0;
-	rb.rivalry = 0;
-	const homeA = state.locations.find((l) => l.id === a.homeId);
-	const homeB = state.locations.find((l) => l.id === b.homeId);
-	if (homeA && (homeA.residentIds?.length ?? 0) < homeA.capacity && a.homeId !== b.homeId) {
-		if (homeB?.residentIds) homeB.residentIds = homeB.residentIds.filter((id) => id !== b.id);
-		if (!homeA.residentIds) homeA.residentIds = [];
-		homeA.residentIds.push(b.id);
-		b.homeId = homeA.id;
-	}
-	shiftMood(a, 28);
-	shiftMood(b, 28);
-	driftPersonality(a, {
-		amabilidade: 2,
-		neuroticismo: -2.5,
-		extroversao: 1.5
-	}, state.config.traitDriftRate);
-	driftPersonality(b, {
-		amabilidade: 2,
-		neuroticismo: -2.5,
-		extroversao: 1.5
-	}, state.config.traitDriftRate);
-	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
-	const place = church ? church.name : "praça da aldeia";
-	const placeId = church ? church.locationId : "praca";
-	addMemory(state, a, {
-		type: "romance",
-		summary: `Casei-me com ${b.firstName} na ${place}.`,
-		importance: 10,
-		valence: 10,
-		relatedResidentId: b.id,
-		locationId: placeId
-	});
-	addMemory(state, b, {
-		type: "romance",
-		summary: `Casei-me com ${a.firstName} na ${place}.`,
-		importance: 10,
-		valence: 10,
-		relatedResidentId: a.id,
-		locationId: placeId
-	});
-	addDiaryEntry(state, {
-		category: "casamento",
-		title: `Casamento de ${a.firstName} e ${b.firstName}`,
-		text: church ? `Os sinos da ${church.name} tocaram em festa para celebrar o casamento de ${a.name} e ${b.name}.` : `Na praça da aldeia, entre os colonos, celebrou-se o casamento de ${a.name} e ${b.name} — a aldeia ainda não tem igreja.`,
-		residentIds: [a.id, b.id],
-		locationId: placeId,
-		isMilestone: true
-	});
-}
-/** Verifica compatibilidade amorosa entre dois residentes adultos solteiros (respeita clero e família) */
-function canStartRomance(a, b) {
-	if (!a.alive || !b.alive || a.emigrated || b.emigrated) return false;
-	if (a.isClergy || b.isClergy) return false;
-	if (a.age < 19 || b.age < 19) return false;
-	if (a.isMarried || b.isMarried) return false;
-	if (areCloseFamily(a, b)) return false;
-	if (Math.abs(a.age - b.age) > 22) return false;
-	return true;
 }
 // src/agents/dialogue.ts
 var DISTORTION_SUFFIXES = [
@@ -10909,7 +12370,7 @@ function ensureBillboards(state, charge = true) {
 		}
 		if (!service) {
 			const day = Math.floor(tick / 24);
-			service = pool.filter((s) => !advertised.has(s.id)).sort((a, b) => hash$1(`${day}|${a.id}`) % 97 - hash$1(`${day}|${b.id}`) % 97).find((s) => s.id === grafica.id || s.cash - 120 >= CAMPAIGN_COST);
+			service = pool.filter((s) => !advertised.has(s.id)).sort((a, b) => hash(`${day}|${a.id}`) % 97 - hash(`${day}|${b.id}`) % 97).find((s) => s.id === grafica.id || s.cash - 120 >= CAMPAIGN_COST);
 		}
 		if (!service) continue;
 		const campaign = makeCampaign(state, service, panel.id, spec, slogan);
@@ -10949,7 +12410,7 @@ function ensureBillboards(state, charge = true) {
 	}
 	return created;
 }
-function hash$1(text) {
+function hash(text) {
 	let h = 0x811c9dc5;
 	for (let i = 0; i < text.length; i++) {
 		h ^= text.charCodeAt(i);
@@ -10979,7 +12440,7 @@ function stepBillboards(state, newDay) {
 		if (b.endTick <= tick || b.special) continue;
 		const s = state.services.find((x) => x.id === b.serviceId);
 		if (!s || !s.isOpen || s.type === "oficina_grafica") continue;
-		const extra = 1.5 + hash$1(`${tick}|${s.id}`) % 30 / 10;
+		const extra = 1.5 + hash(`${tick}|${s.id}`) % 30 / 10;
 		s.cash += extra;
 		s.dailyRevenue += extra;
 		s.totalCustomers += 1;
@@ -14165,1009 +15626,6 @@ function triggerEvent(state, type) {
 	});
 	return ev;
 }
-// src/engine/arrivals.ts
-var ORIGINS$1 = [
-	"Vale Verde",
-	"Porto Claro",
-	"Serra Branca",
-	"Ribeira Alta",
-	"Monte Azul",
-	"Vila do Rio",
-	"Pedra Clara",
-	"Campos do Sul",
-	"Baía Serena",
-	"Pinhal Novo"
-];
-var COLONIST_REASONS = [
-	"souberam que a aldeia nova precisava de mãos e quiseram ajudar a fundá-la",
-	"procuravam uma vida mais calma, com casa e terra para recomeçar",
-	"vieram pelo trabalho e pela promessa de uma aldeia a nascer",
-	"quiseram criar os filhos longe da cidade e perto da comunidade"
-];
-function hash(text) {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) {
-		h ^= text.charCodeAt(i);
-		h = Math.imul(h, 16777619);
-	}
-	return Math.abs(h);
-}
-var normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-/** Origem estável para uma chave (casal/família partilha a mesma). */
-function originFor(state, key) {
-	const pool = ORIGINS$1.filter((o) => normalize(o) !== normalize(state.villageName));
-	return pool[hash(`${state.villageName}|${key}`) % pool.length];
-}
-function reasonFor(state, key) {
-	return COLONIST_REASONS[hash(`razao|${state.villageName}|${key}`) % COLONIST_REASONS.length];
-}
-/**
-* Como chegaram, só com meios que já existem na aldeia nesse momento.
-* Sem estação/paragem/cais, é caminho de terra e veículo próprio.
-*/
-function transportFor(state, key) {
-	const options = ["de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra", "de carro próprio, com as malas e caixas da mudança, pela estrada da aldeia"];
-	if (state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) options.push("de autocarro, com as malas da mudança");
-	if (state.locations.some((l) => l.id === "estacao_comboio")) options.push("de comboio, apeando-se na estação da aldeia com as malas");
-	if (state.locations.some((l) => l.id === "cais" && l.type === "cais")) options.push("de barco de passageiros, desembarcando no cais com as malas");
-	return options[hash(`transporte|${state.villageName}|${key}`) % options.length];
-}
-/** Data do calendário simulado correspondente a um tick. */
-function calendarForTick(state, tick) {
-	const diffHours = state.clock.totalTicks - tick;
-	const d = /* @__PURE__ */ new Date(Date.UTC(state.clock.year, state.clock.month - 1, state.clock.day, state.clock.hour) - diffHours * 36e5);
-	return {
-		year: d.getUTCFullYear(),
-		month: d.getUTCMonth() + 1,
-		day: d.getUTCDate(),
-		hour: d.getUTCHours()
-	};
-}
-function makeArrival(state, input) {
-	const tick = input.tick ?? state.clock.totalTicks;
-	return {
-		tick,
-		...calendarForTick(state, tick),
-		...input
-	};
-}
-var FOUNDER_IDS = /* @__PURE__ */ new Set([
-	"res_1",
-	"res_2",
-	"res_4",
-	"res_5"
-]);
-function founderArrival(state, r) {
-	const partner = r.partnerId ? state.residents.find((x) => x.id === r.partnerId) : void 0;
-	const key = `fundadores|${r.homeId}`;
-	const home = state.locations.find((l) => l.id === r.homeId);
-	return makeArrival(state, {
-		kind: "fundador",
-		tick: 0,
-		origin: originFor(state, key),
-		transport: "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra",
-		reason: `vieram fundar ${state.villageName} do zero — praça, duas casas e nenhum serviço ainda`,
-		companionNames: partner ? [partner.name] : [],
-		homeName: home?.name
-	});
-}
-/**
-* Completa o registo de chegada de quem ainda não o tem (saves
-* antigos), a partir do diário. Idempotente: quem já tem registo
-* fica como está, e o diário só ganha a frase de origem uma vez.
-*/
-function ensureResidentArrivals(state) {
-	let filled = 0;
-	const founding = Boolean(state.villageProfile?.founding);
-	const hasActiveSchool = state.services.some((s) => s.type === "escola" && !s.permanentlyClosed);
-	const diaryAsc = [...state.diary ?? []].sort((a, b) => a.tick - b.tick);
-	const byId = new Map(state.residents.map((r) => [r.id, r]));
-	for (const r of state.residents) {
-		if (r.arrival && r.arrival.kind === "colono" && !FOUNDER_IDS.has(r.id) && r.parentIds.length > 0 && r.birthYear >= r.arrival.year) {
-			const birthParents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
-			r.arrival = makeArrival(state, {
-				kind: "nascimento",
-				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
-				origin: state.villageName,
-				transport: "nasceu na aldeia",
-				reason: "filho/a da terra, nascido/a cá",
-				companionNames: birthParents.map((p) => p.name)
-			});
-			filled++;
-		}
-		if (!hasActiveSchool && r.alive && r.age < 13 && !r.workplaceServiceId && r.profession === "Estudante") r.profession = "Criança";
-		if (r.arrival) continue;
-		if (founding && FOUNDER_IDS.has(r.id)) {
-			r.arrival = founderArrival(state, r);
-			filled++;
-			continue;
-		}
-		const entry = diaryAsc.find((d) => d.residentIds.includes(r.id) && (d.title.startsWith("Novos colonos") || d.title.startsWith("Nascimento de") || d.title.endsWith("ficou para sempre") || d.title.startsWith("Novo habitante:") || d.title.includes(" chegou a ")));
-		if (entry) {
-			const companions = entry.residentIds.filter((id) => id !== r.id).map((id) => byId.get(id)?.name).filter((n) => Boolean(n));
-			const home = state.locations.find((l) => l.id === r.homeId);
-			if (entry.title.startsWith("Novos colonos")) {
-				const origin = originFor(state, entry.id);
-				const transport = "de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra";
-				r.arrival = makeArrival(state, {
-					kind: "colono",
-					tick: entry.tick,
-					origin,
-					transport,
-					reason: reasonFor(state, entry.id),
-					companionNames: companions,
-					homeName: home?.name
-				});
-				if (!entry.text.includes("Vieram de ")) entry.text += ` Vieram de ${origin}, ${transport} — ${reasonFor(state, entry.id)}.`;
-			} else if (entry.title.startsWith("Nascimento de")) r.arrival = makeArrival(state, {
-				kind: "nascimento",
-				tick: entry.tick,
-				origin: state.villageName,
-				transport: "nasceu na aldeia",
-				reason: "filho/a da terra, nascido/a cá",
-				companionNames: companions,
-				homeName: home?.name
-			});
-			else if (entry.title.endsWith("ficou para sempre")) {
-				const origin = /viera de ([^,]+)/.exec(entry.text)?.[1] ?? originFor(state, entry.id);
-				r.arrival = makeArrival(state, {
-					kind: "visitante",
-					tick: entry.tick,
-					origin,
-					transport: "chegou como visitante e decidiu ficar",
-					reason: "apaixonou-se pela aldeia e tornou-se residente",
-					companionNames: companions,
-					homeName: home?.name
-				});
-			} else if (entry.title.startsWith("Novo habitante:")) {
-				const origin = /vindo de ([^ ]+(?: [^ ]+)*?) (?:de|no|na) /.exec(entry.text)?.[1] ?? /de ([^.]+)\./.exec(entry.text)?.[1] ?? originFor(state, entry.id);
-				r.arrival = makeArrival(state, {
-					kind: "migracao",
-					tick: entry.tick,
-					origin,
-					transport: "veio de outra aldeia da rede",
-					reason: "em busca de vida nova",
-					companionNames: companions,
-					homeName: home?.name
-				});
-			} else {
-				const origin = originFor(state, entry.id);
-				r.arrival = makeArrival(state, {
-					kind: "mudanca",
-					tick: entry.tick,
-					origin,
-					transport: transportFor(state, entry.id),
-					reason: "mudou-se para a aldeia",
-					companionNames: companions,
-					homeName: home?.name
-				});
-				if (!entry.text.includes("Veio de ")) entry.text += ` Veio de ${origin}, ${r.arrival.transport}.`;
-			}
-			filled++;
-			continue;
-		}
-		const parents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
-		const parentArrival = parents.find((p) => p.arrival?.kind === "colono")?.arrival;
-		if (parentArrival && r.age < 18 && r.birthYear < parentArrival.year) {
-			r.arrival = {
-				...parentArrival,
-				companionNames: parents.map((p) => p.name),
-				reason: "veio com os pais, ainda criança"
-			};
-			filled++;
-			continue;
-		}
-		if (parents.length && r.age < 18) {
-			r.arrival = makeArrival(state, {
-				kind: "nascimento",
-				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
-				origin: state.villageName,
-				transport: "nasceu na aldeia",
-				reason: "filho/a da terra, nascido/a cá",
-				companionNames: parents.map((p) => p.name)
-			});
-			filled++;
-			continue;
-		}
-		r.arrival = makeArrival(state, {
-			kind: "habitante_inicial",
-			tick: 0,
-			origin: state.villageName,
-			transport: "já cá vivia quando a crónica começou",
-			reason: "habitante da aldeia desde o início do registo"
-		});
-		filled++;
-	}
-	if (founding) {
-		const start = diaryAsc.find((d) => d.title.startsWith("Início da crónica"));
-		if (start && !start.text.includes("Chegaram de ")) {
-			const couples = [...new Map(state.residents.filter((r) => FOUNDER_IDS.has(r.id) && r.arrival).map((r) => [r.homeId, r])).values()];
-			if (couples.length) start.text += " Chegaram " + couples.map((r) => {
-				const partner = r.partnerId ? byId.get(r.partnerId) : void 0;
-				return `${r.firstName}${partner ? ` e ${partner.firstName}` : ""} de ${r.arrival.origin}`;
-			}).join(" e ") + ", de carrinha própria pelo caminho de terra, com móveis e ferramentas.";
-		}
-	}
-	return filled;
-}
-// src/engine/lifecycle.ts
-var FEMALE_NAMES = [
-	"Matilde",
-	"Leonor",
-	"Carolina",
-	"Clara",
-	"Margarida",
-	"Alice",
-	"Joana",
-	"Marta",
-	"Diana",
-	"Catarina",
-	"Laura",
-	"Rita"
-];
-var MALE_NAMES = [
-	"Francisco",
-	"Afonso",
-	"Tomás",
-	"Miguel",
-	"Guilherme",
-	"Martim",
-	"Pedro",
-	"Rafael",
-	"Gonçalo",
-	"Diogo",
-	"João",
-	"Henrique"
-];
-var HAIR_COLORS = [
-	"#2d1f18",
-	"#4a321f",
-	"#6d3f22",
-	"#8d5524",
-	"#3b2f2f",
-	"#543525"
-];
-var SKIN_TONES = [
-	"#f0cbb0",
-	"#e7be9c",
-	"#dfb08a",
-	"#d9a47e"
-];
-var SHIRT_COLORS = [
-	"#2563a6",
-	"#c96f3a",
-	"#2f6f55",
-	"#b54c3b",
-	"#e0a938",
-	"#486581",
-	"#c26e75"
-];
-/** Helper de concordância de género em português */
-function g(r, masc, fem) {
-	return r.gender === "F" ? fem : masc;
-}
-/** Maior número N entre ids res_N existentes (0 se nenhum). */
-function maxResidentNumber(residents) {
-	return residents.reduce((max, r) => {
-		const m = /^res_(\d+)$/.exec(r.id);
-		return m ? Math.max(max, Number(m[1])) : max;
-	}, 0);
-}
-/**
-* Próximo id de residente, sempre único: o contador nunca fica atrás
-* do maior id existente. (Fundação: ids 1,2,4,5 com contador=len=4
-* fazia o primeiro colono novo nascer res_5 duplicado.)
-*/
-function nextResidentId(state) {
-	state.counters.resident = Math.max(state.counters.resident ?? 0, maxResidentNumber(state.residents)) + 1;
-	return `res_${state.counters.resident}`;
-}
-/** Executa a lógica horária e diária de saúde, envelhecimento, natalidade e mortalidade */
-function stepLifecycle(state, newDay, newMonth) {
-	const { clock, weather } = state;
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated) continue;
-		if (r.isSick) {
-			r.sicknessTicksLeft -= 1;
-			if (r.sicknessTicksLeft <= 0) {
-				r.isSick = false;
-				r.sicknessSeverity = 0;
-				shiftMood(r, 10);
-				addMemory(state, r, {
-					type: "doenca",
-					summary: "Recuperei da doença e voltei à rotina normal.",
-					importance: 5,
-					valence: 5,
-					locationId: r.homeId
-				});
-			} else if (r.age >= 68 && r.sicknessSeverity >= 3 && chance(state, .004)) {
-				handleDeath(state, r, "complicações de saúde");
-				continue;
-			}
-		} else {
-			const ageRisk = r.age >= 68 ? 2.8 : r.age >= 55 ? 1.5 : r.lifeStage === "bebe" ? 1.3 : .85;
-			if (chance(state, state.config.illnessProbability * weather.illnessRiskMultiplier * ageRisk)) {
-				r.isSick = true;
-				r.sicknessSeverity = nextInt(state, 1, r.age >= 66 ? 3 : 2);
-				r.sicknessTicksLeft = nextInt(state, 18, 46);
-				shiftMood(r, -12);
-				addMemory(state, r, {
-					type: "doenca",
-					summary: "Fiquei doente e tive de abrandar o ritmo.",
-					importance: 5,
-					valence: -5,
-					locationId: r.homeId
-				});
-				if (r.sicknessSeverity >= 2 || r.age >= 65 || r.lifeStage === "bebe") addDiaryEntry(state, {
-					category: "saude",
-					title: `${r.firstName} adoeceu`,
-					text: `${r.name} não se sentiu bem e precisa de descanso ou visita ao Centro de Saúde.`,
-					residentIds: [r.id],
-					locationId: r.homeId
-				});
-			}
-		}
-	}
-	if (newDay) {
-		repairServiceOwners(state);
-		for (const r of [...state.residents]) {
-			if (!r.alive || r.emigrated) continue;
-			if (r.birthMonth === clock.month && r.birthDay === clock.day) {
-				handleBirthday(state, r);
-				if (!r.alive) continue;
-			}
-			if (r.age >= 72) {
-				if (chance(state, (r.age >= 87 ? .5 : r.age >= 80 ? .28 : .14) / 365)) handleDeath(state, r, "causas naturais");
-			}
-		}
-		if (chance(state, .012)) {
-			const youngAdult = state.residents.find((r) => r.alive && !r.emigrated && !r.isClergy && r.age >= 20 && r.age <= 35 && (!r.workplaceServiceId || r.money < 180) && !state.services.some((sv) => sv.ownerId === r.id && !sv.permanentlyClosed));
-			if (youngAdult) {
-				const targetSrv = state.services.find((s) => !s.permanentlyClosed && s.id !== youngAdult.workplaceServiceId && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
-				if (targetSrv) {
-					if (youngAdult.workplaceServiceId) {
-						const old = state.services.find((s) => s.id === youngAdult.workplaceServiceId);
-						if (old) old.employeeIds = old.employeeIds.filter((id) => id !== youngAdult.id);
-					}
-					if (!targetSrv.employeeIds.includes(youngAdult.id)) targetSrv.employeeIds.push(youngAdult.id);
-					youngAdult.workplaceServiceId = targetSrv.id;
-					youngAdult.profession = `${g(youngAdult, "Colaborador", "Colaboradora")} (${targetSrv.name})`;
-					addDiaryEntry(state, {
-						category: "evolucao",
-						title: `${youngAdult.firstName} mudou de emprego`,
-						text: `${youngAdult.name} aceitou um novo desafio em ${targetSrv.name}.`,
-						residentIds: [youngAdult.id],
-						locationId: targetSrv.locationId
-					});
-				}
-			}
-		}
-	}
-	if (newMonth) handlePregnanciesAndBirths(state);
-}
-/** Processa aniversário, mudanças de fase de vida, escolha de emprego e reforma */
-function handleBirthday(state, r) {
-	const prevStage = r.lifeStage;
-	r.age += 1;
-	r.lifeStage = getLifeStage(r.age);
-	applyAgingPersonalityDrift(r, state.config.traitDriftRate);
-	shiftMood(r, 12);
-	if (r.age === 6 && !r.workplaceServiceId) {
-		const school = hasSchool(state);
-		r.workplaceServiceId = school ? "srv_escola" : null;
-		r.profession = school ? "Estudante" : "Criança";
-		r.education = {
-			stage: "basico",
-			progress: 0,
-			completedAreas: r.education?.completedAreas ?? []
-		};
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: school ? `${r.firstName} entrou na Escola Básica` : `${r.firstName} começou o ensino básico em casa`,
-			text: school ? `${r.name} começou a frequentar as aulas na escola da aldeia.` : `${r.name} fez 6 anos e começou o ensino básico em casa — a aldeia ainda não tem escola.`,
-			residentIds: [r.id],
-			locationId: school ? "escola" : r.homeId,
-			isMilestone: true
-		});
-	}
-	if (r.age === 13 && !isStudent(r)) enrolInCourse(state, r);
-	if (r.age === 19 && isStudent(r) && r.education) r.education.progress = 100;
-	if (prevStage !== "adulto" && r.lifeStage === "adulto" && !r.workplaceServiceId && !isStudent(r)) assignAdultCareer(state, r);
-	if (r.age === 66 && r.workplaceServiceId && !r.isClergy) {
-		const srv = state.services.find((s) => s.id === r.workplaceServiceId);
-		if (srv) {
-			srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
-			if (srv.ownerId === r.id) {
-				const heir = findSuccessor(state, srv, r.id) ?? findHeir(state, r);
-				if (heir) {
-					for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== heir.id);
-					srv.ownerId = heir.id;
-					heir.workplaceServiceId = srv.id;
-					heir.profession = `Responsável (${srv.name})`;
-					addDiaryEntry(state, {
-						category: "evolucao",
-						title: `${r.firstName} reformou-se e passou ${srv.name} a ${heir.firstName}`,
-						text: `Após uma vida de dedicação, ${r.name} passou o testemunho a ${heir.name}.`,
-						residentIds: [r.id, heir.id],
-						locationId: srv.locationId,
-						isMilestone: true
-					});
-				} else srv.ownerId = null;
-			}
-		}
-		r.workplaceServiceId = null;
-		r.profession = g(r, "Reformado", "Reformada");
-		addMemory(state, r, {
-			type: "trabalho",
-			summary: `Chegou o dia da minha reforma em ${state.villageName}.`,
-			importance: 9,
-			valence: 5,
-			locationId: r.homeId
-		});
-	}
-	if (r.age % 10 === 0 || r.age === 18) addDiaryEntry(state, {
-		category: "evento",
-		title: `Aniversário de ${r.firstName} (${r.age} anos)`,
-		text: `A família e os amigos cantaram os parabéns a ${r.name}.`,
-		residentIds: [r.id],
-		locationId: r.homeId
-	});
-}
-/** Atribui profissão a um jovem que chegou à idade adulta */
-function assignAdultCareer(state, r) {
-	if (r.age < 18) {
-		enrolInCourse(state, r);
-		return;
-	}
-	if ((r.education?.completedAreas.length ?? 0) > 0) {
-		const placement = assignGraduateCareer(state, r);
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `${r.firstName} iniciou carreira profissional`,
-			text: `${r.name} ${placement}.`,
-			residentIds: [r.id],
-			isMilestone: true
-		});
-		return;
-	}
-	for (const sv of state.services) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
-	const needsOwner = state.services.find((s) => !s.permanentlyClosed && !s.ownerId && s.type !== "igreja" && s.type !== "escola");
-	if (needsOwner) {
-		needsOwner.ownerId = r.id;
-		r.workplaceServiceId = needsOwner.id;
-		r.profession = `${g(r, "Gestor", "Gestora")} (${needsOwner.name})`;
-	} else {
-		const hiring = state.services.filter((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola" && s.employeeIds.length < 3);
-		const chosen = hiring.length > 0 ? pickOne(state, hiring) : state.services.find((s) => !s.permanentlyClosed && s.type !== "igreja" && s.type !== "escola");
-		if (!chosen) {
-			r.workplaceServiceId = null;
-			r.profession = "A procurar trabalho";
-			addDiaryEntry(state, {
-				category: "evolucao",
-				title: `${r.firstName} procura trabalho`,
-				text: `${r.name} chegou à idade adulta, mas a aldeia ainda não tem serviços onde trabalhar — ajuda nas tarefas dos colonos enquanto espera que nasçam.`,
-				residentIds: [r.id],
-				locationId: r.homeId,
-				isMilestone: true
-			});
-			return;
-		}
-		chosen.employeeIds.push(r.id);
-		r.workplaceServiceId = chosen.id;
-		r.profession = `${g(r, "Colaborador", "Colaboradora")} (${chosen.name})`;
-	}
-	driftPersonality(r, {
-		conscienciosidade: 3,
-		extroversao: 1
-	}, state.config.traitDriftRate);
-	addDiaryEntry(state, {
-		category: "evolucao",
-		title: `${r.firstName} iniciou carreira profissional`,
-		text: `${r.name} começou a trabalhar como ${r.profession}.`,
-		residentIds: [r.id],
-		isMilestone: true
-	});
-}
-/** Evolui gravidezes e gera conceções com probabilidade visível em 6–12 meses */
-function handlePregnanciesAndBirths(state) {
-	const living = state.residents.filter((r) => r.alive && !r.emigrated);
-	for (const mother of [...living]) {
-		if (!mother.pregnancy) continue;
-		mother.pregnancy.monthsRemaining -= 1;
-		if (mother.pregnancy.monthsRemaining <= 0) {
-			const father = state.residents.find((r) => r.id === mother.pregnancy.partnerId);
-			mother.pregnancy = null;
-			spawnBaby(state, mother, father);
-		}
-	}
-	if (living.length >= 42) return;
-	const baseMonthlyChance = .085;
-	for (const r of living) {
-		if (r.gender !== "F" || !r.isMarried || !r.partnerId || r.pregnancy || r.isClergy) continue;
-		if (r.age < 20 || r.age > 42) continue;
-		if (r.childIds.length >= 3) continue;
-		const partner = living.find((p) => p.id === r.partnerId && !p.isClergy);
-		if (!partner) continue;
-		if (chance(state, baseMonthlyChance)) {
-			r.pregnancy = {
-				partnerId: partner.id,
-				monthsRemaining: 9,
-				conceivedTick: state.clock.totalTicks
-			};
-			addDiaryEntry(state, {
-				category: "gravidez",
-				title: `${r.firstName} e ${partner.firstName} esperam um bebé`,
-				text: `Boas notícias em ${state.villageName}: ${r.name} está grávida! O bebé ainda está a caminho e deve nascer daqui a cerca de 9 meses (tempo da aldeia); até lá aparece na árvore genealógica como «bebé a caminho».`,
-				residentIds: [r.id, partner.id],
-				locationId: r.homeId,
-				isMilestone: true
-			});
-		}
-	}
-}
-/** Cria um novo residente bebé ligado à árvore genealógica */
-function spawnBaby(state, mother, father) {
-	const babyId = nextResidentId(state);
-	const gender = chance(state, .5) ? "F" : "M";
-	const firstName = gender === "F" ? pickOne(state, FEMALE_NAMES) : pickOne(state, MALE_NAMES);
-	const lastName = father?.lastName ?? mother.lastName;
-	const home = state.locations.find((l) => l.id === mother.homeId);
-	const childLabel = gender === "F" ? "a minha filha" : "o meu filho";
-	const baby = {
-		id: babyId,
-		name: `${firstName} ${lastName}`,
-		firstName,
-		lastName,
-		gender,
-		age: 0,
-		birthMonth: state.clock.month,
-		birthDay: state.clock.day,
-		birthYear: state.clock.year,
-		alive: true,
-		emigrated: false,
-		isClergy: false,
-		lifeStage: "bebe",
-		profession: "Bebé",
-		homeId: mother.homeId,
-		workplaceServiceId: null,
-		money: 0,
-		mood: 40,
-		personality: (() => {
-			const inheritTrait = (key, min, max) => {
-				const rand = nextInt(state, min, max);
-				const parentAvg = father ? (mother.personality[key] + father.personality[key]) / 2 : mother.personality[key];
-				return Math.max(15, Math.min(95, Math.round(parentAvg * .4 + rand * .6)));
-			};
-			return {
-				abertura: inheritTrait("abertura", 35, 85),
-				conscienciosidade: inheritTrait("conscienciosidade", 35, 80),
-				extroversao: inheritTrait("extroversao", 35, 85),
-				amabilidade: inheritTrait("amabilidade", 45, 90),
-				neuroticismo: inheritTrait("neuroticismo", 25, 65)
-			};
-		})(),
-		temperament: "alegre",
-		values: ["Família", "Afecto"],
-		likes: ["Colo dos pais", "Som das ondas"],
-		fears: ["Barulhos altos"],
-		lifeGoal: `Crescer feliz em ${state.villageName}`,
-		needs: {
-			fome: 85,
-			sono: 85,
-			energia: 85,
-			saude: 96,
-			dinheiro: 50,
-			socializacao: 80,
-			diversao: 75,
-			proposito: 60
-		},
-		isSick: false,
-		sicknessSeverity: 0,
-		sicknessTicksLeft: 0,
-		griefTicksLeft: 0,
-		pregnancy: null,
-		parentIds: father ? [mother.id, father.id] : [mother.id],
-		partnerId: null,
-		isMarried: false,
-		childIds: [],
-		locationId: mother.homeId,
-		targetLocationId: mother.homeId,
-		x: home?.doorX ?? mother.x,
-		y: home?.doorY ?? mother.y,
-		currentPath: [],
-		currentAction: "A dormir no berço",
-		statusIcon: "sleeping",
-		relationships: {},
-		memories: [],
-		knownRumorIds: [],
-		workStreak: 0,
-		appearance: {
-			skinTone: pickOne(state, SKIN_TONES),
-			hairColor: pickOne(state, HAIR_COLORS),
-			shirtColor: pickOne(state, SHIRT_COLORS),
-			pantsColor: "#374151",
-			hairStyle: gender === "F" ? "comprido" : "curto"
-		},
-		educationLevel: 0,
-		arrival: makeArrival(state, {
-			kind: "nascimento",
-			origin: state.villageName,
-			transport: "nasceu na aldeia",
-			reason: "filho/a da terra, nascido/a cá",
-			companionNames: [mother.name, ...father ? [father.name] : []],
-			homeName: home?.name
-		})
-	};
-	state.residents.push(baby);
-	if (home) {
-		if (!home.residentIds) home.residentIds = [];
-		if (!home.residentIds.includes(baby.id)) home.residentIds.push(baby.id);
-	}
-	if (!mother.childIds.includes(baby.id)) mother.childIds.push(baby.id);
-	adjustRelationship(mother, baby, state.clock.totalTicks, { friendship: 92 });
-	mother.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
-	baby.relationships[mother.id].familyRole = "mae";
-	shiftMood(mother, 30);
-	addMemory(state, mother, {
-		type: "familia",
-		summary: `Nasceu ${childLabel} ${baby.firstName}!`,
-		importance: 10,
-		valence: 10,
-		relatedResidentId: baby.id,
-		locationId: mother.homeId
-	});
-	if (father) {
-		if (!father.childIds.includes(baby.id)) father.childIds.push(baby.id);
-		adjustRelationship(father, baby, state.clock.totalTicks, { friendship: 92 });
-		father.relationships[baby.id].familyRole = gender === "F" ? "filha" : "filho";
-		baby.relationships[father.id].familyRole = "pai";
-		shiftMood(father, 30);
-		addMemory(state, father, {
-			type: "familia",
-			summary: `Nasceu ${childLabel} ${baby.firstName}!`,
-			importance: 10,
-			valence: 10,
-			relatedResidentId: baby.id,
-			locationId: mother.homeId
-		});
-	}
-	addDiaryEntry(state, {
-		category: "nascimento",
-		title: `Nascimento de ${baby.firstName} ${baby.lastName}`,
-		text: `${state.villageName} deu as boas-vindas a ${baby.name}, ${gender === "F" ? "filha" : "filho"} de ${mother.name}${father ? ` e ${father.name}` : ""}.`,
-		residentIds: [
-			baby.id,
-			mother.id,
-			...father ? [father.id] : []
-		],
-		locationId: mother.homeId,
-		isMilestone: true
-	});
-	return baby;
-}
-/** Adiciona um novo residente personalizado criado pelo utilizador */
-function addCustomResident(state, input) {
-	const newId = nextResidentId(state);
-	const firstName = input.firstName.trim() || "Novo";
-	const lastName = input.lastName.trim() || "Vizinho";
-	const age = Math.max(0, Math.min(95, Math.round(input.age)));
-	const home = state.locations.find((l) => l.id === input.homeId) ?? state.locations.find((l) => l.type === "casa");
-	const resident = {
-		id: newId,
-		name: `${firstName} ${lastName}`,
-		firstName,
-		lastName,
-		gender: input.gender,
-		age,
-		birthMonth: state.clock.month,
-		birthDay: state.clock.day,
-		birthYear: state.clock.year - age,
-		alive: true,
-		emigrated: false,
-		isClergy: false,
-		lifeStage: getLifeStage(age),
-		profession: input.profession.trim() || (age < 18 ? "Estudante" : "Artesão"),
-		homeId: home.id,
-		workplaceServiceId: input.workplaceServiceId,
-		money: age < 18 ? 40 : 950,
-		mood: 30,
-		personality: { ...{
-			calmo: {
-				abertura: 58,
-				conscienciosidade: 76,
-				extroversao: 52,
-				amabilidade: 78,
-				neuroticismo: 30
-			},
-			impulsivo: {
-				abertura: 68,
-				conscienciosidade: 42,
-				extroversao: 74,
-				amabilidade: 56,
-				neuroticismo: 72
-			},
-			melancolico: {
-				abertura: 62,
-				conscienciosidade: 68,
-				extroversao: 32,
-				amabilidade: 68,
-				neuroticismo: 74
-			},
-			alegre: {
-				abertura: 70,
-				conscienciosidade: 64,
-				extroversao: 76,
-				amabilidade: 82,
-				neuroticismo: 34
-			},
-			reservado: {
-				abertura: 54,
-				conscienciosidade: 78,
-				extroversao: 28,
-				amabilidade: 64,
-				neuroticismo: 48
-			},
-			sociavel: {
-				abertura: 66,
-				conscienciosidade: 62,
-				extroversao: 88,
-				amabilidade: 80,
-				neuroticismo: 40
-			}
-		}[input.temperament] },
-		temperament: input.temperament,
-		values: ["Boa vizinhança", "Esperança"],
-		likes: ["Passear na praia", "Café quente"],
-		fears: ["Ficar isolado"],
-		lifeGoal: input.lifeGoal.trim() || `Fazer parte da história de ${state.villageName}`,
-		needs: {
-			fome: 80,
-			sono: 80,
-			energia: 80,
-			saude: 92,
-			dinheiro: age < 18 ? 40 : 58,
-			socializacao: 55,
-			diversao: 65,
-			proposito: 68
-		},
-		isSick: false,
-		sicknessSeverity: 0,
-		sicknessTicksLeft: 0,
-		griefTicksLeft: 0,
-		pregnancy: null,
-		parentIds: [],
-		partnerId: null,
-		isMarried: false,
-		childIds: [],
-		locationId: home.id,
-		targetLocationId: home.id,
-		x: home.doorX,
-		y: home.doorY,
-		currentPath: [],
-		currentAction: `Acabou de chegar a ${state.villageName}`,
-		statusIcon: "none",
-		relationships: {},
-		memories: [],
-		knownRumorIds: [],
-		workStreak: 0,
-		appearance: {
-			skinTone: pickOne(state, SKIN_TONES),
-			hairColor: pickOne(state, HAIR_COLORS),
-			shirtColor: pickOne(state, SHIRT_COLORS),
-			pantsColor: "#374151",
-			hairStyle: input.gender === "F" ? "comprido" : "curto"
-		},
-		educationLevel: age >= 18 ? 72 : age * 6,
-		arrival: makeArrival(state, {
-			kind: input.arrival?.kind ?? "mudanca",
-			origin: input.arrival?.origin ?? originFor(state, newId),
-			transport: input.arrival?.transport ?? transportFor(state, newId),
-			reason: input.arrival?.reason ?? "mudou-se para a aldeia em busca de vida nova",
-			companionNames: input.arrival?.companionNames,
-			homeName: home.name
-		})
-	};
-	state.residents.push(resident);
-	if (!home.residentIds) home.residentIds = [];
-	home.residentIds.push(resident.id);
-	if (input.workplaceServiceId) {
-		const srv = state.services.find((s) => s.id === input.workplaceServiceId);
-		if (srv && !srv.employeeIds.includes(resident.id) && srv.ownerId !== resident.id) srv.employeeIds.push(resident.id);
-	}
-	addMemory(state, resident, {
-		type: "social",
-		summary: `Cheguei a ${state.villageName} vindo/a de ${resident.arrival.origin}, ${resident.arrival.transport}. Instalei-me em ${home.name}.`,
-		importance: 9,
-		valence: 7,
-		locationId: home.id
-	});
-	if (!input.suppressArrivalDiary) addDiaryEntry(state, {
-		category: "evolucao",
-		title: `${resident.firstName} chegou a ${state.villageName}`,
-		text: `${resident.name} (${resident.age} anos, ${resident.profession}) veio de ${resident.arrival.origin}, ${resident.arrival.transport} — ${resident.arrival.reason}. Mudou-se para ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
-		residentIds: [resident.id],
-		locationId: home.id,
-		isMilestone: true
-	});
-	return resident;
-}
-function findHeir(state, r) {
-	const living = state.residents.filter((x) => x.alive && !x.emigrated && x.id !== r.id);
-	if (r.partnerId) {
-		const partner = living.find((x) => x.id === r.partnerId);
-		if (partner) return partner;
-	}
-	const adultChildren = living.filter((x) => r.childIds.includes(x.id) && x.age >= 18);
-	if (adultChildren.length > 0) return adultChildren[0];
-	const anyChild = living.filter((x) => r.childIds.includes(x.id));
-	if (anyChild.length > 0) return anyChild[0];
-	return living.find((x) => x.homeId === r.homeId) ?? living[0] ?? null;
-}
-/**
-* Sucessão de um serviço cujo dono saiu (morte/emigração/reforma):
-* formado da área/funcionário da casa primeiro, herdeiro adulto depois.
-* Quem assume sai de funcionário (aqui e noutro serviço) e passa a
-* trabalhar neste — dono que trabalha noutro sítio é incoerência.
-* Devolve nota para o diário, ou '' se ficou sem dono (vaga aberta).
-*/
-function assignServiceSuccessor(state, srv, former) {
-	const heir = former ? findHeir(state, former) : null;
-	const heirOk = heir && heir.age >= 18 && heir.id !== former?.id && !state.services.some((x) => x.ownerId === heir.id && x.id !== srv.id) ? heir : null;
-	const successor = findSuccessor(state, srv, former?.id) ?? heirOk;
-	if (!successor) {
-		srv.ownerId = null;
-		return "";
-	}
-	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== successor.id);
-	srv.ownerId = successor.id;
-	successor.workplaceServiceId = srv.id;
-	successor.profession = `Responsável (${srv.name})`;
-	return ` ${successor.name} assumiu a gestão de ${srv.name}.`;
-}
-/**
-* Limpa os papéis de quem sai da aldeia (morte ou emigração): sai da
-* casa, de funcionário e de dono (com sucessão), da campanha eleitoral
-* e do local de trabalho. Sem isto, emigrante continuava dono/
-* funcionário/morador fantasma e bloqueava vagas e casas.
-* Devolve notas de sucessão para o diário.
-*/
-function detachResidentFromVillage(state, r) {
-	const notes = [];
-	for (const loc of state.locations) if (loc.residentIds?.includes(r.id)) loc.residentIds = loc.residentIds.filter((id) => id !== r.id);
-	for (const srv of state.services) {
-		srv.employeeIds = srv.employeeIds.filter((id) => id !== r.id);
-		if (srv.ownerId === r.id) {
-			const note = assignServiceSuccessor(state, srv, r);
-			if (note) notes.push(note.trim());
-		}
-	}
-	r.workplaceServiceId = null;
-	if (state.campaign?.candidateIds.includes(r.id)) state.campaign.candidateIds = state.campaign.candidateIds.filter((id) => id !== r.id);
-	return notes;
-}
-/** Emigração completa: marca e limpa dono/funcionário/casa/campanha. */
-function emigrateResident(state, r, destination) {
-	r.emigrated = true;
-	const notes = detachResidentFromVillage(state, r);
-	r.currentAction = `A caminho de ${destination}`;
-	return notes;
-}
-/**
-* Reparação diária de coerência (saves antigos incluídos):
-* - funcionário morto/emigrado/inexistente sai da equipa;
-* - dono morto/emigrado/inexistente tem sucessão (ou vaga aberta);
-* - dono válido trabalha no seu serviço;
-* - residentIds das casas = quem lá vive (vivo, não emigrado).
-*/
-function repairServiceOwners(state) {
-	const byId = new Map(state.residents.map((r) => [r.id, r]));
-	const present = (id) => {
-		const r = byId.get(id);
-		return Boolean(r && r.alive && !r.emigrated);
-	};
-	for (const r of state.residents) {
-		const owned = state.services.filter((sv) => sv.ownerId === r.id && !sv.permanentlyClosed);
-		if (owned.length > 1) {
-			const keep = owned.find((sv) => sv.id === r.workplaceServiceId) ?? owned[0];
-			for (const sv of owned) if (sv.id !== keep.id) sv.ownerId = null;
-			r.workplaceServiceId = keep.id;
-		}
-		const listed = state.services.filter((sv) => sv.employeeIds.includes(r.id));
-		if (listed.length > 1) {
-			const keep = listed.find((sv) => sv.id === r.workplaceServiceId) ?? listed[0];
-			for (const sv of listed) if (sv.id !== keep.id) sv.employeeIds = sv.employeeIds.filter((id) => id !== r.id);
-		}
-		if (r.workplaceServiceId && !state.services.some((sv) => sv.id === r.workplaceServiceId && !sv.permanentlyClosed) && r.workplaceServiceId !== "srv_escola") r.workplaceServiceId = null;
-	}
-	const ownerIds = new Set(state.services.map((sv) => sv.ownerId).filter(Boolean));
-	for (const srv of state.services) srv.employeeIds = srv.employeeIds.filter((id) => !ownerIds.has(id));
-	for (const srv of state.services) {
-		srv.employeeIds = [...new Set(srv.employeeIds.filter((id) => present(id) && id !== srv.ownerId))];
-		if (srv.permanentlyClosed) continue;
-		if (srv.ownerId && !present(srv.ownerId)) {
-			const former = byId.get(srv.ownerId) ?? null;
-			const note = assignServiceSuccessor(state, srv, former);
-			if (note) addDiaryEntry(state, {
-				category: "evolucao",
-				title: `Nova gestão em ${srv.name}`,
-				text: `${former?.name ?? "O anterior responsável"} já não está na aldeia.${note}`,
-				residentIds: srv.ownerId ? [srv.ownerId] : [],
-				locationId: srv.locationId
-			});
-		} else if (srv.ownerId) {
-			const owner = byId.get(srv.ownerId);
-			if (owner.workplaceServiceId !== srv.id) {
-				for (const other of state.services) if (other.id !== srv.id) other.employeeIds = other.employeeIds.filter((id) => id !== owner.id);
-				owner.workplaceServiceId = srv.id;
-			}
-		}
-		for (const id of srv.employeeIds) {
-			const emp = byId.get(id);
-			if (emp && emp.workplaceServiceId !== srv.id && !state.services.some((x) => x.ownerId === id)) emp.workplaceServiceId = srv.id;
-		}
-	}
-	for (const loc of state.locations) {
-		if (loc.type !== "casa") continue;
-		loc.residentIds = state.residents.filter((r) => r.alive && !r.emigrated && r.homeId === loc.id).map((r) => r.id);
-	}
-}
-/** Trata morte, funeral na igreja/cemitério, luto com deriva de personalidade e herança de casa/negócio */
-function handleDeath(state, r, cause) {
-	if (!r.alive) return;
-	r.alive = false;
-	r.deathYear = state.clock.year;
-	r.deathCause = cause;
-	r.currentAction = g(r, "Falecido", "Falecida");
-	r.statusIcon = "none";
-	r.locationId = "cemiterio";
-	if (ensureCemeteryLocation(state.locations, state.villageProfile?.layoutSeed)) state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
-	const heir = findHeir(state, r);
-	let inheritanceText = "";
-	if (heir && r.money > 0) {
-		inheritanceText = ` ${heir.name} herdou ${eur(r.money)}.`;
-		heir.money = Math.round((heir.money + r.money) * 100) / 100;
-		r.money = 0;
-	}
-	for (const note of detachResidentFromVillage(state, r)) inheritanceText += ` ${note}`;
-	const church = state.services.find((sv) => sv.id === "srv_igreja" && !sv.permanentlyClosed && state.locations.some((l) => l.id === sv.locationId));
-	if (r.partnerId) {
-		const partner = state.residents.find((x) => x.id === r.partnerId);
-		if (partner) {
-			partner.isMarried = false;
-			partner.partnerId = null;
-		}
-	}
-	for (const other of state.residents) {
-		if (!other.alive || other.emigrated) continue;
-		const rel = other.relationships[r.id];
-		const isFamily = Boolean(rel?.familyRole);
-		const isFriend = Boolean(rel && rel.friendship >= 45);
-		if (isFamily || isFriend) {
-			other.griefTicksLeft = isFamily ? 96 : 36;
-			shiftMood(other, isFamily ? -36 : -18);
-			driftPersonality(other, isFamily ? {
-				extroversao: -3.5,
-				neuroticismo: 4
-			} : { neuroticismo: 1.5 }, state.config.traitDriftRate);
-			addMemory(state, other, {
-				type: "luto",
-				summary: `Faleceu ${r.name} (${cause}). Fui ao funeral${church ? ` na ${church.name}` : " no cemitério da aldeia"}.`,
-				importance: isFamily ? 10 : 7,
-				valence: isFamily ? -10 : -6,
-				relatedResidentId: r.id,
-				locationId: "cemiterio"
-			});
-		}
-	}
-	addDiaryEntry(state, {
-		category: "morte",
-		title: `Falecimento de ${r.name}`,
-		text: `Com pesar, a aldeia despediu-se de ${r.name} (${r.age} anos), vítima de ${cause}. ${church ? `O funeral realizou-se na ${church.name} e no cemitério da aldeia.` : "A despedida fez-se no cemitério da aldeia — ainda não há igreja."}${inheritanceText}`,
-		residentIds: [r.id, ...heir ? [heir.id] : []],
-		locationId: "cemiterio",
-		isMilestone: true
-	});
-}
 // src/engine/weather.ts
 var WEATHER_LABELS = {
 	sol: "Sol",
@@ -15607,462 +16065,6 @@ function generateWeeklyNewspaper(state) {
 	state.newspapers.unshift(edition);
 	if (state.newspapers.length > 60) state.newspapers = state.newspapers.slice(0, 60);
 	return edition;
-}
-// src/engine/visitors.ts
-var FEMALE = [
-	"Ana",
-	"Beatriz",
-	"Clara",
-	"Diana",
-	"Filipa",
-	"Helena",
-	"Joana",
-	"Leonor",
-	"Mariana",
-	"Sofia"
-];
-var MALE = [
-	"André",
-	"Bruno",
-	"Diogo",
-	"Filipe",
-	"Gonçalo",
-	"Hugo",
-	"João",
-	"Miguel",
-	"Pedro",
-	"Rui"
-];
-var SURNAMES$1 = [
-	"Almeida",
-	"Costa",
-	"Ferreira",
-	"Lopes",
-	"Marques",
-	"Oliveira",
-	"Pereira",
-	"Ribeiro",
-	"Santos",
-	"Silva",
-	"Teixeira",
-	"Vieira"
-];
-var ORIGINS = [
-	"Vale Verde",
-	"Porto Claro",
-	"Serra Branca",
-	"Ribeira Alta",
-	"Monte Azul",
-	"Vila do Rio",
-	"Pedra Clara",
-	"Campos do Sul",
-	"Baía Serena",
-	"Pinhal Novo"
-];
-var KIND_LABEL = {
-	parente: "parente",
-	turista: "turista",
-	circo: "artista de circo",
-	feirante: "feirante",
-	musico: "músico de rua",
-	emigrante: "emigrante de férias",
-	tecnico: "técnico",
-	noivo: "noivo(a) de fora"
-};
-function freqFactor(state) {
-	return state.config.visitorFrequency === "raro" ? .45 : state.config.visitorFrequency === "frequente" ? 1.8 : 1;
-}
-function seasonFactor(state) {
-	const m = state.clock.month;
-	let f = m >= 6 && m <= 8 ? 1.9 : m === 12 || m === 5 ? 1.35 : m >= 11 || m <= 2 ? .55 : 1;
-	if (state.clock.activeHoliday) f *= 1.6;
-	if (state.weather.condition === "temporal") f *= .35;
-	return f;
-}
-/**
-* Transporte que existe mesmo nesta aldeia: comboio só com estação,
-* barco só com cais de passageiros. Sem nenhum dos dois (aldeia de
-* colonos), quem vem chega de carrinha pela estrada até à praça —
-* nunca «de comboio» para uma estação que ainda não nasceu.
-* (Auditoria da madrugada, 24 dez: visitantes chegavam/partiam de
-* comboio e barco em aldeias sem estação nem cais, e passavam o dia
-* em praia/café/mercado inexistentes.)
-*/
-function resolveVisitorTransport(state, requested) {
-	if (requested === "comboio" && state.locations.some((l) => l.id === "estacao_comboio")) return "comboio";
-	if (requested === "barco" && state.locations.some((l) => l.id === "cais" && l.type === "cais")) return "barco";
-	return "carrinha";
-}
-function visitorArrivalLocationId(transport) {
-	return transport === "comboio" ? "estacao_comboio" : transport === "barco" ? "cais" : "praca";
-}
-function spawnVisitor(state, requestedTransport, forcedKind) {
-	const transport = resolveVisitorTransport(state, requestedTransport);
-	if (state.visitors.length >= state.config.maxVisitors) return null;
-	const alive = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
-	if (!alive.length) return null;
-	const month = state.clock.month;
-	const entries = [
-		{
-			item: "parente",
-			weight: 26
-		},
-		{
-			item: "turista",
-			weight: state.config.touristsEnabled ? month >= 6 && month <= 8 ? 34 : 10 : 0
-		},
-		{
-			item: "circo",
-			weight: state.config.circusEnabled && transport !== "barco" && !state.visitors.some((v) => v.kind === "circo") ? 4 : 0
-		},
-		{
-			item: "feirante",
-			weight: state.clock.day <= 7 ? 10 : 3
-		},
-		{
-			item: "musico",
-			weight: 6
-		},
-		{
-			item: "emigrante",
-			weight: month === 8 || month === 12 ? 22 : 3
-		},
-		{
-			item: "tecnico",
-			weight: 7
-		},
-		{
-			item: "noivo",
-			weight: 5
-		}
-	];
-	const kind = forcedKind ?? weightedPick(state, entries);
-	const gender = chance(state, .5) ? "F" : "M";
-	const firstName = pickOne(state, gender === "F" ? FEMALE : MALE);
-	const host = kind === "parente" || kind === "emigrante" || kind === "noivo" ? pickOne(state, alive) : null;
-	const lastName = host && kind === "parente" ? host.lastName : pickOne(state, SURNAMES$1);
-	const stayDays = kind === "circo" ? nextInt(state, 2, 4) : kind === "turista" ? nextInt(state, 2, 7) : kind === "tecnico" ? nextInt(state, 1, 3) : nextInt(state, 3, 14);
-	const arrivalLoc = visitorArrivalLocationId(transport);
-	const loc = state.locations.find((l) => l.id === arrivalLoc);
-	state.counters.visitor += 1;
-	const visitor = {
-		id: `vis_${state.counters.visitor}`,
-		name: `${firstName} ${lastName}`,
-		firstName,
-		lastName,
-		gender,
-		age: nextInt(state, kind === "turista" ? 18 : 22, 72),
-		kind,
-		origin: kind === "emigrante" ? pickOne(state, [
-			"Terras do Norte",
-			"Vales do Leste",
-			"Costa do Sul",
-			"Ilhas Claras"
-		]) : pickOne(state, ORIGINS),
-		reason: kind === "parente" ? `visitar ${host?.name ?? "a família"}` : kind === "circo" ? "espetáculos na praça" : kind === "turista" ? state.locations.some((l) => l.id === "praia") ? "férias e praia" : "conhecer a aldeia" : kind === "emigrante" ? "férias na terra" : kind === "tecnico" ? state.services.some((sv) => !sv.permanentlyClosed) ? "tratar de um serviço" : "visitar a aldeia" : kind === "feirante" ? "feira mensal" : kind === "musico" ? "tocar na praça" : "conhecer a família",
-		transport,
-		arrivalTick: state.clock.totalTicks,
-		departureTick: state.clock.totalTicks + stayDays * 24,
-		hostResidentId: host?.id ?? null,
-		lodgingLocationId: host?.homeId ?? "praca",
-		locationId: arrivalLoc,
-		x: loc?.doorX ?? 30,
-		y: loc?.doorY ?? 21,
-		money: nextInt(state, 80, 600),
-		spent: 0,
-		temperament: pickOne(state, [
-			"calmo",
-			"alegre",
-			"sociavel",
-			"reservado",
-			"impulsivo"
-		]),
-		status: "presente",
-		knownFace: chance(state, kind === "turista" ? .25 : .1),
-		promiseToReturn: false
-	};
-	state.visitors.push(visitor);
-	assignLodging(state, visitor);
-	const transportLabel = transport;
-	const title = kind === "circo" ? "🎪 O circo chegou à praça!" : `${visitor.name} chegou de ${transportLabel}`;
-	addDiaryEntry(state, {
-		category: "visitante",
-		title,
-		text: `${visitor.name}, ${KIND_LABEL[kind]} vindo de ${visitor.origin} de ${transportLabel}${transport === "carrinha" ? " pela estrada" : ""}, chegou a ${state.villageName} para ${visitor.reason}. ${visitor.lodgingStatus === "anfitriao" ? `Dorme em casa de ${host?.name ?? "família"}.` : visitor.lodgingStatus === "hospedado" ? "Ficou hospedado na pensão da aldeia." : "Não encontrou alojamento livre e pode partir mais cedo."}`,
-		residentIds: host ? [host.id] : [],
-		locationId: kind === "circo" ? "praca" : arrivalLoc,
-		isMilestone: kind === "circo"
-	});
-	state.recentNews.unshift(title);
-	state.recentNews = state.recentNews.slice(0, 8);
-	if (host) addMemory(state, host, {
-		type: "familia",
-		summary: `${visitor.name} chegou de ${visitor.origin} para ${visitor.reason}.`,
-		importance: 7,
-		valence: 6,
-		locationId: arrivalLoc
-	});
-	return visitor;
-}
-function spendAt(state, v, serviceType, amount) {
-	const svc = state.services.find((s) => s.type === serviceType && !s.permanentlyClosed);
-	if (!svc || !svc.isOpen || v.money < amount) return;
-	const highSeason = state.clock.month >= 6 && state.clock.month <= 8;
-	const paid = Math.round(amount * (highSeason ? 1.15 : 1) * 100) / 100;
-	v.money -= paid;
-	v.spent += paid;
-	svc.cash += paid;
-	svc.dailyRevenue += paid;
-	svc.totalCustomers += 1;
-	if (!svc.todayCustomerIds.includes(v.id)) svc.todayCustomerIds.push(v.id);
-	state.todayCashCirculation += paid;
-}
-function convertToResident(state, v, host) {
-	const newId = nextResidentId(state);
-	const home = host?.homeId ?? state.locations.find((l) => l.type === "casa")?.id ?? "casa_1";
-	const resident = {
-		id: newId,
-		name: v.name,
-		firstName: v.firstName,
-		lastName: v.lastName,
-		gender: v.gender,
-		age: v.age,
-		birthMonth: state.clock.month,
-		birthDay: state.clock.day,
-		birthYear: state.clock.year - v.age,
-		alive: true,
-		emigrated: false,
-		lifeStage: getLifeStage(v.age),
-		profession: v.kind === "circo" ? "artista" : v.kind === "musico" ? "músico" : "a procurar trabalho",
-		homeId: home,
-		workplaceServiceId: null,
-		money: Math.max(50, v.money),
-		mood: 78,
-		personality: {
-			abertura: 65,
-			conscienciosidade: 55,
-			extroversao: 65,
-			amabilidade: 70,
-			neuroticismo: 35
-		},
-		temperament: v.temperament,
-		values: ["comunidade"],
-		likes: ["mar"],
-		fears: ["solidão"],
-		lifeGoal: "criar raízes na aldeia",
-		needs: {
-			fome: 80,
-			sono: 80,
-			energia: 80,
-			saude: 90,
-			dinheiro: 60,
-			socializacao: 80,
-			diversao: 70,
-			proposito: 70
-		},
-		isSick: false,
-		sicknessSeverity: 0,
-		sicknessTicksLeft: 0,
-		griefTicksLeft: 0,
-		pregnancy: null,
-		parentIds: [],
-		partnerId: null,
-		isMarried: false,
-		childIds: [],
-		locationId: "praca",
-		targetLocationId: "praca",
-		x: v.x,
-		y: v.y,
-		currentPath: [],
-		currentAction: "a instalar-se",
-		statusIcon: "in_love",
-		relationships: {},
-		memories: [],
-		knownRumorIds: [],
-		workStreak: 0,
-		appearance: {
-			skinTone: "#e2b48f",
-			hairColor: "#3b2f2f",
-			shirtColor: "#2f6f55",
-			pantsColor: "#374151",
-			hairStyle: v.gender === "F" ? "comprido" : "curto"
-		},
-		educationLevel: 48,
-		arrival: makeArrival(state, {
-			kind: "visitante",
-			tick: v.arrivalTick,
-			origin: v.origin,
-			transport: `de ${v.transport}, como ${KIND_LABEL[v.kind]}`,
-			reason: `veio para ${v.reason} e decidiu ficar para sempre`,
-			companionNames: host ? [host.name] : [],
-			homeName: state.locations.find((l) => l.id === home)?.name
-		})
-	};
-	const romance = v.kind === "noivo" && host && !host.isMarried && !host.isClergy ? 45 : 0;
-	if (host) {
-		resident.relationships[host.id] = {
-			targetId: host.id,
-			friendship: 75,
-			romance,
-			rivalry: 0,
-			lastInteractionTick: state.clock.totalTicks
-		};
-		host.relationships[resident.id] = {
-			targetId: resident.id,
-			friendship: 75,
-			romance,
-			rivalry: 0,
-			lastInteractionTick: state.clock.totalTicks
-		};
-	}
-	for (const r of state.residents) delete r.relationships[v.id];
-	state.residents.push(resident);
-	const homeLoc = state.locations.find((l) => l.id === home);
-	if (homeLoc && !(homeLoc.residentIds ?? []).includes(resident.id)) homeLoc.residentIds = [...homeLoc.residentIds ?? [], resident.id];
-	addDiaryEntry(state, {
-		category: "visitante",
-		title: `${v.name} ficou para sempre`,
-		text: `${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host ? ` e por ${host.firstName}` : ""} e tornou-se residente de ${state.villageName}.`,
-		residentIds: host ? [host.id, resident.id] : [resident.id],
-		locationId: "praca",
-		isMilestone: true
-	});
-}
-/** Infraestruturas de acesso externo em falta para receber visitantes (comboio, autocarro/estrada ou barco). */
-function visitorAccessMissing(state) {
-	const missing = [];
-	if (!state.locations.some((l) => l.id === "estacao_comboio")) missing.push("Estação de Comboio");
-	if (!state.locations.some((l) => l.id === "paragem_autocarro") && !state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) missing.push("Autocarro / Estrada");
-	if (!state.locations.some((l) => l.id === "cais" && l.type === "cais")) missing.push("Cais / Barco");
-	return missing;
-}
-function hasVisitorAccess(state) {
-	return visitorAccessMissing(state).length < 3;
-}
-/** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
-function stepVisitors(state, _newDay) {
-	if (state.villageProfile?.founding && state.residents.filter((r) => r.alive && !r.emigrated).length < 10) return;
-	ensureVisitorLodging(state);
-	stepLodgingNight(state);
-	const hour = state.clock.hour;
-	const arrivals = [
-		{
-			hour: 9,
-			transport: "comboio",
-			base: .16
-		},
-		{
-			hour: 15,
-			transport: "comboio",
-			base: .12
-		},
-		{
-			hour: 11,
-			transport: "barco",
-			base: .12
-		},
-		{
-			hour: 17,
-			transport: "barco",
-			base: .1
-		}
-	];
-	if (hasVisitorAccess(state)) for (const a of arrivals) {
-		if (hour !== a.hour) continue;
-		if (state.weather.isSevereStorm) {
-			const real = resolveVisitorTransport(state, a.transport);
-			if (real !== "carrinha" && chance(state, .5)) addDiaryEntry(state, {
-				category: "visitante",
-				title: real === "barco" ? "Barco cancelado pelo temporal" : "Comboio atrasado pelo temporal",
-				text: `O mau tempo perturbou as chegadas a ${state.villageName}.`,
-				locationId: visitorArrivalLocationId(real)
-			});
-			continue;
-		}
-		if (chance(state, Math.min(.85, a.base * freqFactor(state) * seasonFactor(state)))) spawnVisitor(state, a.transport);
-	}
-	for (const v of [...state.visitors]) {
-		const wanted = hour >= 22 || hour < 7 ? v.lodgingLocationId : v.kind === "circo" ? "praca" : v.kind === "turista" ? state.weather.condition === "chuva" || state.weather.condition === "temporal" ? "cafe" : "praia" : v.kind === "feirante" ? "mercado" : v.kind === "musico" ? "praca" : v.kind === "tecnico" ? "oficina_grafica" : v.hostResidentId ? "cafe" : "praca";
-		v.locationId = state.locations.some((l) => l.id === wanted) ? wanted : state.locations.some((l) => l.id === v.lodgingLocationId) ? v.lodgingLocationId : "praca";
-		const loc = state.locations.find((l) => l.id === v.locationId);
-		if (loc) {
-			v.x = loc.doorX;
-			v.y = loc.doorY;
-		}
-		if (hour === 10) spendAt(state, v, "padaria", 3);
-		if (hour === 13) spendAt(state, v, "cafe", v.kind === "turista" ? 14 : 8);
-		if (hour === 18) spendAt(state, v, "mercado", 9);
-		if (v.kind === "circo" && hour === 21) {
-			const audience = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 4);
-			const takings = Math.min(180, audience.length * 6);
-			v.money += takings;
-			v.spent -= 0;
-			addDiaryEntry(state, {
-				category: "visitante",
-				title: "Espetáculo do circo na praça",
-				text: `A tenda encheu-se: ${audience.length} moradores assistiram e as crianças ficaram fascinadas. Bilheteira: ${eur(takings)}.`,
-				locationId: "praca"
-			});
-			for (const r of audience.slice(0, 5)) addMemory(state, r, {
-				type: "evento",
-				summary: "Vi o espetáculo do circo na praça.",
-				importance: 6,
-				valence: 8,
-				locationId: "praca"
-			});
-		}
-		if (hour === 16) {
-			const host = v.hostResidentId ? state.residents.find((r) => r.id === v.hostResidentId) : pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated));
-			if (host) {
-				const rel = host.relationships[v.id] ?? {
-					targetId: v.id,
-					friendship: 20,
-					romance: 0,
-					rivalry: 0,
-					lastInteractionTick: 0
-				};
-				rel.friendship = Math.min(100, rel.friendship + (chance(state, .85) ? 6 : -8));
-				rel.lastInteractionTick = state.clock.totalTicks;
-				host.relationships[v.id] = rel;
-				addMemory(state, host, {
-					type: "social",
-					summary: `Conversei com ${v.name}, ${KIND_LABEL[v.kind]} de ${v.origin}; trouxe notícias de fora.`,
-					importance: 5,
-					valence: rel.friendship > 30 ? 6 : -3,
-					locationId: v.locationId
-				});
-				if (chance(state, .35)) {
-					state.recentNews.unshift(`Notícias de ${v.origin} trazidas por ${v.firstName}`);
-					state.recentNews = state.recentNews.slice(0, 8);
-				}
-			}
-		}
-		if (state.clock.totalTicks >= v.departureTick) {
-			state.visitors = state.visitors.filter((x) => x.id !== v.id);
-			const host = v.hostResidentId ? state.residents.find((r) => r.id === v.hostResidentId) ?? null : null;
-			const baseStay = v.kind === "noivo" ? .12 : v.kind === "parente" ? .02 : v.kind === "musico" ? .03 : v.kind === "circo" ? .01 : .008;
-			const livingPop = state.residents.filter((r) => r.alive && !r.emigrated).length;
-			if (chance(state, baseStay * Math.min(1, Math.max(.12, 26 / Math.max(1, livingPop))))) {
-				convertToResident(state, v, host);
-				continue;
-			}
-			for (const r of state.residents) delete r.relationships[v.id];
-			v.promiseToReturn = chance(state, .55);
-			addDiaryEntry(state, {
-				category: "visitante",
-				title: `${v.name} partiu de ${v.transport}`,
-				text: `${v.name} regressou a ${v.origin} depois de gastar ${eur(v.spent)} nos serviços locais${(v.lodgingPaid ?? 0) > 0 ? ` (inclui ${eur(v.lodgingPaid ?? 0)} de alojamento)` : ""}.${v.lodgingStatus === "sem_cama" ? " Partiu desiludido por não ter encontrado cama na aldeia." : v.promiseToReturn ? " Prometeu voltar — e deixou uma carta de agradecimento." : " A aldeia ficou um pouco mais vazia."}`,
-				residentIds: host ? [host.id] : [],
-				locationId: visitorArrivalLocationId(v.transport)
-			});
-			if (host) addMemory(state, host, {
-				type: "social",
-				summary: `${v.name} partiu para ${v.origin}${v.promiseToReturn ? " e prometeu voltar" : ""}.`,
-				importance: 6,
-				valence: -2
-			});
-		}
-	}
 }
 // src/engine/randomResidents.ts
 var RANDOM_NAMES_M = [
@@ -18107,6 +18109,7 @@ function stepEntrepostoTrade(state) {
 }
 var draftCounter = 0;
 function planOutgoingExchanges(state, partners) {
+	if (!hasExternalTradeAccess(state)) return [];
 	const profile = ensureVillageProfile(state);
 	const iv = ensureInterVillage(state);
 	const drafts = [];
@@ -18114,7 +18117,7 @@ function planOutgoingExchanges(state, partners) {
 	const others = partners.filter((p) => p.id !== profile.id);
 	if (others.length === 0) return drafts;
 	const manager = iv.managerResidentId ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated) : null;
-	if (iv.lastTradeDayKey !== today && hasExternalTradeAccess(state) && manager) outer: for (const good of profile.specialties) {
+	if (iv.lastTradeDayKey !== today && manager) outer: for (const good of profile.specialties) {
 		const producer = producerOf(state, good);
 		if (!producer) continue;
 		const stock = profile.resources[good] ?? 0;
@@ -18185,11 +18188,11 @@ function planOutgoingExchanges(state, partners) {
 }
 /** Aplica localmente o envio confirmado (deduz stock, marca emigrante). */
 function applyOutgoingSent(state, draft, exchangeId) {
+	if (!hasExternalTradeAccess(state)) return;
 	const profile = ensureVillageProfile(state);
 	const iv = ensureInterVillage(state);
 	const today = dayKey(state);
 	if (draft.kind === "comercio" && draft.good && draft.quantity) {
-		if (!hasExternalTradeAccess(state)) return;
 		const producer = producerOf(state, draft.good);
 		if (!producer || (profile.resources[draft.good] ?? 0) < draft.quantity) return;
 		profile.resources[draft.good] = Math.max(0, (profile.resources[draft.good] ?? 0) - draft.quantity);

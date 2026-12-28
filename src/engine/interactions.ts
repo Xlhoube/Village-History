@@ -433,6 +433,7 @@ let draftCounter = 0
 export function planOutgoingExchanges(
   state: WorldState, partners: PartnerVillage[],
 ): VillageExchange[] {
+  if (!hasExternalTradeAccess(state)) return []
   const profile = ensureVillageProfile(state)
   const iv = ensureInterVillage(state)
   const drafts: VillageExchange[] = []
@@ -444,7 +445,7 @@ export function planOutgoingExchanges(
   const manager = iv.managerResidentId
     ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated)
     : null
-  if (iv.lastTradeDayKey !== today && hasExternalTradeAccess(state) && manager) {
+  if (iv.lastTradeDayKey !== today && manager) {
     outer: for (const good of profile.specialties) {
       const producer = producerOf(state, good)
       if (!producer) continue
@@ -533,12 +534,12 @@ export function planOutgoingExchanges(
 export function applyOutgoingSent(
   state: WorldState, draft: VillageExchange, exchangeId: string,
 ): void {
+  if (!hasExternalTradeAccess(state)) return
   const profile = ensureVillageProfile(state)
   const iv = ensureInterVillage(state)
   const today = dayKey(state)
 
   if (draft.kind === 'comercio' && draft.good && draft.quantity) {
-    if (!hasExternalTradeAccess(state)) return
     // Rascunho velho sem produtor real (ou stock entretanto gasto) não
     // sai: nada de exportar peixe que ninguém pescou.
     const producer = producerOf(state, draft.good)
@@ -607,15 +608,17 @@ export function applyIncomingExchange(
     return { accepted: true, reason: 'já aplicada' }
   }
 
+  if (!hasExternalTradeAccess(state)) {
+    return { accepted: false, reason: 'sem acessos exteriores (estrada, comboio ou cais)' }
+  }
+
   let verdict: ExchangeVerdict = { accepted: false, reason: 'desconhecida' }
 
   if (exchange.kind === 'comercio' && exchange.good && exchange.quantity && exchange.price) {
     const gov = ensureGovernment(state)
     const stock = profile.resources[exchange.good] ?? 0
     const needs = profile.lacks.includes(exchange.good) || stock < 50
-    if (!hasExternalTradeAccess(state)) {
-      verdict = { accepted: false, reason: 'sem acessos exteriores (estrada, comboio ou cais)' }
-    } else if (!needs) {
+    if (!needs) {
       verdict = { accepted: false, reason: `já temos ${exchange.good} suficiente` }
     } else if (gov.budget < exchange.price) {
       verdict = { accepted: false, reason: 'a Junta não tem orçamento' }
