@@ -144,12 +144,17 @@ function convertToResident(state: WorldState, v: Visitor, host: Resident | null)
   addDiaryEntry(state,{category:'visitante',title:`${v.name} ficou para sempre`,text:`${v.name}, que viera de ${v.origin} de ${v.transport} para ${v.reason}, apaixonou-se pela aldeia${host?` e por ${host.firstName}`:''} e tornou-se residente de ${state.villageName}.`,residentIds:host?[host.id,resident.id]:[resident.id],locationId:'praca',isMilestone:true})
 }
 
-/** Infraestruturas em falta para receber visitantes (comboio, autocarro e estrada). */
+/** Infraestruturas de acesso externo em falta para receber visitantes (comboio, autocarro/estrada ou barco). */
 export function visitorAccessMissing(state: WorldState): string[] {
   const missing: string[] = []
   if (!state.locations.some((l) => l.id === 'estacao_comboio')) missing.push('Estação de Comboio')
-  if (!state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed)) missing.push('Autocarro')
-  if (!(state.edges && state.edges.length > 0)) missing.push('Estrada')
+  if (
+    !state.locations.some((l) => l.id === 'paragem_autocarro') &&
+    !state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed)
+  ) {
+    missing.push('Autocarro / Estrada')
+  }
+  if (!state.locations.some((l) => l.id === 'cais' && l.type === 'cais')) missing.push('Cais / Barco')
   return missing
 }
 
