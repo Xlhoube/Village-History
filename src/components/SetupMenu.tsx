@@ -350,14 +350,6 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
                 aria-label={t('setup.demonymLabel')}
                 placeholder={suggestDemonym(name)} />
             </label>
-            <p className="setup-note">
-              {t('setup.demonymNote', { demonym: normalizeDemonym(demonym, name), name: name.trim() || t('setup.newVillageFallback') })}
-            </p>
-            <div className="setup-suggestions" aria-label={t('setup.nameSuggestionsAria')}>
-              {def.nameSuggestions.map((n) => (
-                <button key={n} type="button" className="chip" onClick={() => changeName(n)}>{n}</button>
-              ))}
-            </div>
             <div className="setup-grid" role="radiogroup" aria-label={t('setup.biomeAria')}>
               {BIOMES.map((b) => (
                 <button key={b.id} type="button" role="radio" aria-checked={biome === b.id}

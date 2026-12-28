@@ -120,6 +120,9 @@ export function LandingPage({ world, hasSave, restarting = false, sound, onSound
       </header>
 
       <main className="landing-main">
+        <div className="landing-banner-wrap">
+          <img src="/landing-banner.jpg" alt="Kinvale" className="landing-banner" />
+        </div>
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-hero-text">
             <p className="landing-eyebrow">{t('landing.eyebrow')}</p>
