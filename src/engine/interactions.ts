@@ -272,6 +272,9 @@ export function stepInterVillage(state: WorldState, newDay: boolean): void {
     }
   }
 
+  // Negociação diária autónoma entre Entrepostos (preenche carências e vende excedentes)
+  stepEntrepostoTrade(state)
+
   // Sem parceiras reais, o mercado das vizinhas procedurais resolve
   // excedente/escassez localmente (preços piores que entre reais).
   const hasReal = iv.partners.some((p) => p.real)
@@ -279,6 +282,93 @@ export function stepInterVillage(state: WorldState, newDay: boolean): void {
     const drafts = planOutgoingExchanges(state, proceduralPartners(state))
     for (const draft of drafts) applyOutgoingSent(state, draft, `local_${draft.id}`)
   }
+}
+
+/**
+ * Autonomous inter-Entreposto trade: the allocated manager communicates with
+ * partner Entrepostos to import goods the village lacks (filling supply gaps)
+ * and export surplus specialties. Runs at most once per simulated day.
+ */
+export function stepEntrepostoTrade(state: WorldState): { imported: number; exported: number } {
+  const iv = ensureInterVillage(state)
+  const hasEntreposto =
+    state.locations.some((l) => l.id === 'entreposto') ||
+    state.services.some((s) => s.id === 'srv_entreposto' && !s.permanentlyClosed)
+  if (!hasEntreposto || !iv.managerResidentId) return { imported: 0, exported: 0 }
+
+  const manager = state.residents.find(
+    (r) => r.id === iv.managerResidentId && r.alive && !r.emigrated,
+  )
+  if (!manager) return { imported: 0, exported: 0 }
+
+  const today = dayKey(state)
+  if (iv.lastTradeDayKey === today) return { imported: 0, exported: 0 }
+
+  const profile = ensureVillageProfile(state)
+  const gov = ensureGovernment(state)
+  const partners = knownPartners(state).filter((p) => p.id !== profile.id)
+  if (partners.length === 0) return { imported: 0, exported: 0 }
+
+  let imported = 0
+  let exported = 0
+
+  // 1) Fill supply gaps by importing from a partner Entreposto
+  const needCandidates = Object.keys(GOODS)
+    .filter((g) => profile.lacks.includes(g) || (profile.resources[g] ?? 0) < 20)
+    .sort((a, b) => (profile.resources[a] ?? 0) - (profile.resources[b] ?? 0))
+
+  for (const good of needCandidates) {
+    const partner = partners.find((p) => p.specialties.includes(good))
+    if (!partner) continue
+    const qty = 15
+    const price = tradePrice(good, qty, true, 120)
+    if (gov.budget < price + 150) continue
+
+    const label = GOODS[good]?.label ?? good
+    recordLedger(state, `Entreposto — Importação (${qty} ${label} de ${partner.name})`, -price)
+    profile.resources[good] = Math.round(((profile.resources[good] ?? 0) + qty) * 100) / 100
+    iv.totalTradeSpent = Math.round(((iv.totalTradeSpent ?? 0) + price) * 100) / 100
+    logExchange(
+      state,
+      `${manager.name} negociou com o Entreposto de ${partner.name}: importou ${qty} de ${label} por ${eur(price)} para suprir carência da aldeia.`,
+    )
+    addDiaryEntry(state, {
+      category: 'economia',
+      title: `Entreposto importou ${label}`,
+      text: `${manager.name} contactou o Entreposto de ${partner.name} e adquiriu ${qty} unidades de ${label} por ${eur(price)}.`,
+      locationId: 'entreposto',
+      residentIds: [manager.id],
+    })
+    imported = 1
+    break
+  }
+
+  // 2) Export surplus specialties to a partner Entreposto that lacks them
+  for (const good of profile.specialties) {
+    const stock = profile.resources[good] ?? 0
+    if (stock < 60) continue
+    const partner = partners.find((p) => p.lacks.includes(good))
+    if (!partner) continue
+
+    const qty = 15
+    const price = tradePrice(good, qty, true, stock)
+    const label = GOODS[good]?.label ?? good
+    profile.resources[good] = Math.max(0, Math.round((stock - qty) * 100) / 100)
+    recordLedger(state, `Entreposto — Exportação (${qty} ${label} para ${partner.name})`, price)
+    iv.totalTradeRevenue = Math.round(((iv.totalTradeRevenue ?? 0) + price) * 100) / 100
+    logExchange(
+      state,
+      `${manager.name} fechou negócio com o Entreposto de ${partner.name}: vendeu ${qty} de ${label} por ${eur(price)}.`,
+    )
+    exported = 1
+    break
+  }
+
+  if (imported > 0 || exported > 0) {
+    iv.lastTradeDayKey = today
+  }
+
+  return { imported, exported }
 }
 
 // ---------------------------------------------------------------------------
@@ -308,6 +398,9 @@ export function planOutgoingExchanges(
         if (!partner.lacks.includes(good)) continue
         const quantity = Math.min(MAX_EXCHANGE_QUANTITY, Math.floor((stock - 40) / 2))
         if (quantity < 10) continue
+        const manager = iv.managerResidentId
+          ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated)
+          : null
         drafts.push({
           id: `rascunho_${++draftCounter}_${state.clock.totalTicks}`,
           kind: 'comercio',
@@ -317,7 +410,9 @@ export function planOutgoingExchanges(
           good, quantity,
           price: tradePrice(good, quantity, true, stock),
           transport: realTransport(state, partner.biome),
-          originName: originText(good, producer),
+          originName: manager
+            ? `Entreposto de ${state.villageName} (${manager.name})`
+            : originText(good, producer),
           createdTick: state.clock.totalTicks,
         })
         break outer
