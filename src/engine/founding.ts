@@ -181,17 +181,19 @@ export function foundingNeed(state: WorldState): { businessId: string; reason: s
   const children = living.filter((r) => r.age >= 6 && r.age <= 12).length
   const sick = living.filter((r) => r.isSick).length
   const avgHunger = pop ? living.reduce((a, r) => a + r.needs.fome, 0) / pop : 100
-  // Prioridade dos primeiros colonos: serviços mínimos primeiro —
-  // água, luz e saúde antes de mercado, padaria ou qualquer outro.
+  // 1) Sobrevivência e básicos: água, luz e saúde primeiro.
   if (!has('srv_agua')) return { businessId: 'srv_agua', reason: 'os colonos acarretam água e não há água potável canalizada — é o primeiro serviço mínimo da aldeia' }
   if (!has('srv_luz')) return { businessId: 'srv_luz', reason: 'as casas vivem à luz de velas e as ruas estão às escuras — falta eletricidade, o segundo serviço mínimo' }
   if (!has('srv_saude')) return { businessId: 'srv_saude', reason: sick >= 1 ? 'há habitantes doentes e nenhum posto de saúde — saúde é serviço mínimo, antes de mercado ou padaria' : 'sem posto de saúde, qualquer doença obriga a sair da aldeia — saúde é serviço mínimo, antes de mercado ou padaria' }
+  // 2) Sustento local: mantimentos e pão.
   if (!has('srv_mercado') && pop >= 6) return { businessId: 'srv_mercado', reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia` }
-  if (!has('srv_padaria') && (pop >= 8 || avgHunger < 45)) return { businessId: 'srv_padaria', reason: 'o pão faz falta todos os dias e ainda ninguém o coze na aldeia' }
-  if (!has('srv_cafe') && pop >= 10) return { businessId: 'srv_cafe', reason: 'falta um ponto de convívio — a praça sozinha já não chega' }
-  if (!has('srv_escola') && children >= 1 && pop >= 10) return { businessId: 'srv_escola', reason: `há ${children} criança(s) em idade escolar sem escola na aldeia` }
+  if (!has('srv_padaria') && (pop >= 7 || avgHunger < 45)) return { businessId: 'srv_padaria', reason: 'o pão faz falta todos os dias e ainda ninguém o coze na aldeia' }
+  // 3) Abertura ao exterior: ligação rodoviária/autocarro antes de lazer, para desbloquear visitantes e Entreposto.
+  if (!has('srv_autocarro') && pop >= 8) return { businessId: 'srv_autocarro', reason: 'sem estrada nem ligação regular de autocarro, a aldeia fica isolada, sem visitantes nem trocas comerciais no Entreposto' }
+  // 4) Comunidade e qualidade de vida.
+  if (!has('srv_escola') && children >= 1 && pop >= 9) return { businessId: 'srv_escola', reason: `há ${children} criança(s) em idade escolar sem escola na aldeia` }
+  if (!has('srv_cafe') && pop >= 11) return { businessId: 'srv_cafe', reason: 'falta um ponto de convívio — a praça sozinha já não chega' }
   if (!has('srv_igreja') && pop >= 14) return { businessId: 'srv_igreja', reason: 'a comunidade pede um lugar para celebrações e despedidas' }
-  if (!has('srv_autocarro') && pop >= 14) return { businessId: 'srv_autocarro', reason: 'ligação regular à cidade faz falta a quem cá vive' }
   if (!has('srv_grafica') && pop >= 16) return { businessId: 'srv_grafica', reason: 'há procura de impressão e cartazes na aldeia' }
   return null
 }

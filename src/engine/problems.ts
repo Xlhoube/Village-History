@@ -8,6 +8,7 @@ import { addDiaryEntry } from './diary'
 import { lodgingPressure, visitorsWithoutBed } from './lodging'
 import { pickOne } from './prng'
 import { housingLotsExhausted } from '../world/locations'
+import { hasVisitorAccess } from './visitors'
 
 type Draft = Omit<VillageProblem, 'sinceTick' | 'lastSeenTick'>
 
@@ -92,6 +93,13 @@ export function detectVillageProblems(state: WorldState): Draft[] {
     out.push(draft('servico_em_falta', 1, 'Falta uma creche',
       `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`,
       'crianças <6', littleOnes.length, 3, '_creche'))
+  }
+  const hasBasics = has('srv_agua') && has('srv_luz') && has('srv_saude')
+  if (!hasVisitorAccess(state) && (hasBasics || living.length >= 8)) {
+    out.push(draft('servico_em_falta', living.length >= 10 ? 3 : 2,
+      'Aldeia sem acessos exteriores',
+      `${state.villageName} não tem estrada/autocarro, estação de comboio nem cais — está isolada, sem visitantes nem trocas comerciais no Entreposto.`,
+      'acessos exteriores', 0, 1, '_acesso_exterior'))
   }
 
   // Serviços sobrelotados / filas (clientes de hoje por funcionário)

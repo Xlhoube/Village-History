@@ -2928,386 +2928,6 @@ function buildOrExpandLodging(state, founder) {
 	}
 	return `Abriu ${service.name} com 6 quartos para visitantes.`;
 }
-// src/engine/problems.ts
-function draft(kind, severity, title, detail, metric, value, threshold, suffix = "") {
-	return {
-		id: `prob_${kind}${suffix}`,
-		kind,
-		severity,
-		title,
-		detail,
-		metric,
-		value: Math.round(value * 100) / 100,
-		threshold
-	};
-}
-/** Calcula as pressões atuais da aldeia (função pura sobre o estado). */
-function detectVillageProblems(state) {
-	const out = [];
-	const living = state.residents.filter((r) => r.alive && !r.emigrated);
-	const adults = living.filter((r) => r.age >= 18 && r.age < 65);
-	const children = living.filter((r) => r.age < 13);
-	const littleOnes = living.filter((r) => r.age < 6);
-	const elderly = living.filter((r) => r.age >= 65);
-	const lp = lodgingPressure(state);
-	if (lp.pressured) out.push(draft("alojamento", lp.withoutBed >= 2 || lp.capacity === 0 ? 3 : 2, "Visitantes sem alojamento", lp.capacity === 0 ? `${state.villageName} recebe visitantes e turistas mas não tem pensão nem alojamento local: quem não tem família na aldeia fica sem cama, reclama e parte mais cedo.` : `Alojamento esgotado: ${lp.occupied}/${lp.capacity} quartos ocupados e ${lp.withoutBed} visitante(s) sem cama.`, "visitantes sem cama", Math.max(lp.withoutBed, visitorsWithoutBed(state).length), 0));
-	else if (lp.capacity > 0 && lp.occupied / lp.capacity >= .8 && state.visitors.length >= 3) out.push(draft("alojamento", 1, "Alojamento quase esgotado", `${lp.occupied}/${lp.capacity} quartos ocupados — na época alta os visitantes vão ficar sem cama.`, "ocupação de quartos %", lp.occupied / lp.capacity * 100, 80));
-	const houses = state.locations.filter((l) => l.type === "casa");
-	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
-	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
-	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? " — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos" : " — ainda há lotes de habitação livres para moradias novas"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
-	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
-		"escola",
-		"centro_saude",
-		"igreja"
-	].includes(s.type));
-	const seeking = adults.filter((r) => !r.workplaceServiceId && /à procura|desempregad/i.test(r.profession));
-	if (ownerless.length > 0) out.push(draft("vagas_profissionais", ownerless.length >= 2 ? 3 : 2, "Serviços sem responsável", `${ownerless.map((s) => s.name).join(", ")} sem dono/responsável — é preciso formar ou atrair profissionais.`, "serviços sem responsável", ownerless.length, 0));
-	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy && !/^colon[oa]$/i.test(r.profession));
-	if (adults.length >= 6 && unemployed.length / adults.length >= .25) out.push(draft("desemprego", unemployed.length / adults.length >= .4 ? 3 : 2, "Desemprego elevado", `${unemployed.length} de ${adults.length} adultos sem trabalho (${Math.round(unemployed.length / adults.length * 100)}%). Novos serviços ou obras criariam emprego.`, "adultos sem trabalho %", unemployed.length / adults.length * 100, 25));
-	else if (seeking.length >= 2) out.push(draft("desemprego", 1, "Formados à procura de colocação", `${seeking.length} habitantes formados aguardam colocação na sua área.`, "à procura de colocação", seeking.length, 2));
-	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
-	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
-	if (littleOnes.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <6", littleOnes.length, 3, "_creche"));
-	for (const s of state.services) {
-		if (s.permanentlyClosed || !s.isOpen) continue;
-		const staff = 1 + s.employeeIds.length;
-		const customers = s.todayCustomerIds.length;
-		if (customers >= 10 && customers / staff >= 8) out.push(draft("filas", customers / staff >= 12 ? 2 : 1, `Filas em ${s.name}`, `${customers} clientes hoje para ${staff} pessoa(s) ao balcão — esperas longas e clientes a desistir.`, "clientes por funcionário", customers / staff, 8, `_${s.id}`));
-	}
-	if (state.services.find((s) => s.type === "escola" && !s.permanentlyClosed) && children.length >= 8) out.push(draft("servico_sobrelotado", children.length >= 12 ? 2 : 1, "Escola sobrelotada", `${children.length} crianças para uma só escola/professor — turmas grandes demais.`, "crianças na escola", children.length, 8));
-	if (living.length >= 10) {
-		const share = elderly.length / living.length;
-		const young = living.filter((r) => r.age < 30).length;
-		if (share >= .35 || share >= .25 && young <= 2) out.push(draft("envelhecimento", share >= .45 ? 3 : 2, "Aldeia a envelhecer", `${Math.round(share * 100)}% dos habitantes têm 65+ anos e só ${young} têm menos de 30. Sem jovens nem famílias novas, os serviços ficam sem sucessores.`, "habitantes 65+ %", share * 100, 35));
-	}
-	return out.sort((a, b) => b.severity - a.severity);
-}
-var COMPLAINTS = {
-	alojamento: "Recebemos turistas mas não temos onde os deitar. A Junta tem de tratar do alojamento!",
-	habitacao: "As casas estão cheias — os jovens casais não têm onde morar cá.",
-	vagas_profissionais: "Há serviços sem ninguém ao leme. Formem gente ou tragam profissionais!",
-	servico_em_falta: "Falta-nos um serviço essencial e ninguém faz nada…",
-	servico_sobrelotado: "A escola está a rebentar pelas costuras.",
-	filas: "Filas e mais filas — assim não dá para viver.",
-	desemprego: "Há gente capaz sem trabalho na aldeia. Criem emprego!",
-	envelhecimento: "Estamos a ficar uma aldeia de velhos. Precisamos de famílias jovens!"
-};
-/** Atualiza os indicadores (diário): novos problemas geram queixa pública;
-*  problemas resolvidos ficam registados. Devolve os problemas ativos. */
-function stepVillageProblems(state, newDay) {
-	if (!newDay && state.villageProblems) return state.villageProblems;
-	const detected = detectVillageProblems(state);
-	const previous = state.villageProblems ?? [];
-	const now = state.clock.totalTicks;
-	const active = detected.map((d) => {
-		const old = previous.find((p) => p.id === d.id);
-		return {
-			...d,
-			sinceTick: old?.sinceTick ?? now,
-			lastSeenTick: now
-		};
-	});
-	state.villageProblems = active;
-	if (!newDay) return active;
-	for (const p of active) {
-		const isNew = !previous.some((x) => x.id === p.id);
-		const escalated = previous.some((x) => x.id === p.id && x.severity < p.severity);
-		if (isNew && p.severity >= 2 || escalated) {
-			addDiaryEntry(state, {
-				category: "governo",
-				title: `Problema detetado: ${p.title}`,
-				text: `${p.detail} O assunto foi registado para a Junta deliberar.`,
-				locationId: "praca"
-			});
-			state.recentNews.unshift(p.title);
-			state.recentNews = state.recentNews.slice(0, 8);
-			const complainer = pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 16));
-			const text = COMPLAINTS[p.kind];
-			if (complainer && text) {
-				state.wallPosts ??= [];
-				state.wallPosts.unshift({
-					id: `wall_prob_${now}_${p.id}`,
-					tick: now,
-					residentId: complainer.id,
-					residentName: complainer.name,
-					text,
-					mood: Math.round(complainer.mood),
-					likes: 4,
-					comments: [{
-						residentName: "Junta",
-						text: "Registado. Vai a deliberação."
-					}]
-				});
-				state.wallPosts = state.wallPosts.slice(0, 60);
-			}
-		}
-	}
-	for (const old of previous) if (!active.some((p) => p.id === old.id) && old.severity >= 2) addDiaryEntry(state, {
-		category: "governo",
-		title: `Problema resolvido: ${old.title}`,
-		text: `A pressão que a aldeia sentia («${old.title}») deixou de se verificar nos indicadores.`,
-		locationId: "praca"
-	});
-	return active;
-}
-// src/format.ts
-/** Formatação pt-PT: decimais com vírgula, milhares agrupados.
-*  Dinheiro nunca se mostra como float cru (1234.56€): passa sempre
-*  por eur() — arredonda a cêntimos, -0 vira 0, inteiro sem decimais. */
-function eur(n) {
-	const cents = Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
-	const value = cents === 0 ? 0 : cents;
-	return `${value.toLocaleString("pt-PT", {
-		minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-		maximumFractionDigits: 2
-	})}€`;
-}
-// src/engine/subsidy.ts
-var SUBSIDY_COOLDOWN_TICKS = 1440;
-var PUBLIC_SERVICES = [
-	"escola",
-	"centro_saude",
-	"igreja",
-	"agua",
-	"luz"
-];
-var AREA_BY_TYPE = {
-	padaria: "comercio",
-	cafe: "comercio",
-	mercado: "comercio",
-	oficina_grafica: "artes_graficas",
-	pesca: "mar_pesca",
-	autocarro: "transportes",
-	quinta: "agricultura",
-	pecuaria: "pecuaria"
-};
-function subsidyHistory(s) {
-	return s.subsidyHistory ?? [];
-}
-function approvedSubsidiesInWindow(state, s) {
-	return subsidyHistory(s).filter((h) => h.outcome === "aprovado" && state.clock.totalTicks - h.tick < 4320).length;
-}
-function subsidyEligibility(state, s) {
-	const now = state.clock.totalTicks;
-	const approved = approvedSubsidiesInWindow(state, s);
-	if (approved >= 2) return {
-		eligible: false,
-		approvedInWindow: approved,
-		reason: `Já recebeu ${approved} apoios (empréstimos) nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.`
-	};
-	const last = [...subsidyHistory(s)].sort((a, b) => b.tick - a.tick)[0];
-	if (last) {
-		const cooldown = last.outcome === "aprovado" ? SUBSIDY_COOLDOWN_TICKS : 720;
-		const wait = last.tick + cooldown - now;
-		if (wait > 0) return {
-			eligible: false,
-			approvedInWindow: approved,
-			reason: `Cooldown de apoios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).`
-		};
-	}
-	return {
-		eligible: true,
-		approvedInWindow: approved,
-		reason: approved === 0 ? "Primeiro pedido de empréstimo — sem histórico." : `Já teve ${approved} empréstimo(s) aprovado(s) nos últimos 180 dias (limite 2).`
-	};
-}
-function recordSubsidyOutcome(state, s, outcome, amount = 0) {
-	s.subsidyHistory = [...subsidyHistory(s), {
-		tick: state.clock.totalTicks,
-		outcome,
-		amount
-	}].slice(-12);
-}
-/** Consulta pública: cada adulto (exceto o dono) pontua o subsídio. */
-function publicOpinionOnSubsidy(state, s) {
-	const owner = state.residents.find((r) => r.id === s.ownerId);
-	const fees = state.services.filter((x) => !x.permanentlyClosed && !PUBLIC_SERVICES.includes(x.type)).map((x) => x.serviceFee).sort((a, b) => a - b);
-	const medianFee = fees.length ? fees[Math.floor(fees.length / 2)] : s.serviceFee;
-	const days = s.recentDays ?? [];
-	const avgCust = days.length ? days.reduce((a, d) => a + d.customers, 0) / days.length : s.todayCustomerIds.length;
-	const emptyStock = Object.values(s.stock ?? {}).filter((i) => i.quantity <= 0).map((i) => i.name);
-	const approved = approvedSubsidiesInWindow(state, s);
-	const ownerSkill = owner ? Math.round(skillOf(owner)) : 0;
-	let support = 0, oppose = 0, undecided = 0;
-	const voices = [];
-	for (const r of state.residents) {
-		if (!r.alive || r.emigrated || r.age < 18 || r.id === s.ownerId) continue;
-		let score = 0;
-		const pro = [], con = [];
-		if (s.todayCustomerIds.includes(r.id) || avgCust >= 4) {
-			score += 2;
-			pro.push("sou cliente e faz falta à aldeia");
-		} else if (avgCust < 2) {
-			score -= 2;
-			con.push(`quase ninguém lá vai (${avgCust.toFixed(1).replace(".", ",")} clientes/dia)`);
-		}
-		if (s.serviceFee > medianFee * 1.3) {
-			score -= 2;
-			con.push(`preços altos (${eur(s.serviceFee)} contra mediana de ${eur(medianFee)})`);
-		} else if (s.serviceFee <= medianFee) {
-			score += 1;
-			pro.push("preços justos");
-		}
-		if (emptyStock.length) {
-			score -= 1;
-			con.push(`stock esgotado (${emptyStock.join(", ")})`);
-		}
-		if (owner) {
-			if (ownerSkill >= 65) {
-				score += 1;
-				pro.push(`${owner.firstName} sabe do ofício (competência ${ownerSkill}/100)`);
-			} else if (ownerSkill < 40) {
-				score -= 2;
-				con.push(`gestão fraca — competência do dono ${ownerSkill}/100`);
-			}
-			const rel = r.relationships?.[owner.id];
-			if (rel && rel.friendship >= 40) {
-				score += 1;
-				pro.push(`confio em ${owner.firstName}`);
-			}
-			if (rel && (rel.friendship <= -20 || rel.rivalry >= 50)) {
-				score -= 1;
-				con.push(`não confio na gestão de ${owner.firstName}`);
-			}
-		} else {
-			score -= 1;
-			con.push("nem dono responsável tem");
-		}
-		if (approved >= 1) {
-			score -= approved >= 2 ? 3 : 1;
-			con.push(`já teve ${approved} empréstimo(s) da Junta em 180 dias — não pode ser recorrente`);
-		}
-		if ([
-			"padaria",
-			"mercado",
-			"pesca"
-		].includes(s.type)) {
-			score += 1;
-			pro.push("é um serviço essencial");
-		}
-		if (s.insolvencyDays >= 10) {
-			score -= 1;
-			con.push(`já vai em ${s.insolvencyDays} dias de insolvência`);
-		}
-		if (score >= 2) {
-			support++;
-			voices.push({
-				residentName: r.name,
-				stance: "apoia",
-				text: pro[0] ?? "faz falta à aldeia",
-				weight: score
-			});
-		} else if (score <= -2) {
-			oppose++;
-			voices.push({
-				residentName: r.name,
-				stance: "opoe-se",
-				text: con[0] ?? "não justifica dinheiro público",
-				weight: -score
-			});
-		} else undecided++;
-	}
-	const total = support + oppose + undecided;
-	const reasons = [...voices.filter((v) => v.stance === "apoia").sort((a, b) => b.weight - a.weight).slice(0, 3), ...voices.filter((v) => v.stance === "opoe-se").sort((a, b) => b.weight - a.weight).slice(0, 3)].map(({ residentName, stance, text }) => ({
-		residentName,
-		stance,
-		text
-	}));
-	return {
-		support,
-		oppose,
-		undecided,
-		supportPct: total ? Math.round(support / total * 100) : 0,
-		reasons
-	};
-}
-/** Encerra o serviço e põe-no à venda (leilão/proposta à Junta). */
-function closeAndListForSale(state, s, reason) {
-	if (s.forSale) return;
-	const previousOwnerId = s.ownerId;
-	const price = Math.max(300, Math.round((500 + s.totalCustomers * 2 + Math.max(0, s.cash)) / 50) * 50);
-	s.forSale = {
-		sinceTick: state.clock.totalTicks,
-		price,
-		reason,
-		previousOwnerId,
-		lastProposalTick: state.clock.totalTicks - 336
-	};
-	s.permanentlyClosed = true;
-	s.isOpen = false;
-	s.closedReason = "Encerrado — à venda";
-	for (const r of state.residents) if (r.workplaceServiceId === s.id) r.workplaceServiceId = null;
-	s.ownerId = null;
-	s.employeeIds = [];
-	addDiaryEntry(state, {
-		category: "governo",
-		title: `${s.name} encerrou e está à venda`,
-		text: `${reason} A Junta pôs ${s.name} à venda por ${eur(price)}: quem tiver melhores atributos para o negócio pode propor adquiri-lo e reabri-lo.`,
-		locationId: s.locationId,
-		isMilestone: true
-	});
-}
-/** Pontuação de um candidato a dono: competência, formação na área, rigor, meios. */
-function buyerScore(_state, s, r) {
-	const area = AREA_BY_TYPE[s.type];
-	let score = skillOf(r) + r.personality.conscienciosidade * .4 + Math.min(20, r.money / 100);
-	if (area && (r.education?.completedAreas ?? []).includes(area)) score += 25;
-	if (!r.workplaceServiceId) score += 10;
-	if (r.age >= 22 && r.age <= 50) score += 5;
-	return Math.round(score);
-}
-function bestBuyerCandidate(state, s) {
-	if (!s.forSale) return null;
-	const previous = state.residents.find((r) => r.id === s.forSale.previousOwnerId);
-	const previousScore = previous ? buyerScore(state, s, previous) : 0;
-	const best = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18 && r.age <= 60 && !r.isClergy && r.id !== s.forSale.previousOwnerId && !state.services.some((x) => x.ownerId === r.id && !x.permanentlyClosed) && r.money >= s.forSale.price).map((r) => ({
-		buyer: r,
-		score: buyerScore(state, s, r)
-	})).sort((a, b) => b.score - a.score)[0];
-	if (!best) return null;
-	const area = AREA_BY_TYPE[s.type];
-	const formed = area ? (best.buyer.education?.completedAreas ?? []).includes(area) : false;
-	if (previous && best.score <= previousScore && !formed) return null;
-	return {
-		...best,
-		previousScore
-	};
-}
-/** Transfere o serviço vendido: comprador paga, metade ao antigo dono, metade à Junta. */
-function transferServiceSale(state, s, buyer) {
-	const sale = s.forSale;
-	const paid = sale.price;
-	buyer.money -= paid;
-	const previous = state.residents.find((r) => r.id === sale.previousOwnerId && r.alive);
-	let juntaShare = paid - Math.round(paid / 2);
-	if (state.government) {
-		const beforeSale = state.government.budget;
-		state.government.budget = Math.min(5e3, state.government.budget + juntaShare);
-		juntaShare = state.government.budget - beforeSale;
-		recordLedger(state, `Venda de ${s.name} (parte da Junta)`, juntaShare);
-	}
-	if (previous) previous.money += paid - juntaShare;
-	s.forSale = null;
-	s.permanentlyClosed = false;
-	s.isOpen = true;
-	s.closedReason = null;
-	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== buyer.id);
-	s.ownerId = buyer.id;
-	s.insolvencyDays = 0;
-	for (const item of Object.values(s.stock ?? {})) item.quantity = Math.max(item.quantity, Math.ceil(item.maxQuantity / 2));
-	buyer.workplaceServiceId = s.id;
-	buyer.profession = `${buyer.gender === "F" ? "Dona" : "Dono"} (${s.name})`;
-	addDiaryEntry(state, {
-		category: "governo",
-		title: `${s.name} vendido e reaberto`,
-		text: `${buyer.name} adquiriu ${s.name} por ${eur(paid)} em proposta aprovada pela Junta e reabriu portas com nova gestão.`,
-		residentIds: [buyer.id],
-		locationId: s.locationId,
-		isMilestone: true
-	});
-	return `${s.name} vendido a ${buyer.name} por ${eur(paid)} e reaberto com nova gestão.`;
-}
 // src/agents/initialResidents.ts
 function getLifeStage(age) {
 	if (age < 3) return "bebe";
@@ -4282,6 +3902,18 @@ function canStartRomance(a, b) {
 	if (areCloseFamily(a, b)) return false;
 	if (Math.abs(a.age - b.age) > 22) return false;
 	return true;
+}
+// src/format.ts
+/** Formatação pt-PT: decimais com vírgula, milhares agrupados.
+*  Dinheiro nunca se mostra como float cru (1234.56€): passa sempre
+*  por eur() — arredonda a cêntimos, -0 vira 0, inteiro sem decimais. */
+function eur(n) {
+	const cents = Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+	const value = cents === 0 ? 0 : cents;
+	return `${value.toLocaleString("pt-PT", {
+		minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+		maximumFractionDigits: 2
+	})}€`;
 }
 /** Ordinal feminino em pt-PT: 1ª, 2ª, … */
 function ordinalGeneration(generation) {
@@ -5794,6 +5426,376 @@ function stepVisitors(state, _newDay) {
 			});
 		}
 	}
+}
+// src/engine/problems.ts
+function draft(kind, severity, title, detail, metric, value, threshold, suffix = "") {
+	return {
+		id: `prob_${kind}${suffix}`,
+		kind,
+		severity,
+		title,
+		detail,
+		metric,
+		value: Math.round(value * 100) / 100,
+		threshold
+	};
+}
+/** Calcula as pressões atuais da aldeia (função pura sobre o estado). */
+function detectVillageProblems(state) {
+	const out = [];
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const adults = living.filter((r) => r.age >= 18 && r.age < 65);
+	const children = living.filter((r) => r.age < 13);
+	const littleOnes = living.filter((r) => r.age < 6);
+	const elderly = living.filter((r) => r.age >= 65);
+	const lp = lodgingPressure(state);
+	if (lp.pressured) out.push(draft("alojamento", lp.withoutBed >= 2 || lp.capacity === 0 ? 3 : 2, "Visitantes sem alojamento", lp.capacity === 0 ? `${state.villageName} recebe visitantes e turistas mas não tem pensão nem alojamento local: quem não tem família na aldeia fica sem cama, reclama e parte mais cedo.` : `Alojamento esgotado: ${lp.occupied}/${lp.capacity} quartos ocupados e ${lp.withoutBed} visitante(s) sem cama.`, "visitantes sem cama", Math.max(lp.withoutBed, visitorsWithoutBed(state).length), 0));
+	else if (lp.capacity > 0 && lp.occupied / lp.capacity >= .8 && state.visitors.length >= 3) out.push(draft("alojamento", 1, "Alojamento quase esgotado", `${lp.occupied}/${lp.capacity} quartos ocupados — na época alta os visitantes vão ficar sem cama.`, "ocupação de quartos %", lp.occupied / lp.capacity * 100, 80));
+	const houses = state.locations.filter((l) => l.type === "casa");
+	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
+	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
+	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? " — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos" : " — ainda há lotes de habitação livres para moradias novas"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
+	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
+		"escola",
+		"centro_saude",
+		"igreja"
+	].includes(s.type));
+	const seeking = adults.filter((r) => !r.workplaceServiceId && /à procura|desempregad/i.test(r.profession));
+	if (ownerless.length > 0) out.push(draft("vagas_profissionais", ownerless.length >= 2 ? 3 : 2, "Serviços sem responsável", `${ownerless.map((s) => s.name).join(", ")} sem dono/responsável — é preciso formar ou atrair profissionais.`, "serviços sem responsável", ownerless.length, 0));
+	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy && !/^colon[oa]$/i.test(r.profession));
+	if (adults.length >= 6 && unemployed.length / adults.length >= .25) out.push(draft("desemprego", unemployed.length / adults.length >= .4 ? 3 : 2, "Desemprego elevado", `${unemployed.length} de ${adults.length} adultos sem trabalho (${Math.round(unemployed.length / adults.length * 100)}%). Novos serviços ou obras criariam emprego.`, "adultos sem trabalho %", unemployed.length / adults.length * 100, 25));
+	else if (seeking.length >= 2) out.push(draft("desemprego", 1, "Formados à procura de colocação", `${seeking.length} habitantes formados aguardam colocação na sua área.`, "à procura de colocação", seeking.length, 2));
+	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
+	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
+	if (littleOnes.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <6", littleOnes.length, 3, "_creche"));
+	const hasBasics = has("srv_agua") && has("srv_luz") && has("srv_saude");
+	if (!hasVisitorAccess(state) && (hasBasics || living.length >= 8)) out.push(draft("servico_em_falta", living.length >= 10 ? 3 : 2, "Aldeia sem acessos exteriores", `${state.villageName} não tem estrada/autocarro, estação de comboio nem cais — está isolada, sem visitantes nem trocas comerciais no Entreposto.`, "acessos exteriores", 0, 1, "_acesso_exterior"));
+	for (const s of state.services) {
+		if (s.permanentlyClosed || !s.isOpen) continue;
+		const staff = 1 + s.employeeIds.length;
+		const customers = s.todayCustomerIds.length;
+		if (customers >= 10 && customers / staff >= 8) out.push(draft("filas", customers / staff >= 12 ? 2 : 1, `Filas em ${s.name}`, `${customers} clientes hoje para ${staff} pessoa(s) ao balcão — esperas longas e clientes a desistir.`, "clientes por funcionário", customers / staff, 8, `_${s.id}`));
+	}
+	if (state.services.find((s) => s.type === "escola" && !s.permanentlyClosed) && children.length >= 8) out.push(draft("servico_sobrelotado", children.length >= 12 ? 2 : 1, "Escola sobrelotada", `${children.length} crianças para uma só escola/professor — turmas grandes demais.`, "crianças na escola", children.length, 8));
+	if (living.length >= 10) {
+		const share = elderly.length / living.length;
+		const young = living.filter((r) => r.age < 30).length;
+		if (share >= .35 || share >= .25 && young <= 2) out.push(draft("envelhecimento", share >= .45 ? 3 : 2, "Aldeia a envelhecer", `${Math.round(share * 100)}% dos habitantes têm 65+ anos e só ${young} têm menos de 30. Sem jovens nem famílias novas, os serviços ficam sem sucessores.`, "habitantes 65+ %", share * 100, 35));
+	}
+	return out.sort((a, b) => b.severity - a.severity);
+}
+var COMPLAINTS = {
+	alojamento: "Recebemos turistas mas não temos onde os deitar. A Junta tem de tratar do alojamento!",
+	habitacao: "As casas estão cheias — os jovens casais não têm onde morar cá.",
+	vagas_profissionais: "Há serviços sem ninguém ao leme. Formem gente ou tragam profissionais!",
+	servico_em_falta: "Falta-nos um serviço essencial e ninguém faz nada…",
+	servico_sobrelotado: "A escola está a rebentar pelas costuras.",
+	filas: "Filas e mais filas — assim não dá para viver.",
+	desemprego: "Há gente capaz sem trabalho na aldeia. Criem emprego!",
+	envelhecimento: "Estamos a ficar uma aldeia de velhos. Precisamos de famílias jovens!"
+};
+/** Atualiza os indicadores (diário): novos problemas geram queixa pública;
+*  problemas resolvidos ficam registados. Devolve os problemas ativos. */
+function stepVillageProblems(state, newDay) {
+	if (!newDay && state.villageProblems) return state.villageProblems;
+	const detected = detectVillageProblems(state);
+	const previous = state.villageProblems ?? [];
+	const now = state.clock.totalTicks;
+	const active = detected.map((d) => {
+		const old = previous.find((p) => p.id === d.id);
+		return {
+			...d,
+			sinceTick: old?.sinceTick ?? now,
+			lastSeenTick: now
+		};
+	});
+	state.villageProblems = active;
+	if (!newDay) return active;
+	for (const p of active) {
+		const isNew = !previous.some((x) => x.id === p.id);
+		const escalated = previous.some((x) => x.id === p.id && x.severity < p.severity);
+		if (isNew && p.severity >= 2 || escalated) {
+			addDiaryEntry(state, {
+				category: "governo",
+				title: `Problema detetado: ${p.title}`,
+				text: `${p.detail} O assunto foi registado para a Junta deliberar.`,
+				locationId: "praca"
+			});
+			state.recentNews.unshift(p.title);
+			state.recentNews = state.recentNews.slice(0, 8);
+			const complainer = pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 16));
+			const text = COMPLAINTS[p.kind];
+			if (complainer && text) {
+				state.wallPosts ??= [];
+				state.wallPosts.unshift({
+					id: `wall_prob_${now}_${p.id}`,
+					tick: now,
+					residentId: complainer.id,
+					residentName: complainer.name,
+					text,
+					mood: Math.round(complainer.mood),
+					likes: 4,
+					comments: [{
+						residentName: "Junta",
+						text: "Registado. Vai a deliberação."
+					}]
+				});
+				state.wallPosts = state.wallPosts.slice(0, 60);
+			}
+		}
+	}
+	for (const old of previous) if (!active.some((p) => p.id === old.id) && old.severity >= 2) addDiaryEntry(state, {
+		category: "governo",
+		title: `Problema resolvido: ${old.title}`,
+		text: `A pressão que a aldeia sentia («${old.title}») deixou de se verificar nos indicadores.`,
+		locationId: "praca"
+	});
+	return active;
+}
+// src/engine/subsidy.ts
+var SUBSIDY_COOLDOWN_TICKS = 1440;
+var PUBLIC_SERVICES = [
+	"escola",
+	"centro_saude",
+	"igreja",
+	"agua",
+	"luz"
+];
+var AREA_BY_TYPE = {
+	padaria: "comercio",
+	cafe: "comercio",
+	mercado: "comercio",
+	oficina_grafica: "artes_graficas",
+	pesca: "mar_pesca",
+	autocarro: "transportes",
+	quinta: "agricultura",
+	pecuaria: "pecuaria"
+};
+function subsidyHistory(s) {
+	return s.subsidyHistory ?? [];
+}
+function approvedSubsidiesInWindow(state, s) {
+	return subsidyHistory(s).filter((h) => h.outcome === "aprovado" && state.clock.totalTicks - h.tick < 4320).length;
+}
+function subsidyEligibility(state, s) {
+	const now = state.clock.totalTicks;
+	const approved = approvedSubsidiesInWindow(state, s);
+	if (approved >= 2) return {
+		eligible: false,
+		approvedInWindow: approved,
+		reason: `Já recebeu ${approved} apoios (empréstimos) nos últimos 180 dias — o limite acabou. Sem viabilidade própria, o caminho é encerrar e vender a quem consiga gerir melhor.`
+	};
+	const last = [...subsidyHistory(s)].sort((a, b) => b.tick - a.tick)[0];
+	if (last) {
+		const cooldown = last.outcome === "aprovado" ? SUBSIDY_COOLDOWN_TICKS : 720;
+		const wait = last.tick + cooldown - now;
+		if (wait > 0) return {
+			eligible: false,
+			approvedInWindow: approved,
+			reason: `Cooldown de apoios: último desfecho (${last.outcome}) há ${Math.floor((now - last.tick) / 24)} dia(s); só pode voltar a pedir daqui a ${Math.ceil(wait / 24)} dia(s).`
+		};
+	}
+	return {
+		eligible: true,
+		approvedInWindow: approved,
+		reason: approved === 0 ? "Primeiro pedido de empréstimo — sem histórico." : `Já teve ${approved} empréstimo(s) aprovado(s) nos últimos 180 dias (limite 2).`
+	};
+}
+function recordSubsidyOutcome(state, s, outcome, amount = 0) {
+	s.subsidyHistory = [...subsidyHistory(s), {
+		tick: state.clock.totalTicks,
+		outcome,
+		amount
+	}].slice(-12);
+}
+/** Consulta pública: cada adulto (exceto o dono) pontua o subsídio. */
+function publicOpinionOnSubsidy(state, s) {
+	const owner = state.residents.find((r) => r.id === s.ownerId);
+	const fees = state.services.filter((x) => !x.permanentlyClosed && !PUBLIC_SERVICES.includes(x.type)).map((x) => x.serviceFee).sort((a, b) => a - b);
+	const medianFee = fees.length ? fees[Math.floor(fees.length / 2)] : s.serviceFee;
+	const days = s.recentDays ?? [];
+	const avgCust = days.length ? days.reduce((a, d) => a + d.customers, 0) / days.length : s.todayCustomerIds.length;
+	const emptyStock = Object.values(s.stock ?? {}).filter((i) => i.quantity <= 0).map((i) => i.name);
+	const approved = approvedSubsidiesInWindow(state, s);
+	const ownerSkill = owner ? Math.round(skillOf(owner)) : 0;
+	let support = 0, oppose = 0, undecided = 0;
+	const voices = [];
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated || r.age < 18 || r.id === s.ownerId) continue;
+		let score = 0;
+		const pro = [], con = [];
+		if (s.todayCustomerIds.includes(r.id) || avgCust >= 4) {
+			score += 2;
+			pro.push("sou cliente e faz falta à aldeia");
+		} else if (avgCust < 2) {
+			score -= 2;
+			con.push(`quase ninguém lá vai (${avgCust.toFixed(1).replace(".", ",")} clientes/dia)`);
+		}
+		if (s.serviceFee > medianFee * 1.3) {
+			score -= 2;
+			con.push(`preços altos (${eur(s.serviceFee)} contra mediana de ${eur(medianFee)})`);
+		} else if (s.serviceFee <= medianFee) {
+			score += 1;
+			pro.push("preços justos");
+		}
+		if (emptyStock.length) {
+			score -= 1;
+			con.push(`stock esgotado (${emptyStock.join(", ")})`);
+		}
+		if (owner) {
+			if (ownerSkill >= 65) {
+				score += 1;
+				pro.push(`${owner.firstName} sabe do ofício (competência ${ownerSkill}/100)`);
+			} else if (ownerSkill < 40) {
+				score -= 2;
+				con.push(`gestão fraca — competência do dono ${ownerSkill}/100`);
+			}
+			const rel = r.relationships?.[owner.id];
+			if (rel && rel.friendship >= 40) {
+				score += 1;
+				pro.push(`confio em ${owner.firstName}`);
+			}
+			if (rel && (rel.friendship <= -20 || rel.rivalry >= 50)) {
+				score -= 1;
+				con.push(`não confio na gestão de ${owner.firstName}`);
+			}
+		} else {
+			score -= 1;
+			con.push("nem dono responsável tem");
+		}
+		if (approved >= 1) {
+			score -= approved >= 2 ? 3 : 1;
+			con.push(`já teve ${approved} empréstimo(s) da Junta em 180 dias — não pode ser recorrente`);
+		}
+		if ([
+			"padaria",
+			"mercado",
+			"pesca"
+		].includes(s.type)) {
+			score += 1;
+			pro.push("é um serviço essencial");
+		}
+		if (s.insolvencyDays >= 10) {
+			score -= 1;
+			con.push(`já vai em ${s.insolvencyDays} dias de insolvência`);
+		}
+		if (score >= 2) {
+			support++;
+			voices.push({
+				residentName: r.name,
+				stance: "apoia",
+				text: pro[0] ?? "faz falta à aldeia",
+				weight: score
+			});
+		} else if (score <= -2) {
+			oppose++;
+			voices.push({
+				residentName: r.name,
+				stance: "opoe-se",
+				text: con[0] ?? "não justifica dinheiro público",
+				weight: -score
+			});
+		} else undecided++;
+	}
+	const total = support + oppose + undecided;
+	const reasons = [...voices.filter((v) => v.stance === "apoia").sort((a, b) => b.weight - a.weight).slice(0, 3), ...voices.filter((v) => v.stance === "opoe-se").sort((a, b) => b.weight - a.weight).slice(0, 3)].map(({ residentName, stance, text }) => ({
+		residentName,
+		stance,
+		text
+	}));
+	return {
+		support,
+		oppose,
+		undecided,
+		supportPct: total ? Math.round(support / total * 100) : 0,
+		reasons
+	};
+}
+/** Encerra o serviço e põe-no à venda (leilão/proposta à Junta). */
+function closeAndListForSale(state, s, reason) {
+	if (s.forSale) return;
+	const previousOwnerId = s.ownerId;
+	const price = Math.max(300, Math.round((500 + s.totalCustomers * 2 + Math.max(0, s.cash)) / 50) * 50);
+	s.forSale = {
+		sinceTick: state.clock.totalTicks,
+		price,
+		reason,
+		previousOwnerId,
+		lastProposalTick: state.clock.totalTicks - 336
+	};
+	s.permanentlyClosed = true;
+	s.isOpen = false;
+	s.closedReason = "Encerrado — à venda";
+	for (const r of state.residents) if (r.workplaceServiceId === s.id) r.workplaceServiceId = null;
+	s.ownerId = null;
+	s.employeeIds = [];
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `${s.name} encerrou e está à venda`,
+		text: `${reason} A Junta pôs ${s.name} à venda por ${eur(price)}: quem tiver melhores atributos para o negócio pode propor adquiri-lo e reabri-lo.`,
+		locationId: s.locationId,
+		isMilestone: true
+	});
+}
+/** Pontuação de um candidato a dono: competência, formação na área, rigor, meios. */
+function buyerScore(_state, s, r) {
+	const area = AREA_BY_TYPE[s.type];
+	let score = skillOf(r) + r.personality.conscienciosidade * .4 + Math.min(20, r.money / 100);
+	if (area && (r.education?.completedAreas ?? []).includes(area)) score += 25;
+	if (!r.workplaceServiceId) score += 10;
+	if (r.age >= 22 && r.age <= 50) score += 5;
+	return Math.round(score);
+}
+function bestBuyerCandidate(state, s) {
+	if (!s.forSale) return null;
+	const previous = state.residents.find((r) => r.id === s.forSale.previousOwnerId);
+	const previousScore = previous ? buyerScore(state, s, previous) : 0;
+	const best = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18 && r.age <= 60 && !r.isClergy && r.id !== s.forSale.previousOwnerId && !state.services.some((x) => x.ownerId === r.id && !x.permanentlyClosed) && r.money >= s.forSale.price).map((r) => ({
+		buyer: r,
+		score: buyerScore(state, s, r)
+	})).sort((a, b) => b.score - a.score)[0];
+	if (!best) return null;
+	const area = AREA_BY_TYPE[s.type];
+	const formed = area ? (best.buyer.education?.completedAreas ?? []).includes(area) : false;
+	if (previous && best.score <= previousScore && !formed) return null;
+	return {
+		...best,
+		previousScore
+	};
+}
+/** Transfere o serviço vendido: comprador paga, metade ao antigo dono, metade à Junta. */
+function transferServiceSale(state, s, buyer) {
+	const sale = s.forSale;
+	const paid = sale.price;
+	buyer.money -= paid;
+	const previous = state.residents.find((r) => r.id === sale.previousOwnerId && r.alive);
+	let juntaShare = paid - Math.round(paid / 2);
+	if (state.government) {
+		const beforeSale = state.government.budget;
+		state.government.budget = Math.min(5e3, state.government.budget + juntaShare);
+		juntaShare = state.government.budget - beforeSale;
+		recordLedger(state, `Venda de ${s.name} (parte da Junta)`, juntaShare);
+	}
+	if (previous) previous.money += paid - juntaShare;
+	s.forSale = null;
+	s.permanentlyClosed = false;
+	s.isOpen = true;
+	s.closedReason = null;
+	for (const other of state.services) other.employeeIds = other.employeeIds.filter((id) => id !== buyer.id);
+	s.ownerId = buyer.id;
+	s.insolvencyDays = 0;
+	for (const item of Object.values(s.stock ?? {})) item.quantity = Math.max(item.quantity, Math.ceil(item.maxQuantity / 2));
+	buyer.workplaceServiceId = s.id;
+	buyer.profession = `${buyer.gender === "F" ? "Dona" : "Dono"} (${s.name})`;
+	addDiaryEntry(state, {
+		category: "governo",
+		title: `${s.name} vendido e reaberto`,
+		text: `${buyer.name} adquiriu ${s.name} por ${eur(paid)} em proposta aprovada pela Junta e reabriu portas com nova gestão.`,
+		residentIds: [buyer.id],
+		locationId: s.locationId,
+		isMilestone: true
+	});
+	return `${s.name} vendido a ${buyer.name} por ${eur(paid)} e reaberto com nova gestão.`;
 }
 // src/engine/evolution.ts
 var NEW_HOUSE_NAMES = [
@@ -16401,25 +16403,25 @@ function foundingNeed(state) {
 		businessId: "srv_mercado",
 		reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia`
 	};
-	if (!has("srv_padaria") && (pop >= 8 || avgHunger < 45)) return {
+	if (!has("srv_padaria") && (pop >= 7 || avgHunger < 45)) return {
 		businessId: "srv_padaria",
 		reason: "o pão faz falta todos os dias e ainda ninguém o coze na aldeia"
 	};
-	if (!has("srv_cafe") && pop >= 10) return {
-		businessId: "srv_cafe",
-		reason: "falta um ponto de convívio — a praça sozinha já não chega"
+	if (!has("srv_autocarro") && pop >= 8) return {
+		businessId: "srv_autocarro",
+		reason: "sem estrada nem ligação regular de autocarro, a aldeia fica isolada, sem visitantes nem trocas comerciais no Entreposto"
 	};
-	if (!has("srv_escola") && children >= 1 && pop >= 10) return {
+	if (!has("srv_escola") && children >= 1 && pop >= 9) return {
 		businessId: "srv_escola",
 		reason: `há ${children} criança(s) em idade escolar sem escola na aldeia`
+	};
+	if (!has("srv_cafe") && pop >= 11) return {
+		businessId: "srv_cafe",
+		reason: "falta um ponto de convívio — a praça sozinha já não chega"
 	};
 	if (!has("srv_igreja") && pop >= 14) return {
 		businessId: "srv_igreja",
 		reason: "a comunidade pede um lugar para celebrações e despedidas"
-	};
-	if (!has("srv_autocarro") && pop >= 14) return {
-		businessId: "srv_autocarro",
-		reason: "ligação regular à cidade faz falta a quem cá vive"
 	};
 	if (!has("srv_grafica") && pop >= 16) return {
 		businessId: "srv_grafica",
