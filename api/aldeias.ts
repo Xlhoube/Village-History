@@ -227,6 +227,16 @@ async function handleSave(run: SqlRunner, req: ApiRequest, res: ApiResponse): Pr
   const profile = (state.villageProfile ?? {}) as Record<string, unknown>
   const snapshot = publicSnapshot(state)
   const ownerId = existing?.owner_id ?? userId
+  if (!existing) {
+    const countRes = await run(
+      `SELECT COUNT(*)::int AS cnt FROM aldeias WHERE owner_id = $1`,
+      [ownerId],
+    )
+    if (Number(countRes.rows[0]?.cnt ?? 0) >= 2) {
+      sendJson(res, 403, { ok: false, configured: true, error: 'max_villages_reached', maxVillages: 2 })
+      return
+    }
+  }
   const { rows } = await run(
     `INSERT INTO aldeias
        (id, owner_id, name, biome, population, layout_seed, layout_fingerprint,

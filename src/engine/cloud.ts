@@ -265,6 +265,7 @@ export async function loadCloudVillage(identity: CloudIdentity): Promise<CloudLo
 export type CloudSaveOutcome =
   | { kind: 'saved'; revision: number }
   | { kind: 'conflict'; revision: number; totalTicks: number }
+  | { kind: 'max_villages_reached' }
   | { kind: 'local' }
   | { kind: 'error' }
 
@@ -287,7 +288,7 @@ export async function saveCloudVillage(
       }),
     })
     const data = (await res.json().catch(() => ({}))) as {
-      configured?: boolean; revision?: number; totalTicks?: number
+      configured?: boolean; revision?: number; totalTicks?: number; error?: string
     }
     if (res.status === 409) {
       return {
@@ -295,6 +296,9 @@ export async function saveCloudVillage(
         revision: typeof data.revision === 'number' ? data.revision : 0,
         totalTicks: typeof data.totalTicks === 'number' ? data.totalTicks : 0,
       }
+    }
+    if (res.status === 403 && data.error === 'max_villages_reached') {
+      return { kind: 'max_villages_reached' }
     }
     if (!res.ok) return { kind: data.configured === false ? 'local' : 'error' }
     if (data.configured === false) return { kind: 'local' }

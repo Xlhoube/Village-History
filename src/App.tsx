@@ -42,7 +42,7 @@ import {
 } from './data/updates'
 import {
   clearRevision, decodePairingCode, deleteCloudVillage, encodePairingCode, ensureIdentity, fetchExchangeInbox,
-  listCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
+  listCloudVillages, listMyCloudVillages, loadCloudVillage, proposeExchange, readIdentity,
   logoutAccount, readRevision, resolveExchange, saveCloudVillage, storeIdentity,
   storeRevision, type CloudIdentity,
 } from './engine/cloud'
@@ -244,6 +244,8 @@ export function App() {
             for (const ex of refused) void resolveExchange(linked, ex.id, false)
           } catch { /* rede em baixo: vizinhas procedurais tratam localmente */ }
         }
+      } else if (outcome.kind === 'max_villages_reached') {
+        showNotice('Limite máximo de 2 aldeias por jogador atingido. Apaga uma aldeia existente para criar outra.')
       } else if (outcome.kind === 'conflict') {
         // Outro aparelho vai à frente: adotar a versão da nuvem.
         const cloud = await loadCloudVillage({ ...identity, villageId })
@@ -966,6 +968,15 @@ export function App() {
 
   const handleCreateVillage = async (choices: SetupChoices) => {
     const { setup } = choices
+    const existingIdentity = cloudIdentityRef.current ?? readIdentity()
+    if (existingIdentity) {
+      const mine = await listMyCloudVillages(existingIdentity)
+      if (!mine.error && mine.configured && mine.villages.length >= 2) {
+        const msg = 'Limite máximo de 2 aldeias por jogador atingido. Apaga uma aldeia existente para criar outra.'
+        showNotice(msg)
+        throw new Error(msg)
+      }
+    }
     const oldProfileId = latestWorldRef.current?.villageProfile?.id ??
       world?.villageProfile?.id ?? null
     // Bloquear já autosave/sync da aldeia antiga e invalidar respostas
