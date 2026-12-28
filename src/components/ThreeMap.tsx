@@ -2444,7 +2444,7 @@ function buildScene(
     sideWindows(g, [-2.05, -1.15, -0.25, 0.65], 1.86, 0.96)
     const windshield = new T.Mesh(new T.BoxGeometry(0.07, 0.9, 1.52), vehicleWinMat)
     windshield.position.set(2.72, 1.82, 0); g.add(windshield)
-    const sign = textSprite(T, 'GAIA', { size: 34, bg: 'rgba(34,48,60,0.94)', fg: '#ffd97a' })
+    const sign = textSprite(T, 'CIDADE', { size: 34, bg: 'rgba(34,48,60,0.94)', fg: '#ffd97a' })
     sign.scale.multiplyScalar(0.62)
     sign.position.set(2.45, 2.42, 0.9); g.add(sign)
     slidingDoors(rig, 1.72, 1.32, 0.97, 1.6)

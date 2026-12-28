@@ -58,9 +58,9 @@ export function SetupMenu({ hasSave, initialOpen = false, currentVillageName, so
   // Menu principal em três páginas separadas, uma de cada vez:
   // a minha aldeia (continuar/fundar), conta (login) e vizinhas.
   const [section, setSection] = useState<'aldeia' | 'conta' | 'vizinhas'>('aldeia')
-  const [name, setName] = useState('Valadares')
+  const [name, setName] = useState('Vila Serena')
   // Gentílico: sugerido do nome até o utilizador o editar à mão.
-  const [demonym, setDemonym] = useState(() => suggestDemonym('Valadares'))
+  const [demonym, setDemonym] = useState(() => suggestDemonym('Vila Serena'))
   const [demonymTouched, setDemonymTouched] = useState(false)
   const changeName = (next: string) => {
     setName(next)

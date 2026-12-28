@@ -357,7 +357,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
     // Zona balnear e piscatória (Oeste / Atlântico)
     {
       id: 'praia',
-      name: 'Praia de Valadares',
+      name: 'Praia da Aldeia',
       type: 'praia',
       x: 4,
       y: 13,
@@ -499,7 +499,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
       facadeColor: '#f5efe6',
       accentColor: '#b54c3b',
       isOutdoor: false,
-      description: 'Salas cheias de luz onde crescem as novas gerações de Valadares.',
+      description: 'Salas cheias de luz onde crescem as novas gerações da aldeia.',
     },
     {
       id: 'centro_saude',
@@ -520,7 +520,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
     },
     {
       id: 'oficina_grafica',
-      name: 'Oficina Gráfica Gaia',
+      name: 'Oficina Gráfica',
       type: 'oficina_grafica',
       x: 47,
       y: 26,
@@ -537,7 +537,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
     },
     {
       id: 'paragem_autocarro',
-      name: 'Paragem para Gaia',
+      name: 'Paragem de Autocarro',
       type: 'paragem_autocarro',
       x: 56,
       y: 29,
@@ -548,10 +548,10 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
       capacity: 12,
       serviceId: 'srv_autocarro',
       isOutdoor: true,
-      description: 'Ligação horária de autocarro ao centro de Vila Nova de Gaia e Porto.',
+      description: 'Ligação horária de autocarro à cidade vizinha.',
     },
 
-    { id:'estacao_comboio', name:'Estação de Valadares', type:'estacao_comboio', x:56,y:23,w:6,h:4,doorX:56,doorY:24,capacity:20,isOutdoor:false,facadeColor:'#e9e2d4',accentColor:'#7a4a21',description:'Comboios para Gaia e Porto; chegadas às 09:00 e 15:00.' },
+    { id:'estacao_comboio', name:'Estação Ferroviária', type:'estacao_comboio', x:56,y:23,w:6,h:4,doorX:56,doorY:24,capacity:20,isOutdoor:false,facadeColor:'#e9e2d4',accentColor:'#7a4a21',description:'Comboios para a cidade vizinha; chegadas às 09:00 e 15:00.' },
     { id:'cais', name:'Cais / Embarcadouro', type:'cais', x:5,y:5,w:6,h:4,doorX:11,doorY:7,capacity:16,isOutdoor:true,description:'Barcos de passageiros; chegadas às 11:00 e 17:00, suspensos com temporal.' },
     {
       id: 'junta',
@@ -658,7 +658,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
       accentColor: '#1e4e8c',
       builtYear: 1962,
       isOutdoor: false,
-      description: 'Fachada forrada a azulejos azuis e brancos típicos de Gaia.',
+      description: 'Fachada forrada a azulejos azuis e brancos tradicionais.',
     },
     {
       id: 'casa_6',
@@ -676,7 +676,7 @@ export function createInitialLocations(layoutSeed?: number, biome: BiomeId = 'co
       accentColor: '#8c5a32',
       builtYear: 1996,
       isOutdoor: false,
-      description: 'Moradia tranquila perto da saída para a estrada de Gaia.',
+      description: 'Moradia tranquila perto da saída para a estrada principal.',
     },
     {
       id: 'casa_7',

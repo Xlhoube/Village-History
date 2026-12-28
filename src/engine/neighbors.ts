@@ -37,7 +37,7 @@ const NEIGHBORS: { name: string; biome: BiomeId; seed: number; population: numbe
     posts: [
       ['Marta Queijeira', 'O queijo de cabra desta semana ficou no ponto. Quem descer à costa leva recados?', 9],
       ['Rui Pastor', 'Nevoeiro outra vez. As vacas nem se veem do curral.', 6],
-      ['Dona Amélia', 'Troco lã fiada por peixe seco, se alguém vier de Valadares.', 12],
+      ['Dona Amélia', 'Troco lã fiada por peixe seco, se alguém vier da costa.', 12],
     ],
     headline: 'Queijo da serra esgota na feira de sábado',
     lines: ['A cooperativa vendeu 40 queijos numa manhã.', 'A Junta discute arranjar o caminho da fonte antes do inverno.'],

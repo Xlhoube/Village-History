@@ -139,7 +139,7 @@ export function createInitialServices(residents: Resident[], biome: BiomeId = 'c
     },
     {
       id: 'srv_grafica',
-      name: 'Oficina Gráfica Gaia',
+      name: 'Oficina Gráfica',
       type: 'oficina_grafica',
       locationId: 'oficina_grafica',
       ownerId: has('res_10') ? 'res_10' : null,
@@ -212,7 +212,7 @@ export function createInitialServices(residents: Resident[], biome: BiomeId = 'c
     },
     {
       id: 'srv_autocarro',
-      name: 'Autocarro para Gaia',
+      name: 'Autocarro para a Cidade',
       type: 'autocarro',
       locationId: 'paragem_autocarro',
       ownerId: has('res_14') ? 'res_14' : null,

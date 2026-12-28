@@ -197,9 +197,9 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
         : isSchoolStaff
           ? 'A dar aulas na escola'
         : isFisherman
-          ? 'A pescar no mar de Valadares'
+          ? 'A pescar no mar'
           : srv.type === 'autocarro' && !isOwner
-            ? 'Em trabalho fora (Gaia)'
+            ? 'Em trabalho na cidade'
             : `A trabalhar em ${srv.name}`
       candidates.push({
         locationId: srv.locationId,
@@ -349,7 +349,7 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
   if (isServiceAvailable(services, 'srv_autocarro') && hour >= 9 && hour < 19 && resident.money > 150 && resident.age >= 16) {
     candidates.push({
       locationId: 'paragem_autocarro',
-      action: 'A apanhar o autocarro para Gaia',
+      action: 'A apanhar o autocarro para a cidade',
       icon: 'traveling',
       weight: 6 + (p.abertura > 68 ? 10 : 0),
     })

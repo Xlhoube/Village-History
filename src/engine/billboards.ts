@@ -16,7 +16,7 @@ export interface BillboardPanel { id:string; label:string; x:number; y:number }
 export const BILLBOARD_PANELS: BillboardPanel[] = [
   { id:'praia', label:'Passeio marítimo', x:12.6, y:15.2 },
   { id:'estacao', label:'Estação', x:59.8, y:20.6 },
-  { id:'estrada', label:'Estrada para Gaia', x:52.4, y:36.2 },
+  { id:'estrada', label:'Estrada Principal', x:52.4, y:36.2 },
 ]
 
 /**
@@ -44,7 +44,7 @@ const SLOGANS: Record<string,{slogan:string;color:string;price:(s:Service)=>stri
   padaria:{ slogan:'Pão quente desde as seis', color:'#b45309', price:s=>`Broa ${fmt(s.stock.pao?.unitPrice ?? 2.5)}€` },
   mercado:{ slogan:'Da maré para a sua mesa', color:'#15803d', price:s=>`Peixe ${fmt(s.stock.peixe?.unitPrice ?? 8.5)}€/kg` },
   pesca:{ slogan:'Peixe do dia, sem intermediários', color:'#0e7490', price:s=>`${fmt(s.stock.peixe?.unitPrice ?? 5.5)}€/kg` },
-  autocarro:{ slogan:'Gaia a um salto daqui', color:'#7c3aed', price:s=>`Bilhete ${fmt(s.serviceFee)}€` },
+  autocarro:{ slogan:'A cidade a um salto daqui', color:'#7c3aed', price:s=>`Bilhete ${fmt(s.serviceFee)}€` },
   oficina_grafica:{ slogan:'Imprimimos a aldeia inteira', color:'#be185d', price:()=>'Cartazes e painéis' },
   centro_saude:{ slogan:'Cuide de si, nós tratamos do resto', color:'#dc2626', price:()=>'Consultas abertas' },
 }

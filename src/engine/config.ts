@@ -4,7 +4,7 @@
 import type { SimulationConfig } from '../types/simulation'
 
 /** Nome por omissão da aldeia (editável nas Definições) */
-export const DEFAULT_VILLAGE_NAME = 'Valadares'
+export const DEFAULT_VILLAGE_NAME = 'Vila Serena'
 
 export const DEFAULT_CONFIG: SimulationConfig = {
   biome: 'costa',
@@ -16,7 +16,7 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   traitDriftRate: 1.0,
   /** Localização da meteorologia real (Open-Meteo, grátis e sem chave API) */
   weatherLocation: {
-    name: 'Valadares, Vila Nova de Gaia',
+    name: 'Vila Serena',
     lat: 41.0958,
     lon: -8.6367,
   },

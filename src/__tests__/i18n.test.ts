@@ -30,7 +30,6 @@ const SHARED_ALLOWLIST = new Set([
   'JSON',
   'OK',
   'Email',
-  'Valadares · Vila Nova de Gaia',
   'aldeia-xxxx-xxxx-xxxx',
   // Format / symbol-only templates
   '{course} ({pct}%)',
