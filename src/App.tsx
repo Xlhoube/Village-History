@@ -28,7 +28,7 @@ import { notificationPermission, readNotificationPrefs, specialEventsFrom, Speci
 import { ensurePushSubscription } from './push'
 import { buildSetupConfig } from './engine/biomes'
 import { ensureAutoEntreposto } from './engine/evolution'
-import { ensureGovernment, PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, BUDGET_CAP, isInterimPresident, juntaPresidentIdOf, recordLedger } from './engine/government'
+import { PRESIDENT_INTERIM_LABEL, PRESIDENT_LABEL, isInterimPresident, juntaPresidentIdOf } from './engine/government'
 import { earlyObjectiveView } from './engine/earlyGame'
 import {
   GAME_UPDATES,
@@ -46,7 +46,6 @@ import {
 import {
   applyIncomingExchange, planOutgoingExchanges,
 } from './engine/interactions'
-import type { DispatchShipmentParams } from './components/InterVillageMarketModal'
 import type { PartnerVillage } from './types/simulation'
 import type { SetupChoices } from './components/SetupMenu'
 import type {
@@ -806,72 +805,6 @@ export function App() {
     setMarketOpen(true)
   }
 
-  const handleDispatchShipment = async (params: DispatchShipmentParams): Promise<string | null> => {
-    const base = latestWorldRef.current
-    if (!base) return t('app.villageStillLoading')
-    const next: WorldState = structuredClone(base)
-    const resources = next.villageProfile?.resources
-    if (!resources || (resources[params.good] ?? 0) < params.quantity) {
-      return t('app.insufficientStock', { good: params.good })
-    }
-    resources[params.good] = Math.max(0, Math.round((resources[params.good] - params.quantity) * 100) / 100)
-    const gov = ensureGovernment(next)
-    gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + params.price) * 100) / 100)
-    recordLedger(next, `Entreposto — Exportação (${params.quantity} ${params.good} → ${params.partner.name})`, params.price) // i18n-ignore
-    next.interVillage = next.interVillage ?? {
-      partners: [],
-      processedExchangeIds: [],
-      lastTradeDayKey: '',
-      lastMigrationDayKey: '',
-      lastIdeaDayKey: '',
-      log: [],
-      totalTradeRevenue: 0,
-      totalTradeSpent: 0,
-      migrantsIn: 0,
-      migrantsOut: 0,
-    }
-    next.interVillage.totalTradeRevenue = Math.round(((next.interVillage.totalTradeRevenue ?? 0) + params.price) * 100) / 100
-    next.interVillage.log.unshift({
-      tick: next.clock.totalTicks,
-      text: `${params.managerName} despachou ${params.quantity} un. de ${params.good} para ${params.partner.name} (${eur(params.price)}).`,
-    })
-    next.diary.unshift({
-      id: `mkt_${Date.now()}`,
-      tick: next.clock.totalTicks,
-      year: next.clock.year,
-      month: next.clock.month,
-      day: next.clock.day,
-      hour: next.clock.hour,
-      category: 'economia',
-      title: `Remessa para ${params.partner.name}`,
-      text: `Gerido por ${params.managerName}, o Entreposto enviou ${params.quantity} un. de ${params.good} (${eur(params.price)}).`,
-      residentIds: next.interVillage.managerResidentId ? [next.interVillage.managerResidentId] : [],
-      locationId: 'praca',
-      isMilestone: false,
-    })
-    const identity = cloudIdentityRef.current ?? readIdentity()
-    if (params.partner.real && identity) {
-      void proposeExchange(identity, {
-        id: `ex_${Date.now()}`,
-        kind: 'comercio',
-        fromVillageId: identity.villageId ?? next.villageProfile?.id ?? 'local',
-        fromVillageName: next.villageName,
-        fromBiome: next.villageProfile?.biome ?? next.config.biome ?? 'costa',
-        toVillageId: params.partner.id,
-        toVillageName: params.partner.name,
-        good: params.good,
-        quantity: params.quantity,
-        price: params.price,
-        transport: params.transport,
-        originName: `Entreposto (${params.managerName})`,
-      }).catch(() => {})
-    }
-    await saveWorld(next)
-    bridgeRef.current?.importState(next)
-    showNotice(t('app.shipmentSent', { partner: params.partner.name, price: eur(params.price) }))
-    return null
-  }
-
   // Apagar a aldeia (página principal, confirmação pelo nome lá):
   // primeiro a nuvem/conta — se falhar, NÃO apaga local e devolve o
   // erro. Só depois limpa o aparelho e vai para a configuração.
@@ -1379,7 +1312,6 @@ export function App() {
       {marketOpen && (
         <Suspense fallback={null}><InterVillageMarketModal
           world={world}
-          onDispatchShipment={handleDispatchShipment}
           onClose={() => setMarketOpen(false)}
         /></Suspense>
       )}

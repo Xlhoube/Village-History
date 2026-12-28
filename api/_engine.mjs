@@ -1,6 +1,6 @@
 // src/engine/config.ts
 /** Nome por omissão da aldeia (editável nas Definições) */
-var DEFAULT_VILLAGE_NAME = "Valadares";
+var DEFAULT_VILLAGE_NAME = "Vila Serena";
 var DEFAULT_CONFIG = {
 	biome: "costa",
 	/** Probabilidade horária base de um residente adoecer (ajustada por tempo/idade) */
@@ -11,7 +11,7 @@ var DEFAULT_CONFIG = {
 	traitDriftRate: 1,
 	/** Localização da meteorologia real (Open-Meteo, grátis e sem chave API) */
 	weatherLocation: {
-		name: "Valadares, Vila Nova de Gaia",
+		name: "Vila Serena",
 		lat: 41.0958,
 		lon: -8.6367
 	},
@@ -1389,7 +1389,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 	const locations = [
 		{
 			id: "praia",
-			name: "Praia de Valadares",
+			name: "Praia da Aldeia",
 			type: "praia",
 			x: 4,
 			y: 13,
@@ -1527,7 +1527,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			facadeColor: "#f5efe6",
 			accentColor: "#b54c3b",
 			isOutdoor: false,
-			description: "Salas cheias de luz onde crescem as novas gerações de Valadares."
+			description: "Salas cheias de luz onde crescem as novas gerações da aldeia."
 		},
 		{
 			id: "centro_saude",
@@ -1548,7 +1548,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 		},
 		{
 			id: "oficina_grafica",
-			name: "Oficina Gráfica Gaia",
+			name: "Oficina Gráfica",
 			type: "oficina_grafica",
 			x: 47,
 			y: 26,
@@ -1565,7 +1565,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 		},
 		{
 			id: "paragem_autocarro",
-			name: "Paragem para Gaia",
+			name: "Paragem de Autocarro",
 			type: "paragem_autocarro",
 			x: 56,
 			y: 29,
@@ -1576,11 +1576,11 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			capacity: 12,
 			serviceId: "srv_autocarro",
 			isOutdoor: true,
-			description: "Ligação horária de autocarro ao centro de Vila Nova de Gaia e Porto."
+			description: "Ligação horária de autocarro à cidade vizinha."
 		},
 		{
 			id: "estacao_comboio",
-			name: "Estação de Valadares",
+			name: "Estação Ferroviária",
 			type: "estacao_comboio",
 			x: 56,
 			y: 23,
@@ -1592,7 +1592,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			isOutdoor: false,
 			facadeColor: "#e9e2d4",
 			accentColor: "#7a4a21",
-			description: "Comboios para Gaia e Porto; chegadas às 09:00 e 15:00."
+			description: "Comboios para a cidade vizinha; chegadas às 09:00 e 15:00."
 		},
 		{
 			id: "cais",
@@ -1712,7 +1712,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			accentColor: "#1e4e8c",
 			builtYear: 1962,
 			isOutdoor: false,
-			description: "Fachada forrada a azulejos azuis e brancos típicos de Gaia."
+			description: "Fachada forrada a azulejos azuis e brancos tradicionais."
 		},
 		{
 			id: "casa_6",
@@ -1730,7 +1730,7 @@ function createInitialLocations(layoutSeed, biome = "costa") {
 			accentColor: "#8c5a32",
 			builtYear: 1996,
 			isOutdoor: false,
-			description: "Moradia tranquila perto da saída para a estrada de Gaia."
+			description: "Moradia tranquila perto da saída para a estrada principal."
 		},
 		{
 			id: "casa_7",
@@ -2731,6 +2731,326 @@ function createInfrastructureLocations(layoutSeed) {
 	}
 	return infra;
 }
+// src/engine/lodging.ts
+var LODGING_BUSINESS_ID = "srv_pensao";
+function ensureLodgingStats(state) {
+	state.lodgingStats ??= {
+		unmetVisitors: 0,
+		unmetNights: 0,
+		lastUnmetTick: -99999,
+		totalLodgingRevenue: 0
+	};
+	for (const s of state.services) if (s.id === "srv_pensao" && s.lodgingRooms === void 0) s.lodgingRooms = 6;
+	return state.lodgingStats;
+}
+function lodgingServices(state) {
+	ensureLodgingStats(state);
+	return state.services.filter((s) => !s.permanentlyClosed && (s.lodgingRooms ?? 0) > 0);
+}
+function lodgingCapacity(state) {
+	return lodgingServices(state).reduce((a, s) => a + (s.lodgingRooms ?? 0), 0);
+}
+function lodgingOccupied(state, serviceId) {
+	return state.visitors.filter((v) => v.lodgingStatus === "hospedado" && (!serviceId || v.lodgingServiceId === serviceId)).length;
+}
+function visitorsWithoutBed(state) {
+	return state.visitors.filter((v) => v.lodgingStatus === "sem_cama");
+}
+function nightlyRate(service, state) {
+	const highSeason = state.clock.month >= 6 && state.clock.month <= 8;
+	return Math.round(service.serviceFee * (highSeason ? 1.25 : 1) * 100) / 100;
+}
+function complainNoBed(state, v) {
+	if (v.complainedLodging) return;
+	v.complainedLodging = true;
+	const stats = ensureLodgingStats(state);
+	stats.unmetVisitors += 1;
+	stats.lastUnmetTick = state.clock.totalTicks;
+	const title = `${v.name} ficou sem alojamento`;
+	addDiaryEntry(state, {
+		category: "visitante",
+		title,
+		text: `${v.name}, ${v.kind} vindo de ${v.origin}, não encontrou cama em ${state.villageName}: não há quartos livres (capacidade ${lodgingCapacity(state)}). Vai encurtar a estadia e deixou queixa pública — a aldeia recebe visitantes mas não tem onde os hospedar.`,
+		locationId: "praca"
+	});
+	state.recentNews.unshift(title);
+	state.recentNews = state.recentNews.slice(0, 8);
+	state.wallPosts ??= [];
+	state.wallPosts.unshift({
+		id: `wall_lodging_${state.clock.totalTicks}_${v.id}`,
+		tick: state.clock.totalTicks,
+		residentId: v.id,
+		residentName: v.name,
+		text: `Adoro ${state.villageName}, mas onde é que um visitante dorme aqui? Não há um quarto livre… 😞`,
+		mood: -30,
+		likes: 3,
+		comments: [{
+			residentName: "Junta",
+			text: "Tem razão — fica registado para deliberação."
+		}]
+	});
+	state.wallPosts = state.wallPosts.slice(0, 60);
+}
+/** Atribui cama a um visitante recém-chegado (ou migrado de save antigo). */
+function assignLodging(state, v, opts = {}) {
+	ensureLodgingStats(state);
+	v.lodgingPaid ??= 0;
+	if (v.hostResidentId) {
+		const host = state.residents.find((r) => r.id === v.hostResidentId && r.alive && !r.emigrated);
+		if (host) {
+			v.lodgingStatus = "anfitriao";
+			v.lodgingServiceId = null;
+			v.lodgingLocationId = host.homeId;
+			v.comfort = 80;
+			return v;
+		}
+	}
+	const free = lodgingServices(state).filter((s) => lodgingOccupied(state, s.id) < (s.lodgingRooms ?? 0)).sort((a, b) => nightlyRate(a, state) - nightlyRate(b, state))[0];
+	if (free && v.money >= nightlyRate(free, state)) {
+		v.lodgingStatus = "hospedado";
+		v.lodgingServiceId = free.id;
+		v.lodgingLocationId = free.locationId;
+		v.comfort = 85;
+		return v;
+	}
+	v.lodgingStatus = "sem_cama";
+	v.lodgingServiceId = null;
+	v.lodgingLocationId = "praca";
+	v.comfort = 35;
+	const maxStay = state.clock.totalTicks + 48;
+	if (v.departureTick > maxStay) v.departureTick = maxStay;
+	if (!opts.silent) complainNoBed(state, v);
+	else {
+		const stats = ensureLodgingStats(state);
+		stats.unmetVisitors += 1;
+		stats.lastUnmetTick = state.clock.totalTicks;
+		v.complainedLodging = true;
+	}
+	return v;
+}
+/** Garante alojamento a visitantes de saves antigos, sem spam de queixas. */
+function ensureVisitorLodging(state) {
+	ensureLodgingStats(state);
+	for (const v of state.visitors) if (!v.lodgingStatus) assignLodging(state, v, { silent: true });
+}
+/** Cobrança noturna (22h): hospedados pagam; quem não pode pagar fica sem cama. */
+function stepLodgingNight(state) {
+	if (state.clock.hour !== 22) return;
+	const stats = ensureLodgingStats(state);
+	for (const v of state.visitors) if (v.lodgingStatus === "hospedado") {
+		const svc = state.services.find((s) => s.id === v.lodgingServiceId);
+		if (!svc || svc.permanentlyClosed) {
+			v.lodgingStatus = "sem_cama";
+			v.lodgingServiceId = null;
+			v.lodgingLocationId = "praca";
+			v.comfort = 35;
+			complainNoBed(state, v);
+			continue;
+		}
+		const rate = nightlyRate(svc, state);
+		if (v.money < rate) {
+			v.lodgingStatus = "sem_cama";
+			v.lodgingServiceId = null;
+			v.lodgingLocationId = "praca";
+			v.comfort = 30;
+			const maxStay = state.clock.totalTicks + 24;
+			if (v.departureTick > maxStay) v.departureTick = maxStay;
+			complainNoBed(state, v);
+			continue;
+		}
+		v.money -= rate;
+		v.spent += rate;
+		v.lodgingPaid = (v.lodgingPaid ?? 0) + rate;
+		svc.cash += rate;
+		svc.dailyRevenue += rate;
+		svc.totalCustomers += 1;
+		if (!svc.todayCustomerIds.includes(v.id)) svc.todayCustomerIds.push(v.id);
+		state.todayCashCirculation += rate;
+		stats.totalLodgingRevenue += rate;
+		v.comfort = Math.min(95, (v.comfort ?? 85) + 5);
+	} else if (v.lodgingStatus === "sem_cama") {
+		stats.unmetNights += 1;
+		stats.lastUnmetTick = state.clock.totalTicks;
+		v.comfort = Math.max(5, (v.comfort ?? 35) - 15);
+	} else if (v.lodgingStatus === "anfitriao") v.comfort = Math.min(90, (v.comfort ?? 80) + 3);
+}
+/** Pressão de alojamento: procura recente sem cama ou lotação esgotada. */
+function lodgingPressure(state) {
+	const stats = ensureLodgingStats(state);
+	const capacity = lodgingCapacity(state);
+	const occupied = lodgingOccupied(state);
+	const withoutBed = visitorsWithoutBed(state).length;
+	const recentUnmet = state.clock.totalTicks - stats.lastUnmetTick <= 336;
+	const needsBed = state.visitors.filter((v) => !v.hostResidentId).length;
+	return {
+		pressured: withoutBed > 0 || recentUnmet && capacity === 0 || capacity > 0 && occupied >= capacity && needsBed > capacity,
+		capacity,
+		occupied,
+		withoutBed,
+		recentUnmet
+	};
+}
+/** Constrói a pensão (se não existir) ou amplia os quartos. Devolve descrição. */
+function buildOrExpandLodging(state, founder) {
+	ensureLodgingStats(state);
+	const existing = lodgingServices(state)[0];
+	if (existing) {
+		existing.lodgingRooms = (existing.lodgingRooms ?? 0) + 4;
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `${existing.name} ampliou o alojamento`,
+			text: `Com o apoio da Junta, ${existing.name} passa a ter ${existing.lodgingRooms} quartos para visitantes e turistas.`,
+			locationId: existing.locationId,
+			isMilestone: true
+		});
+		for (const v of visitorsWithoutBed(state)) {
+			if (lodgingOccupied(state, existing.id) >= (existing.lodgingRooms ?? 0)) break;
+			if (v.money >= nightlyRate(existing, state)) {
+				v.lodgingStatus = "hospedado";
+				v.lodgingServiceId = existing.id;
+				v.lodgingLocationId = existing.locationId;
+				v.comfort = 80;
+			}
+		}
+		return `${existing.name} ampliada para ${existing.lodgingRooms} quartos.`;
+	}
+	const service = openNextBusiness(state, founder, LODGING_BUSINESS_ID);
+	if (!service) return null;
+	service.lodgingRooms = 6;
+	for (const v of visitorsWithoutBed(state)) {
+		if (lodgingOccupied(state, service.id) >= 6) break;
+		if (v.money >= nightlyRate(service, state)) {
+			v.lodgingStatus = "hospedado";
+			v.lodgingServiceId = service.id;
+			v.lodgingLocationId = service.locationId;
+			v.comfort = 80;
+		}
+	}
+	return `Abriu ${service.name} com 6 quartos para visitantes.`;
+}
+// src/engine/problems.ts
+function draft(kind, severity, title, detail, metric, value, threshold, suffix = "") {
+	return {
+		id: `prob_${kind}${suffix}`,
+		kind,
+		severity,
+		title,
+		detail,
+		metric,
+		value: Math.round(value * 100) / 100,
+		threshold
+	};
+}
+/** Calcula as pressões atuais da aldeia (função pura sobre o estado). */
+function detectVillageProblems(state) {
+	const out = [];
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const adults = living.filter((r) => r.age >= 18 && r.age < 65);
+	const children = living.filter((r) => r.age < 13);
+	const littleOnes = living.filter((r) => r.age < 6);
+	const elderly = living.filter((r) => r.age >= 65);
+	const lp = lodgingPressure(state);
+	if (lp.pressured) out.push(draft("alojamento", lp.withoutBed >= 2 || lp.capacity === 0 ? 3 : 2, "Visitantes sem alojamento", lp.capacity === 0 ? `${state.villageName} recebe visitantes e turistas mas não tem pensão nem alojamento local: quem não tem família na aldeia fica sem cama, reclama e parte mais cedo.` : `Alojamento esgotado: ${lp.occupied}/${lp.capacity} quartos ocupados e ${lp.withoutBed} visitante(s) sem cama.`, "visitantes sem cama", Math.max(lp.withoutBed, visitorsWithoutBed(state).length), 0));
+	else if (lp.capacity > 0 && lp.occupied / lp.capacity >= .8 && state.visitors.length >= 3) out.push(draft("alojamento", 1, "Alojamento quase esgotado", `${lp.occupied}/${lp.capacity} quartos ocupados — na época alta os visitantes vão ficar sem cama.`, "ocupação de quartos %", lp.occupied / lp.capacity * 100, 80));
+	const houses = state.locations.filter((l) => l.type === "casa");
+	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
+	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
+	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? " — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos" : " — ainda há lotes de habitação livres para moradias novas"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
+	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
+		"escola",
+		"centro_saude",
+		"igreja"
+	].includes(s.type));
+	const seeking = adults.filter((r) => !r.workplaceServiceId && /à procura|desempregad/i.test(r.profession));
+	if (ownerless.length > 0) out.push(draft("vagas_profissionais", ownerless.length >= 2 ? 3 : 2, "Serviços sem responsável", `${ownerless.map((s) => s.name).join(", ")} sem dono/responsável — é preciso formar ou atrair profissionais.`, "serviços sem responsável", ownerless.length, 0));
+	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy && !/^colon[oa]$/i.test(r.profession));
+	if (adults.length >= 6 && unemployed.length / adults.length >= .25) out.push(draft("desemprego", unemployed.length / adults.length >= .4 ? 3 : 2, "Desemprego elevado", `${unemployed.length} de ${adults.length} adultos sem trabalho (${Math.round(unemployed.length / adults.length * 100)}%). Novos serviços ou obras criariam emprego.`, "adultos sem trabalho %", unemployed.length / adults.length * 100, 25));
+	else if (seeking.length >= 2) out.push(draft("desemprego", 1, "Formados à procura de colocação", `${seeking.length} habitantes formados aguardam colocação na sua área.`, "à procura de colocação", seeking.length, 2));
+	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
+	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
+	if (littleOnes.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <6", littleOnes.length, 3, "_creche"));
+	for (const s of state.services) {
+		if (s.permanentlyClosed || !s.isOpen) continue;
+		const staff = 1 + s.employeeIds.length;
+		const customers = s.todayCustomerIds.length;
+		if (customers >= 10 && customers / staff >= 8) out.push(draft("filas", customers / staff >= 12 ? 2 : 1, `Filas em ${s.name}`, `${customers} clientes hoje para ${staff} pessoa(s) ao balcão — esperas longas e clientes a desistir.`, "clientes por funcionário", customers / staff, 8, `_${s.id}`));
+	}
+	if (state.services.find((s) => s.type === "escola" && !s.permanentlyClosed) && children.length >= 8) out.push(draft("servico_sobrelotado", children.length >= 12 ? 2 : 1, "Escola sobrelotada", `${children.length} crianças para uma só escola/professor — turmas grandes demais.`, "crianças na escola", children.length, 8));
+	if (living.length >= 10) {
+		const share = elderly.length / living.length;
+		const young = living.filter((r) => r.age < 30).length;
+		if (share >= .35 || share >= .25 && young <= 2) out.push(draft("envelhecimento", share >= .45 ? 3 : 2, "Aldeia a envelhecer", `${Math.round(share * 100)}% dos habitantes têm 65+ anos e só ${young} têm menos de 30. Sem jovens nem famílias novas, os serviços ficam sem sucessores.`, "habitantes 65+ %", share * 100, 35));
+	}
+	return out.sort((a, b) => b.severity - a.severity);
+}
+var COMPLAINTS = {
+	alojamento: "Recebemos turistas mas não temos onde os deitar. A Junta tem de tratar do alojamento!",
+	habitacao: "As casas estão cheias — os jovens casais não têm onde morar cá.",
+	vagas_profissionais: "Há serviços sem ninguém ao leme. Formem gente ou tragam profissionais!",
+	servico_em_falta: "Falta-nos um serviço essencial e ninguém faz nada…",
+	servico_sobrelotado: "A escola está a rebentar pelas costuras.",
+	filas: "Filas e mais filas — assim não dá para viver.",
+	desemprego: "Há gente capaz sem trabalho na aldeia. Criem emprego!",
+	envelhecimento: "Estamos a ficar uma aldeia de velhos. Precisamos de famílias jovens!"
+};
+/** Atualiza os indicadores (diário): novos problemas geram queixa pública;
+*  problemas resolvidos ficam registados. Devolve os problemas ativos. */
+function stepVillageProblems(state, newDay) {
+	if (!newDay && state.villageProblems) return state.villageProblems;
+	const detected = detectVillageProblems(state);
+	const previous = state.villageProblems ?? [];
+	const now = state.clock.totalTicks;
+	const active = detected.map((d) => {
+		const old = previous.find((p) => p.id === d.id);
+		return {
+			...d,
+			sinceTick: old?.sinceTick ?? now,
+			lastSeenTick: now
+		};
+	});
+	state.villageProblems = active;
+	if (!newDay) return active;
+	for (const p of active) {
+		const isNew = !previous.some((x) => x.id === p.id);
+		const escalated = previous.some((x) => x.id === p.id && x.severity < p.severity);
+		if (isNew && p.severity >= 2 || escalated) {
+			addDiaryEntry(state, {
+				category: "governo",
+				title: `Problema detetado: ${p.title}`,
+				text: `${p.detail} O assunto foi registado para a Junta deliberar.`,
+				locationId: "praca"
+			});
+			state.recentNews.unshift(p.title);
+			state.recentNews = state.recentNews.slice(0, 8);
+			const complainer = pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 16));
+			const text = COMPLAINTS[p.kind];
+			if (complainer && text) {
+				state.wallPosts ??= [];
+				state.wallPosts.unshift({
+					id: `wall_prob_${now}_${p.id}`,
+					tick: now,
+					residentId: complainer.id,
+					residentName: complainer.name,
+					text,
+					mood: Math.round(complainer.mood),
+					likes: 4,
+					comments: [{
+						residentName: "Junta",
+						text: "Registado. Vai a deliberação."
+					}]
+				});
+				state.wallPosts = state.wallPosts.slice(0, 60);
+			}
+		}
+	}
+	for (const old of previous) if (!active.some((p) => p.id === old.id) && old.severity >= 2) addDiaryEntry(state, {
+		category: "governo",
+		title: `Problema resolvido: ${old.title}`,
+		text: `A pressão que a aldeia sentia («${old.title}») deixou de se verificar nos indicadores.`,
+		locationId: "praca"
+	});
+	return active;
+}
 // src/format.ts
 /** Formatação pt-PT: decimais com vírgula, milhares agrupados.
 *  Dinheiro nunca se mostra como float cru (1234.56€): passa sempre
@@ -2758,7 +3078,9 @@ var AREA_BY_TYPE = {
 	mercado: "comercio",
 	oficina_grafica: "artes_graficas",
 	pesca: "mar_pesca",
-	autocarro: "transportes"
+	autocarro: "transportes",
+	quinta: "agricultura",
+	pecuaria: "pecuaria"
 };
 function subsidyHistory(s) {
 	return s.subsidyHistory ?? [];
@@ -3178,6 +3500,22 @@ var NEW_BUSINESSES = [
 		type: "mercado",
 		fee: 5.5,
 		area: "agricultura"
+	},
+	{
+		id: "srv_quinta",
+		name: "Quinta Agrícola",
+		locationId: "quinta",
+		type: "quinta",
+		fee: 4.5,
+		area: "agricultura"
+	},
+	{
+		id: "srv_pecuaria",
+		name: "Quinta Pecuária",
+		locationId: "pecuaria",
+		type: "pecuaria",
+		fee: 5.5,
+		area: "pecuaria"
 	}
 ];
 /** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
@@ -3223,7 +3561,7 @@ function stepEvolution(state, newDay) {
 		if (slot) buildNewHouse(state, slot);
 	}
 	if (!isFounding && pop >= 16 && avgWealth >= 950) {
-		const nextBiz = NEW_BUSINESSES.find((b) => !b.foundingOnly && !state.services.some((s) => s.id === b.id));
+		const nextBiz = nextBusinessAvailable(state);
 		const founder = living.find((r) => r.age >= 22 && r.age <= 55 && !r.isClergy && !r.workplaceServiceId && r.money >= 600);
 		if (nextBiz && founder) openNextBusiness(state, founder);
 	}
@@ -3421,13 +3759,179 @@ function buildApartments(state, targetId) {
 		capacityAfter: loc.capacity
 	};
 }
+var VOCATIONS = [
+	"turistica",
+	"agricola",
+	"artesanal",
+	"comercial",
+	"familiar"
+];
+function villageVocationOf(state) {
+	return VOCATIONS[Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0)) % VOCATIONS.length];
+}
+function biomeAdaptedBusiness(biz, biome) {
+	if (biome === "costa") return biz;
+	if (biz.id === "srv_gelataria") return {
+		...biz,
+		name: "Gelataria do Largo",
+		locationId: "praca"
+	};
+	if (biz.id === "srv_peixaria") {
+		const name = biome === "montanha" ? "Queijaria da Serra" : biome === "planicie" ? "Mercearia do Campo" : "Produtos do Bosque";
+		return {
+			...biz,
+			name,
+			locationId: "mercado"
+		};
+	}
+	if (biz.id === "srv_pensao") {
+		const name = biome === "montanha" ? "Estalagem da Serra" : biome === "planicie" ? "Hospedaria do Campo" : "Refúgio da Floresta";
+		return {
+			...biz,
+			name,
+			locationId: "praca"
+		};
+	}
+	if (biz.id === "srv_livraria") return {
+		...biz,
+		name: "Livraria da Aldeia"
+	};
+	if (biz.id === "srv_creche") return {
+		...biz,
+		name: "Creche da Aldeia"
+	};
+	return biz;
+}
+var BIOME_AFFINITY = {
+	costa: {
+		srv_peixaria: 28,
+		srv_pensao: 22,
+		srv_gelataria: 18,
+		srv_cafe: 16,
+		srv_mercado: 12
+	},
+	montanha: {
+		srv_carpintaria: 26,
+		srv_pensao: 22,
+		srv_autocarro: 18,
+		srv_farmacia: 16,
+		srv_pecuaria: 24,
+		srv_peixaria: 14
+	},
+	planicie: {
+		srv_quinta: 30,
+		srv_horta: 28,
+		srv_pecuaria: 26,
+		srv_padaria: 22,
+		srv_mercado: 20,
+		srv_florista: 16,
+		srv_peixaria: 12
+	},
+	floresta: {
+		srv_carpintaria: 28,
+		srv_bicicletas: 20,
+		srv_quinta: 20,
+		srv_horta: 18,
+		srv_pecuaria: 18,
+		srv_grafica: 16,
+		srv_peixaria: 14
+	}
+};
+var VOCATION_AFFINITY = {
+	turistica: {
+		srv_pensao: 24,
+		srv_cafe: 18,
+		srv_gelataria: 16,
+		srv_florista: 12,
+		srv_autocarro: 10
+	},
+	agricola: {
+		srv_quinta: 30,
+		srv_pecuaria: 26,
+		srv_horta: 24,
+		srv_padaria: 18,
+		srv_florista: 14,
+		srv_mercado: 14,
+		srv_peixaria: 10
+	},
+	artesanal: {
+		srv_carpintaria: 24,
+		srv_grafica: 18,
+		srv_livraria: 14,
+		srv_informatica: 12,
+		srv_bicicletas: 10
+	},
+	comercial: {
+		srv_mercado: 24,
+		srv_padaria: 16,
+		srv_cafe: 14,
+		srv_autocarro: 14,
+		srv_farmacia: 10
+	},
+	familiar: {
+		srv_escola: 24,
+		srv_creche: 22,
+		srv_farmacia: 16,
+		srv_padaria: 14,
+		srv_igreja: 12
+	}
+};
+function stableTieBreaker(seed, id) {
+	let h = seed >>> 0;
+	for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x9e3779b1) >>> 0;
+	return h % 100 / 20;
+}
+/** Candidate businesses ordered by biome, village vocation, and live resident needs. */
+function prioritizedBusinessesFor(state, area) {
+	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
+	const vocation = villageVocationOf(state);
+	const seed = Math.abs(Math.floor(state.villageProfile?.layoutSeed ?? state.seed ?? 0));
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const hasChildren = living.some((r) => r.age < 15);
+	const avgHealth = living.length > 0 ? living.reduce((acc, r) => acc + r.needs.saude, 0) / living.length : 100;
+	const hasSick = living.some((r) => r.isSick) || avgHealth < 65;
+	const hasVisitors = state.visitors.length > 0;
+	const avgMood = living.length > 0 ? living.reduce((acc, r) => acc + r.mood, 0) / living.length : 0;
+	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
+	const hasLodgingUrgent = problems.some((p) => p.kind === "alojamento" && p.severity >= 2);
+	const needsPharmacy = problems.some((p) => p.id === "prob_servico_em_falta_farmacia");
+	const needsDaycare = problems.some((p) => p.id === "prob_servico_em_falta_creche");
+	const highUnemployment = problems.some((p) => p.kind === "desemprego" && p.severity >= 2);
+	const candidates = NEW_BUSINESSES.filter((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id));
+	const scoreOf = (b) => {
+		let score = (BIOME_AFFINITY[biome]?.[b.id] ?? 0) + (VOCATION_AFFINITY[vocation]?.[b.id] ?? 0);
+		if (hasChildren && (b.id === "srv_escola" || b.id === "srv_creche")) score += 30;
+		if (hasSick && b.id === "srv_farmacia") score += 25;
+		if (hasVisitors && (b.id === "srv_pensao" || b.id === "srv_cafe")) score += 20;
+		if (avgMood < 10 && (b.id === "srv_cafe" || b.id === "srv_florista" || b.id === "srv_livraria")) score += 15;
+		if (hasLodgingUrgent && b.id === "srv_pensao") score += 45;
+		if (needsPharmacy && b.id === "srv_farmacia") score += 45;
+		if (needsDaycare && b.id === "srv_creche") score += 45;
+		if (highUnemployment && [
+			"srv_mercado",
+			"srv_padaria",
+			"srv_cafe",
+			"srv_carpintaria",
+			"srv_horta",
+			"srv_grafica"
+		].includes(b.id)) score += 15;
+		score += stableTieBreaker(seed, b.id);
+		return score;
+	};
+	return candidates.map((b) => ({
+		b,
+		score: scoreOf(b)
+	})).sort((a, b) => b.score - a.score).map(({ b }) => biomeAdaptedBusiness(b, biome));
+}
 /** Próximo negócio ainda por abrir (para pedidos ao Governo Local). */
 function nextBusinessAvailable(state, area) {
-	return NEW_BUSINESSES.find((b) => !b.foundingOnly && (!area || b.area === area) && !state.services.some((s) => s.id === b.id)) ?? null;
+	return prioritizedBusinessesFor(state, area)[0] ?? null;
 }
 /** Abre o próximo negócio local com o fundador indicado. Devolve o serviço ou null. */
 function openNextBusiness(state, founder, businessId) {
-	const nextBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : nextBusinessAvailable(state);
+	const biome = state.config.biome ?? state.villageProfile?.biome ?? "costa";
+	const rawBiz = businessId ? NEW_BUSINESSES.find((b) => b.id === businessId && !state.services.some((s) => s.id === b.id)) ?? null : null;
+	const nextBiz = rawBiz ? biomeAdaptedBusiness(rawBiz, biome) : nextBusinessAvailable(state);
 	if (!nextBiz) return null;
 	const founderResident = state.residents.find((r) => r.id === founder.id);
 	if (founderResident && (!founderResident.alive || founderResident.emigrated)) return null;
@@ -3451,6 +3955,32 @@ function openNextBusiness(state, founder, businessId) {
 			template.name = nextBiz.name;
 			template.builtYear = state.clock.year;
 			state.locations.push(template);
+			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		} else if (nextBiz.locationId === "quinta" || nextBiz.locationId === "pecuaria") {
+			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed) ?? {
+				x: nextBiz.locationId === "quinta" ? 3 : 10,
+				y: 20,
+				doorX: nextBiz.locationId === "quinta" ? 5 : 12,
+				doorY: 24
+			};
+			const isQuinta = nextBiz.locationId === "quinta";
+			state.locations.push({
+				id: nextBiz.locationId,
+				name: nextBiz.name,
+				type: isQuinta ? "quinta" : "pecuaria",
+				x: plot.x,
+				y: plot.y,
+				w: 5,
+				h: 4,
+				doorX: plot.doorX,
+				doorY: plot.doorY,
+				capacity: 8,
+				facadeColor: isQuinta ? "#e8dfc8" : "#e6dccf",
+				accentColor: isQuinta ? "#3f7d3a" : "#8c5a32",
+				builtYear: state.clock.year,
+				isOutdoor: true,
+				description: isQuinta ? "Quinta agrícola dedicada ao cultivo de cereais, vegetais e frutas frescas para a aldeia." : "Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos."
+			});
 			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 		}
 	}
@@ -3568,7 +4098,59 @@ function openNextBusiness(state, founder, businessId) {
 				maxQuantity: 120,
 				unitPrice: 2.5,
 				restockCost: .7
-			} }
+			} },
+			quinta: {
+				cereais: {
+					id: "cereais",
+					name: "Cereais (kg)",
+					quantity: 35,
+					maxQuantity: 90,
+					unitPrice: 1.4,
+					restockCost: .4
+				},
+				vegetais: {
+					id: "vegetais",
+					name: "Vegetais (kg)",
+					quantity: 30,
+					maxQuantity: 80,
+					unitPrice: 2.2,
+					restockCost: .6
+				},
+				frutas: {
+					id: "frutas",
+					name: "Frutas (kg)",
+					quantity: 25,
+					maxQuantity: 70,
+					unitPrice: 2.8,
+					restockCost: .7
+				}
+			},
+			pecuaria: {
+				leite: {
+					id: "leite",
+					name: "Leite (L)",
+					quantity: 30,
+					maxQuantity: 80,
+					unitPrice: 1.6,
+					restockCost: .5
+				},
+				la: {
+					id: "la",
+					name: "Lã (kg)",
+					quantity: 18,
+					maxQuantity: 50,
+					unitPrice: 5.5,
+					restockCost: 1.5
+				},
+				ovos: {
+					id: "ovos",
+					name: "Ovos (dz)",
+					quantity: 28,
+					maxQuantity: 75,
+					unitPrice: 2.4,
+					restockCost: .6
+				}
+			}
 		}[nextBiz.type] ?? { produtos: {
 			id: "produtos",
 			name: "Produtos",
@@ -3590,7 +4172,7 @@ function openNextBusiness(state, founder, businessId) {
 	};
 	state.services.push(service);
 	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novo negócio: abriu ${nextBiz.name}!`,
@@ -3600,6 +4182,117 @@ function openNextBusiness(state, founder, businessId) {
 		isMilestone: true
 	});
 	return service;
+}
+function ensureEntrepostoBuilding(state, managerId) {
+	let loc = state.locations.find((l) => l.id === "entreposto");
+	let created = false;
+	if (!loc) {
+		const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed);
+		if (!plot) return null;
+		loc = {
+			id: "entreposto",
+			name: `Entreposto de ${state.villageName}`,
+			type: "mercado",
+			x: plot.x,
+			y: plot.y,
+			w: 5,
+			h: 4,
+			doorX: plot.doorX,
+			doorY: plot.doorY,
+			capacity: 12,
+			facadeColor: "#efe7d6",
+			accentColor: "#b7791f",
+			builtYear: state.clock.year,
+			isOutdoor: false,
+			description: `Entreposto comercial inter-aldeias inaugurado em ${state.clock.year}, ponto de carga e descarga de mercadorias com aldeias vizinhas.`
+		};
+		state.locations.push(loc);
+		state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		addDiaryEntry(state, {
+			category: "evolucao",
+			title: `Entreposto inaugurado: ${loc.name}`,
+			text: `Nasceu o ${loc.name}, novo edifício dedicado às trocas comerciais com aldeias vizinhas.`,
+			locationId: loc.id,
+			residentIds: [managerId],
+			isMilestone: true
+		});
+		created = true;
+	}
+	const existingService = state.services.find((s) => s.id === "srv_entreposto");
+	if (existingService) {
+		existingService.ownerId = managerId;
+		existingService.isOpen = true;
+		existingService.closedReason = null;
+		existingService.permanentlyClosed = false;
+	} else state.services.push({
+		id: "srv_entreposto",
+		name: loc.name,
+		type: "mercado",
+		locationId: "entreposto",
+		ownerId: managerId,
+		employeeIds: [],
+		openHour: 8,
+		closeHour: 19,
+		openDays: [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6
+		],
+		isOpen: true,
+		closedReason: null,
+		stock: {},
+		cash: 250,
+		hourlyWage: 7,
+		serviceFee: 0,
+		dailyRevenue: 0,
+		dailyExpenses: 0,
+		todayCustomerIds: [],
+		totalCustomers: 0,
+		insolvencyDays: 0,
+		permanentlyClosed: false
+	});
+	const mgr = state.residents.find((r) => r.id === managerId);
+	if (mgr) {
+		mgr.workplaceServiceId = "srv_entreposto";
+		mgr.profession = mgr.gender === "F" ? "Gestora do Entreposto" : "Gestor do Entreposto";
+	}
+	return {
+		location: loc,
+		created
+	};
+}
+function ensureAutoEntreposto(state) {
+	state.interVillage = state.interVillage ?? {
+		partners: [],
+		processedExchangeIds: [],
+		lastTradeDayKey: "",
+		lastMigrationDayKey: "",
+		lastIdeaDayKey: "",
+		log: [],
+		totalTradeRevenue: 0,
+		totalTradeSpent: 0,
+		migrantsIn: 0,
+		migrantsOut: 0
+	};
+	const adults = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 18);
+	if (adults.length === 0) return null;
+	if (!(state.interVillage.managerResidentId ? adults.find((r) => r.id === state.interVillage.managerResidentId) ?? null : null)) {
+		const chosen = adults.find((r) => !state.services.some((s) => s.ownerId === r.id && !s.permanentlyClosed)) ?? adults[0];
+		state.interVillage.managerResidentId = chosen.id;
+		state.interVillage.log.unshift({
+			tick: state.clock.totalTicks,
+			text: `${chosen.name} foi nomeado(a) para gerir o Entreposto de ${state.villageName}.`
+		});
+	}
+	const result = ensureEntrepostoBuilding(state, state.interVillage.managerResidentId);
+	if (result?.created) state.interVillage.log.unshift({
+		tick: state.clock.totalTicks,
+		text: `Edifício «${result.location.name}» construído no mapa da aldeia.`
+	});
+	return result;
 }
 // src/engine/education.ts
 var COURSES = [
@@ -3646,8 +4339,18 @@ var COURSES = [
 	{
 		area: "agricultura",
 		courseName: "Curso de Agricultura e Alimentação",
-		serviceTypes: ["mercado", "padaria"],
+		serviceTypes: [
+			"quinta",
+			"mercado",
+			"padaria"
+		],
 		title: ["Agricultor", "Agricultora"]
+	},
+	{
+		area: "pecuaria",
+		courseName: "Curso de Pecuária e Produção Animal",
+		serviceTypes: ["pecuaria"],
+		title: ["Criador de animais", "Criadora de animais"]
 	},
 	{
 		area: "tecnologia",
@@ -3690,6 +4393,8 @@ function inferredArea(state, r) {
 	if (/pescador|marinheiro/.test(p)) return "mar_pesca";
 	if (/tipógraf|gráfic|design/.test(p)) return "artes_graficas";
 	if (/motorista|comercial/.test(p)) return "transportes";
+	if (/agricultor|quinta/.test(p)) return "agricultura";
+	if (/criador|pecuár|gado|pastor/.test(p)) return "pecuaria";
 	if (/padeir|merceeir|café|comerciante|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return "comercio";
 	return null;
 }
@@ -3708,6 +4413,12 @@ function areaNeed(state, area) {
 		if (srv.employeeIds.length < 2) need += 8;
 	}
 	if (nextBusinessAvailable(state, area)) need += 18;
+	const problems = state.villageProblems?.length ? state.villageProblems : detectVillageProblems(state);
+	if (area === "turismo" && problems.some((p) => p.kind === "alojamento")) need += 25;
+	if (area === "saude" && problems.some((p) => p.id === "prob_servico_em_falta_farmacia")) need += 30;
+	if (area === "educacao" && problems.some((p) => p.id === "prob_servico_em_falta_creche")) need += 25;
+	if (area === "construcao" && problems.some((p) => p.kind === "habitacao")) need += 20;
+	if ((area === "comercio" || area === "agricultura" || area === "pecuaria") && problems.some((p) => p.kind === "desemprego" && p.severity >= 2)) need += 15;
 	const alreadyTraining = state.residents.filter((r) => r.alive && isStudent(r) && r.education?.courseArea === area).length;
 	need -= alreadyTraining * 14;
 	return need;
@@ -3723,6 +4434,7 @@ function chooseCourse(state, r) {
 		mar_pesca: r.likes.some((l) => /mar|praia|pesca/i.test(l)) ? 30 : p.abertura * .15,
 		transportes: p.abertura * .2 + (100 - p.neuroticismo) * .1,
 		agricultura: p.conscienciosidade * .25,
+		pecuaria: p.amabilidade * .25 + p.conscienciosidade * .2,
 		tecnologia: p.abertura * .3 + p.conscienciosidade * .15,
 		construcao: p.conscienciosidade * .3,
 		turismo: p.extroversao * .3 + p.abertura * .2
@@ -4045,7 +4757,7 @@ var BIOMES = [
 			sal: 35
 		},
 		nameSuggestions: [
-			"Valadares",
+			"Baía Clara",
 			"Maré Alta",
 			"Porto Pequeno",
 			"Areia Branca"
@@ -4372,7 +5084,6 @@ function stepWall(state, newDay) {
 	});
 	state.wallPosts = state.wallPosts.slice(0, 60);
 }
-// src/engine/achievements.ts
 var alive = (w) => w.residents.filter((r) => r.alive && !r.emigrated).length;
 /** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
 var hasRealBirth = (w) => w.diary.some((d) => d.category === "nascimento" && d.title.startsWith("Nascimento de"));
@@ -4461,12 +5172,22 @@ function stepAchievements(state, newDay, silent = false) {
 			tick: state.clock.totalTicks
 		});
 		n++;
-		if (!silent) addDiaryEntry(state, {
-			category: "evolucao",
-			title: `🏆 Marco: ${d.title}`,
-			text: d.description,
-			isMilestone: true
-		});
+		if (!silent) {
+			const gov = ensureGovernment(state);
+			gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + 200) * 100) / 100);
+			gov.ledger = gov.ledger ?? [];
+			gov.ledger.unshift({
+				tick: state.clock.totalTicks,
+				label: `Governo Central — Marco: ${d.title}`,
+				amount: 200
+			});
+			addDiaryEntry(state, {
+				category: "evolucao",
+				title: `🏆 Marco: ${d.title}`,
+				text: `${d.description} (+200€ do Governo Central para a Junta)`,
+				isMilestone: true
+			});
+		}
 	}
 	return n;
 }
@@ -4516,7 +5237,7 @@ var INITIAL_SEEDS = [
 			"Café quente"
 		],
 		fears: ["Temporais de inverno", "Escassez de peixe"],
-		lifeGoal: "Manter a pesca viva em Valadares até à reforma",
+		lifeGoal: "Manter a pesca viva na aldeia até à reforma",
 		partnerId: "res_2",
 		isMarried: true,
 		appearance: {
@@ -4642,7 +5363,7 @@ var INITIAL_SEEDS = [
 			"Esplanada cheia"
 		],
 		fears: ["Solidão", "Invernos vazios"],
-		lifeGoal: "Fazer do Café Atlântico o coração de Valadares",
+		lifeGoal: "Fazer do Café Atlântico o coração da aldeia",
 		partnerId: "res_5",
 		isMarried: true,
 		appearance: {
@@ -4803,7 +5524,7 @@ var INITIAL_SEEDS = [
 			"Chá de cidreira"
 		],
 		fears: ["Surtos de gripe no inverno", "Não chegar a tempo"],
-		lifeGoal: "Melhorar a saúde pública de Valadares",
+		lifeGoal: "Melhorar a saúde pública da aldeia",
 		appearance: {
 			skinTone: "#ecc5a8",
 			hairColor: "#281d17",
@@ -4838,12 +5559,12 @@ var INITIAL_SEEDS = [
 			"Empatia"
 		],
 		likes: [
-			"História de Gaia",
+			"História local",
 			"Café expresso",
 			"Aprender coisas novas"
 		],
 		fears: ["Falta de livros", "Ver a aldeia esvaziar-se"],
-		lifeGoal: "Inspirar as crianças de Valadares a sonhar alto",
+		lifeGoal: "Inspirar as crianças da aldeia a sonhar alto",
 		appearance: {
 			skinTone: "#dfa983",
 			hairColor: "#3f3026",
@@ -4902,7 +5623,7 @@ var INITIAL_SEEDS = [
 		age: 33,
 		birthMonth: 5,
 		birthDay: 14,
-		profession: "Comercial em Gaia",
+		profession: "Comercial na Cidade",
 		homeId: "casa_6",
 		workplaceServiceId: "srv_autocarro",
 		money: 1620,
@@ -4925,7 +5646,7 @@ var INITIAL_SEEDS = [
 			"Sol de verão"
 		],
 		fears: ["Greves de transportes", "Atrasos"],
-		lifeGoal: "Conciliar trabalho em Gaia com a paz de Valadares",
+		lifeGoal: "Conciliar trabalho na cidade com a paz da aldeia",
 		partnerId: "res_10",
 		isMarried: true,
 		appearance: {
@@ -5008,7 +5729,7 @@ var INITIAL_SEEDS = [
 			"Pão de ló"
 		],
 		fears: ["Frio de inverno", "Ser esquecida"],
-		lifeGoal: "Guardar as histórias antigas de Valadares",
+		lifeGoal: "Guardar as histórias antigas da aldeia",
 		appearance: {
 			skinTone: "#e7c3a8",
 			hairColor: "#d1d5db",
@@ -5045,7 +5766,7 @@ var INITIAL_SEEDS = [
 		likes: [
 			"Estrada vazia",
 			"Café com cheirinho",
-			"Surf em Valadares"
+			"Surf na costa"
 		],
 		fears: ["Ficar preso numa rotina"],
 		lifeGoal: "Poupar para abrir uma casa de férias junto à praia",
@@ -10049,7 +10770,7 @@ var BILLBOARD_PANELS = [
 	},
 	{
 		id: "estrada",
-		label: "Estrada para Gaia",
+		label: "Estrada Principal",
 		x: 52.4,
 		y: 36.2
 	}
@@ -10091,7 +10812,7 @@ var SLOGANS = {
 		price: (s) => `${fmt(s.stock.peixe?.unitPrice ?? 5.5)}€/kg`
 	},
 	autocarro: {
-		slogan: "Gaia a um salto daqui",
+		slogan: "A cidade a um salto daqui",
 		color: "#7c3aed",
 		price: (s) => `Bilhete ${fmt(s.serviceFee)}€`
 	},
@@ -10399,7 +11120,7 @@ function decideNextAction(resident, state) {
 				"srv_pesca",
 				"srv_igreja"
 			].includes(srv.id) ? -60 : 0);
-			const label = studentHere ? resident.education?.stage === "basico" ? "Nas aulas do ensino básico" : `Nas aulas — ${resident.education?.courseName ?? "ensino secundário"}` : isStudent(resident) ? "Em estágio do curso" : isSchoolStaff ? "A dar aulas na escola" : isFisherman ? "A pescar no mar de Valadares" : srv.type === "autocarro" && !isOwner ? "Em trabalho fora (Gaia)" : `A trabalhar em ${srv.name}`;
+			const label = studentHere ? resident.education?.stage === "basico" ? "Nas aulas do ensino básico" : `Nas aulas — ${resident.education?.courseName ?? "ensino secundário"}` : isStudent(resident) ? "Em estágio do curso" : isSchoolStaff ? "A dar aulas na escola" : isFisherman ? "A pescar no mar" : srv.type === "autocarro" && !isOwner ? "Em trabalho na cidade" : `A trabalhar em ${srv.name}`;
 			candidates.push({
 				locationId: srv.locationId,
 				action: label,
@@ -10485,7 +11206,7 @@ function decideNextAction(resident, state) {
 	});
 	if (isServiceAvailable(services, "srv_autocarro") && hour >= 9 && hour < 19 && resident.money > 150 && resident.age >= 16) candidates.push({
 		locationId: "paragem_autocarro",
-		action: "A apanhar o autocarro para Gaia",
+		action: "A apanhar o autocarro para a cidade",
 		icon: "traveling",
 		weight: 6 + (p.abertura > 68 ? 10 : 0)
 	});
@@ -10564,7 +11285,7 @@ var NEIGHBORS = [
 			],
 			[
 				"Dona Amélia",
-				"Troco lã fiada por peixe seco, se alguém vier de Valadares.",
+				"Troco lã fiada por peixe seco, se alguém vier da costa.",
 				12
 			]
 		],
@@ -10645,12 +11366,162 @@ var NEIGHBORS = [
 		],
 		headline: "Barco novo chega ao cais entre aplausos",
 		lines: ["Pescadores pedem gelo mais barato à câmara.", "Turistas elogiam o passeio marítimo renovado."]
+	},
+	{
+		name: "Vale do Trigo",
+		biome: "planicie",
+		seed: 7505,
+		population: 21,
+		specialties: [
+			"cereais",
+			"hortícolas",
+			"frutas"
+		],
+		lacks: [
+			"peixe",
+			"leite",
+			"ovos",
+			"lã"
+		],
+		posts: [
+			[
+				"António Seara",
+				"Os cereais deste mês já deram para encher dois celeiros.",
+				10
+			],
+			[
+				"Inês Pomar",
+				"Temos frutas maduras prontas para trocar por leite ou peixe.",
+				12
+			],
+			[
+				"Tiago Horta",
+				"Os vegetais da várzea estão frescos e viçosos.",
+				8
+			]
+		],
+		headline: "Excedente de cereais e frutas impulsiona trocas regionais",
+		lines: ["A cooperativa agrícola quer abastecer padarias e mercados vizinhos.", "Falta leite fresco e ovos para o consumo semanal."]
+	},
+	{
+		name: "Prado das Ovelhas",
+		biome: "montanha",
+		seed: 7606,
+		population: 17,
+		specialties: [
+			"leite",
+			"lã",
+			"ovos"
+		],
+		lacks: [
+			"cereais",
+			"frutas",
+			"hortícolas",
+			"peixe"
+		],
+		posts: [
+			[
+				"Beatriz Rebanho",
+				"A tosquia rendeu lã macia de primeira qualidade.",
+				11
+			],
+			[
+				"Henrique Leiteiro",
+				"As vacas deram bom leite hoje de manhã.",
+				9
+			],
+			[
+				"Catarina Capoeira",
+				"Cestos cheios de ovos caseiros à espera de comprador.",
+				13
+			]
+		],
+		headline: "Produtores de leite, lã e ovos procuram novos mercados",
+		lines: ["A quinta pecuária aumentou o rebanho para responder à procura.", "Os moradores pedem mais cereais e frutas frescas."]
+	},
+	{
+		name: "Ribeira Nova",
+		biome: "floresta",
+		seed: 7707,
+		population: 15,
+		specialties: [
+			"madeira",
+			"mel",
+			"frutas"
+		],
+		lacks: [
+			"leite",
+			"ovos",
+			"cereais",
+			"sal"
+		],
+		posts: [
+			[
+				"Duarte Serraria",
+				"Pranchas de pinho secas e prontas a seguir viagem.",
+				7
+			],
+			[
+				"Rita Pomar",
+				"Maçãs e peras da ribeira com sabor doce.",
+				9
+			],
+			[
+				"Mário Colmeia",
+				"O mel da primavera esgotou em duas tardes.",
+				11
+			]
+		],
+		headline: "Ribeira Nova reforça ligações comerciais com aldeias do vale",
+		lines: ["A estrada florestal foi limpa para facilitar as entregas.", "Há procura constante de ovos, leite e cereais."]
+	},
+	{
+		name: "Porto Seguro",
+		biome: "costa",
+		seed: 7808,
+		population: 19,
+		specialties: [
+			"peixe",
+			"marisco",
+			"sal"
+		],
+		lacks: [
+			"hortícolas",
+			"frutas",
+			"lã",
+			"cereais"
+		],
+		posts: [
+			[
+				"Mestre Álvaro",
+				"Mar calmo e redes cheias de sardinha fresca.",
+				14
+			],
+			[
+				"Sofía Salina",
+				"O sal das marés de verão ficou bem seco.",
+				8
+			],
+			[
+				"Vasco Cais",
+				"Alguém tem lã ou vegetais frescos para enviar para a costa?",
+				10
+			]
+		],
+		headline: "Porto Seguro abre rota regular de pescado fresco",
+		lines: ["Duas embarcações garantem entregas diárias às aldeias vizinhas.", "A população local precisa de hortícolas, frutas e cereais."]
 	}
 ];
+function phaseOfHour(hour) {
+	if (hour < 6) return "madrugada";
+	if (hour < 12) return "manha";
+	if (hour < 19) return "tarde";
+	return "noite";
+}
 /** Gera as vizinhas garantindo fingerprints distintos entre si e do excluído. */
-function generateNeighborVillages(excludeFingerprint) {
+function generateNeighborVillages(excludeFingerprint, clock) {
 	const seen = new Set(excludeFingerprint ? [excludeFingerprint] : []);
-	return NEIGHBORS.map((n) => {
+	return NEIGHBORS.map((n, idx) => {
 		let seed = n.seed;
 		let { locations } = createInitialLocations(seed, n.biome);
 		let fp = layoutFingerprint(locations);
@@ -10661,16 +11532,21 @@ function generateNeighborVillages(excludeFingerprint) {
 		}
 		seen.add(fp);
 		const def = biomeById(n.biome);
+		const hour = clock ? (clock.hour % 24 + 24) % 24 : 10;
+		const yearDelta = clock ? Math.max(0, clock.year - 2026) : 0;
+		const popOffset = clock ? (clock.day + idx + yearDelta) % 3 - 1 + Math.min(6, yearDelta) : 0;
+		const population = Math.max(6, n.population + popOffset);
+		const generation = clock ? `Ano ${clock.year}, dia ${clock.day}` : "1ª Gen, dia 1 ano 1";
 		return {
 			id: `vizinha_${seed}`,
 			name: n.name,
 			biome: n.biome,
 			layoutSeed: seed,
 			layoutFingerprint: fp,
-			population: n.population,
+			population,
 			demonym: suggestDemonym(n.name),
-			specialties: def.specialties,
-			lacks: def.lacks,
+			specialties: n.specialties ?? def.specialties,
+			lacks: n.lacks ?? def.lacks,
 			locations,
 			residents: n.posts.map(([author], i) => {
 				const spot = locations.find((l) => l.id === [
@@ -10690,10 +11566,10 @@ function generateNeighborVillages(excludeFingerprint) {
 					president: i === 0
 				};
 			}),
-			hour: 10,
-			phase: "manha",
+			hour,
+			phase: phaseOfHour(hour),
 			weather: "sol",
-			generation: "1ª Gen, dia 1 ano 1",
+			generation,
 			wallPosts: n.posts.map(([author, text, likes]) => ({
 				author,
 				text,
@@ -10951,7 +11827,7 @@ function createInitialServices(residents, biome = "costa") {
 		},
 		{
 			id: "srv_grafica",
-			name: "Oficina Gráfica Gaia",
+			name: "Oficina Gráfica",
 			type: "oficina_grafica",
 			locationId: "oficina_grafica",
 			ownerId: has("res_10") ? "res_10" : null,
@@ -11055,7 +11931,7 @@ function createInitialServices(residents, biome = "costa") {
 		},
 		{
 			id: "srv_autocarro",
-			name: "Autocarro para Gaia",
+			name: "Autocarro para a Cidade",
 			type: "autocarro",
 			locationId: "paragem_autocarro",
 			ownerId: has("res_14") ? "res_14" : null,
@@ -11168,163 +12044,124 @@ function createInitialServices(residents, biome = "costa") {
 	return services;
 }
 // src/engine/clock.ts
-/** Feriados fixos nacionais, municipais (Gaia) e festas tradicionais de Valadares */
-var FIXED_HOLIDAYS = {
-	"1-1": {
-		name: "Ano Novo",
+/** Feriados próprios da aldeia indexados ao dia do ano (1..365) */
+var VILLAGE_DAY_HOLIDAYS = {
+	1: {
+		name: "Dia do Novo Ciclo",
 		outdoor: false,
 		schoolClosed: true,
 		isMajorClosure: true,
 		decoration: "ano_novo"
 	},
-	"25-4": {
-		name: "Dia da Liberdade (25 de Abril)",
+	45: {
+		name: "Festival das Máscaras",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "carnaval"
+	},
+	80: {
+		name: "Festa do Despertar",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "arraial"
 	},
-	"1-5": {
-		name: "Dia do Trabalhador",
+	105: {
+		name: "Dia da Partilha",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "pascoa"
+	},
+	110: {
+		name: "Festa da Renovação",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: true,
+		decoration: "pascoa"
+	},
+	135: {
+		name: "Dia dos Ofícios",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "arraial"
 	},
-	"10-6": {
-		name: "Dia de Portugal",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	"24-6": {
-		name: "Festa de São João (Gaia)",
+	172: {
+		name: "Noite das Fogueiras",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "sao_joao"
 	},
-	"15-8": {
-		name: "Assunção / Festas de Valadares",
+	200: {
+		name: "Dia da Harmonia",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "arraial"
 	},
-	"5-10": {
-		name: "Implantação da República",
-		outdoor: false,
+	230: {
+		name: "Grande Feira da Aldeia",
+		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
-		decoration: null
+		decoration: "arraial"
 	},
-	"1-11": {
-		name: "Dia de Todos os Santos",
+	265: {
+		name: "Festa das Colheitas",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	305: {
+		name: "Dia da Memória",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: null
 	},
-	"1-12": {
-		name: "Restauração da Independência",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: null
-	},
-	"8-12": {
-		name: "Imaculada Conceição",
+	355: {
+		name: "Solstício de Inverno",
 		outdoor: false,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "natal"
 	},
-	"24-12": {
-		name: "Consoada",
+	359: {
+		name: "Véspera das Luzes",
 		outdoor: false,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "natal"
 	},
-	"25-12": {
-		name: "Natal",
+	360: {
+		name: "Festa das Luzes de Inverno",
 		outdoor: false,
 		schoolClosed: true,
 		isMajorClosure: true,
 		decoration: "natal"
 	},
-	"31-12": {
-		name: "Passagem de Ano",
+	365: {
+		name: "Noite da Passagem",
 		outdoor: true,
 		schoolClosed: true,
 		isMajorClosure: false,
 		decoration: "ano_novo"
 	}
 };
-/** Algoritmo gregoriano de Meeus/Jones/Butcher para calcular o Domingo de Páscoa */
-function computeEasterDate(year) {
-	const a = year % 19;
-	const b = Math.floor(year / 100);
-	const c = year % 100;
-	const d = Math.floor(b / 4);
-	const e = b % 4;
-	const f = Math.floor((b + 8) / 25);
-	const g = Math.floor((b - f + 1) / 3);
-	const h = (19 * a + b - d - g + 15) % 30;
-	const i = Math.floor(c / 4);
-	const k = c % 4;
-	const l = (32 + 2 * e + 2 * i - h - k) % 7;
-	const m = Math.floor((a + 11 * h + 22 * l) / 451);
-	return {
-		month: Math.floor((h + l - 7 * m + 114) / 31),
-		day: (h + l - 7 * m + 114) % 31 + 1
-	};
+/** Calcula o dia do ano (1..365/366) */
+function dayOfYear(day, month, year) {
+	let total = day;
+	for (let m = 1; m < month; m += 1) total += daysInMonth(m, year);
+	return total;
 }
-function shiftDate(year, month, day, offsetDays) {
-	const dt = new Date(Date.UTC(year, month - 1, day + offsetDays));
-	return {
-		day: dt.getUTCDate(),
-		month: dt.getUTCMonth() + 1
-	};
-}
-/** Devolve os detalhes completos do feriado/festividade para uma data real */
+/** Devolve os detalhes completos do feriado/festividade para o dia do ano da aldeia */
 function getHolidayDetails(day, month, year) {
-	const fixed = FIXED_HOLIDAYS[`${day}-${month}`];
-	if (fixed) return fixed;
-	const easter = computeEasterDate(year);
-	const carnival = shiftDate(year, easter.month, easter.day, -47);
-	if (day === carnival.day && month === carnival.month) return {
-		name: "Carnaval",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "carnaval"
-	};
-	const goodFriday = shiftDate(year, easter.month, easter.day, -2);
-	if (day === goodFriday.day && month === goodFriday.month) return {
-		name: "Sexta-feira Santa",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "pascoa"
-	};
-	if (day === easter.day && month === easter.month) return {
-		name: "Domingo de Páscoa",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: true,
-		decoration: "pascoa"
-	};
-	const corpus = shiftDate(year, easter.month, easter.day, 60);
-	if (day === corpus.day && month === corpus.month) return {
-		name: "Corpo de Deus",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	};
-	return null;
+	const doy = dayOfYear(day, month, year);
+	return VILLAGE_DAY_HOLIDAYS[Math.min(365, Math.max(1, doy))] ?? null;
 }
 /** Verifica se um ano é bissexto */
 function isLeapYear(year) {
@@ -11502,7 +12339,9 @@ var STAFF_CAPACITY_PER_WORKER = {
 	igreja: 999,
 	autocarro: 14,
 	agua: 30,
-	luz: 30
+	luz: 30,
+	quinta: 10,
+	pecuaria: 10
 };
 /** Equipa total mínima (dono + funcionários): turnos que não se cortam. */
 var MIN_STAFF = {
@@ -11735,6 +12574,46 @@ function stepStaffing(state, newDay) {
 function recordCashFlow(state, amount) {
 	if (amount > 0) state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100;
 }
+function sectorOfService(type) {
+	if (type === "quinta" || type === "pecuaria" || type === "pesca") return "primario";
+	if (type === "padaria" || type === "cafe" || type === "oficina_grafica") return "transformacao";
+	if (type === "escola" || type === "centro_saude" || type === "igreja" || type === "agua" || type === "luz") return "junta";
+	return "comercio";
+}
+function ensureEconomicWheel(state) {
+	const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+	if (!state.economicWheel) state.economicWheel = {
+		dayKey,
+		todayFlows: [],
+		lastDayFlows: [],
+		todayVolume: 0,
+		lastDayVolume: 0
+	};
+	return state.economicWheel;
+}
+function recordWheelFlow(state, from, to, label, amount, quantity, unit) {
+	const cleanAmount = Math.round(amount * 100) / 100;
+	if (cleanAmount <= 0) return;
+	const wheel = ensureEconomicWheel(state);
+	const existing = wheel.todayFlows.find((f) => f.from === from && f.to === to && f.label === label);
+	if (existing) {
+		existing.amount = Math.round((existing.amount + cleanAmount) * 100) / 100;
+		if (quantity !== void 0 && quantity > 0) {
+			existing.quantity = Math.round(((existing.quantity ?? 0) + quantity) * 100) / 100;
+			if (!existing.unit && unit) existing.unit = unit;
+		}
+	} else wheel.todayFlows.push({
+		from,
+		to,
+		label,
+		amount: cleanAmount,
+		...quantity !== void 0 && quantity > 0 ? {
+			quantity: Math.round(quantity * 100) / 100,
+			unit
+		} : {}
+	});
+	wheel.todayVolume = Math.round((wheel.todayVolume + cleanAmount) * 100) / 100;
+}
 function getBlockingEvent(state, service) {
 	for (const ev of state.activeEvents) {
 		if (ev.type === "greve_autocarro" && service.type === "autocarro") return "Greve de motoristas";
@@ -11774,6 +12653,7 @@ function payDailyPayroll(state) {
 			if (due[residentId] <= 0) delete due[residentId];
 			totalPaid = Math.round((totalPaid + paid) * 100) / 100;
 			recordCashFlow(state, paid);
+			recordWheelFlow(state, sectorOfService(srv.type), "habitantes", "Salários", paid);
 		}
 		srv.payrollDue = due;
 	}
@@ -11785,6 +12665,15 @@ function stepEconomy(state, newDay) {
 	const byId = new Map(services.map((s) => [s.id, s]));
 	const holiday = getHolidayDetails(clock.day, clock.month, clock.year);
 	if (newDay) {
+		const wheel = ensureEconomicWheel(state);
+		const todayKey = `${clock.year}-${clock.month}-${clock.day}`;
+		if (wheel.dayKey !== todayKey) {
+			wheel.lastDayFlows = wheel.todayFlows;
+			wheel.lastDayVolume = wheel.todayVolume;
+			wheel.todayFlows = [];
+			wheel.todayVolume = 0;
+			wheel.dayKey = todayKey;
+		}
 		for (const s of services) {
 			if (s.dailyRevenue > 0 || s.dailyExpenses > 0 || s.todayCustomerIds.length > 0) s.recentDays = [...s.recentDays ?? [], {
 				revenue: Math.round(s.dailyRevenue * 100) / 100,
@@ -11831,7 +12720,10 @@ function stepEconomy(state, newDay) {
 				recordCashFlow(state, paid);
 			}
 		}
-		if (socialPaid > 0) recordLedger(state, "Apoio social diário", -socialPaid);
+		if (socialPaid > 0) {
+			recordLedger(state, "Apoio social diário", -socialPaid);
+			recordWheelFlow(state, "junta", "habitantes", "Apoio social", socialPaid);
+		}
 	}
 	const touristsBonus = state.activeEvents.some((e) => e.type === "turistas_verao") ? 1.45 : 1;
 	const fishShortage = state.activeEvents.some((e) => e.type === "peixe_escasso") ? .35 : 1;
@@ -11880,6 +12772,8 @@ function stepEconomy(state, newDay) {
 	const grafica = byId.get("srv_grafica");
 	const autocarro = byId.get("srv_autocarro");
 	const saude = byId.get("srv_saude");
+	const quinta = byId.get("srv_quinta");
+	const pecuaria = byId.get("srv_pecuaria");
 	if (pesca && pesca.isOpen && pesca.stock.peixe) {
 		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca));
 		pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity);
@@ -11895,6 +12789,7 @@ function stepEconomy(state, newDay) {
 					pesca.cash += cost;
 					pesca.dailyRevenue += cost;
 					recordCashFlow(state, cost);
+					recordWheelFlow(state, "primario", "comercio", "Peixe fresco", cost, qty, "kg");
 				}
 			}
 		}
@@ -11936,6 +12831,7 @@ function stepEconomy(state, newDay) {
 				mercado.cash += cost;
 				mercado.dailyRevenue += cost;
 				recordCashFlow(state, cost);
+				recordWheelFlow(state, "comercio", "transformacao", "Farinha → Padaria", cost, qty, "kg");
 			}
 		}
 		const breadBatch = Math.round(8 * staffProduction(state, padaria));
@@ -11946,6 +12842,37 @@ function stepEconomy(state, newDay) {
 		}
 	}
 	if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
+		let mealIngredientsBought = false;
+		if (quinta && quinta.isOpen && quinta.stock.vegetais && quinta.stock.vegetais.quantity >= 2) {
+			const qty = Math.min(3, quinta.stock.vegetais.quantity);
+			const cost = Math.round(qty * quinta.stock.vegetais.unitPrice * 100) / 100;
+			if (cafe.cash >= cost) {
+				quinta.stock.vegetais.quantity -= qty;
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(6 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
+				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
+				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Vegetais → Café", cost, qty, "kg");
+				mealIngredientsBought = true;
+			}
+		}
+		if (pecuaria && pecuaria.isOpen && pecuaria.stock.leite && pecuaria.stock.leite.quantity >= 2) {
+			const qty = Math.min(3, pecuaria.stock.leite.quantity);
+			const cost = Math.round(qty * pecuaria.stock.leite.unitPrice * 100) / 100;
+			if (cafe.cash >= cost) {
+				pecuaria.stock.leite.quantity -= qty;
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(5 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
+				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Leite → Café", cost, qty, "L");
+				mealIngredientsBought = true;
+			}
+		}
 		if (mercado && mercado.stock.peixe && mercado.stock.peixe.quantity >= 3) {
 			const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100;
 			if (cafe.cash >= cost) {
@@ -11956,8 +12883,10 @@ function stepEconomy(state, newDay) {
 				mercado.cash += cost;
 				mercado.dailyRevenue += cost;
 				recordCashFlow(state, cost);
+				recordWheelFlow(state, "comercio", "transformacao", "Peixe → Café", cost, 3, "kg");
+				mealIngredientsBought = true;
 			}
-		} else if (cafe.cash >= 24) {
+		} else if (!mealIngredientsBought && cafe.cash >= 24) {
 			cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
 			cafe.cash -= 24;
 			cafe.dailyExpenses += 24;
@@ -11979,6 +12908,93 @@ function stepEconomy(state, newDay) {
 			grafica.cash += orderValue;
 			grafica.dailyRevenue += orderValue;
 			grafica.stock.papel.quantity -= 2;
+			recordCashFlow(state, orderValue);
+		}
+	}
+	if (quinta && quinta.isOpen && (clock.hour === 8 || clock.hour === 15)) {
+		const prod = staffProduction(state, quinta);
+		if (quinta.stock.cereais) quinta.stock.cereais.quantity = clamp(quinta.stock.cereais.quantity + Math.round(nextInt(state, 4, 8) * prod), 0, quinta.stock.cereais.maxQuantity);
+		if (quinta.stock.vegetais) quinta.stock.vegetais.quantity = clamp(quinta.stock.vegetais.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, quinta.stock.vegetais.maxQuantity);
+		if (quinta.stock.frutas) quinta.stock.frutas.quantity = clamp(quinta.stock.frutas.quantity + Math.round(nextInt(state, 2, 5) * prod), 0, quinta.stock.frutas.maxQuantity);
+		if (padaria && padaria.isOpen && padaria.stock.farinha && quinta.stock.cereais && quinta.stock.cereais.quantity >= 4) {
+			const space = padaria.stock.farinha.maxQuantity - padaria.stock.farinha.quantity;
+			const qty = Math.min(6, space, quinta.stock.cereais.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * quinta.stock.cereais.unitPrice * 100) / 100;
+				if (padaria.cash >= cost) {
+					quinta.stock.cereais.quantity -= qty;
+					padaria.stock.farinha.quantity += qty;
+					padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
+					padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
+					quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+					quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "primario", "transformacao", "Cereais → Farinha", cost, qty, "kg");
+				}
+			}
+		}
+		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["vegetais", "frutas"]) {
+			const item = quinta.stock[itemKey];
+			if (!item || item.quantity < 2) continue;
+			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
+			const qty = Math.min(4, space, item.quantity);
+			if (qty <= 0) continue;
+			const cost = Math.round(qty * item.unitPrice * 100) / 100;
+			if (mercado.cash >= cost) {
+				item.quantity -= qty;
+				mercado.stock.mantimentos.quantity += qty;
+				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
+				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
+				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "comercio", "Vegetais & Frutas", cost, qty, "kg");
+			}
+		}
+	}
+	if (pecuaria && pecuaria.isOpen && (clock.hour === 7 || clock.hour === 16)) {
+		const prod = staffProduction(state, pecuaria);
+		if (pecuaria.stock.leite) pecuaria.stock.leite.quantity = clamp(pecuaria.stock.leite.quantity + Math.round(nextInt(state, 4, 7) * prod), 0, pecuaria.stock.leite.maxQuantity);
+		if (pecuaria.stock.ovos) pecuaria.stock.ovos.quantity = clamp(pecuaria.stock.ovos.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, pecuaria.stock.ovos.maxQuantity);
+		if (pecuaria.stock.la) pecuaria.stock.la.quantity = clamp(pecuaria.stock.la.quantity + Math.round(nextInt(state, 1, 3) * prod), 0, pecuaria.stock.la.maxQuantity);
+		if (padaria && padaria.isOpen && padaria.stock.pao && pecuaria.stock.ovos && pecuaria.stock.ovos.quantity >= 2) {
+			const qty = Math.min(2, pecuaria.stock.ovos.quantity);
+			const cost = Math.round(qty * pecuaria.stock.ovos.unitPrice * 100) / 100;
+			if (padaria.cash >= cost) {
+				pecuaria.stock.ovos.quantity -= qty;
+				padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + qty * 2, 0, padaria.stock.pao.maxQuantity);
+				padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
+				padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Ovos → Padaria", cost, qty, "dz");
+			}
+		}
+		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["leite", "ovos"]) {
+			const item = pecuaria.stock[itemKey];
+			if (!item || item.quantity < 2) continue;
+			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
+			const qty = Math.min(4, space, item.quantity);
+			if (qty <= 0) continue;
+			const cost = Math.round(qty * item.unitPrice * 100) / 100;
+			if (mercado.cash >= cost) {
+				item.quantity -= qty;
+				mercado.stock.mantimentos.quantity += qty;
+				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
+				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "comercio", "Leite & Ovos", cost, qty, "un");
+			}
+		}
+		if (clock.hour === 16 && pecuaria.stock.la && pecuaria.stock.la.quantity >= 6) {
+			const qty = 4;
+			const orderValue = Math.round(qty * pecuaria.stock.la.unitPrice * 100) / 100;
+			pecuaria.stock.la.quantity -= qty;
+			pecuaria.cash = Math.round((pecuaria.cash + orderValue) * 100) / 100;
+			pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + orderValue) * 100) / 100;
 			recordCashFlow(state, orderValue);
 		}
 	}
@@ -12049,6 +13065,7 @@ function stepEconomy(state, newDay) {
 				hereSrv.stock.pao.quantity -= 1;
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, price);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", price);
 			}
 		} else if (hereSrv.type === "cafe" && (resident.statusIcon === "eating" || resident.statusIcon === "socializing") && canServe(hereSrv)) {
 			const item = resident.statusIcon === "eating" ? hereSrv.stock.refeicao : hereSrv.stock.cafe;
@@ -12059,6 +13076,7 @@ function stepEconomy(state, newDay) {
 				item.quantity -= 1;
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
 			}
 		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado" && canServe(hereSrv)) {
 			const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0 ? hereSrv.stock.mantimentos : hereSrv.stock.peixe;
@@ -12070,6 +13088,7 @@ function stepEconomy(state, newDay) {
 				resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100);
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
 			}
 		} else if (hereSrv.type === "centro_saude" && resident.isSick && canServe(hereSrv)) {
 			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);
@@ -13148,16 +14167,16 @@ function triggerEvent(state, type) {
 }
 // src/engine/arrivals.ts
 var ORIGINS$1 = [
-	"Vila Nova de Gaia",
-	"Porto",
-	"Espinho",
-	"Santa Maria da Feira",
-	"Oliveira de Azeméis",
-	"Aveiro",
-	"Braga",
-	"Guimarães",
-	"Coimbra",
-	"Viseu"
+	"Vale Verde",
+	"Porto Claro",
+	"Serra Branca",
+	"Ribeira Alta",
+	"Monte Azul",
+	"Vila do Rio",
+	"Pedra Clara",
+	"Campos do Sul",
+	"Baía Serena",
+	"Pinhal Novo"
 ];
 var COLONIST_REASONS = [
 	"souberam que a aldeia nova precisava de mãos e quiseram ajudar a fundá-la",
@@ -13240,9 +14259,23 @@ function founderArrival(state, r) {
 function ensureResidentArrivals(state) {
 	let filled = 0;
 	const founding = Boolean(state.villageProfile?.founding);
+	const hasActiveSchool = state.services.some((s) => s.type === "escola" && !s.permanentlyClosed);
 	const diaryAsc = [...state.diary ?? []].sort((a, b) => a.tick - b.tick);
 	const byId = new Map(state.residents.map((r) => [r.id, r]));
 	for (const r of state.residents) {
+		if (r.arrival && r.arrival.kind === "colono" && !FOUNDER_IDS.has(r.id) && r.parentIds.length > 0 && r.birthYear >= r.arrival.year) {
+			const birthParents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
+			r.arrival = makeArrival(state, {
+				kind: "nascimento",
+				tick: Math.max(0, state.clock.totalTicks - r.age * 365 * 24),
+				origin: state.villageName,
+				transport: "nasceu na aldeia",
+				reason: "filho/a da terra, nascido/a cá",
+				companionNames: birthParents.map((p) => p.name)
+			});
+			filled++;
+		}
+		if (!hasActiveSchool && r.alive && r.age < 13 && !r.workplaceServiceId && r.profession === "Estudante") r.profession = "Criança";
 		if (r.arrival) continue;
 		if (founding && FOUNDER_IDS.has(r.id)) {
 			r.arrival = founderArrival(state, r);
@@ -13315,7 +14348,7 @@ function ensureResidentArrivals(state) {
 		}
 		const parents = r.parentIds.map((id) => byId.get(id)).filter((p) => Boolean(p));
 		const parentArrival = parents.find((p) => p.arrival?.kind === "colono")?.arrival;
-		if (parentArrival && r.age < 18) {
+		if (parentArrival && r.age < 18 && r.birthYear < parentArrival.year) {
 			r.arrival = {
 				...parentArrival,
 				companionNames: parents.map((p) => p.name),
@@ -13522,7 +14555,7 @@ function handleBirthday(state, r) {
 	if (r.age === 6 && !r.workplaceServiceId) {
 		const school = hasSchool(state);
 		r.workplaceServiceId = school ? "srv_escola" : null;
-		r.profession = "Estudante";
+		r.profession = school ? "Estudante" : "Criança";
 		r.education = {
 			stage: "basico",
 			progress: 0,
@@ -14333,17 +15366,63 @@ function computeWeatherModifiers(condition, temperature, windKmh) {
 		isSevereStorm
 	};
 }
-function computeTemperature(season, hour, condition, jitter) {
+var BIOME_CLIMATE_MODIFIERS = {
+	costa: {
+		tempOffset: 0,
+		windMultiplier: 1.15,
+		weights: {
+			nevoeiro: 1.4,
+			sol: 1.1
+		}
+	},
+	montanha: {
+		tempOffset: -5,
+		windMultiplier: 1.25,
+		weights: {
+			onda_frio: 2.2,
+			chuva: 1.35,
+			temporal: 1.5,
+			onda_calor: .25
+		}
+	},
+	planicie: {
+		tempOffset: 2,
+		windMultiplier: .95,
+		weights: {
+			sol: 1.25,
+			onda_calor: 1.7,
+			nevoeiro: .45
+		}
+	},
+	floresta: {
+		tempOffset: -1.5,
+		windMultiplier: .7,
+		weights: {
+			chuva: 1.35,
+			nevoeiro: 1.45,
+			onda_calor: .4
+		}
+	}
+};
+function weightsForBiomeAndSeason(biome, season) {
+	const mods = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa;
+	return SEASON_WEATHER_WEIGHTS[season].map((entry) => ({
+		item: entry.item,
+		weight: Math.max(.5, entry.weight * (mods.weights[entry.item] ?? 1))
+	}));
+}
+function computeTemperature(season, hour, condition, jitter, biome = "costa") {
 	const range = SEASON_TEMP_RANGE[season];
+	const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa;
 	const curve = Math.sin((hour - 9) / 24 * Math.PI * 2) * .5 + .5;
-	let temp = range.min + (range.max - range.min) * curve + jitter;
+	let temp = range.min + (range.max - range.min) * curve + jitter + biomeMod.tempOffset;
 	if (condition === "onda_calor") temp += 9;
 	if (condition === "onda_frio") temp -= 6;
 	if (condition === "chuva") temp -= 2;
 	if (condition === "temporal") temp -= 3.5;
 	if (condition === "sol") temp += 1.5;
 	if (condition === "nevoeiro") temp -= 1.5;
-	return Math.round(clamp(temp, -1, 41) * 10) / 10;
+	return Math.round(clamp(temp, -4, 42) * 10) / 10;
 }
 function conditionMetrics(state, condition) {
 	switch (condition) {
@@ -14385,10 +15464,11 @@ function conditionMetrics(state, condition) {
 	}
 }
 /** Cria o estado meteorológico inicial */
-function createInitialWeather(clock) {
+function createInitialWeather(clock, biome = "costa") {
 	const condition = clock.season === "inverno" ? "nublado" : "sol";
-	const temperature = computeTemperature(clock.season, clock.hour, condition, .5);
-	const windKmh = 12;
+	const temperature = computeTemperature(clock.season, clock.hour, condition, .5, biome);
+	const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa;
+	const windKmh = Math.round(12 * biomeMod.windMultiplier);
 	return {
 		condition,
 		temperature,
@@ -14403,29 +15483,30 @@ function createInitialWeather(clock) {
 		...computeWeatherModifiers(condition, temperature, windKmh)
 	};
 }
-/** Atualiza o tempo em cada tick horário (respeitando leitura Open-Meteo recente se existir) */
+/** Atualiza o tempo dinamicamente em cada tick horário de acordo com o bioma e a estação. */
 function stepWeather(state) {
 	const weather = state.weather;
 	const prevCondition = weather.condition;
-	const isFreshReal = weather.source === "open-meteo" && weather.lastFetchedMs !== null && Date.now() - weather.lastFetchedMs < 27e5;
+	const biome = state.villageProfile?.biome ?? state.config.biome ?? "costa";
+	const biomeMod = BIOME_CLIMATE_MODIFIERS[biome] ?? BIOME_CLIMATE_MODIFIERS.costa;
+	weather.source = "simulado";
+	weather.lastFetchedMs = null;
 	weather.durationLeft -= 1;
 	let changed = false;
-	if (!isFreshReal && weather.durationLeft <= 0) {
-		weather.source = "simulado";
-		const nextCond = weightedPick(state, SEASON_WEATHER_WEIGHTS[state.clock.season]);
+	if (weather.durationLeft <= 0) {
+		const nextCond = weightedPick(state, weightsForBiomeAndSeason(biome, state.clock.season));
 		weather.condition = nextCond;
 		weather.durationLeft = nextCond === "temporal" ? nextInt(state, 4, 8) : nextCond === "onda_calor" || nextCond === "onda_frio" ? nextInt(state, 14, 30) : nextInt(state, 6, 16);
 		const metrics = conditionMetrics(state, nextCond);
-		weather.windKmh = Math.round(weather.windKmh * .4 + metrics.windKmh * .6);
+		const targetWind = Math.round(metrics.windKmh * biomeMod.windMultiplier);
+		weather.windKmh = clamp(Math.round(weather.windKmh * .4 + targetWind * .6), 2, 85);
 		weather.rainIntensity = metrics.rainIntensity;
 		weather.fogIntensity = metrics.fogIntensity;
 		changed = nextCond !== prevCondition;
-	} else weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 78);
-	if (!isFreshReal) {
-		const jitter = (nextFloat(state) - .5) * 1.4;
-		const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter);
-		weather.temperature = Math.round((weather.temperature * .72 + targetTemp * .28) * 10) / 10;
-	}
+	} else weather.windKmh = clamp(weather.windKmh + nextInt(state, -2, 2), 2, 85);
+	const jitter = (nextFloat(state) - .5) * 1.4;
+	const targetTemp = computeTemperature(state.clock.season, state.clock.hour, weather.condition, jitter, biome);
+	weather.temperature = Math.round((weather.temperature * .72 + targetTemp * .28) * 10) / 10;
 	const mods = computeWeatherModifiers(weather.condition, weather.temperature, weather.windKmh);
 	weather.beachPenalty = mods.beachPenalty;
 	weather.cafeBonus = mods.cafeBonus;
@@ -14527,203 +15608,6 @@ function generateWeeklyNewspaper(state) {
 	if (state.newspapers.length > 60) state.newspapers = state.newspapers.slice(0, 60);
 	return edition;
 }
-// src/engine/lodging.ts
-var LODGING_BUSINESS_ID = "srv_pensao";
-function ensureLodgingStats(state) {
-	state.lodgingStats ??= {
-		unmetVisitors: 0,
-		unmetNights: 0,
-		lastUnmetTick: -99999,
-		totalLodgingRevenue: 0
-	};
-	for (const s of state.services) if (s.id === "srv_pensao" && s.lodgingRooms === void 0) s.lodgingRooms = 6;
-	return state.lodgingStats;
-}
-function lodgingServices(state) {
-	ensureLodgingStats(state);
-	return state.services.filter((s) => !s.permanentlyClosed && (s.lodgingRooms ?? 0) > 0);
-}
-function lodgingCapacity(state) {
-	return lodgingServices(state).reduce((a, s) => a + (s.lodgingRooms ?? 0), 0);
-}
-function lodgingOccupied(state, serviceId) {
-	return state.visitors.filter((v) => v.lodgingStatus === "hospedado" && (!serviceId || v.lodgingServiceId === serviceId)).length;
-}
-function visitorsWithoutBed(state) {
-	return state.visitors.filter((v) => v.lodgingStatus === "sem_cama");
-}
-function nightlyRate(service, state) {
-	const highSeason = state.clock.month >= 6 && state.clock.month <= 8;
-	return Math.round(service.serviceFee * (highSeason ? 1.25 : 1) * 100) / 100;
-}
-function complainNoBed(state, v) {
-	if (v.complainedLodging) return;
-	v.complainedLodging = true;
-	const stats = ensureLodgingStats(state);
-	stats.unmetVisitors += 1;
-	stats.lastUnmetTick = state.clock.totalTicks;
-	const title = `${v.name} ficou sem alojamento`;
-	addDiaryEntry(state, {
-		category: "visitante",
-		title,
-		text: `${v.name}, ${v.kind} vindo de ${v.origin}, não encontrou cama em ${state.villageName}: não há quartos livres (capacidade ${lodgingCapacity(state)}). Vai encurtar a estadia e deixou queixa pública — a aldeia recebe visitantes mas não tem onde os hospedar.`,
-		locationId: "praca"
-	});
-	state.recentNews.unshift(title);
-	state.recentNews = state.recentNews.slice(0, 8);
-	state.wallPosts ??= [];
-	state.wallPosts.unshift({
-		id: `wall_lodging_${state.clock.totalTicks}_${v.id}`,
-		tick: state.clock.totalTicks,
-		residentId: v.id,
-		residentName: v.name,
-		text: `Adoro ${state.villageName}, mas onde é que um visitante dorme aqui? Não há um quarto livre… 😞`,
-		mood: -30,
-		likes: 3,
-		comments: [{
-			residentName: "Junta",
-			text: "Tem razão — fica registado para deliberação."
-		}]
-	});
-	state.wallPosts = state.wallPosts.slice(0, 60);
-}
-/** Atribui cama a um visitante recém-chegado (ou migrado de save antigo). */
-function assignLodging(state, v, opts = {}) {
-	ensureLodgingStats(state);
-	v.lodgingPaid ??= 0;
-	if (v.hostResidentId) {
-		const host = state.residents.find((r) => r.id === v.hostResidentId && r.alive && !r.emigrated);
-		if (host) {
-			v.lodgingStatus = "anfitriao";
-			v.lodgingServiceId = null;
-			v.lodgingLocationId = host.homeId;
-			v.comfort = 80;
-			return v;
-		}
-	}
-	const free = lodgingServices(state).filter((s) => lodgingOccupied(state, s.id) < (s.lodgingRooms ?? 0)).sort((a, b) => nightlyRate(a, state) - nightlyRate(b, state))[0];
-	if (free && v.money >= nightlyRate(free, state)) {
-		v.lodgingStatus = "hospedado";
-		v.lodgingServiceId = free.id;
-		v.lodgingLocationId = free.locationId;
-		v.comfort = 85;
-		return v;
-	}
-	v.lodgingStatus = "sem_cama";
-	v.lodgingServiceId = null;
-	v.lodgingLocationId = "praca";
-	v.comfort = 35;
-	const maxStay = state.clock.totalTicks + 48;
-	if (v.departureTick > maxStay) v.departureTick = maxStay;
-	if (!opts.silent) complainNoBed(state, v);
-	else {
-		const stats = ensureLodgingStats(state);
-		stats.unmetVisitors += 1;
-		stats.lastUnmetTick = state.clock.totalTicks;
-		v.complainedLodging = true;
-	}
-	return v;
-}
-/** Garante alojamento a visitantes de saves antigos, sem spam de queixas. */
-function ensureVisitorLodging(state) {
-	ensureLodgingStats(state);
-	for (const v of state.visitors) if (!v.lodgingStatus) assignLodging(state, v, { silent: true });
-}
-/** Cobrança noturna (22h): hospedados pagam; quem não pode pagar fica sem cama. */
-function stepLodgingNight(state) {
-	if (state.clock.hour !== 22) return;
-	const stats = ensureLodgingStats(state);
-	for (const v of state.visitors) if (v.lodgingStatus === "hospedado") {
-		const svc = state.services.find((s) => s.id === v.lodgingServiceId);
-		if (!svc || svc.permanentlyClosed) {
-			v.lodgingStatus = "sem_cama";
-			v.lodgingServiceId = null;
-			v.lodgingLocationId = "praca";
-			v.comfort = 35;
-			complainNoBed(state, v);
-			continue;
-		}
-		const rate = nightlyRate(svc, state);
-		if (v.money < rate) {
-			v.lodgingStatus = "sem_cama";
-			v.lodgingServiceId = null;
-			v.lodgingLocationId = "praca";
-			v.comfort = 30;
-			const maxStay = state.clock.totalTicks + 24;
-			if (v.departureTick > maxStay) v.departureTick = maxStay;
-			complainNoBed(state, v);
-			continue;
-		}
-		v.money -= rate;
-		v.spent += rate;
-		v.lodgingPaid = (v.lodgingPaid ?? 0) + rate;
-		svc.cash += rate;
-		svc.dailyRevenue += rate;
-		svc.totalCustomers += 1;
-		if (!svc.todayCustomerIds.includes(v.id)) svc.todayCustomerIds.push(v.id);
-		state.todayCashCirculation += rate;
-		stats.totalLodgingRevenue += rate;
-		v.comfort = Math.min(95, (v.comfort ?? 85) + 5);
-	} else if (v.lodgingStatus === "sem_cama") {
-		stats.unmetNights += 1;
-		stats.lastUnmetTick = state.clock.totalTicks;
-		v.comfort = Math.max(5, (v.comfort ?? 35) - 15);
-	} else if (v.lodgingStatus === "anfitriao") v.comfort = Math.min(90, (v.comfort ?? 80) + 3);
-}
-/** Pressão de alojamento: procura recente sem cama ou lotação esgotada. */
-function lodgingPressure(state) {
-	const stats = ensureLodgingStats(state);
-	const capacity = lodgingCapacity(state);
-	const occupied = lodgingOccupied(state);
-	const withoutBed = visitorsWithoutBed(state).length;
-	const recentUnmet = state.clock.totalTicks - stats.lastUnmetTick <= 336;
-	const needsBed = state.visitors.filter((v) => !v.hostResidentId).length;
-	return {
-		pressured: withoutBed > 0 || recentUnmet && capacity === 0 || capacity > 0 && occupied >= capacity && needsBed > capacity,
-		capacity,
-		occupied,
-		withoutBed,
-		recentUnmet
-	};
-}
-/** Constrói a pensão (se não existir) ou amplia os quartos. Devolve descrição. */
-function buildOrExpandLodging(state, founder) {
-	ensureLodgingStats(state);
-	const existing = lodgingServices(state)[0];
-	if (existing) {
-		existing.lodgingRooms = (existing.lodgingRooms ?? 0) + 4;
-		addDiaryEntry(state, {
-			category: "evolucao",
-			title: `${existing.name} ampliou o alojamento`,
-			text: `Com o apoio da Junta, ${existing.name} passa a ter ${existing.lodgingRooms} quartos para visitantes e turistas.`,
-			locationId: existing.locationId,
-			isMilestone: true
-		});
-		for (const v of visitorsWithoutBed(state)) {
-			if (lodgingOccupied(state, existing.id) >= (existing.lodgingRooms ?? 0)) break;
-			if (v.money >= nightlyRate(existing, state)) {
-				v.lodgingStatus = "hospedado";
-				v.lodgingServiceId = existing.id;
-				v.lodgingLocationId = existing.locationId;
-				v.comfort = 80;
-			}
-		}
-		return `${existing.name} ampliada para ${existing.lodgingRooms} quartos.`;
-	}
-	const service = openNextBusiness(state, founder, LODGING_BUSINESS_ID);
-	if (!service) return null;
-	service.lodgingRooms = 6;
-	for (const v of visitorsWithoutBed(state)) {
-		if (lodgingOccupied(state, service.id) >= 6) break;
-		if (v.money >= nightlyRate(service, state)) {
-			v.lodgingStatus = "hospedado";
-			v.lodgingServiceId = service.id;
-			v.lodgingLocationId = service.locationId;
-			v.comfort = 80;
-		}
-	}
-	return `Abriu ${service.name} com 6 quartos para visitantes.`;
-}
 // src/engine/visitors.ts
 var FEMALE = [
 	"Ana",
@@ -14764,16 +15648,16 @@ var SURNAMES$1 = [
 	"Vieira"
 ];
 var ORIGINS = [
-	"Porto",
-	"Vila Nova de Gaia",
-	"Aveiro",
-	"Braga",
-	"Coimbra",
-	"Lisboa",
-	"Espanha",
-	"França",
-	"Suíça",
-	"Luxemburgo"
+	"Vale Verde",
+	"Porto Claro",
+	"Serra Branca",
+	"Ribeira Alta",
+	"Monte Azul",
+	"Vila do Rio",
+	"Pedra Clara",
+	"Campos do Sul",
+	"Baía Serena",
+	"Pinhal Novo"
 ];
 var KIND_LABEL = {
 	parente: "parente",
@@ -14870,10 +15754,10 @@ function spawnVisitor(state, requestedTransport, forcedKind) {
 		age: nextInt(state, kind === "turista" ? 18 : 22, 72),
 		kind,
 		origin: kind === "emigrante" ? pickOne(state, [
-			"França",
-			"Suíça",
-			"Luxemburgo",
-			"Alemanha"
+			"Terras do Norte",
+			"Vales do Leste",
+			"Costa do Sul",
+			"Ilhas Claras"
 		]) : pickOne(state, ORIGINS),
 		reason: kind === "parente" ? `visitar ${host?.name ?? "a família"}` : kind === "circo" ? "espetáculos na praça" : kind === "turista" ? state.locations.some((l) => l.id === "praia") ? "férias e praia" : "conhecer a aldeia" : kind === "emigrante" ? "férias na terra" : kind === "tecnico" ? state.services.some((sv) => !sv.permanentlyClosed) ? "tratar de um serviço" : "visitar a aldeia" : kind === "feirante" ? "feira mensal" : kind === "musico" ? "tocar na praça" : "conhecer a família",
 		transport,
@@ -15044,13 +15928,24 @@ function convertToResident(state, v, host) {
 		isMilestone: true
 	});
 }
+/** Infraestruturas de acesso externo em falta para receber visitantes (comboio, autocarro/estrada ou barco). */
+function visitorAccessMissing(state) {
+	const missing = [];
+	if (!state.locations.some((l) => l.id === "estacao_comboio")) missing.push("Estação de Comboio");
+	if (!state.locations.some((l) => l.id === "paragem_autocarro") && !state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) missing.push("Autocarro / Estrada");
+	if (!state.locations.some((l) => l.id === "cais" && l.type === "cais")) missing.push("Cais / Barco");
+	return missing;
+}
+function hasVisitorAccess(state) {
+	return visitorAccessMissing(state).length < 3;
+}
 /** Avança visitantes uma hora: chegadas programadas, vida diária, partidas. */
 function stepVisitors(state, _newDay) {
 	if (state.villageProfile?.founding && state.residents.filter((r) => r.alive && !r.emigrated).length < 10) return;
 	ensureVisitorLodging(state);
 	stepLodgingNight(state);
 	const hour = state.clock.hour;
-	for (const a of [
+	const arrivals = [
 		{
 			hour: 9,
 			transport: "comboio",
@@ -15071,7 +15966,8 @@ function stepVisitors(state, _newDay) {
 			transport: "barco",
 			base: .1
 		}
-	]) {
+	];
+	if (hasVisitorAccess(state)) for (const a of arrivals) {
 		if (hour !== a.hour) continue;
 		if (state.weather.isSevereStorm) {
 			const real = resolveVisitorTransport(state, a.transport);
@@ -15167,129 +16063,6 @@ function stepVisitors(state, _newDay) {
 			});
 		}
 	}
-}
-// src/engine/problems.ts
-function draft(kind, severity, title, detail, metric, value, threshold, suffix = "") {
-	return {
-		id: `prob_${kind}${suffix}`,
-		kind,
-		severity,
-		title,
-		detail,
-		metric,
-		value: Math.round(value * 100) / 100,
-		threshold
-	};
-}
-/** Calcula as pressões atuais da aldeia (função pura sobre o estado). */
-function detectVillageProblems(state) {
-	const out = [];
-	const living = state.residents.filter((r) => r.alive && !r.emigrated);
-	const adults = living.filter((r) => r.age >= 18 && r.age < 65);
-	const children = living.filter((r) => r.age < 13);
-	const littleOnes = living.filter((r) => r.age < 6);
-	const elderly = living.filter((r) => r.age >= 65);
-	const lp = lodgingPressure(state);
-	if (lp.pressured) out.push(draft("alojamento", lp.withoutBed >= 2 || lp.capacity === 0 ? 3 : 2, "Visitantes sem alojamento", lp.capacity === 0 ? `${state.villageName} recebe visitantes e turistas mas não tem pensão nem alojamento local: quem não tem família na aldeia fica sem cama, reclama e parte mais cedo.` : `Alojamento esgotado: ${lp.occupied}/${lp.capacity} quartos ocupados e ${lp.withoutBed} visitante(s) sem cama.`, "visitantes sem cama", Math.max(lp.withoutBed, visitorsWithoutBed(state).length), 0));
-	else if (lp.capacity > 0 && lp.occupied / lp.capacity >= .8 && state.visitors.length >= 3) out.push(draft("alojamento", 1, "Alojamento quase esgotado", `${lp.occupied}/${lp.capacity} quartos ocupados — na época alta os visitantes vão ficar sem cama.`, "ocupação de quartos %", lp.occupied / lp.capacity * 100, 80));
-	const houses = state.locations.filter((l) => l.type === "casa");
-	const capacity = houses.reduce((a, h) => a + h.capacity, 0);
-	const crowded = houses.filter((h) => (h.residentIds?.length ?? 0) >= h.capacity).length;
-	if (capacity > 0 && (living.length / capacity >= .85 || crowded > 0)) out.push(draft("habitacao", living.length / capacity >= 1 ? 3 : 2, "Pressão habitacional", `${living.length} habitantes para ${capacity} lugares em ${houses.length} habitações${crowded ? `, ${crowded} cheia(s)` : ""}. Famílias novas não têm onde morar${housingLotsExhausted(state.locations, state.villageProfile?.layoutSeed) ? " — os lotes destinados a habitação estão todos esgotados, a saída é crescer em altura com apartamentos" : " — ainda há lotes de habitação livres para moradias novas"}.`, "ocupação habitacional %", living.length / capacity * 100, 85));
-	const ownerless = state.services.filter((s) => !s.permanentlyClosed && !s.ownerId && ![
-		"escola",
-		"centro_saude",
-		"igreja"
-	].includes(s.type));
-	const seeking = adults.filter((r) => !r.workplaceServiceId && /à procura|desempregad/i.test(r.profession));
-	if (ownerless.length > 0) out.push(draft("vagas_profissionais", ownerless.length >= 2 ? 3 : 2, "Serviços sem responsável", `${ownerless.map((s) => s.name).join(", ")} sem dono/responsável — é preciso formar ou atrair profissionais.`, "serviços sem responsável", ownerless.length, 0));
-	const unemployed = adults.filter((r) => !r.workplaceServiceId && !r.isClergy && !/^colon[oa]$/i.test(r.profession));
-	if (adults.length >= 6 && unemployed.length / adults.length >= .25) out.push(draft("desemprego", unemployed.length / adults.length >= .4 ? 3 : 2, "Desemprego elevado", `${unemployed.length} de ${adults.length} adultos sem trabalho (${Math.round(unemployed.length / adults.length * 100)}%). Novos serviços ou obras criariam emprego.`, "adultos sem trabalho %", unemployed.length / adults.length * 100, 25));
-	else if (seeking.length >= 2) out.push(draft("desemprego", 1, "Formados à procura de colocação", `${seeking.length} habitantes formados aguardam colocação na sua área.`, "à procura de colocação", seeking.length, 2));
-	const has = (id) => state.services.some((s) => s.id === id && !s.permanentlyClosed);
-	if (elderly.length >= 3 && !has("srv_farmacia")) out.push(draft("servico_em_falta", 2, "Falta uma farmácia", `${elderly.length} habitantes com 65+ anos e nenhuma farmácia na aldeia — têm de sair da aldeia para buscar medicamentos.`, "habitantes 65+", elderly.length, 3, "_farmacia"));
-	if (littleOnes.length >= 3 && !has("srv_creche")) out.push(draft("servico_em_falta", 1, "Falta uma creche", `${littleOnes.length} crianças pequenas e nenhuma creche — os pais desdobram-se.`, "crianças <6", littleOnes.length, 3, "_creche"));
-	for (const s of state.services) {
-		if (s.permanentlyClosed || !s.isOpen) continue;
-		const staff = 1 + s.employeeIds.length;
-		const customers = s.todayCustomerIds.length;
-		if (customers >= 10 && customers / staff >= 8) out.push(draft("filas", customers / staff >= 12 ? 2 : 1, `Filas em ${s.name}`, `${customers} clientes hoje para ${staff} pessoa(s) ao balcão — esperas longas e clientes a desistir.`, "clientes por funcionário", customers / staff, 8, `_${s.id}`));
-	}
-	if (state.services.find((s) => s.type === "escola" && !s.permanentlyClosed) && children.length >= 8) out.push(draft("servico_sobrelotado", children.length >= 12 ? 2 : 1, "Escola sobrelotada", `${children.length} crianças para uma só escola/professor — turmas grandes demais.`, "crianças na escola", children.length, 8));
-	if (living.length >= 10) {
-		const share = elderly.length / living.length;
-		const young = living.filter((r) => r.age < 30).length;
-		if (share >= .35 || share >= .25 && young <= 2) out.push(draft("envelhecimento", share >= .45 ? 3 : 2, "Aldeia a envelhecer", `${Math.round(share * 100)}% dos habitantes têm 65+ anos e só ${young} têm menos de 30. Sem jovens nem famílias novas, os serviços ficam sem sucessores.`, "habitantes 65+ %", share * 100, 35));
-	}
-	return out.sort((a, b) => b.severity - a.severity);
-}
-var COMPLAINTS = {
-	alojamento: "Recebemos turistas mas não temos onde os deitar. A Junta tem de tratar do alojamento!",
-	habitacao: "As casas estão cheias — os jovens casais não têm onde morar cá.",
-	vagas_profissionais: "Há serviços sem ninguém ao leme. Formem gente ou tragam profissionais!",
-	servico_em_falta: "Falta-nos um serviço essencial e ninguém faz nada…",
-	servico_sobrelotado: "A escola está a rebentar pelas costuras.",
-	filas: "Filas e mais filas — assim não dá para viver.",
-	desemprego: "Há gente capaz sem trabalho na aldeia. Criem emprego!",
-	envelhecimento: "Estamos a ficar uma aldeia de velhos. Precisamos de famílias jovens!"
-};
-/** Atualiza os indicadores (diário): novos problemas geram queixa pública;
-*  problemas resolvidos ficam registados. Devolve os problemas ativos. */
-function stepVillageProblems(state, newDay) {
-	if (!newDay && state.villageProblems) return state.villageProblems;
-	const detected = detectVillageProblems(state);
-	const previous = state.villageProblems ?? [];
-	const now = state.clock.totalTicks;
-	const active = detected.map((d) => {
-		const old = previous.find((p) => p.id === d.id);
-		return {
-			...d,
-			sinceTick: old?.sinceTick ?? now,
-			lastSeenTick: now
-		};
-	});
-	state.villageProblems = active;
-	if (!newDay) return active;
-	for (const p of active) {
-		const isNew = !previous.some((x) => x.id === p.id);
-		const escalated = previous.some((x) => x.id === p.id && x.severity < p.severity);
-		if (isNew && p.severity >= 2 || escalated) {
-			addDiaryEntry(state, {
-				category: "governo",
-				title: `Problema detetado: ${p.title}`,
-				text: `${p.detail} O assunto foi registado para a Junta deliberar.`,
-				locationId: "praca"
-			});
-			state.recentNews.unshift(p.title);
-			state.recentNews = state.recentNews.slice(0, 8);
-			const complainer = pickOne(state, state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 16));
-			const text = COMPLAINTS[p.kind];
-			if (complainer && text) {
-				state.wallPosts ??= [];
-				state.wallPosts.unshift({
-					id: `wall_prob_${now}_${p.id}`,
-					tick: now,
-					residentId: complainer.id,
-					residentName: complainer.name,
-					text,
-					mood: Math.round(complainer.mood),
-					likes: 4,
-					comments: [{
-						residentName: "Junta",
-						text: "Registado. Vai a deliberação."
-					}]
-				});
-				state.wallPosts = state.wallPosts.slice(0, 60);
-			}
-		}
-	}
-	for (const old of previous) if (!active.some((p) => p.id === old.id) && old.severity >= 2) addDiaryEntry(state, {
-		category: "governo",
-		title: `Problema resolvido: ${old.title}`,
-		text: `A pressão que a aldeia sentia («${old.title}») deixou de se verificar nos indicadores.`,
-		locationId: "praca"
-	});
-	return active;
 }
 // src/engine/randomResidents.ts
 var RANDOM_NAMES_M = [
@@ -15727,14 +16500,15 @@ function stepLoanRepayments(state) {
 		const service = state.services.find((s) => s.id === loan.serviceId);
 		const due = Math.min(loan.dailyPayment, loan.outstanding);
 		const available = service && !service.permanentlyClosed ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR)) : 0;
-		const paid = round2(Math.min(due, available, Math.max(0, BUDGET_CAP - gov.budget)));
+		const paid = round2(Math.min(due, available));
 		if (paid > 0 && service) {
 			service.cash = round2(service.cash - paid);
 			service.dailyExpenses = round2(service.dailyExpenses + paid);
 			loan.outstanding = round2(loan.outstanding - paid);
 			const before = gov.budget;
 			gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + paid));
-			recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, gov.budget - before);
+			const credited = round2(gov.budget - before);
+			if (credited > 0) recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, credited);
 			report.paid = round2(report.paid + paid);
 		}
 		if (loan.outstanding <= 0) {
@@ -16970,6 +17744,13 @@ function stepSocial(state, newDay) {
 	if (state.clock.month === 10 && state.clock.day > 12 && state.campaign?.year === state.clock.year) state.campaign = null;
 }
 // src/engine/interactions.ts
+/**
+* Trocas comerciais exigem pelo menos um acesso exterior funcional
+* (estação de comboio, paragem/autocarro de estrada ou cais).
+*/
+function hasExternalTradeAccess(state) {
+	return hasVisitorAccess(state);
+}
 /** Catálogo de bens transacionáveis e preço base por unidade (€). */
 var GOODS = {
 	peixe: {
@@ -17006,6 +17787,14 @@ var GOODS = {
 	},
 	"hortícolas": {
 		label: "hortícolas",
+		basePrice: 2.4
+	},
+	frutas: {
+		label: "frutas",
+		basePrice: 2.8
+	},
+	ovos: {
+		label: "ovos",
 		basePrice: 2.4
 	},
 	azeite: {
@@ -17065,9 +17854,13 @@ function plausibleArrivalTransport(state, announced) {
 * provisão trazida, não peixe pescado por ninguém.
 */
 function producerOf(state, good) {
-	if (!ensureVillageProfile(state).specialties.includes(good)) return null;
-	const serviceIds = good === "turismo" ? ["srv_pensao", "srv_cafe"] : ["srv_pesca"];
+	const profile = ensureVillageProfile(state);
+	const isFarmGood = good === "cereais" || good === "hortícolas" || good === "frutas";
+	const isLivestockGood = good === "leite" || good === "lã" || good === "ovos";
+	if (!profile.specialties.includes(good) && !isFarmGood && !isLivestockGood) return null;
+	const serviceIds = isFarmGood ? ["srv_quinta", "srv_pesca"] : isLivestockGood ? ["srv_pecuaria", "srv_pesca"] : good === "turismo" ? ["srv_pensao", "srv_cafe"] : ["srv_pesca"];
 	for (const id of serviceIds) {
+		if (id === "srv_pesca" && !profile.specialties.includes(good)) continue;
 		const svc = state.services.find((sv) => sv.id === id && !sv.permanentlyClosed);
 		if (!svc) continue;
 		const workerIds = [svc.ownerId, ...svc.employeeIds ?? []].filter((x) => Boolean(x));
@@ -17141,7 +17934,7 @@ function wallAnnouncement(state, text) {
 }
 /** Parceiras procedurais (fallback sem rede/sem aldeias reais). */
 function proceduralPartners(state) {
-	return generateNeighborVillages(state.villageProfile?.layoutFingerprint).map((n) => ({
+	return generateNeighborVillages(state.villageProfile?.layoutFingerprint, state.clock).map((n) => ({
 		id: n.id,
 		name: n.name,
 		biome: n.biome,
@@ -17150,6 +17943,32 @@ function proceduralPartners(state) {
 		population: n.population,
 		real: false
 	}));
+}
+function dedupePartners(partners, excludeId) {
+	const byKey = /* @__PURE__ */ new Map();
+	for (const p of partners) {
+		if (excludeId && p.id === excludeId) continue;
+		const key = `${p.name.trim().toLowerCase()}|${p.biome}`;
+		const existing = byKey.get(key);
+		if (!existing || p.population > existing.population) byKey.set(key, p);
+	}
+	return [...byKey.values()];
+}
+function knownPartners(state) {
+	const real = dedupePartners(ensureInterVillage(state).partners.filter((p) => p.real), state.villageProfile?.id);
+	if (real.length >= 4) return real;
+	const bots = proceduralPartners(state);
+	const seenIds = new Set(real.map((p) => p.id));
+	const seenNames = new Set(real.map((p) => p.name.trim().toLowerCase()));
+	const combined = [...real];
+	for (const bot of bots) {
+		if (combined.length >= 6 && real.length > 0) break;
+		if (seenIds.has(bot.id) || seenNames.has(bot.name.trim().toLowerCase())) continue;
+		seenIds.add(bot.id);
+		seenNames.add(bot.name.trim().toLowerCase());
+		combined.push(bot);
+	}
+	return combined;
 }
 var RECIPES = [
 	{
@@ -17203,10 +18022,88 @@ function stepInterVillage(state, newDay) {
 			});
 		}
 	}
+	stepEntrepostoTrade(state);
 	if (!iv.partners.some((p) => p.real) && iv.lastTradeDayKey !== dayKey(state) && chance(state, .45)) {
 		const drafts = planOutgoingExchanges(state, proceduralPartners(state));
 		for (const draft of drafts) applyOutgoingSent(state, draft, `local_${draft.id}`);
 	}
+}
+/**
+* Autonomous inter-Entreposto trade: the allocated manager communicates with
+* partner Entrepostos to import goods the village lacks (filling supply gaps)
+* and export surplus specialties. Runs at most once per simulated day.
+*/
+function stepEntrepostoTrade(state) {
+	if (!hasExternalTradeAccess(state)) return {
+		imported: 0,
+		exported: 0
+	};
+	const iv = ensureInterVillage(state);
+	if (!(state.locations.some((l) => l.id === "entreposto") || state.services.some((s) => s.id === "srv_entreposto" && !s.permanentlyClosed)) || !iv.managerResidentId) return {
+		imported: 0,
+		exported: 0
+	};
+	const manager = state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated);
+	if (!manager) return {
+		imported: 0,
+		exported: 0
+	};
+	const today = dayKey(state);
+	if (iv.lastTradeDayKey === today) return {
+		imported: 0,
+		exported: 0
+	};
+	const profile = ensureVillageProfile(state);
+	const gov = ensureGovernment(state);
+	const partners = knownPartners(state).filter((p) => p.id !== profile.id);
+	if (partners.length === 0) return {
+		imported: 0,
+		exported: 0
+	};
+	let imported = 0;
+	let exported = 0;
+	const needCandidates = Object.keys(GOODS).filter((g) => profile.lacks.includes(g) || (profile.resources[g] ?? 0) < 20).sort((a, b) => (profile.resources[a] ?? 0) - (profile.resources[b] ?? 0));
+	for (const good of needCandidates) {
+		const partner = partners.find((p) => p.specialties.includes(good));
+		if (!partner) continue;
+		const qty = 15;
+		const price = tradePrice(good, qty, true, 120);
+		if (gov.budget < price + 150) continue;
+		const label = GOODS[good]?.label ?? good;
+		recordLedger(state, `Entreposto — Importação (${qty} ${label} de ${partner.name})`, -price);
+		profile.resources[good] = Math.round(((profile.resources[good] ?? 0) + qty) * 100) / 100;
+		iv.totalTradeSpent = Math.round(((iv.totalTradeSpent ?? 0) + price) * 100) / 100;
+		logExchange(state, `${manager.name} negociou com o Entreposto de ${partner.name}: importou ${qty} de ${label} por ${eur(price)} para suprir carência da aldeia.`);
+		addDiaryEntry(state, {
+			category: "economia",
+			title: `Entreposto importou ${label}`,
+			text: `${manager.name} contactou o Entreposto de ${partner.name} e adquiriu ${qty} unidades de ${label} por ${eur(price)}.`,
+			locationId: "entreposto",
+			residentIds: [manager.id]
+		});
+		imported = 1;
+		break;
+	}
+	for (const good of profile.specialties) {
+		const stock = profile.resources[good] ?? 0;
+		if (stock < 60) continue;
+		const partner = partners.find((p) => p.lacks.includes(good));
+		if (!partner) continue;
+		const qty = 15;
+		const price = tradePrice(good, qty, true, stock);
+		const label = GOODS[good]?.label ?? good;
+		profile.resources[good] = Math.max(0, Math.round((stock - qty) * 100) / 100);
+		recordLedger(state, `Entreposto — Exportação (${qty} ${label} para ${partner.name})`, price);
+		iv.totalTradeRevenue = Math.round(((iv.totalTradeRevenue ?? 0) + price) * 100) / 100;
+		logExchange(state, `${manager.name} fechou negócio com o Entreposto de ${partner.name}: vendeu ${qty} de ${label} por ${eur(price)}.`);
+		exported = 1;
+		break;
+	}
+	if (imported > 0 || exported > 0) iv.lastTradeDayKey = today;
+	return {
+		imported,
+		exported
+	};
 }
 var draftCounter = 0;
 function planOutgoingExchanges(state, partners) {
@@ -17216,7 +18113,8 @@ function planOutgoingExchanges(state, partners) {
 	const today = dayKey(state);
 	const others = partners.filter((p) => p.id !== profile.id);
 	if (others.length === 0) return drafts;
-	if (iv.lastTradeDayKey !== today) outer: for (const good of profile.specialties) {
+	const manager = iv.managerResidentId ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated) : null;
+	if (iv.lastTradeDayKey !== today && hasExternalTradeAccess(state) && manager) outer: for (const good of profile.specialties) {
 		const producer = producerOf(state, good);
 		if (!producer) continue;
 		const stock = profile.resources[good] ?? 0;
@@ -17237,7 +18135,7 @@ function planOutgoingExchanges(state, partners) {
 				quantity,
 				price: tradePrice(good, quantity, true, stock),
 				transport: realTransport(state, partner.biome),
-				originName: originText(good, producer),
+				originName: manager ? `Entreposto de ${state.villageName} (${manager.name})` : originText(good, producer),
 				createdTick: state.clock.totalTicks
 			});
 			break outer;
@@ -17291,6 +18189,7 @@ function applyOutgoingSent(state, draft, exchangeId) {
 	const iv = ensureInterVillage(state);
 	const today = dayKey(state);
 	if (draft.kind === "comercio" && draft.good && draft.quantity) {
+		if (!hasExternalTradeAccess(state)) return;
 		const producer = producerOf(state, draft.good);
 		if (!producer || (profile.resources[draft.good] ?? 0) < draft.quantity) return;
 		profile.resources[draft.good] = Math.max(0, (profile.resources[draft.good] ?? 0) - draft.quantity);
@@ -17517,7 +18416,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Início da crónica de ${villageName}`,
-		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Objetivo dos primeiros 7 dias: água, luz e saúde — um pedido à Junta por dia e prémio do subsídio legislativo se cumprir a tempo. O orçamento inicial da Junta inclui 900€ desse subsídio; novos colonos chegam já nos primeiros dias.` : `Arranca a simulação autónoma da Aldeia Viva: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
+		text: setup ? `Dois casais de colonos ${state.villageProfile?.demonym ?? ""} fundaram ${villageName}: uma praça, duas casas e nenhum serviço ainda. Objetivo dos primeiros 7 dias: água, luz e saúde — um pedido à Junta por dia e prémio do subsídio legislativo se cumprir a tempo. O orçamento inicial da Junta inclui 900€ desse subsídio; novos colonos chegam já nos primeiros dias.` : `Arranca a simulação autónoma do Kinvale: ${residents.length} ${state.villageProfile?.demonym ?? "habitantes"} e ${services.length} serviços ativos.`,
 		locationId: "praca",
 		isMilestone: true
 	});
@@ -17527,6 +18426,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	ensureReflections(state, 168);
 	ensureWallPosts(state);
 	ensureGovernment(state);
+	ensureAutoEntreposto(state);
 	if (setup && state.government) {
 		state.government.budget = 2400;
 		recordFoundingLegislativeSubsidy(state);

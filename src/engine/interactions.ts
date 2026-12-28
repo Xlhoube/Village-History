@@ -26,6 +26,19 @@ import { chance, pickOne } from './prng'
 import { emigrateResident } from './lifecycle'
 import { eur } from '../format'
 import { makeArrival } from './arrivals'
+import { hasVisitorAccess, visitorAccessMissing } from './visitors'
+
+/**
+ * Trocas comerciais exigem pelo menos um acesso exterior funcional
+ * (estação de comboio, paragem/autocarro de estrada ou cais).
+ */
+export function hasExternalTradeAccess(state: WorldState): boolean {
+  return hasVisitorAccess(state)
+}
+
+export function externalTradeAccessMissing(state: WorldState): string[] {
+  return visitorAccessMissing(state)
+}
 
 /** Catálogo de bens transacionáveis e preço base por unidade (€). */
 export const GOODS: Record<string, { label: string; basePrice: number }> = {
@@ -329,6 +342,7 @@ export function stepInterVillage(state: WorldState, newDay: boolean): void {
  * and export surplus specialties. Runs at most once per simulated day.
  */
 export function stepEntrepostoTrade(state: WorldState): { imported: number; exported: number } {
+  if (!hasExternalTradeAccess(state)) return { imported: 0, exported: 0 }
   const iv = ensureInterVillage(state)
   const hasEntreposto =
     state.locations.some((l) => l.id === 'entreposto') ||
@@ -426,8 +440,11 @@ export function planOutgoingExchanges(
   const others = partners.filter((p) => p.id !== profile.id)
   if (others.length === 0) return drafts
 
-  // 1) Comércio: exportar excedente de especialidade para quem lhe falta.
-  if (iv.lastTradeDayKey !== today) {
+  // 1) Comércio: exportar excedente de especialidade para quem lhe falta (requer acesso exterior e gestor do Entreposto).
+  const manager = iv.managerResidentId
+    ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated)
+    : null
+  if (iv.lastTradeDayKey !== today && hasExternalTradeAccess(state) && manager) {
     outer: for (const good of profile.specialties) {
       const producer = producerOf(state, good)
       if (!producer) continue
@@ -437,9 +454,6 @@ export function planOutgoingExchanges(
         if (!partner.lacks.includes(good)) continue
         const quantity = Math.min(MAX_EXCHANGE_QUANTITY, Math.floor((stock - 40) / 2))
         if (quantity < 10) continue
-        const manager = iv.managerResidentId
-          ? state.residents.find((r) => r.id === iv.managerResidentId && r.alive && !r.emigrated)
-          : null
         drafts.push({
           id: `rascunho_${++draftCounter}_${state.clock.totalTicks}`,
           kind: 'comercio',
@@ -524,6 +538,7 @@ export function applyOutgoingSent(
   const today = dayKey(state)
 
   if (draft.kind === 'comercio' && draft.good && draft.quantity) {
+    if (!hasExternalTradeAccess(state)) return
     // Rascunho velho sem produtor real (ou stock entretanto gasto) não
     // sai: nada de exportar peixe que ninguém pescou.
     const producer = producerOf(state, draft.good)
@@ -598,7 +613,9 @@ export function applyIncomingExchange(
     const gov = ensureGovernment(state)
     const stock = profile.resources[exchange.good] ?? 0
     const needs = profile.lacks.includes(exchange.good) || stock < 50
-    if (!needs) {
+    if (!hasExternalTradeAccess(state)) {
+      verdict = { accepted: false, reason: 'sem acessos exteriores (estrada, comboio ou cais)' }
+    } else if (!needs) {
       verdict = { accepted: false, reason: `já temos ${exchange.good} suficiente` }
     } else if (gov.budget < exchange.price) {
       verdict = { accepted: false, reason: 'a Junta não tem orçamento' }

@@ -611,6 +611,9 @@ select {
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 0.84rem;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .diary-entry {
