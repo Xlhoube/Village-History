@@ -1,6 +1,5 @@
 import { eur } from '../format'
 import {
-  Brain,
   Cloud,
   Compass,
   CloudFog,
@@ -36,7 +35,6 @@ interface TopBarProps {
   onExport: () => void
   onOpenImport: () => void
   onOpenConfig: () => void
-  onOpenApis: () => void
   onOpenAccount?: () => void
   accountEmail?: string | null
   onOpenMarket?: () => void
@@ -82,7 +80,6 @@ export function TopBar({
   onExport,
   onOpenImport,
   onOpenConfig,
-  onOpenApis,
   onOpenAccount,
   accountEmail,
   onOpenMarket,
@@ -216,11 +213,6 @@ export function TopBar({
                   <Settings size={16} aria-hidden="true" />
                   <span>{t('topbar.settings')}</span>
                   <span className="menu-item-meta">{t('topbar.settingsMeta')}</span>
-                </button>
-                <button id="apis-btn" type="button" className="menu-item" onClick={runAndClose(onOpenApis)}>
-                  <Brain size={16} aria-hidden="true" />
-                  <span>{t('topbar.brainApis')}</span>
-                  <span className="menu-item-meta">{t('topbar.brainApisMeta')}</span>
                 </button>
                 {onOpenMarket && (
                   <button id="market-btn" type="button" className="menu-item" onClick={runAndClose(onOpenMarket)}>

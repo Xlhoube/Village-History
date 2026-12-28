@@ -68,7 +68,6 @@ const InventoryPanel = lazy(() => import('./components/InventoryPanel').then((m)
 const VisitorsPanel = lazy(() => import('./components/VisitorsPanel').then((m) => ({ default: m.VisitorsPanel })))
 const ConfigModal = lazy(() => import('./components/ConfigModal').then((m) => ({ default: m.ConfigModal })))
 const GovernmentModal = lazy(() => import('./components/GovernmentModal').then((m) => ({ default: m.GovernmentModal })))
-const ApisModal = lazy(() => import('./components/ApisModal').then((m) => ({ default: m.ApisModal })))
 const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })))
 const HelpModal = lazy(() => import('./components/HelpModal').then((m) => ({ default: m.HelpModal })))
 const UpdatesModal = lazy(() => import('./components/UpdatesModal').then((m) => ({ default: m.UpdatesModal })))
@@ -102,7 +101,6 @@ export function App() {
   })
   const [configOpen, setConfigOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
-  const [apisOpen, setApisOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [updatesModal, setUpdatesModal] = useState<{ items: GameUpdate[]; showAll: boolean } | null>(null)
@@ -1036,7 +1034,6 @@ export function App() {
         onExport={handleExport}
         onOpenImport={() => setImportOpen(true)}
         onOpenConfig={() => setConfigOpen(true)}
-        onOpenApis={() => setApisOpen(true)}
         onOpenAccount={() => setAccountOpen(true)}
         accountEmail={accountEmail}
         onOpenMarket={handleOpenMarket}
@@ -1343,10 +1340,6 @@ export function App() {
           onSoundCancelPreview={cancelSoundPreview}
           onClose={() => setConfigOpen(false)}
         /></Suspense>
-      )}
-
-      {apisOpen && (
-        <Suspense fallback={null}><ApisModal onClose={() => setApisOpen(false)} /></Suspense>
       )}
 
       {accountOpen && (
