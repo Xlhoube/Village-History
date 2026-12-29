@@ -69,3 +69,86 @@ export function mapLightIntensities(light: number): { hemisphere: number; sun: n
     sun: 0.12 + l * 2.0,
   }
 }
+
+export type AtmospherePeriod = 'alvorada' | 'dia' | 'entardecer' | 'noite'
+
+export interface AtmospherePreset {
+  sky: string
+  fog: string
+  fogDensity: number
+  hemiSky: number
+  hemiGround: number
+  hemiIntensity: number
+  sunColor: number
+  sunIntensity: number
+  sunElevation: number
+  exposure: number
+  lampIntensity: number
+}
+
+/**
+ * Tabela centralizada de atmosfera por período do dia (Three.js).
+ * Ajusta aqui cores de céu, nevoeiro (FogExp2), HemisphereLight, Sol,
+ * exposição (AgX/ACES) e intensidade dos candeeiros.
+ */
+export const ATMOSPHERE_PRESETS: Record<AtmospherePeriod, AtmospherePreset> = {
+  alvorada: {
+    sky: '#e9c8b4',
+    fog: '#d8c2d2',
+    fogDensity: 0.0022,
+    hemiSky: 0x8ea9df,
+    hemiGround: 0x9b8068,
+    hemiIntensity: 0.78,
+    sunColor: 0xffc68a,
+    sunIntensity: 1.75,
+    sunElevation: 16,
+    exposure: 1.14,
+    lampIntensity: 0.55,
+  },
+  dia: {
+    sky: '#cbeafb',
+    fog: '#d4ecf8',
+    fogDensity: 0.0013,
+    hemiSky: 0xd9f0ff,
+    hemiGround: 0x91b374,
+    hemiIntensity: 0.92,
+    sunColor: 0xfff5dc,
+    sunIntensity: 2.05,
+    sunElevation: 52,
+    exposure: 1.10,
+    lampIntensity: 0.0,
+  },
+  entardecer: {
+    sky: '#f1be8d',
+    fog: '#dfc0b5',
+    fogDensity: 0.0021,
+    hemiSky: 0xb79fd8,
+    hemiGround: 0x8d6e5a,
+    hemiIntensity: 0.74,
+    sunColor: 0xffa65e,
+    sunIntensity: 1.65,
+    sunElevation: 18,
+    exposure: 1.12,
+    lampIntensity: 0.65,
+  },
+  noite: {
+    sky: '#1d2944',
+    fog: '#233150',
+    fogDensity: 0.0025,
+    hemiSky: 0x48629c,
+    hemiGround: 0x2b3244,
+    hemiIntensity: 0.44,
+    sunColor: 0xa6c2f0,
+    sunIntensity: 0.42,
+    sunElevation: 32,
+    exposure: 1.06,
+    lampIntensity: 1.0,
+  },
+}
+
+export function atmospherePeriodFor(dayPhase: string | undefined, ambientLight: number): AtmospherePeriod {
+  if (dayPhase === 'amanhecer') return 'alvorada'
+  if (dayPhase === 'por_do_sol') return 'entardecer'
+  if (dayPhase === 'noite' || ambientLight < 0.25) return 'noite'
+  return 'dia'
+}

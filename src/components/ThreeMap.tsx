@@ -21,7 +21,7 @@ import { mapGrowth } from '../world/renderer/growth'
 import { mapReducedMotion, MOTION_PREF_EVENT } from '../engine/motionPref'
 import { isPracaFestivalActive } from '../engine/festival'
 import { avenueGarlandXs, CHRISTMAS_LIGHT_COLORS, CHRISTMAS_STAR, CHRISTMAS_TREE_GREEN, christmasTreeSpot, isChristmasSeason } from '../engine/christmas'
-import { MAP_PALETTE, mapLightIntensities } from '../world/renderer/palette'
+import { ATMOSPHERE_PRESETS, atmospherePeriodFor, MAP_PALETTE, mapLightIntensities } from '../world/renderer/palette'
 
 interface Props {
   world: WorldState
@@ -377,10 +377,25 @@ function buildScene(
   const reduced = mapReducedMotion() // preferência da app; defeito: movimento sempre
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+  renderer.outputColorSpace = T.SRGBColorSpace
+  renderer.toneMapping = T.AgXToneMapping ?? T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = ATMOSPHERE_PRESETS.alvorada.exposure
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(42, 1.4, 0.1, 800)
+  // Luz ambiente indireta subtil via PMREM procedural (sem lavar sombras)
+  const pmrem = new T.PMREMGenerator(renderer)
+  const envScene = new T.Scene()
+  envScene.add(new T.HemisphereLight(0xcfe4ff, 0x9b8970, 0.9))
+  const envRT = pmrem.fromScene(envScene, 0.04)
+  scene.environment = envRT.texture
+  scene.environmentIntensity = 0.22
+  pmrem.dispose()
+  // Parâmetros fáceis de afinar (Etapa 3/3 — câmara diorama & etiquetas)
+  const CAMERA_FOV = 34
+  const PORTRAIT_INITIAL_DIST = 54
+  const LABEL_ZOOM_THRESHOLD = 46
+  const camera = new T.PerspectiveCamera(CAMERA_FOV, 1.4, 0.1, 800)
 
   const world0 = hooks.getWorld()
   const MW = world0.mapWidth || 64
@@ -564,57 +579,124 @@ function buildScene(
     return m
   }
 
-  // Luzes dia/noite
-  const hemi = new T.HemisphereLight(MAP_PALETTE.hemisphereSky, MAP_PALETTE.hemisphereGround, mapLightIntensities(0.8).hemisphere)
+  // Luzes dia/noite + sombras afinadas aos limites da aldeia + FogExp2
+  const initPreset = ATMOSPHERE_PRESETS[atmospherePeriodFor(world0.clock.dayPhase, world0.clock.ambientLight ?? 0.8)]
+  const hemi = new T.HemisphereLight(initPreset.hemiSky, initPreset.hemiGround, initPreset.hemiIntensity)
   scene.add(hemi)
-  const sun = new T.DirectionalLight(MAP_PALETTE.sun, mapLightIntensities(0.8).sun)
+  const sun = new T.DirectionalLight(initPreset.sunColor, initPreset.sunIntensity)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  sun.shadow.camera.left = -45; sun.shadow.camera.right = 45
-  sun.shadow.camera.top = 35; sun.shadow.camera.bottom = -35
-  sun.shadow.camera.far = 160
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768
+  const shadowRes = isMobileViewport ? 1024 : 2048
+  sun.shadow.mapSize.set(shadowRes, shadowRes)
+  sun.shadow.camera.left = -36; sun.shadow.camera.right = 36
+  sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -26
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 140
+  sun.shadow.bias = -0.0005
+  sun.shadow.normalBias = 0.035
   scene.add(sun); scene.add(sun.target)
-
-  // ---- terreno por bioma
-  const groundColors = MAP_PALETTE.ground
-  // horizonte largo: o plano vai muito para lá da aldeia em todas as
-  // direções, por isso arrastar/zoom nunca revela o fim do terreno
-  // (era essa a zona cinzenta/céu vazio nos limites do mapa)
-  const ground = new T.Mesh(
-    new T.PlaneGeometry(MW + 460, MH + 380),
-    texMat('relva', groundColors[biome] ?? MAP_PALETTE.ground.costa, 72, 58, 1),
+  const sceneFog = new T.FogExp2(initPreset.fog, initPreset.fogDensity)
+  scene.fog = sceneFog
+  // PointLight hero único na Praça da Aldeia / Árvore de Natal (decay 2, curto alcance)
+  const praca0 = world0.locations.find((l) => l.id === 'praca')
+  const heroLight = new T.PointLight(0xffcf88, 0, 14, 2)
+  heroLight.position.set(
+    praca0 ? gx(praca0.x + praca0.w / 2) : 0,
+    3.6,
+    praca0 ? gz(praca0.y + praca0.h / 2) : 0,
   )
+  scene.add(heroLight)
+
+  // ---- terreno orgânico por bioma: centro plano para assentar edifícios,
+  // colinas baixas na periferia e variação cromática subtil (vertex colors)
+  const groundColors = MAP_PALETTE.ground
+  const baseGroundColor = new T.Color(groundColors[biome] ?? MAP_PALETTE.ground.costa)
+  const patchPalette = (MAP_PALETTE.patches[biome] ?? MAP_PALETTE.patches.costa).map((c) => new T.Color(c))
+  const winterTint = new T.Color('#8ea59b')
+  const dirtTint = new T.Color('#b8ab92')
+  const groundGeo = new T.PlaneGeometry(MW + 460, MH + 380, 96, 76)
+  {
+    const pos = groundGeo.attributes.position
+    const colors = new Float32Array(pos.count * 3)
+    const cTmp = new T.Color()
+    const isWinter = world0.clock.season === 'inverno'
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i)
+      const ly = pos.getY(i) // após rotation.x = -PI/2, worldZ = -ly
+      const wx = lx + MW / 2
+      const wy = -ly + MH / 2
+      // Distância fora da área plana da aldeia (com margem de segurança para edifícios/estradas)
+      const dx = Math.max(0, -2 - wx, wx - (MW + 2))
+      const dy = Math.max(0, -2 - wy, wy - (MH + 2))
+      const edgeDist = Math.hypot(dx, dy)
+      const hillMask = Math.min(1, edgeDist / 26)
+      const smoothMask = hillMask * hillMask * (3 - 2 * hillMask)
+      // Na costa, manter o lado do mar (wx < 14) plano
+      const seaSafe = biome === 'costa' && wx < 14 ? 0 : 1
+      const wave =
+        Math.sin(wx * 0.055 + 0.7) * Math.cos(wy * 0.048 - 0.4) * 2.6 +
+        Math.sin(wx * 0.12 - wy * 0.09) * 1.1
+      const elevation = smoothMask * seaSafe * Math.max(0, wave + 1.4)
+      pos.setZ(i, elevation)
+
+      // Variação cromática subtil (2-3 tons naturais + toque invernal + terra suave junto à aldeia)
+      const n1 = Math.sin(wx * 0.11 + wy * 0.08) * 0.5 + 0.5
+      const n2 = Math.cos(wx * 0.07 - wy * 0.13) * 0.5 + 0.5
+      cTmp.copy(baseGroundColor).lerp(patchPalette[0], n1 * 0.35).lerp(patchPalette[patchPalette.length - 1], n2 * 0.25)
+      if (isWinter) cTmp.lerp(winterTint, 0.22)
+      // Leve tom de terra batida perto do centro da aldeia
+      const centerDist = Math.hypot(wx - MW * 0.5, wy - MH * 0.5)
+      if (centerDist < 18) cTmp.lerp(dirtTint, (1 - centerDist / 18) * 0.16)
+      colors[i * 3] = cTmp.r
+      colors[i * 3 + 1] = cTmp.g
+      colors[i * 3 + 2] = cTmp.b
+    }
+    groundGeo.setAttribute('color', new T.BufferAttribute(colors, 3))
+    groundGeo.computeVertexNormals()
+  }
+  const groundMat = texMat('relva', '#ffffff', 72, 58, 0.93)
+  groundMat.vertexColors = true
+  const ground = new T.Mesh(groundGeo, groundMat)
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
   ground.receiveShadow = true
   scene.add(ground)
 
-  // manchas de relva/campo para não ser um plano morto
-  const patchColors = MAP_PALETTE.patches[biome] ?? MAP_PALETTE.patches.costa
-  for (let i = 0; i < 170; i++) {
-    const px = hash01(i * 3 + 1) * (MW + 170) - 85
-    const py = hash01(i * 7 + 2) * (MH + 150) - 75
-    if (biome === 'costa' && px < 13) continue
-    const p = new T.Mesh(
-      new T.CircleGeometry(1.6 + hash01(i * 11) * 3.4, 18),
-      texMat('relva', patchColors[i % patchColors.length], 2, 2, 1),
-    )
-    p.rotation.x = -Math.PI / 2
-    p.position.set(gx(px), -0.03 + (i % 5) * 0.004, gz(py))
-    p.receiveShadow = true
-    scene.add(p)
+  // Helper para criar faixa curva ao longo de uma spline (rio + margens)
+  const buildRibbonGeo = (curve: THREE.CatmullRomCurve3, width: number, segments: number, yOffset: number) => {
+    const pts = curve.getSpacedPoints(segments)
+    const positions: number[] = []
+    const uvs: number[] = []
+    const indices: number[] = []
+    for (let i = 0; i <= segments; i++) {
+      const p = pts[i]
+      const t = curve.getTangent(i / segments)
+      const nx = -t.z, nz = t.x
+      const hw = width / 2
+      positions.push(p.x - nx * hw, yOffset, p.z - nz * hw)
+      positions.push(p.x + nx * hw, yOffset, p.z + nz * hw)
+      const v = (i / segments) * 18
+      uvs.push(0, v, 1, v)
+      if (i < segments) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3
+        indices.push(a, c, b, b, c, d)
+      }
+    }
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    return geo
   }
 
-  // ---- água animada (mar na costa; ribeiro nos outros biomas)
+  // ---- água animada (mar na costa; rio curvo com margens nos outros biomas)
   let water: THREE.Mesh | null = null
   let waterTex: THREE.CanvasTexture | null = null
   let foamStrip: THREE.Mesh | null = null
   let foamLace: THREE.Mesh | null = null
+  let riverCurve: THREE.CatmullRomCurve3 | null = null
   if (biome === 'costa') {
     waterTex = tex('agua', 20, 64)
-    // fundo do mar azul por baixo da água: sem isto, as cavas das ondas
-    // desciam abaixo do plano verde do terreno e via-se verde a furar
-    // o azul do mar ao ritmo das ondas
     const seabed = new T.Mesh(
       new T.PlaneGeometry(170, MH + 380),
       new T.MeshBasicMaterial({ color: MAP_PALETTE.seabed }),
@@ -624,64 +706,68 @@ function buildScene(
     scene.add(seabed)
     water = new T.Mesh(
       new T.PlaneGeometry(170, MH + 380, 24, 40),
-      // opaco: transparente deixava o verde do terreno tingir o mar
-      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.05 }),
+      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.16, metalness: 0.08 }),
     )
     water.rotation.x = -Math.PI / 2
-    water.position.set(gx(10) - 85, 0.02, 0) // mar até ao horizonte, sem fim visível
+    water.position.set(gx(10) - 85, 0.02, 0)
     scene.add(water)
-    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 380), texMat('areia', MAP_PALETTE.sand, 2, 64, 1))
+    const sand = new T.Mesh(new T.PlaneGeometry(5.4, MH + 380), texMat('areia', MAP_PALETTE.sand, 2, 64, 0.94))
     sand.rotation.x = -Math.PI / 2
     sand.position.set(gx(12.4), 0.0, 0)
     sand.receiveShadow = true
     scene.add(sand)
-    // espuma da rebentação: faixa branca larga a avançar/recuar na areia,
-    // com uma renda de espuma atrás dela a desfazer-se (foamLace)
-    foamStrip = new T.Mesh(new T.PlaneGeometry(2.6, MH + 380),
-      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.65, depthWrite: false }))
+    foamStrip = new T.Mesh(new T.PlaneGeometry(2.4, MH + 380),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }))
     foamStrip.rotation.x = -Math.PI / 2
-    foamStrip.position.set(gx(10.3), 0.09, 0)
+    foamStrip.position.set(gx(10.3), 0.08, 0)
     scene.add(foamStrip)
-    foamLace = new T.Mesh(new T.PlaneGeometry(1.1, MH + 380),
-      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false }))
+    foamLace = new T.Mesh(new T.PlaneGeometry(0.95, MH + 380),
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.34, depthWrite: false }))
     foamLace.rotation.x = -Math.PI / 2
-    foamLace.position.set(gx(8.6), 0.08, 0)
+    foamLace.position.set(gx(8.7), 0.07, 0)
     scene.add(foamLace)
   } else {
-    // ribeiro a atravessar a aldeia, água a correr
-    waterTex = tex('agua', 1, 64)
-    water = new T.Mesh(
-      new T.PlaneGeometry(2.2, MH + 380, 4, 40),
-      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.3, transparent: true, opacity: 0.9 }),
+    // Rio curvo orgânico (CatmullRomCurve3) com margens em areia/terra e água de baixo roughness
+    waterTex = tex('agua', 1, 36)
+    const rx = gx(MW - 4)
+    riverCurve = new T.CatmullRomCurve3([
+      new T.Vector3(rx - 2.6, 0, gz(-42)),
+      new T.Vector3(rx + 1.4, 0, gz(-14)),
+      new T.Vector3(rx - 1.2, 0, gz(8)),
+      new T.Vector3(rx + 1.8, 0, gz(24)),
+      new T.Vector3(rx - 0.8, 0, gz(42)),
+      new T.Vector3(rx + 2.2, 0, gz(76)),
+    ])
+    const bankMesh = new T.Mesh(
+      buildRibbonGeo(riverCurve, 4.2, 64, -0.025),
+      texMat('areia', '#c9ba9b', 2, 24, 0.94),
     )
-    water.rotation.x = -Math.PI / 2
-    water.rotation.z = 0.12
-    water.position.set(gx(MW - 4), 0.02, 0)
+    bankMesh.receiveShadow = true
+    scene.add(bankMesh)
+    const bedMesh = new T.Mesh(
+      buildRibbonGeo(riverCurve, 2.8, 64, -0.015),
+      new T.MeshStandardMaterial({ color: '#2b5870', roughness: 0.9, metalness: 0 }),
+    )
+    scene.add(bedMesh)
+    water = new T.Mesh(
+      buildRibbonGeo(riverCurve, 2.55, 64, 0.015),
+      new T.MeshStandardMaterial({ map: waterTex, roughness: 0.14, metalness: 0.08, transparent: true, opacity: 0.92 }),
+    )
     scene.add(water)
   }
-  const waterBase = water ? (water.geometry as THREE.PlaneGeometry).attributes.position.array.slice() : null
-  // cristas de onda visíveis: espuma alongada a viajar para a costa
-  // (no ribeiro, ondinhas a descer a corrente) — geometria partilhada,
-  // duas dúzias de meshes leves, sem texturas novas
+  const waterBase = biome === 'costa' && water ? (water.geometry as THREE.PlaneGeometry).attributes.position.array.slice() : null
+  // cristas de onda discretas (na costa rolam para a areia; no rio seguem a curva)
   const waveCrests: THREE.Mesh[] = []
-  {
+  if (biome === 'costa') {
     const crestGeo = new T.SphereGeometry(1, 10, 6)
-    const crestCount = biome === 'costa' ? 44 : 16
-    for (let i = 0; i < crestCount; i++) {
+    for (let i = 0; i < 36; i++) {
       const m = new T.Mesh(crestGeo, new T.MeshBasicMaterial({
-        color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false,
+        color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false,
       }))
-      const len = biome === 'costa' ? 2.2 + hash01(i * 7) * 4.2 : 0.7 + hash01(i * 7) * 0.9
-      // cristas grossas e altas: as antigas (finas, y=0,1) ficavam
-      // submersas pela ondulação dos vértices da água e não se viam rolar
-      const thick = biome === 'costa' ? 0.3 + hash01(i * 3) * 0.22 : 0.14
-      if (biome === 'costa') {
-        m.scale.set(thick, 0.16, len)
-        m.position.set(gx(-6 + hash01(i * 11) * 16.4), 0.36, gz(hash01(i * 13) * MH))
-      } else {
-        m.scale.set(len, 0.05, thick)
-        m.position.set(gx(MW - 4) + (hash01(i * 11) - 0.5) * 1.3, 0.08, gz(hash01(i * 13) * MH))
-      }
+      const len = 2.0 + hash01(i * 7) * 3.8
+      const thick = 0.24 + hash01(i * 3) * 0.18
+      m.scale.set(thick, 0.12, len)
+      m.position.set(gx(-6 + hash01(i * 11) * 16.4), 0.28, gz(hash01(i * 13) * MH))
       m.userData = { phase: hash01(i * 17) * Math.PI * 2, speed: 0.75 + hash01(i * 19) * 0.6, thick }
       scene.add(m); waveCrests.push(m)
     }
@@ -750,6 +836,92 @@ function buildScene(
     else { x = -3 - hash01(i * 3) * 16; y = hash01(i * 7) * MH }
     if (biome === 'costa' && x < 15) continue
     trees.push(treeAt(x, y, 1 + hash01(i * 19) * 0.9, biome !== 'planicie' && hash01(i * 23) > 0.3))
+  }
+
+  // Micro-props instanciados (apenas 2 draw calls para ~160 arbustos, tufos e pedras facetadas)
+  {
+    const dummy = new T.Object3D()
+    const cTmp = new T.Color()
+    const bushGeo = new T.DodecahedronGeometry(0.45, 0)
+    const bushMat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0 })
+    const bushPalette = ['#4f8a52', '#649b5c', '#76a662', '#527c5b']
+    const bushSpots: { x: number; y: number; s: number; rot: number; c: string }[] = []
+    for (let i = 0; i < 120; i++) {
+      const bx = hash01(i * 29 + 3) * (MW - 2) + 1
+      const by = hash01(i * 37 + 7) * (MH - 2) + 1
+      if (biome === 'costa' && bx < 14) continue
+      if (insideLocation(bx, by, 1.0) || isPointOnRoad(bx, by, world0.edges, world0.locations, 1.0)) continue
+      bushSpots.push({
+        x: bx, y: by,
+        s: 0.45 + hash01(i * 13) * 0.75,
+        rot: hash01(i * 17) * Math.PI * 2,
+        c: bushPalette[i % bushPalette.length],
+      })
+    }
+    if (bushSpots.length > 0) {
+      const bushInst = new T.InstancedMesh(bushGeo, bushMat, bushSpots.length)
+      bushInst.castShadow = true
+      bushInst.receiveShadow = true
+      bushSpots.forEach((b, idx) => {
+        dummy.position.set(gx(b.x), 0.18 * b.s, gz(b.y))
+        dummy.rotation.set((hash01(idx * 5) - 0.5) * 0.2, b.rot, (hash01(idx * 7) - 0.5) * 0.2)
+        dummy.scale.set(b.s * 1.15, b.s * 0.72, b.s)
+        dummy.updateMatrix()
+        bushInst.setMatrixAt(idx, dummy.matrix)
+        bushInst.setColorAt(idx, cTmp.set(b.c))
+      })
+      bushInst.instanceMatrix.needsUpdate = true
+      if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true
+      scenery.add(bushInst)
+    }
+
+    const rockGeo = new T.DodecahedronGeometry(0.32, 0)
+    const rockMat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, metalness: 0 })
+    const rockPalette = ['#8f9396', '#a3a5a0', '#7e8388', '#b0aba0']
+    const rockSpots: { x: number; z: number; s: number; rot: number; c: string }[] = []
+    if (riverCurve) {
+      const bankPts = riverCurve.getSpacedPoints(48)
+      for (let i = 0; i < bankPts.length; i++) {
+        const p = bankPts[i]
+        const side = i % 2 === 0 ? -1 : 1
+        const offset = 1.45 + hash01(i * 19) * 0.7
+        rockSpots.push({
+          x: p.x + side * offset,
+          z: p.z + (hash01(i * 23) - 0.5) * 0.6,
+          s: 0.55 + hash01(i * 31) * 0.95,
+          rot: hash01(i * 11) * Math.PI * 2,
+          c: rockPalette[i % rockPalette.length],
+        })
+      }
+    }
+    for (let i = 0; i < 36; i++) {
+      const rx = hash01(i * 53 + 11) * (MW - 4) + 2
+      const ry = hash01(i * 59 + 13) * (MH - 4) + 2
+      if (biome === 'costa' && rx < 13) continue
+      if (insideLocation(rx, ry, 1.3) || isPointOnRoad(rx, ry, world0.edges, world0.locations, 1.1)) continue
+      rockSpots.push({
+        x: gx(rx), z: gz(ry),
+        s: 0.65 + hash01(i * 41) * 1.1,
+        rot: hash01(i * 43) * Math.PI * 2,
+        c: rockPalette[i % rockPalette.length],
+      })
+    }
+    if (rockSpots.length > 0) {
+      const rockInst = new T.InstancedMesh(rockGeo, rockMat, rockSpots.length)
+      rockInst.castShadow = true
+      rockInst.receiveShadow = true
+      rockSpots.forEach((rk, idx) => {
+        dummy.position.set(rk.x, 0.1 * rk.s, rk.z)
+        dummy.rotation.set(hash01(idx * 3) * 0.5, rk.rot, hash01(idx * 9) * 0.5)
+        dummy.scale.set(rk.s * 1.25, rk.s * 0.62, rk.s)
+        dummy.updateMatrix()
+        rockInst.setMatrixAt(idx, dummy.matrix)
+        rockInst.setColorAt(idx, cTmp.set(rk.c))
+      })
+      rockInst.instanceMatrix.needsUpdate = true
+      if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true
+      scenery.add(rockInst)
+    }
   }
   if (biome === 'montanha') {
     for (let i = 0; i < 9; i++) {
@@ -861,20 +1033,42 @@ function buildScene(
       principal: { width: 1.3, color: '#e2cda2', y: 0.016 },
       viela: { width: 0.82, color: '#eadfc6', y: 0.012 },
     } as const
+    const curbMat = new T.MeshStandardMaterial({ color: '#cfc8ba', roughness: 0.93, metalness: 0 })
+    const cornerGeo = new T.CircleGeometry(1, 14)
     for (const edge of world.edges) {
       const pts = edge.waypoints
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1]
         const len = Math.hypot(b.x - a.x, b.y - a.y)
         if (len < 0.05) continue
-        const style = ROAD_STYLE[roadClassOfSegment(a, b, world.locations)]
-        const seg = new T.Mesh(new T.PlaneGeometry(len + style.width * 0.9, style.width),
-          texMat('terra', style.color, Math.max(1, Math.min(8, Math.round(len / 1.6))), 1, 1))
+        const rClass = roadClassOfSegment(a, b, world.locations)
+        const style = ROAD_STYLE[rClass]
+        const angle = -Math.atan2(b.y - a.y, b.x - a.x)
+        const mx = gx((a.x + b.x) / 2), mz = gz((a.y + b.y) / 2)
+        if (rClass !== 'viela') {
+          const curb = new T.Mesh(new T.PlaneGeometry(len + style.width * 0.95, style.width + 0.34), curbMat)
+          curb.rotation.x = -Math.PI / 2
+          curb.rotation.z = angle
+          curb.position.set(mx, style.y - 0.004, mz)
+          curb.receiveShadow = true
+          pathGroup.add(curb)
+        }
+        const segMat = texMat('terra', style.color, Math.max(1, Math.min(8, Math.round(len / 1.6))), 1, 0.93)
+        const seg = new T.Mesh(new T.PlaneGeometry(len + style.width * 0.72, style.width), segMat)
         seg.rotation.x = -Math.PI / 2
-        seg.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x)
-        seg.position.set(gx((a.x + b.x) / 2), style.y, gz((a.y + b.y) / 2))
+        seg.rotation.z = angle
+        seg.position.set(mx, style.y, mz)
         seg.receiveShadow = true
         pathGroup.add(seg)
+        // Junta arredondada nos encontros a 90°
+        if (i > 0) {
+          const cap = new T.Mesh(cornerGeo, segMat)
+          cap.rotation.x = -Math.PI / 2
+          cap.scale.setScalar(style.width * 0.52)
+          cap.position.set(gx(a.x), style.y + 0.001, gz(a.y))
+          cap.receiveShadow = true
+          pathGroup.add(cap)
+        }
       }
     }
     // Avenida central arborizada: árvores e bancos alternados nas
@@ -935,6 +1129,7 @@ function buildScene(
   const pickables: THREE.Object3D[] = []
   const lampLights: THREE.Mesh[] = []
   const lampHalos: THREE.Sprite[] = []
+  const lampPools: THREE.Mesh[] = []
   const windowMats: THREE.MeshStandardMaterial[] = []
 
   const lampGlowTex = (() => {
@@ -943,9 +1138,9 @@ function buildScene(
     c.height = 64
     const ctx = c.getContext('2d')
     if (ctx) {
-      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
-      grad.addColorStop(0, 'rgba(255, 232, 160, 0.95)')
-      grad.addColorStop(0.35, 'rgba(255, 198, 92, 0.35)')
+      const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 32)
+      grad.addColorStop(0, 'rgba(255, 232, 170, 0.85)')
+      grad.addColorStop(0.45, 'rgba(255, 202, 110, 0.28)')
       grad.addColorStop(1, 'rgba(255, 180, 60, 0)')
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, 64, 64)
@@ -953,7 +1148,11 @@ function buildScene(
     return new T.CanvasTexture(c)
   })()
 
+  const lampPoolGeo = new T.CircleGeometry(1.55, 18)
+
   const addLampHalo = (parent: THREE.Object3D, bulb: THREE.Mesh, size = 3.8) => {
+    // Halo compacto e discreto junto à lâmpada (sem esferas gigantes a flutuar)
+    const compactSize = Math.min(size * 0.24, 0.95)
     const halo = new T.Sprite(
       new T.SpriteMaterial({
         map: lampGlowTex,
@@ -964,10 +1163,27 @@ function buildScene(
       }),
     )
     halo.position.copy(bulb.position)
-    halo.scale.set(size, size, 1)
+    halo.scale.set(compactSize, compactSize, 1)
     halo.visible = false
     parent.add(halo)
     lampHalos.push(halo)
+
+    // Círculo de luz suave diretamente no chão por baixo do poste
+    const pool = new T.Mesh(
+      lampPoolGeo,
+      new T.MeshBasicMaterial({
+        map: lampGlowTex,
+        transparent: true,
+        opacity: 0,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    )
+    pool.rotation.x = -Math.PI / 2
+    pool.position.set(bulb.position.x, 0.03, bulb.position.z)
+    pool.visible = false
+    parent.add(pool)
+    lampPools.push(pool)
   }
   let fountainJet: THREE.Mesh | null = null
   let fountainDrops: THREE.Points | null = null
@@ -1102,8 +1318,25 @@ function buildScene(
   sctx.fillStyle = sgrad; sctx.fillRect(0, 0, 64, 64)
   const smokeTex = new T.CanvasTexture(smokeCanvas)
   const smokeMat = new T.PointsMaterial({
-    map: smokeTex, color: '#e8ecee', size: 1.7, transparent: true,
-    opacity: 0.22, depthWrite: false, sizeAttenuation: true,
+    map: smokeTex, color: '#eef2f5', size: 1.35, transparent: true,
+    opacity: 0.18, depthWrite: false, sizeAttenuation: true,
+  })
+  const contactShadowTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = 64; c.height = 64
+    const ctx = c.getContext('2d')
+    if (ctx) {
+      const grad = ctx.createRadialGradient(32, 32, 8, 32, 32, 32)
+      grad.addColorStop(0, 'rgba(20, 26, 32, 0.36)')
+      grad.addColorStop(0.65, 'rgba(20, 26, 32, 0.16)')
+      grad.addColorStop(1, 'rgba(20, 26, 32, 0)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, 64, 64)
+    }
+    return new T.CanvasTexture(c)
+  })()
+  const contactShadowMat = new T.MeshBasicMaterial({
+    map: contactShadowTex, transparent: true, depthWrite: false,
   })
   const smokeGeo = new T.BufferGeometry()
   smokeGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(0), 3))
@@ -1115,6 +1348,125 @@ function buildScene(
     const n = Math.min(smokeEmitters.length, 26) * SMOKE_PER
     smokeGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3))
     smokePoints.visible = n > 0 && !reduced
+  }
+
+  interface PoiAnchor {
+    id: string
+    name: string
+    icon: string
+    open: boolean | null
+    pos: THREE.Vector3
+  }
+  const poiAnchors: PoiAnchor[] = []
+  const poiEls = new Map<string, { btn: HTMLButtonElement; label: HTMLSpanElement }>()
+  let hoveredPoiId: string | null = null
+  let activePoiId: string | null = null
+  const poiProj = new T.Vector3()
+  const poiLayer = document.createElement('div')
+  poiLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;'
+  wrap.appendChild(poiLayer)
+
+  const poiIconFor = (type: string): string => {
+    switch (type) {
+      case 'praca': return '🌳'
+      case 'junta': return '🏛️'
+      case 'mercado': return '🛒'
+      case 'padaria': return '🥖'
+      case 'cafe': return '☕'
+      case 'centro_saude': return '🏥'
+      case 'escola': return '🏫'
+      case 'igreja': return '⛪'
+      case 'cemiterio': return '🪦'
+      case 'agua': return '💧'
+      case 'luz': return '⚡'
+      case 'entreposto': return '📦'
+      case 'paragem_autocarro': return '🚌'
+      case 'estacao_comboio': return '🚂'
+      case 'cais': return '⚓'
+      case 'pesca': return '🐟'
+      case 'horta': return '🥕'
+      case 'quinta': return '🌾'
+      case 'pecuaria': return '🐄'
+      case 'oficina_grafica': return '🖨️'
+      case 'praia': return '🏖️'
+      default: return '🏠'
+    }
+  }
+
+  const syncPoiDom = () => {
+    poiLayer.innerHTML = ''
+    poiEls.clear()
+    for (const poi of poiAnchors) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.setAttribute('aria-label', poi.name)
+      btn.style.cssText = [
+        'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;',
+        'display:inline-flex;align-items:center;gap:5px;padding:3px 7px;',
+        'border-radius:999px;border:1px solid rgba(255,255,255,0.22);',
+        'background:rgba(15,23,36,0.82);color:#f8fafc;font:600 11px/1.15 system-ui,-apple-system,sans-serif;',
+        'backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);',
+        'box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;',
+        'will-change:transform,opacity;transition:opacity 140ms ease;',
+      ].join('')
+      const iconSpan = document.createElement('span')
+      iconSpan.textContent = poi.icon
+      iconSpan.style.fontSize = '12px'
+      btn.appendChild(iconSpan)
+      if (poi.open !== null) {
+        const dot = document.createElement('span')
+        dot.style.cssText = `width:6px;height:6px;border-radius:50%;background:${poi.open ? '#34d399' : '#f87171'};flex-shrink:0;`
+        btn.appendChild(dot)
+      }
+      const labelSpan = document.createElement('span')
+      labelSpan.textContent = poi.name
+      labelSpan.style.display = 'none'
+      btn.appendChild(labelSpan)
+      btn.addEventListener('mouseenter', () => { hoveredPoiId = poi.id })
+      btn.addEventListener('mouseleave', () => { if (hoveredPoiId === poi.id) hoveredPoiId = null })
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        activePoiId = activePoiId === poi.id ? null : poi.id
+        hooks.getProps().onSelectLocation(poi.id)
+      })
+      poiLayer.appendChild(btn)
+      poiEls.set(poi.id, { btn, label: labelSpan })
+    }
+  }
+
+  const updatePoiOverlay = () => {
+    const w = wrap.clientWidth
+    const h = wrap.clientHeight
+    if (w < 10 || h < 10) return
+    const zoomedIn = cam.dist <= LABEL_ZOOM_THRESHOLD
+    const selectedId = hooks.getProps().selectedLocationId ?? null
+    // Área segura: evita sobrepor a HUD superior (54px) e a borda inferior (32px)
+    const safeTop = 54
+    const safeBottom = h - 32
+    for (const poi of poiAnchors) {
+      const entry = poiEls.get(poi.id)
+      if (!entry) continue
+      poiProj.copy(poi.pos).project(camera)
+      if (poiProj.z > 1) {
+        entry.btn.style.opacity = '0'
+        entry.btn.style.pointerEvents = 'none'
+        continue
+      }
+      const sx = (poiProj.x * 0.5 + 0.5) * w
+      const sy = (-poiProj.y * 0.5 + 0.5) * h
+      const inSafeBounds = sx > 16 && sx < w - 16 && sy > safeTop && sy < safeBottom
+      if (!inSafeBounds) {
+        entry.btn.style.opacity = '0'
+        entry.btn.style.pointerEvents = 'none'
+        continue
+      }
+      const expanded = zoomedIn || hoveredPoiId === poi.id || activePoiId === poi.id || selectedId === poi.id
+      entry.label.style.display = expanded ? 'inline' : 'none'
+      entry.btn.style.opacity = expanded ? '1' : '0.88'
+      entry.btn.style.pointerEvents = 'auto'
+      entry.btn.style.zIndex = expanded ? '4' : '2'
+      entry.btn.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
+    }
   }
 
   const buildBuildings = (world: WorldState) => {
@@ -1130,8 +1482,10 @@ function buildScene(
     if (buildingGroup) { scene.remove(buildingGroup); disposeGroup(T, buildingGroup) }
     buildingGroup = new T.Group()
     pickables.length = 0
+    poiAnchors.length = 0
     lampLights.length = 0
     lampHalos.length = 0
+    lampPools.length = 0
     windowMats.length = 0
     fountainJet = null; fountainDrops = null
     smokeEmitters = []
@@ -1145,6 +1499,12 @@ function buildScene(
       g.position.set(cx, 0, cz)
       const svc = svcByLoc.get(loc.id)
       const open = svc ? svc.isOpen && !svc.permanentlyClosed : null
+      if (loc.type !== 'praia' && loc.type !== 'praca' && loc.type !== 'horta') {
+        const ao = new T.Mesh(new T.PlaneGeometry(loc.w + 0.9, loc.h + 0.9), contactShadowMat)
+        ao.rotation.x = -Math.PI / 2
+        ao.position.y = 0.012
+        g.add(ao)
+      }
 
       if (loc.type === 'praca') {
         const floor = new T.Mesh(new T.CircleGeometry(Math.max(loc.w, loc.h) * 0.62, 28), texMat('pedra', '#d8cdb6', 7, 7, 1))
@@ -2207,22 +2567,26 @@ function buildScene(
         }
       }
 
-      // etiqueta com o nome (serviços e lugares públicos; casas só algumas)
+      // etiqueta HTML/DOM nítida projetada 3D -> 2D (sem sprites brancos desfocados)
       const showLabel = loc.type !== 'casa' || loc.housingKind === 'apartamentos'
       if (showLabel) {
-        const label = textSprite(T, `${open === null ? '' : open ? '🟢 ' : '🔴 '}${loc.name}`, { size: 26 })
-        const labelY = loc.type === 'igreja' ? 8.2
-          : loc.type === 'agua' || loc.type === 'luz' ? 6.9
-            : loc.type === 'praca' ? 6.0
-              : loc.type === 'junta' ? 6.1
-            : loc.type === 'estacao_comboio' ? 5.0
-                : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.9
-                  : loc.type === 'horta' ? 3.1
-                    : loc.type === 'quinta' || loc.type === 'pecuaria' ? 3.8
-                    : ['cais', 'pesca', 'praia', 'cemiterio', 'paragem_autocarro'].includes(loc.type) ? 4.1
-                    : 4.9
-        label.position.set(0, labelY, 0)
-        g.add(label)
+        const labelY = loc.type === 'igreja' ? 7.6
+          : loc.type === 'agua' || loc.type === 'luz' ? 6.2
+            : loc.type === 'praca' ? 4.8
+              : loc.type === 'junta' ? 5.4
+                : loc.type === 'estacao_comboio' ? 4.6
+                  : loc.housingKind === 'apartamentos' ? (loc.floors ?? 4) * 1.55 + 1.5
+                    : loc.type === 'horta' ? 2.6
+                      : loc.type === 'quinta' || loc.type === 'pecuaria' ? 3.3
+                        : ['cais', 'pesca', 'praia', 'cemiterio', 'paragem_autocarro'].includes(loc.type) ? 3.6
+                          : 4.3
+        poiAnchors.push({
+          id: loc.id,
+          name: loc.name,
+          icon: poiIconFor(loc.type),
+          open,
+          pos: new T.Vector3(cx, labelY, cz),
+        })
       }
       // candeeiro junto à porta
       if (loc.type !== 'praia' && loc.type !== 'pesca' && loc.type !== 'horta' && loc.type !== 'quinta' && loc.type !== 'pecuaria') {
@@ -2239,6 +2603,7 @@ function buildScene(
       g.traverse((o) => { if (!o.userData.locationId) o.userData.locationId = loc.id })
       buildingGroup.add(g)
     }
+    syncPoiDom()
     rebuildSmoke()
     scene.add(buildingGroup)
   }
@@ -2849,10 +3214,11 @@ function buildScene(
   }
   const fitDist = () => {
     const rect = wrap.getBoundingClientRect()
-    const aspect = Math.max(0.4, rect.width / Math.max(1, rect.height))
+    const aspect = Math.max(0.42, rect.width / Math.max(1, rect.height))
     const cover = hooks.getProps().cover
-    const base = aspect < 1 ? 74 / Math.max(0.55, aspect) * 0.72 : 60
-    return cover ? base * 0.62 : base
+    // Portrait (telemóvel vertical): distância mais próxima e centrada na aldeia
+    const base = aspect < 1 ? PORTRAIT_INITIAL_DIST / Math.max(0.62, aspect) * 0.78 : 56
+    return cover ? base * 0.68 : base
   }
   const home = () => {
     cam.goal.set(gx(MW / 2) + (biome === 'costa' ? 3 : 0), 0, gz(MH / 2))
@@ -3020,9 +3386,6 @@ function buildScene(
   let fpsWindowStart = performance.now()
   let fpsFrames = 0
   let lastWorldKey = ''
-  const skyDay = new T.Color(MAP_PALETTE.skyDay)
-  const skyNight = new T.Color('#16233d')
-  const skySunset = new T.Color(MAP_PALETTE.skySunset)
   const skyAutumnTint = new T.Color('#dba979')
   const skyWinterTint = new T.Color('#b8ccd9')
   const tmpColor = new T.Color()
@@ -3057,55 +3420,57 @@ function buildScene(
       noteWorldForVehicles(world, nowMs)
     }
 
-    // luz do dia e atmosfera sazonal (Florada, Sol Alto, Folhas, Brumas)
+    // luz do dia e atmosfera centralizada em ATMOSPHERE_PRESETS (alvorada, dia, entardecer, noite)
     const light = clampN(world.clock.ambientLight ?? 0.8, 0, 1)
-    const sunset = world.clock.dayPhase === 'por_do_sol' || world.clock.dayPhase === 'amanhecer'
+    const period = atmospherePeriodFor(world.clock.dayPhase, light)
+    const sunset = period === 'alvorada' || period === 'entardecer'
+    const preset = ATMOSPHERE_PRESETS[period]
     const season = world.clock.season
-    tmpColor.copy(skyNight).lerp(sunset ? skySunset : skyDay, Math.pow(light, 0.7))
-    let fogNear = 135
-    let fogFar = 390
-    if (season === 'verao') {
-      hemi.color.setHex(0xfff5d4)
-      sun.color.setHex(0xffe49e)
-      fogNear = 145
-      fogFar = 410
-    } else if (season === 'outono') {
-      hemi.color.setHex(0xf3d7b8)
-      sun.color.setHex(0xffbc78)
-      tmpColor.lerp(skyAutumnTint, light * 0.22)
-      fogNear = 110
-      fogFar = 330
+    tmpColor.set(preset.sky)
+    sceneFog.color.set(preset.fog)
+    sceneFog.density = preset.fogDensity
+    hemi.color.setHex(preset.hemiSky)
+    hemi.groundColor.setHex(preset.hemiGround)
+    sun.color.setHex(preset.sunColor)
+    if (season === 'outono') {
+      tmpColor.lerp(skyAutumnTint, 0.14)
+      sceneFog.color.lerp(skyAutumnTint, 0.14)
     } else if (season === 'inverno') {
-      hemi.color.setHex(0xcde2f5)
-      sun.color.setHex(0xd8ecff)
-      tmpColor.lerp(skyWinterTint, light * 0.3)
-      fogNear = 85
-      fogFar = 250
-    } else {
-      hemi.color.setHex(0xeaf8ff)
-      sun.color.setHex(0xfff8e6)
+      tmpColor.lerp(skyWinterTint, 0.18)
+      sceneFog.color.lerp(skyWinterTint, 0.18)
+      sceneFog.density = preset.fogDensity * 1.15
     }
     scene.background = tmpColor
-    scene.fog = new T.Fog(tmpColor.getHex(), fogNear, fogFar) // horizonte funde-se com o céu, sem banda cinzenta
+    renderer.toneMappingExposure = preset.exposure
     const intensities = mapLightIntensities(light)
-    hemi.intensity = intensities.hemisphere
-    sun.intensity = intensities.sun
-    const sunA = Math.PI * (0.15 + (world.clock.sunProgress ?? 0.5) * 0.7)
-    sun.position.set(Math.cos(sunA) * 60, 26 + light * 42, 34)
+    hemi.intensity = period === 'dia' ? intensities.hemisphere * 0.72 : preset.hemiIntensity
+    sun.intensity = period === 'dia' ? intensities.sun : preset.sunIntensity
+    const sunA = Math.PI * (0.12 + (world.clock.sunProgress ?? 0.5) * 0.76)
+    const sunRadius = period === 'alvorada' || period === 'entardecer' ? 68 : 60
+    sun.position.set(Math.cos(sunA) * sunRadius, preset.sunElevation, 34)
     // Sem rede elétrica, noites às escuras: candeeiros e janelas só
     // acendem depois de a Junta aprovar a luz (recompensa no mapa).
-    const nightGlow = clampN(1 - light * 1.6, 0, 1) * (mapGrowth(world).power ? 1 : 0)
+    const hasPower = mapGrowth(world).power ? 1 : 0
+    const nightGlow = clampN(Math.max(preset.lampIntensity, 1 - light * 1.55), 0, 1) * hasPower
+    heroLight.intensity = nightGlow * 2.4
     for (const m of windowMats) m.emissiveIntensity = nightGlow * 1.15
     for (const bulb of lampLights) {
       const m = bulb.material as THREE.MeshStandardMaterial
-      m.emissiveIntensity = nightGlow * 2.2
+      m.emissiveIntensity = nightGlow * 1.65
     }
     for (let i = 0; i < lampHalos.length; i++) {
       const halo = lampHalos[i]
       halo.visible = nightGlow > 0.02
       if (halo.visible) {
-        const flicker = reduced ? 1 : (0.95 + Math.sin(t * 2.2 + i) * 0.05)
-        ;(halo.material as THREE.SpriteMaterial).opacity = nightGlow * 0.78 * flicker
+        const flicker = reduced ? 1 : (0.96 + Math.sin(t * 2.2 + i) * 0.04)
+        ;(halo.material as THREE.SpriteMaterial).opacity = nightGlow * 0.34 * flicker
+      }
+    }
+    for (let i = 0; i < lampPools.length; i++) {
+      const pool = lampPools[i]
+      pool.visible = nightGlow > 0.02
+      if (pool.visible) {
+        ;(pool.material as THREE.MeshBasicMaterial).opacity = nightGlow * 0.28
       }
     }
 
@@ -3402,10 +3767,11 @@ function buildScene(
     cam.dist += (cam.targetDist - cam.dist) * k
     camera.position.set(
       cam.target.x,
-      cam.dist * 0.78,
-      cam.target.z + cam.dist * 0.72,
+      cam.dist * 0.62,
+      cam.target.z + cam.dist * 0.82,
     )
-    camera.lookAt(cam.target.x, 0, cam.target.z - cam.dist * 0.04)
+    camera.lookAt(cam.target.x, 0.4, cam.target.z - cam.dist * 0.03)
+    updatePoiOverlay()
     updateBubbles(world, p, nowMs, t)
 
     try {
@@ -3449,6 +3815,8 @@ function buildScene(
       if (Array.isArray(m)) m.forEach(kill)
       else if (m) kill(m)
     })
+    poiLayer.remove()
+    envRT.dispose()
     renderer.dispose()
   }
 }
