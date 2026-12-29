@@ -341,7 +341,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   if (mercado && mercado.isOpen && clock.hour === 9) {
     const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes('Greve') ? 0.5 : 1.0
     const farinha = mercado.stock.farinha
-    if (farinha && farinha.quantity < 25) {
+    if (farinha && farinha.quantity < 25 && hasFlourSupply(state)) {
       const qty = Math.round(25 * busPenalty * staffProduction(state, mercado))
       const cost = qty * farinha.restockCost
       if (mercado.cash >= cost) {
@@ -566,6 +566,59 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
+  const ervanaria = byId.get('srv_ervanaria')
+  if (ervanaria && ervanaria.isOpen && ervanaria.stock.ervas && (clock.hour === 8 || clock.hour === 14)) {
+    const prod = staffProduction(state, ervanaria)
+    const harvested = Math.round(nextInt(state, 4, 8) * prod)
+    ervanaria.stock.ervas.quantity = clamp(
+      ervanaria.stock.ervas.quantity + harvested,
+      0,
+      ervanaria.stock.ervas.maxQuantity,
+    )
+  }
+
+  const farmacia = byId.get('srv_farmacia')
+  if (farmacia && farmacia.isOpen && farmacia.stock.medicamentos && (clock.hour === 9 || clock.hour === 15)) {
+    const prod = staffProduction(state, farmacia)
+    let made = Math.round(nextInt(state, 3, 5) * prod)
+    if (ervanaria && ervanaria.isOpen && ervanaria.stock.ervas && ervanaria.stock.ervas.quantity >= 2) {
+      const herbQty = Math.min(4, ervanaria.stock.ervas.quantity)
+      const herbCost = Math.round(herbQty * ervanaria.stock.ervas.unitPrice * 100) / 100
+      if (farmacia.cash >= herbCost) {
+        ervanaria.stock.ervas.quantity -= herbQty
+        farmacia.cash -= herbCost
+        farmacia.dailyExpenses += herbCost
+        ervanaria.cash = Math.round((ervanaria.cash + herbCost) * 100) / 100
+        ervanaria.dailyRevenue = Math.round((ervanaria.dailyRevenue + herbCost) * 100) / 100
+        recordCashFlow(state, herbCost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Ervas → Farmácia', herbCost, herbQty, 'kg')
+        made = Math.round((nextInt(state, 5, 8) + herbQty) * prod)
+      }
+    }
+    farmacia.stock.medicamentos.quantity = clamp(
+      farmacia.stock.medicamentos.quantity + made,
+      0,
+      farmacia.stock.medicamentos.maxQuantity,
+    )
+    if (saude && saude.isOpen && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 25 && farmacia.stock.medicamentos.quantity >= 6) {
+      const space = saude.stock.medicamentos.maxQuantity - saude.stock.medicamentos.quantity
+      const qty = Math.min(8, space, farmacia.stock.medicamentos.quantity)
+      if (qty > 0) {
+        const cost = Math.round(qty * farmacia.stock.medicamentos.unitPrice * 100) / 100
+        if (saude.cash >= cost) {
+          farmacia.stock.medicamentos.quantity -= qty
+          saude.stock.medicamentos.quantity += qty
+          saude.cash -= cost
+          saude.dailyExpenses += cost
+          farmacia.cash = Math.round((farmacia.cash + cost) * 100) / 100
+          farmacia.dailyRevenue = Math.round((farmacia.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'transformacao', sectorOfService(saude.type), 'Medicamentos → Posto de Saúde', cost, qty, 'un')
+        }
+      }
+    }
+  }
+
   if (newDay) {
     // Saúde e educação são grátis e financiadas diariamente pela Junta
     // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.
@@ -717,4 +770,16 @@ function registerCustomer(service: Service, residentId: string): void {
     service.todayCustomerIds.push(residentId)
   }
   service.totalCustomers += 1
+}
+
+/** A aldeia tem fornecimento de farinha (Quinta Agrícola local ou ligação exterior: autocarro, comboio, cais ou Entreposto)? */
+export function hasFlourSupply(state: WorldState): boolean {
+  if (state.services.some((s) => s.id === 'srv_quinta' && !s.permanentlyClosed)) return true
+  if (state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed)) return true
+  return state.locations.some((l) =>
+    l.id === 'paragem_autocarro' || l.type === 'paragem_autocarro'
+    || l.id === 'estacao_comboio' || l.type === 'estacao_comboio'
+    || l.id === 'cais' || l.type === 'cais'
+    || l.id === 'entreposto',
+  )
 }

@@ -73,7 +73,7 @@ function inferredArea(state: WorldState, r: Resident): CourseArea | null {
   }
   const p = r.profession.toLowerCase()
   if (/professor|educador/.test(p)) return 'educacao'
-  if (/médic|enfermeir|saúde/.test(p)) return 'saude'
+  if (/médic|enfermeir|farmac|herbalist|ervan|saúde/.test(p)) return 'saude'
   if (/pescador|marinheiro/.test(p)) return 'mar_pesca'
   if (/tipógraf|gráfic|design/.test(p)) return 'artes_graficas'
   if (/motorista|comercial/.test(p)) return 'transportes'

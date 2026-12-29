@@ -5,6 +5,7 @@ import {
   Landmark,
   MessageSquareWarning,
   Scale,
+  Trophy,
   Users,
   Vote,
   Wallet,
@@ -33,10 +34,11 @@ import {
 import { PLATFORM_LABELS, computeGini, inferPlatformForResident } from '../engine/autonomy'
 import { nextBusinessAvailable, villageVocationOf } from '../engine/evolution'
 import { residentConcerns } from '../engine/problems'
+import { ACHIEVEMENT_DEFS, ACHIEVEMENT_TIER_LABEL, type AchievementTier } from '../engine/achievements'
 import type { WorldState } from '../types/simulation'
 import { useI18n } from '../i18n'
 
-type GovTab = 'pedidos' | 'contas' | 'assembleia'
+type GovTab = 'pedidos' | 'contas' | 'assembleia' | 'marcos'
 type RequestFilter = 'todos' | 'ativos' | 'historico'
 
 interface GovernmentModalProps {
@@ -719,6 +721,47 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               </div>
             )}
           </section>
+
+          {/* Lotaria da Aldeia */}
+          <section className="gov-section">
+            <div className="gov-section-head">
+              <h3 className="gov-section-title">🎰 Lotaria da Aldeia</h3>
+              <span className="gov-pill positive">
+                Jackpot: {eur(world.lottery?.jackpot ?? 0)}
+              </span>
+            </div>
+            <p className="gov-row-meta" style={{ margin: '2px 0 8px' }}>
+              Participação voluntária (2€/bilhete). 45% reverte sempre para os cofres da Junta e 55% alimenta o jackpot; quando ninguém acerta no sorteio de domingo, o prémio acumula.
+            </p>
+            <div className="gov-list">
+              <div className="gov-row">
+                <div className="gov-row-top">
+                  <span>Bilhetes esta semana</span>
+                  <strong className="gov-num">{world.lottery?.currentTickets.length ?? 0}</strong>
+                </div>
+              </div>
+              <div className="gov-row">
+                <div className="gov-row-top">
+                  <span>Receita total · Prémios pagos · Lucro da Junta</span>
+                  <strong className="gov-num">
+                    {eur(world.lottery?.totalRevenue ?? 0)} · {eur(world.lottery?.totalPrizesPaid ?? 0)} · +{eur(world.lottery?.totalCouncilNet ?? 0)}
+                  </strong>
+                </div>
+              </div>
+              {(world.lottery?.history ?? []).slice(0, 4).map((d) => (
+                <div key={d.drawNumber} className="gov-row">
+                  <div className="gov-row-top">
+                    <span>
+                      Sorteio #{d.drawNumber} ({String(d.day).padStart(2, '0')}/{String(d.month).padStart(2, '0')}/{d.year}) · [{d.drawnNumbers.join(' - ')}]
+                    </span>
+                    <span className={`gov-pill ${d.winnerName ? 'positive' : 'neutral'}`}>
+                      {d.winnerName ? `🏆 ${d.winnerName} (+${eur(d.prizePaid)})` : `Acumulou (${eur(d.jackpotAfter)})`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
 
@@ -889,6 +932,73 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           </section>
         </div>
       )}
+
+      {activeTab === 'marcos' && (() => {
+        const unlockedIds = new Set((world.achievements ?? []).map((a) => a.id))
+        const earnedTotal = ACHIEVEMENT_DEFS.filter((d) => unlockedIds.has(d.id)).reduce((s, d) => s + d.reward, 0)
+        const remainingTotal = ACHIEVEMENT_DEFS.filter((d) => !unlockedIds.has(d.id)).reduce((s, d) => s + d.reward, 0)
+        const tiers: AchievementTier[] = [1, 2, 3, 4]
+        return (
+          <div
+            id="gov-panel-marcos"
+            role="tabpanel"
+            aria-labelledby="gov-tab-marcos"
+            className="gov-stack"
+          >
+            <section className="gov-section">
+              <div className="gov-section-head">
+                <span className="gov-section-title">
+                  <Trophy size={15} /> Marcos da Aldeia ({unlockedIds.size}/{ACHIEVEMENT_DEFS.length})
+                </span>
+                <span className="gov-pill positive">+{eur(earnedTotal)} recebidos</span>
+              </div>
+              <p className="gov-row-meta" style={{ margin: '4px 0 0' }}>
+                Cada marco conquistado desbloqueia um prémio do Governo Central para o orçamento da Junta. Ainda há <strong>+{eur(remainingTotal)}</strong> por conquistar nos próximos tiers.
+              </p>
+            </section>
+
+            {tiers.map((tier) => {
+              const defs = ACHIEVEMENT_DEFS.filter((d) => d.tier === tier)
+              const tierDone = defs.filter((d) => unlockedIds.has(d.id)).length
+              return (
+                <section key={tier} className="gov-section">
+                  <div className="gov-section-head">
+                    <span className="gov-section-title">{ACHIEVEMENT_TIER_LABEL[tier]}</span>
+                    <span className="gov-pill neutral">{tierDone}/{defs.length}</span>
+                  </div>
+                  <div className="gov-list">
+                    {defs.map((def) => {
+                      const unlocked = unlockedIds.has(def.id)
+                      const [current, target] = def.progress(world)
+                      const pct = Math.min(100, Math.round((Math.min(current, target) / Math.max(1, target)) * 100))
+                      const shown = target >= 1000 ? `${eur(Math.floor(current))} / ${eur(target)}` : `${Math.min(current, target)} / ${target}`
+                      return (
+                        <div key={def.id} className="gov-row" style={{ opacity: unlocked ? 1 : 0.85 }}>
+                          <div className="gov-row-top">
+                            <strong>{unlocked ? '🏆' : '🔒'} {def.title}</strong>
+                            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                              <span className={`gov-pill ${unlocked ? 'positive' : 'neutral'}`}>+{def.reward}€</span>
+                              <span className={`gov-pill ${unlocked ? 'positive' : 'neutral'}`}>
+                                {unlocked ? 'Conquistado' : shown}
+                              </span>
+                            </span>
+                          </div>
+                          <span className="gov-row-meta">{def.description}</span>
+                          {!unlocked && (
+                            <div style={{ height: 5, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', marginTop: 4 }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        )
+      })()}
     </Modal>
   )
 }

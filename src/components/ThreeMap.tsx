@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import type * as THREE from 'three'
 import type { PhotoSnapshot, WorldState } from '../types/simulation'
-import { AVENUE_Y, findPath, roadClassOfSegment } from '../world/locations'
+import { AVENUE_Y, findPath, isPointOnRoad, roadClassOfSegment } from '../world/locations'
 import { anchorForLocation, doorPointForLocation, isIndoorBuilding } from '../world/renderer/layout'
 import { ambientPlan, animalSpots } from '../world/renderer/ambient'
 import { boatPhaseAt, busPhaseAt, trainPhaseAt, type VehiclePhase } from '../world/renderer/vehicles'
@@ -736,7 +736,7 @@ function buildScene(
     else if (edge < 0.65) { x = hash01(i * 3) * MW; y = MH - hash01(i * 7) * 6 + 1 }
     else { x = hash01(i * 3) * MW; y = hash01(i * 7) * MH }
     if (biome === 'costa' && x < 15) continue
-    if (insideLocation(x, y)) continue
+    if (insideLocation(x, y) || isPointOnRoad(x, y, world0.edges, world0.locations)) continue
     trees.push(treeAt(x, y, 0.8 + hash01(i * 19) * 0.7, biome !== 'planicie' && hash01(i * 23) > 0.35))
   }
   // arvoredo de fundo para lá dos limites: ao arrastar até à borda
@@ -921,6 +921,12 @@ function buildScene(
       }
     }
     scene.add(pathGroup)
+    for (const tree of trees) {
+      const tx = tree.userData.swayX as number
+      const ty = tree.userData.swayY as number
+      const onLoc = world.locations.some((l) => tx > l.x - 1.2 && tx < l.x + l.w + 1.2 && ty > l.y - 1.2 && ty < l.y + l.h + 1.2)
+      tree.visible = !onLoc && !isPointOnRoad(tx, ty, world.edges, world.locations)
+    }
   }
 
   // ---- edifícios

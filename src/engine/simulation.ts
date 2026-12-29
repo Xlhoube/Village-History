@@ -35,6 +35,7 @@ import { ensureWallPosts, stepWall } from './wall'
 import { stepDecisions } from './decisions'
 import { stepVillageProblems } from './problems'
 import { backfillAchievements, stepAchievements } from './achievements'
+import { stepLottery } from './lottery'
 import { stepSocial } from './social'
 import { createInitialWeather, stepWeather } from './weather'
 import { ensureBillboards, stepBillboards } from './billboards'
@@ -349,6 +350,7 @@ export function stepTick(state: WorldState): void {
 
   stepSocial(state,newDay)
   stepAchievements(state,newDay)
+  stepLottery(state,newDay)
   stepVillageProblems(state,newDay)
   stepDecisions(state,newDay)
   stepWall(state,newDay)

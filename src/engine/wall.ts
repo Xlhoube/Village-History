@@ -17,8 +17,56 @@ function makePost(state:WorldState,r:Resident,tick:number,variant=0):WallPost{
   else if(r.mood>35) text=pickOne(state,[`Bom dia, ${demonymOf(state)}! Hoje sinto-me capaz de tudo.`,`${r.currentAction} — e de coração cheio.`,'Há dias em que viver aqui sabe mesmo bem.'])
   else if(r.mood<-25) text=pickOne(state,['Dia difícil. Um abraço a quem também anda em baixo.',state.locations.some(l=>l.id==='praia')?'Preciso de mar, silêncio e tempo.':'Preciso de silêncio e tempo.'])
   else text=pickOne(state,[`${r.currentAction}. A vida segue em ${state.villageName}.`,state.services.some(sv=>sv.id==='srv_cafe'&&!sv.permanentlyClosed)?'Alguém para um café mais logo?':'Alguém para uma conversa na praça mais logo?',state.locations.some(l=>l.id==='praia')?'O mar estava bonito hoje de manhã.':'A praça estava bonita hoje de manhã.',`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`])
-  const friends=alive.filter(x=>x.id!==r.id&&(r.relationships[x.id]?.friendship??0)>25)
-  const comments=friends.slice(0,2).map(f=>({residentName:f.firstName,text:pickOne(state,['Concordo!','Estou contigo.','😄',state.services.some(sv=>sv.id==='srv_cafe'&&!sv.permanentlyClosed)?'Aparece no café e falamos.':'Aparece na praça e falamos.'])}))
+  const hasCafe = state.services.some((sv) => sv.id === 'srv_cafe' && !sv.permanentlyClosed)
+  const friends = alive
+    .filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25)
+    .sort((a, b) => hashText(`${tick}|${r.id}|${a.id}`) - hashText(`${tick}|${r.id}|${b.id}`))
+  const recentComments = new Set(
+    (state.wallPosts ?? []).slice(0, 10).flatMap((p) => p.comments.map((c) => c.text)),
+  )
+  const basePool = [
+    'Concordo plenamente!',
+    'Estou contigo nisso.',
+    'Bem dito!',
+    'Também já tinha pensado nisso.',
+    'Que boa disposição!',
+    'Assim é que se fala.',
+    'Conta comigo!',
+    'Verdade seja dita.',
+    'A aldeia precisa mesmo dessa energia.',
+    'Nem mais, subscrevo!',
+    'Logo à tarde falamos melhor sobre isso.',
+    hasCafe ? 'Aparece no café e pomos a conversa em dia.' : 'Aparece na praça e pomos a conversa em dia.',
+    hasCafe ? 'Pago o primeiro café quando passares lá.' : 'Se passares pela praça, apita!',
+    `É por isso que gosto de viver em ${state.villageName}.`,
+    'Boa sorte com isso hoje!',
+    'Força nisso!',
+  ]
+  const moodPool = r.mood < -25
+    ? [
+      'Ânimo, dias melhores vêm aí.',
+      'Se precisares de companhia, diz.',
+      'Um abraço grande, não estás sozinho.',
+      'Amanhã já acordas com outra força.',
+    ]
+    : r.mood > 35
+      ? [
+        'Contagias toda a gente com esse ânimo!',
+        'Que bom ler isso logo de manhã.',
+        'Adoro ver a aldeia assim animada.',
+        'Aproveita bem o dia!',
+      ]
+      : []
+  const fullPool = [...moodPool, ...basePool]
+  const usedInPost = new Set<string>()
+  const comments = friends.slice(0, 2).map((f) => {
+    const fresh = fullPool.filter((c) => !usedInPost.has(c) && !recentComments.has(c))
+    const fallback = fullPool.filter((c) => !usedInPost.has(c))
+    const chosen = pickOne(state, fresh.length > 0 ? fresh : fallback)
+    usedInPost.add(chosen)
+    recentComments.add(chosen)
+    return { residentName: f.firstName, text: chosen }
+  })
   return {id:`wall_${tick}_${r.id}_${variant}`,tick,residentId:r.id,residentName:r.name,text,mood:Math.round(r.mood),likes:Math.min(20,friends.length+Math.max(0,Math.round(r.mood/12))),comments}
 }
 /** Garante posts visíveis em saves antigos/novos, sem duplicar os existentes. */

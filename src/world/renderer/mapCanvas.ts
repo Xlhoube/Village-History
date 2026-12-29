@@ -6,7 +6,7 @@ import type { Location, Visitor, WorldState } from '../../types/simulation'
 import { mapReducedMotion } from '../../engine/motionPref'
 import { isPracaFestivalActive } from '../../engine/festival'
 import { avenueGarlandXs, CHRISTMAS_LIGHT_COLORS, CHRISTMAS_STAR, CHRISTMAS_TREE_GREEN, christmasTreeSpot, isChristmasSeason } from '../../engine/christmas'
-import { AVENUE_Y, findPath, roadClassOfSegment, type RoadClass } from '../locations'
+import { AVENUE_Y, findPath, isPointOnRoad, roadClassOfSegment, type RoadClass } from '../locations'
 import {
   anchorForLocation, clampCamera, coverCamera, doorPointForLocation, fitCamera, fitScale, hashString, houseVariant, idleWanderTarget,
   declutterLabels, isIndoorBuilding, locationDepthY, personHiddenInside, placeBubble, pushOutOfFountain, routeAroundObstacles, sanitizeWaypoint,
@@ -595,6 +595,7 @@ export class VillageCanvasController {
         loc.type !== 'praia' && loc.type !== 'praca' &&
         x > (loc.x - 0.9) * TILE_SIZE && x < (loc.x + loc.w + 0.9) * TILE_SIZE &&
         y > (loc.y - 0.4) * TILE_SIZE && y < (loc.y + loc.h + 0.9) * TILE_SIZE)
+        || isPointOnRoad(tx, ty, world.edges, world.locations, 0.7)
       if (blocked) return
       items.push({ y, draw: () => drawTree(ctx, x, y, i, world.clock.season, now, this.reducedMotion, ambientPlan(world, now, this.reducedMotion).gust) })
     })

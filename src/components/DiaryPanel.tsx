@@ -158,7 +158,11 @@ export function DiaryPanel({ world, onSelectResident }: DiaryPanelProps) {
             const shown = target >= 1000 ? `${eur(Math.floor(current))}/${eur(target)}` : `${Math.min(current, target)}/${target}`
             return (
               <div key={def.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', opacity: unlocked ? 1 : 0.72 }}>
-                <span>{unlocked ? '🏆' : '🔒'} <strong>{def.title}</strong> <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>— {def.description}</span></span>
+                <span>
+                  {unlocked ? '🏆' : '🔒'} <strong>{def.title}</strong>{' '}
+                  <span className="badge" style={{ fontSize: '0.72rem', marginRight: 4 }}>Tier {def.tier} · +{def.reward}€</span>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>— {def.description}</span>
+                </span>
                 <span className={`badge ${unlocked ? 'open' : ''}`}>{unlocked ? t('diary.unlocked') : shown}</span>
               </div>
             )

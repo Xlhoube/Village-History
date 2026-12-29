@@ -65,6 +65,11 @@ export function ResidentsList({ world, onSelectResident }: ResidentsListProps) {
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                     {t('residents.ageProfession', { age: r.age, profession: r.profession })}
                   </div>
+                  {r.age < 18 && r.arrival && r.arrival.kind !== 'nascimento' && (
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                      🧭 Chegou de {r.arrival.origin} com os pais
+                    </div>
+                  )}
                 </div>
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                   {r.id === presidentId && r.alive && <span className="badge open">🏛️ {isInterimPresident(world, r.id) ? PRESIDENT_INTERIM_LABEL : PRESIDENT_LABEL}</span>}

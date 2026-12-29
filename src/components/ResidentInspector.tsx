@@ -129,6 +129,12 @@ export function ResidentInspector({
           <h2 className="panel-title">{resident.name}</h2>
           <div className="panel-subtitle">
             {t('residents.skillMeta', { age: resident.age, profession: resident.profession, skill: Math.round(skillOf(resident)), title: skillTitle(resident) })}
+            {resident.age < 18 && resident.arrival && resident.arrival.kind !== 'nascimento' && (
+              <>
+                <br />
+                🧭 Chegou de {resident.arrival.origin} com os pais
+              </>
+            )}
             {resident.education && (
               <>
                 <br />

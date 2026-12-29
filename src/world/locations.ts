@@ -799,6 +799,40 @@ export function roadClassOfSegment(
   return 'viela'
 }
 
+const ROAD_HALF_WIDTH: Record<RoadClass, number> = {
+  avenida: 1.0,
+  principal: 0.65,
+  viela: 0.45,
+}
+
+/** Verifica se um ponto (x, y) em coordenadas de grelha cai em cima de um caminho/estrada (ou da estrada do autocarro). */
+export function isPointOnRoad(
+  x: number,
+  y: number,
+  edges: PathEdge[],
+  locations: Location[],
+  margin = 0.9,
+): boolean {
+  const stop = locations.find((l) => l.type === 'paragem_autocarro')
+  if (stop) {
+    const busRoadY = stop.y + stop.h + 1.55
+    if (Math.abs(y - busRoadY) < 1.35 + margin) return true
+  }
+  for (const edge of edges) {
+    const pts = edge.waypoints
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1]
+      const dx = b.x - a.x, dy = b.y - a.y
+      const len2 = dx * dx + dy * dy
+      const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2)) : 0
+      const dist = Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy))
+      const halfW = ROAD_HALF_WIDTH[roadClassOfSegment(a, b, locations)]
+      if (dist < halfW + margin) return true
+    }
+  }
+  return false
+}
+
 /** A rede ainda tem troços diagonais longos (traçado antigo, anterior
  *  às ruas direitas)? Serve para o servidor regenerar a rede uma vez. */
 export function hasDiagonalStreets(edges: PathEdge[]): boolean {

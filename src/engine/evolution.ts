@@ -7,6 +7,7 @@ import { addDiaryEntry } from './diary'
 import { pickOne } from './prng'
 import { detectVillageProblems } from './problems'
 import { closeAndListForSale } from './subsidy'
+import { hasFlourSupply } from './economy'
 import { hasVisitorAccess } from './visitors'
 
 const NEW_HOUSE_NAMES = [
@@ -44,6 +45,7 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0, area: 'agricultura' },
   { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0, area: 'artes_graficas' },
   { id: 'srv_farmacia', name: 'Farmácia da Aldeia', locationId: 'centro_saude', type: 'centro_saude', fee: 7.0, area: 'saude' },
+  { id: 'srv_ervanaria', name: 'Ervanária & Plantas Medicinais', locationId: 'praca', type: 'quinta', fee: 5.0, area: 'saude' },
   { id: 'srv_creche', name: 'Creche O Farolinho', locationId: 'escola', type: 'escola', fee: 5.0, area: 'educacao' },
   { id: 'srv_peixaria', name: 'Peixaria do Cais', locationId: 'cais', type: 'mercado', fee: 8.5, area: 'mar_pesca' },
   { id: 'srv_bicicletas', name: 'Oficina de Bicicletas', locationId: 'paragem_autocarro', type: 'autocarro', fee: 6.0, area: 'transportes' },
@@ -512,10 +514,11 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
     }
   }
+  const flourAvailable = hasFlourSupply(state)
   const stockByType: Record<string, Service['stock']> = {
-    padaria: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: 40, maxQuantity: 80, unitPrice: 1.5, restockCost: 1.1 }, pao: { id: 'pao', name: 'Pão & Broa', quantity: 36, maxQuantity: 70, unitPrice: 2.5, restockCost: 0.7 } },
+    padaria: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: flourAvailable ? 40 : 0, maxQuantity: 80, unitPrice: 1.5, restockCost: 1.1 }, pao: { id: 'pao', name: 'Pão & Broa', quantity: 36, maxQuantity: 70, unitPrice: 2.5, restockCost: 0.7 } },
     cafe: { cafe: { id: 'cafe', name: 'Café & Bebidas', quantity: 60, maxQuantity: 100, unitPrice: 2.0, restockCost: 0.6 }, refeicao: { id: 'refeicao', name: 'Refeições', quantity: 28, maxQuantity: 55, unitPrice: 7.5, restockCost: 3.0 } },
-    mercado: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: 45, maxQuantity: 100, unitPrice: 1.4, restockCost: 0.85 }, mantimentos: { id: 'mantimentos', name: 'Fruta & Mercearia', quantity: 50, maxQuantity: 100, unitPrice: 6.0, restockCost: 3.2 } },
+    mercado: { farinha: { id: 'farinha', name: 'Farinha (kg)', quantity: flourAvailable ? 45 : 0, maxQuantity: 100, unitPrice: 1.4, restockCost: 0.85 }, mantimentos: { id: 'mantimentos', name: 'Fruta & Mercearia', quantity: 50, maxQuantity: 100, unitPrice: 6.0, restockCost: 3.2 } },
     centro_saude: { medicamentos: { id: 'medicamentos', name: 'Medicamentos', quantity: 40, maxQuantity: 80, unitPrice: 4.5, restockCost: 2.0 } },
     escola: { material: { id: 'material', name: 'Material Escolar', quantity: 35, maxQuantity: 60, unitPrice: 0, restockCost: 1.5 } },
     oficina_grafica: { papel: { id: 'papel', name: 'Papel & Tinta', quantity: 55, maxQuantity: 100, unitPrice: 12.0, restockCost: 3.5 } },
@@ -545,9 +548,11 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     openDays: [1, 2, 3, 4, 5, 6],
     isOpen: true,
     closedReason: null,
-    stock: stockByType[nextBiz.type] ?? {
-      produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
-    },
+    stock: nextBiz.id === 'srv_ervanaria'
+      ? { ervas: { id: 'ervas', name: 'Ervas Medicinais (kg)', quantity: 30, maxQuantity: 80, unitPrice: 2.2, restockCost: 0.5 } }
+      : stockByType[nextBiz.type] ?? {
+        produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
+      },
     cash: 900,
     hourlyWage: 7,
     serviceFee: nextBiz.fee,
@@ -562,6 +567,8 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
   state.services.push(service)
   founder.workplaceServiceId = nextBiz.id
   founder.profession = nextBiz.type === 'escola' ? (founder.gender === 'F' ? 'Professora' : 'Professor')
+    : nextBiz.id === 'srv_farmacia' ? (founder.gender === 'F' ? 'Farmacêutica' : 'Farmacêutico')
+    : nextBiz.id === 'srv_ervanaria' ? 'Herbalista'
     : nextBiz.type === 'centro_saude' ? (founder.gender === 'F' ? 'Médica' : 'Médico')
     : nextBiz.type === 'igreja' ? 'Responsável pela igreja'
     : nextBiz.type === 'agua' ? (founder.gender === 'F' ? 'Técnica de Águas' : 'Técnico de Águas')

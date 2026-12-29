@@ -220,7 +220,7 @@ var EXEMPT_SERVICE_TYPES = /* @__PURE__ */ new Set([
 	"agua",
 	"luz"
 ]);
-var round2$1 = (n) => Math.round(n * 100) / 100;
+var round2$2 = (n) => Math.round(n * 100) / 100;
 function clampTaxRate(rate) {
 	if (!Number.isFinite(rate)) return TAX_RATE_DEFAULT;
 	return Math.min(TAX_RATE_MAX, Math.max(TAX_RATE_MIN, Math.round(rate * 100) / 100));
@@ -407,10 +407,10 @@ function ensureGovernment(state) {
 *  regista no livro de caixa e acumula no total recebido. */
 function payLegislativeSubsidy(state, amount, label) {
 	const gov = ensureGovernment(state);
-	const paid = round2$1(Math.min(amount, Math.max(0, BUDGET_CAP - gov.budget)));
+	const paid = round2$2(Math.min(amount, Math.max(0, BUDGET_CAP - gov.budget)));
 	if (paid <= 0) return 0;
-	gov.budget = round2$1(gov.budget + paid);
-	gov.legislativeSubsidy.totalReceived = round2$1(gov.legislativeSubsidy.totalReceived + paid);
+	gov.budget = round2$2(gov.budget + paid);
+	gov.legislativeSubsidy.totalReceived = round2$2(gov.legislativeSubsidy.totalReceived + paid);
 	recordLedger(state, label, paid);
 	return paid;
 }
@@ -435,12 +435,12 @@ function stepGovernmentBudget(state) {
 	const pop = state.residents.filter((r) => r.alive && !r.emigrated).length;
 	const grant = dailyAmount(gov.monthlyGrant + pop * 5);
 	const before = gov.budget;
-	gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + grant));
+	gov.budget = round2$2(Math.min(BUDGET_CAP, gov.budget + grant));
 	recordLedger(state, "Dotação diária", gov.budget - before);
 	gov.legislativeSubsidy.lastDayKey = key;
 	gov.legislativeSubsidy.lastMonthKey = financeMonthKey(state);
 	payLegislativeSubsidy(state, legislativeSubsidyDaily(pop), "Subsídio legislativo diário do Governo");
-	return round2$1(gov.budget - before);
+	return round2$2(gov.budget - before);
 }
 /** Regista uma entrada (+) ou saída (−) no livro de caixa da Junta. */
 function recordLedger(state, label, amount) {
@@ -449,7 +449,7 @@ function recordLedger(state, label, amount) {
 	gov.ledger = [{
 		tick: state.clock.totalTicks,
 		label,
-		amount: round2$1(amount)
+		amount: round2$2(amount)
 	}, ...gov.ledger ?? []].slice(0, 240);
 }
 function trimRequests(gov) {
@@ -565,12 +565,12 @@ function taxLines(state, rateOverride) {
 			exempt += 1;
 			continue;
 		}
-		const amount = round2$1(Math.min(TAX_RESIDENT_CAP / 30, (r.money - 900) * rate / 30, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
+		const amount = round2$2(Math.min(TAX_RESIDENT_CAP / 30, (r.money - 900) * rate / 30, Math.max(0, r.money - TAX_RESIDENT_FLOOR)));
 		if (amount > 0) residents.push({
 			amount,
 			apply: (f) => {
-				const paid = round2$1(amount * f);
-				r.money = round2$1(r.money - paid);
+				const paid = round2$2(amount * f);
+				r.money = round2$2(r.money - paid);
 				return paid;
 			}
 		});
@@ -579,13 +579,13 @@ function taxLines(state, rateOverride) {
 	const services = [];
 	for (const sv of state.services) {
 		if (sv.permanentlyClosed || EXEMPT_SERVICE_TYPES.has(sv.type) || sv.cash <= 900) continue;
-		const amount = round2$1(Math.min(TAX_SERVICE_CAP / 30, (sv.cash - 900) * rate / 30, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
+		const amount = round2$2(Math.min(TAX_SERVICE_CAP / 30, (sv.cash - 900) * rate / 30, Math.max(0, sv.cash - TAX_SERVICE_FLOOR)));
 		if (amount > 0) services.push({
 			amount,
 			apply: (f) => {
-				const paid = round2$1(amount * f);
-				sv.cash = round2$1(sv.cash - paid);
-				sv.dailyExpenses = round2$1(sv.dailyExpenses + paid);
+				const paid = round2$2(amount * f);
+				sv.cash = round2$2(sv.cash - paid);
+				sv.dailyExpenses = round2$2(sv.dailyExpenses + paid);
 				return paid;
 			}
 		});
@@ -627,11 +627,11 @@ function collectLocalTaxes(state) {
 	const gross = residents.reduce((a, l) => a + l.amount, 0) + services.reduce((a, l) => a + l.amount, 0);
 	const headroom = Math.max(0, BUDGET_CAP - gov.budget);
 	const factor = gross > 0 ? Math.min(1, headroom / gross) : 0;
-	const residentTax = round2$1(residents.reduce((a, l) => a + l.apply(factor), 0));
-	const serviceTax = round2$1(services.reduce((a, l) => a + l.apply(factor), 0));
-	const total = round2$1(residentTax + serviceTax);
-	gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + total));
-	gov.totalTaxCollected = round2$1((gov.totalTaxCollected ?? 0) + total);
+	const residentTax = round2$2(residents.reduce((a, l) => a + l.apply(factor), 0));
+	const serviceTax = round2$2(services.reduce((a, l) => a + l.apply(factor), 0));
+	const total = round2$2(residentTax + serviceTax);
+	gov.budget = round2$2(Math.min(BUDGET_CAP, gov.budget + total));
+	gov.totalTaxCollected = round2$2((gov.totalTaxCollected ?? 0) + total);
 	const target = taxSatisfactionTarget(rate);
 	gov.taxSatisfaction = Math.min(95, Math.max(5, Math.round((gov.taxSatisfaction ?? target) * .98 + target * .02)));
 	const moodDelta = state.clock.day === 1 ? rate <= .08 ? 1 : rate <= .1 ? 0 : rate <= .12 ? -2 : -4 : 0;
@@ -694,7 +694,7 @@ function recordUtilityExpense(state, service, amount) {
 		revenue: 0,
 		expenses: 0
 	};
-	service.utilityAccounts.expenses = round2$1(service.utilityAccounts.expenses + amount);
+	service.utilityAccounts.expenses = round2$2(service.utilityAccounts.expenses + amount);
 }
 function settleUtilityProfitShare(state, service, currentDayKey) {
 	const accounts = service.utilityAccounts;
@@ -702,14 +702,14 @@ function settleUtilityProfitShare(state, service, currentDayKey) {
 		profit: 0,
 		share: 0
 	};
-	const profit = round2$1(accounts.revenue - accounts.expenses);
+	const profit = round2$2(accounts.revenue - accounts.expenses);
 	const gov = ensureGovernment(state);
-	const due = round2$1((service.utilityShareDue ?? 0) + Math.max(0, profit) * UTILITY_PROFIT_SHARE_RATE);
-	const share = round2$1(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)));
-	service.utilityShareDue = round2$1(due - share);
+	const due = round2$2((service.utilityShareDue ?? 0) + Math.max(0, profit) * UTILITY_PROFIT_SHARE_RATE);
+	const share = round2$2(Math.min(due, Math.max(0, service.cash), Math.max(0, BUDGET_CAP - gov.budget)));
+	service.utilityShareDue = round2$2(due - share);
 	if (share > 0) {
-		service.cash = round2$1(service.cash - share);
-		gov.budget = round2$1(gov.budget + share);
+		service.cash = round2$2(service.cash - share);
+		gov.budget = round2$2(gov.budget + share);
 		recordLedger(state, service.type === "agua" ? `Parte da Junta no lucro diário da água (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)` : `Parte da Junta no lucro diário da luz (${Math.round(UTILITY_PROFIT_SHARE_RATE * 100)}%)`, share);
 	}
 	service.utilityAccounts = {
@@ -762,14 +762,14 @@ function stepPublicServicesEconomy(state) {
 		service.publicFundedDayKey = dayKey;
 		service.publicFundedMonthKey = monthKey;
 		service.serviceFee = 0;
-		const due = round2$1((service.publicFundingDue ?? 0) + funding);
-		const paid = round2$1(Math.min(due, Math.max(0, gov.budget)));
-		service.publicFundingDue = round2$1(due - paid);
+		const due = round2$2((service.publicFundingDue ?? 0) + funding);
+		const paid = round2$2(Math.min(due, Math.max(0, gov.budget)));
+		service.publicFundingDue = round2$2(due - paid);
 		didSomething = true;
 		if (paid > 0) {
 			const label = service.id === "srv_saude" ? "Saúde gratuita diária (impostos)" : "Educação gratuita diária (impostos)";
-			gov.budget = round2$1(gov.budget - paid);
-			service.cash = round2$1(service.cash + paid);
+			gov.budget = round2$2(gov.budget - paid);
+			service.cash = round2$2(service.cash + paid);
 			recordLedger(state, label, -paid);
 			if (!service.utilityAccounts || service.utilityAccounts.dayKey !== dayKey) service.utilityAccounts = {
 				monthKey,
@@ -777,7 +777,7 @@ function stepPublicServicesEconomy(state) {
 				revenue: 0,
 				expenses: 0
 			};
-			service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + paid);
+			service.utilityAccounts.revenue = round2$2(service.utilityAccounts.revenue + paid);
 		}
 		if (service.id === "srv_saude") report.healthFunded = paid;
 		else report.educationFunded = paid;
@@ -819,30 +819,30 @@ function stepPublicServicesEconomy(state) {
 		let fromBuildings = 0;
 		let connectionsPaid = 0;
 		for (const [homeId, payer] of payerByHome) {
-			const due = round2$1((service.utilityArrears[homeId] ?? 0) + tariff);
-			const paid = round2$1(Math.min(due, Math.max(0, payer.money - 40)));
-			payer.money = round2$1(payer.money - paid);
-			service.utilityArrears[homeId] = round2$1(due - paid);
-			billed = round2$1(billed + paid);
+			const due = round2$2((service.utilityArrears[homeId] ?? 0) + tariff);
+			const paid = round2$2(Math.min(due, Math.max(0, payer.money - 40)));
+			payer.money = round2$2(payer.money - paid);
+			service.utilityArrears[homeId] = round2$2(due - paid);
+			billed = round2$2(billed + paid);
 			if (paid > 0) connectionsPaid += 1;
 		}
 		const buildingTariff = UTILITY_BUILDING_DAILY_TARIFF[service.type] ?? tariff;
 		for (const building of state.services) {
 			if (building.id === service.id || building.permanentlyClosed) continue;
-			const due = round2$1((service.utilityArrears[building.id] ?? 0) + buildingTariff);
-			const paid = round2$1(Math.min(due, Math.max(0, building.cash - 50)));
-			service.utilityArrears[building.id] = round2$1(due - paid);
+			const due = round2$2((service.utilityArrears[building.id] ?? 0) + buildingTariff);
+			const paid = round2$2(Math.min(due, Math.max(0, building.cash - 50)));
+			service.utilityArrears[building.id] = round2$2(due - paid);
 			if (paid > 0) {
-				building.cash = round2$1(building.cash - paid);
-				building.dailyExpenses = round2$1(building.dailyExpenses + paid);
+				building.cash = round2$2(building.cash - paid);
+				building.dailyExpenses = round2$2(building.dailyExpenses + paid);
 				recordUtilityExpense(state, building, paid);
-				billed = round2$1(billed + paid);
-				fromBuildings = round2$1(fromBuildings + paid);
+				billed = round2$2(billed + paid);
+				fromBuildings = round2$2(fromBuildings + paid);
 				connectionsPaid += 1;
 			}
 		}
-		service.cash = round2$1(service.cash + billed);
-		service.dailyRevenue = round2$1(service.dailyRevenue + billed);
+		service.cash = round2$2(service.cash + billed);
+		service.dailyRevenue = round2$2(service.dailyRevenue + billed);
 		service.totalCustomers += connectionsPaid;
 		service.utilityAccounts ??= {
 			monthKey,
@@ -857,8 +857,8 @@ function stepPublicServicesEconomy(state) {
 			revenue: 0,
 			expenses: 0
 		};
-		service.utilityAccounts.revenue = round2$1(service.utilityAccounts.revenue + billed);
-		report.arrears = round2$1(report.arrears + Object.values(service.utilityArrears).reduce((a, b) => a + b, 0));
+		service.utilityAccounts.revenue = round2$2(service.utilityAccounts.revenue + billed);
+		report.arrears = round2$2(report.arrears + Object.values(service.utilityArrears).reduce((a, b) => a + b, 0));
 		if (service.type === "agua") {
 			report.waterBilled = billed;
 			report.waterFromBuildings = fromBuildings;
@@ -5797,6 +5797,1147 @@ function transferServiceSale(state, s, buyer) {
 	});
 	return `${s.name} vendido a ${buyer.name} por ${eur(paid)} e reaberto com nova gestão.`;
 }
+// src/engine/clock.ts
+/** Feriados próprios da aldeia indexados ao dia do ano (1..365) */
+var VILLAGE_DAY_HOLIDAYS = {
+	1: {
+		name: "Dia do Novo Ciclo",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: true,
+		decoration: "ano_novo"
+	},
+	45: {
+		name: "Festival das Máscaras",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "carnaval"
+	},
+	80: {
+		name: "Festa do Despertar",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	105: {
+		name: "Dia da Partilha",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "pascoa"
+	},
+	110: {
+		name: "Festa da Renovação",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: true,
+		decoration: "pascoa"
+	},
+	135: {
+		name: "Dia dos Ofícios",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	172: {
+		name: "Noite das Fogueiras",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "sao_joao"
+	},
+	200: {
+		name: "Dia da Harmonia",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	230: {
+		name: "Grande Feira da Aldeia",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	265: {
+		name: "Festa das Colheitas",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "arraial"
+	},
+	305: {
+		name: "Dia da Memória",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: null
+	},
+	355: {
+		name: "Solstício de Inverno",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "natal"
+	},
+	359: {
+		name: "Véspera das Luzes",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "natal"
+	},
+	360: {
+		name: "Festa das Luzes de Inverno",
+		outdoor: false,
+		schoolClosed: true,
+		isMajorClosure: true,
+		decoration: "natal"
+	},
+	365: {
+		name: "Noite da Passagem",
+		outdoor: true,
+		schoolClosed: true,
+		isMajorClosure: false,
+		decoration: "ano_novo"
+	}
+};
+/** Calcula o dia do ano (1..365/366) */
+function dayOfYear(day, month, year) {
+	let total = day;
+	for (let m = 1; m < month; m += 1) total += daysInMonth(m, year);
+	return total;
+}
+/** Devolve os detalhes completos do feriado/festividade para o dia do ano da aldeia */
+function getHolidayDetails(day, month, year) {
+	const doy = dayOfYear(day, month, year);
+	return VILLAGE_DAY_HOLIDAYS[Math.min(365, Math.max(1, doy))] ?? null;
+}
+/** Verifica se um ano é bissexto */
+function isLeapYear(year) {
+	return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
+}
+/** Dias reais de cada mês */
+function daysInMonth(month, year = 2026) {
+	return [
+		31,
+		isLeapYear(year) ? 29 : 28,
+		31,
+		30,
+		31,
+		30,
+		31,
+		31,
+		30,
+		31,
+		30,
+		31
+	][((month - 1) % 12 + 12) % 12];
+}
+/** Determina a estação do ano no hemisfério norte (Portugal) */
+function getSeason(month, day) {
+	const md = month * 100 + day;
+	if (md >= 321 && md < 621) return "primavera";
+	if (md >= 621 && md < 922) return "verao";
+	if (md >= 922 && md < 1221) return "outono";
+	return "inverno";
+}
+/** Horários aproximados de nascer e pôr do sol em Portugal conforme a estação */
+function getSolarBounds(season, realSunriseHour, realSunsetHour) {
+	if (typeof realSunriseHour === "number" && typeof realSunsetHour === "number" && realSunsetHour > realSunriseHour) return {
+		sunrise: Math.floor(realSunriseHour),
+		sunset: Math.ceil(realSunsetHour)
+	};
+	switch (season) {
+		case "verao": return {
+			sunrise: 6,
+			sunset: 21
+		};
+		case "primavera": return {
+			sunrise: 7,
+			sunset: 20
+		};
+		case "outono": return {
+			sunrise: 7,
+			sunset: 19
+		};
+		case "inverno": return {
+			sunrise: 8,
+			sunset: 17
+		};
+	}
+}
+/** Calcula fase do dia, luz ambiente (0..1) e progresso solar (0..1) */
+function computeLighting(hour, season, realSunriseHour, realSunsetHour) {
+	const { sunrise, sunset } = getSolarBounds(season, realSunriseHour, realSunsetHour);
+	if (hour >= sunrise && hour < sunrise + 2) return {
+		dayPhase: "amanhecer",
+		ambientLight: clamp(.35 + (hour - sunrise) / 2 * .55, 0, 1),
+		sunProgress: clamp((hour - sunrise) / (sunset - sunrise), 0, 1)
+	};
+	if (hour >= sunrise + 2 && hour < sunset - 1) {
+		const sunProgress = (hour - sunrise) / (sunset - sunrise);
+		return {
+			dayPhase: "dia",
+			ambientLight: clamp(.82 + Math.sin(sunProgress * Math.PI) * .18, 0, 1),
+			sunProgress
+		};
+	}
+	if (hour >= sunset - 1 && hour <= sunset) return {
+		dayPhase: "por_do_sol",
+		ambientLight: clamp(.72 - (hour - (sunset - 1)) * .35, 0, 1),
+		sunProgress: clamp((hour - sunrise) / (sunset - sunrise), 0, 1)
+	};
+	if (hour > sunset && hour <= 23) return {
+		dayPhase: "noite",
+		ambientLight: .16,
+		sunProgress: 0
+	};
+	return {
+		dayPhase: "madrugada",
+		ambientLight: .12,
+		sunProgress: 0
+	};
+}
+/** Cria o relógio inicial ancorado à data atual (ou a uma data fornecida em testes) */
+function createInitialClock(referenceDate) {
+	const d = referenceDate ?? new Date(2025, 4, 1, 7, 0);
+	const year = d.getFullYear();
+	const month = d.getMonth() + 1;
+	const day = d.getDate();
+	const hour = d.getHours();
+	const weekday = d.getDay();
+	const season = getSeason(month, day);
+	const lighting = computeLighting(hour, season);
+	const holiday = getHolidayDetails(day, month, year);
+	return {
+		totalTicks: 0,
+		hour,
+		day,
+		weekday,
+		month,
+		year,
+		season,
+		...lighting,
+		activeHoliday: holiday?.name ?? null,
+		holidayDecoration: holiday?.decoration ?? null,
+		holidayPostponed: false
+	};
+}
+/** Avança o relógio em exatamente 1 hora simulada */
+function advanceClock(clock, isSevereStorm = false, realSunriseHour, realSunsetHour) {
+	let { totalTicks, hour, day, weekday, month, year } = clock;
+	let newDay = false;
+	let newMonth = false;
+	let newYear = false;
+	totalTicks += 1;
+	hour += 1;
+	if (hour >= 24) {
+		hour = 0;
+		weekday = (weekday + 1) % 7;
+		day += 1;
+		newDay = true;
+		if (day > daysInMonth(month, year)) {
+			day = 1;
+			month += 1;
+			newMonth = true;
+			if (month > 12) {
+				month = 1;
+				year += 1;
+				newYear = true;
+			}
+		}
+	}
+	const season = getSeason(month, day);
+	const lighting = computeLighting(hour, season, realSunriseHour, realSunsetHour);
+	const holidayInfo = getHolidayDetails(day, month, year);
+	const activeHoliday = holidayInfo?.name ?? null;
+	const holidayPostponed = Boolean(holidayInfo?.outdoor && isSevereStorm);
+	const holidayStarted = newDay && activeHoliday ? activeHoliday : null;
+	const holidayPostponedNow = Boolean(holidayInfo?.outdoor && isSevereStorm && !clock.holidayPostponed);
+	clock.totalTicks = totalTicks;
+	clock.hour = hour;
+	clock.day = day;
+	clock.weekday = weekday;
+	clock.month = month;
+	clock.year = year;
+	clock.season = season;
+	clock.dayPhase = lighting.dayPhase;
+	clock.ambientLight = lighting.ambientLight;
+	clock.sunProgress = lighting.sunProgress;
+	clock.activeHoliday = activeHoliday;
+	clock.holidayDecoration = holidayInfo?.decoration ?? null;
+	clock.holidayPostponed = holidayPostponed;
+	return {
+		newDay,
+		newMonth,
+		newYear,
+		holidayStarted,
+		holidayPostponedNow
+	};
+}
+// src/engine/staffing.ts
+/** Clientes/demanda que um trabalhador consegue servir por dia. */
+var STAFF_CAPACITY_PER_WORKER = {
+	padaria: 9,
+	cafe: 12,
+	mercado: 12,
+	centro_saude: 7,
+	escola: 10,
+	oficina_grafica: 7,
+	pesca: 8,
+	igreja: 999,
+	autocarro: 14,
+	agua: 30,
+	luz: 30,
+	quinta: 10,
+	pecuaria: 10
+};
+/** Equipa total mínima (dono + funcionários): turnos que não se cortam. */
+var MIN_STAFF = {
+	padaria: 2,
+	cafe: 2,
+	autocarro: 2
+};
+var MAX_STAFF = 8;
+/** Dias seguidos de excesso antes de despedir. */
+var EXCESS_DAYS_TO_FIRE = 7;
+var living$1 = (r) => r.alive && !r.emigrated;
+/** Equipa total registada (dono + funcionários vivos na aldeia). */
+function serviceStaffCount(state, service) {
+	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).filter((id) => state.residents.some((r) => r.id === id && living$1(r))).length;
+}
+/** Capacidade de produção/atendimento por dia da equipa atual. */
+function serviceProductionCapacity(state, service) {
+	return Math.max(1, serviceStaffCount(state, service)) * STAFF_CAPACITY_PER_WORKER[service.type];
+}
+/** Multiplicador de produção física (pão, peixe, refeições, encomendas). */
+function productionMultiplier(staff) {
+	return Math.min(2.4, 1 + .35 * Math.max(0, staff - 1));
+}
+/** Atendimentos por hora que a equipa consegue despachar (fila). */
+function hourlyThroughput(service, staff) {
+	const perWorker = service.type === "centro_saude" ? 2 : service.type === "escola" ? 30 : service.type === "autocarro" ? 8 : 4;
+	return Math.max(1, staff) * perWorker;
+}
+function structuralDemand(state, service) {
+	const residents = state.residents.filter(living$1);
+	switch (service.type) {
+		case "escola": return residents.filter((r) => r.age >= 6 && r.age <= 18).length;
+		case "centro_saude": return residents.filter((r) => r.isSick).length * 2 + residents.filter((r) => r.age >= 65).length * .25;
+		case "agua":
+		case "luz": return state.locations.filter((l) => l.type === "casa").length;
+		case "autocarro": return state.visitors.length * .5;
+		default: return 0;
+	}
+}
+function queueAt(state, service) {
+	const staffIds = new Set([service.ownerId, ...service.employeeIds].filter(Boolean));
+	return state.residents.filter((r) => living$1(r) && r.locationId === service.locationId && !staffIds.has(r.id)).length + state.visitors.filter((v) => v.locationId === service.locationId).length;
+}
+/** Demanda atual vs capacidade de produção de um serviço. */
+function serviceDemand(state, service) {
+	const staff = serviceStaffCount(state, service);
+	const capacity = serviceProductionCapacity(state, service);
+	const recent = (service.recentDays ?? []).map((d) => d.customers).filter((c) => c > 0).slice(-3);
+	const recentAvg = recent.length ? recent.reduce((a, c) => a + c, 0) / recent.length : 0;
+	const lastDay = recent.length ? recent[recent.length - 1] : 0;
+	const demand = Math.max(recentAvg, lastDay * .85, service.todayCustomerIds.length, structuralDemand(state, service));
+	const perWorker = STAFF_CAPACITY_PER_WORKER[service.type];
+	const desiredStaff = Math.min(MAX_STAFF, Math.max(MIN_STAFF[service.type] ?? 1, Math.ceil(demand / perWorker)));
+	return {
+		demand: Math.round(demand * 10) / 10,
+		queue: queueAt(state, service),
+		capacity,
+		desiredStaff,
+		staff
+	};
+}
+function qualifiedForStaffing(r, service) {
+	if (isQualifiedFor(r, service.type)) return true;
+	const areas = r.education?.completedAreas ?? [];
+	if ((service.type === "agua" || service.type === "luz") && areas.some((a) => a === "tecnologia" || a === "construcao")) return true;
+	return /eletricista|canalizador|t[ée]cnico|enfermeir|m[ée]dic|professor|educador/i.test(r.profession);
+}
+/** Saúde/escola/redes exigem gente qualificada; o resto prefere, mas aceita. */
+function requiresQualification(service) {
+	return [
+		"centro_saude",
+		"escola",
+		"agua",
+		"luz"
+	].includes(service.type);
+}
+function findCandidate(state, service) {
+	const owners = new Set(state.services.map((s) => s.ownerId).filter(Boolean));
+	const candidates = state.residents.filter((r) => living$1(r) && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !r.workplaceServiceId && !owners.has(r.id) && !(r.isSick && r.sicknessSeverity >= 2) && !/reformad/i.test(r.profession) && (!requiresQualification(service) || qualifiedForStaffing(r, service)));
+	candidates.sort((a, b) => {
+		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
+		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
+		if (qa !== qb) return qb - qa;
+		const score = (r) => skillOf(r) + r.personality.conscienciosidade * .3 - r.money * .01;
+		return score(b) - score(a);
+	});
+	return candidates[0] ?? null;
+}
+function canAffordHire(service) {
+	const openHours = Math.max(1, service.closeHour - service.openHour);
+	const dailyWage = (service.hourlyWage > 0 ? service.hourlyWage : 5.5) * openHours;
+	const recent = service.recentDays ?? [];
+	const avgRevenue = recent.length ? recent.reduce((a, d) => a + d.revenue, 0) / recent.length : service.dailyRevenue;
+	if ([
+		"centro_saude",
+		"escola",
+		"agua",
+		"luz"
+	].includes(service.type)) return service.cash >= dailyWage * 2;
+	return service.cash >= dailyWage * 4 || avgRevenue >= dailyWage * 1.5;
+}
+function hire(state, service, info, reason) {
+	if (service.employeeIds.length >= MAX_STAFF - (service.ownerId ? 1 : 0)) return null;
+	if (!canAffordHire(service)) return null;
+	const candidate = findCandidate(state, service);
+	if (!candidate) return null;
+	if (service.hourlyWage <= 0) service.hourlyWage = 5.5;
+	service.employeeIds.push(candidate.id);
+	candidate.workplaceServiceId = service.id;
+	const area = areasForServiceType(service.type).find((a) => (candidate.education?.completedAreas ?? []).includes(a));
+	candidate.profession = area ? `${candidate.gender === "F" ? courseOf(area).title[1] : courseOf(area).title[0]} (${service.name})` : `${candidate.gender === "F" ? "Colaboradora" : "Colaborador"} (${service.name})`;
+	shiftMood(candidate, 8);
+	service.staffing = {
+		...service.staffing ?? {},
+		lastChangeTick: state.clock.totalTicks,
+		excessDays: 0,
+		lastDemand: info.demand,
+		lastCapacity: info.capacity
+	};
+	addDiaryEntry(state, {
+		category: "economia",
+		title: `${service.name} contratou ${candidate.firstName}`,
+		text: `${reason} ${candidate.name} foi contratado${candidate.gender === "F" ? "a" : ""} para reforçar a equipa de ${service.name} — agora são ${serviceStaffCount(state, service)} a atender uma demanda de cerca de ${Math.round(info.demand)} por dia.`,
+		residentIds: [candidate.id, ...service.ownerId ? [service.ownerId] : []],
+		locationId: service.locationId
+	});
+	addMemory(state, candidate, {
+		type: "trabalho",
+		summary: `Fui contratado${candidate.gender === "F" ? "a" : ""} por ${service.name}: a demanda era maior do que a equipa conseguia produzir.`,
+		importance: 7,
+		valence: 6,
+		locationId: service.locationId
+	});
+	return {
+		kind: "contratacao",
+		serviceId: service.id,
+		residentId: candidate.id,
+		demand: info.demand,
+		capacity: info.capacity
+	};
+}
+function fireExcess(state, service, info) {
+	const employees = service.employeeIds.map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && living$1(r)));
+	if (!employees.length) return null;
+	employees.sort((a, b) => {
+		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
+		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
+		if (qa !== qb) return qa - qb;
+		return skillOf(a) - skillOf(b);
+	});
+	const out = employees[0];
+	service.employeeIds = service.employeeIds.filter((id) => id !== out.id);
+	out.workplaceServiceId = null;
+	out.profession = out.gender === "F" ? "Desempregada (à procura de trabalho)" : "Desempregado (à procura de trabalho)";
+	shiftMood(out, -10);
+	service.staffing = {
+		...service.staffing ?? {},
+		lastChangeTick: state.clock.totalTicks,
+		excessDays: 0,
+		lastDemand: info.demand,
+		lastCapacity: info.capacity
+	};
+	addDiaryEntry(state, {
+		category: "economia",
+		title: `${service.name} reduziu a equipa`,
+		text: `Com a demanda há uma semana muito abaixo da capacidade de produção (cerca de ${Math.round(info.demand)} por dia para ${info.capacity}), ${service.name} dispensou ${out.name}. Fica à procura de nova colocação na aldeia.`,
+		residentIds: [out.id, ...service.ownerId ? [service.ownerId] : []],
+		locationId: service.locationId
+	});
+	addMemory(state, out, {
+		type: "trabalho",
+		summary: `Fui dispensado${out.gender === "F" ? "a" : ""} de ${service.name}: havia trabalhadores a mais para a demanda.`,
+		importance: 8,
+		valence: -6,
+		locationId: service.locationId
+	});
+	return {
+		kind: "despedimento",
+		serviceId: service.id,
+		residentId: out.id,
+		demand: info.demand,
+		capacity: info.capacity
+	};
+}
+/**
+* Ajusta as equipas à demanda. A fila à porta contrata no próprio dia;
+* a demanda diária contrata na viragem do dia; o excesso só é despedido
+* após uma semana sustentada abaixo da capacidade.
+*/
+function stepStaffing(state, newDay) {
+	const events = [];
+	const now = state.clock.totalTicks;
+	for (const service of state.services) {
+		if (service.permanentlyClosed || service.type === "igreja") continue;
+		const info = serviceDemand(state, service);
+		service.staffing = {
+			...service.staffing ?? {},
+			lastDemand: info.demand,
+			lastCapacity: info.capacity
+		};
+		const sinceChange = now - (service.staffing.lastChangeTick ?? -9999);
+		if (service.isOpen && info.queue > hourlyThroughput(service, info.staff) && sinceChange >= 24) {
+			const ev = hire(state, service, info, `A fila à porta de ${service.name} (${info.queue} pessoas) passou o que ${info.staff} trabalhador(es) conseguem atender.`);
+			if (ev) {
+				events.push(ev);
+				continue;
+			}
+		}
+		if (!newDay) continue;
+		if (info.demand > info.capacity && info.desiredStaff > info.staff && sinceChange >= 24) {
+			const ev = hire(state, service, info, `A demanda de ${service.name} (cerca de ${Math.round(info.demand)} por dia) superou a capacidade de produção da equipa (${info.capacity} por dia).`);
+			if (ev) {
+				events.push(ev);
+				continue;
+			}
+		}
+		const minStaff = MIN_STAFF[service.type] ?? 1;
+		const capacityWithoutOne = Math.max(1, info.staff - 1) * STAFF_CAPACITY_PER_WORKER[service.type];
+		if (info.staff > Math.max(info.desiredStaff, minStaff) && info.demand <= capacityWithoutOne * .6) {
+			service.staffing.excessDays = (service.staffing.excessDays ?? 0) + 1;
+			if (service.staffing.excessDays >= EXCESS_DAYS_TO_FIRE && sinceChange >= 168) {
+				const ev = fireExcess(state, service, info);
+				if (ev) events.push(ev);
+			}
+		} else service.staffing.excessDays = 0;
+	}
+	return events;
+}
+// src/engine/economy.ts
+function recordCashFlow(state, amount) {
+	if (amount > 0) state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100;
+}
+function sectorOfService(type) {
+	if (type === "quinta" || type === "pecuaria" || type === "pesca") return "primario";
+	if (type === "padaria" || type === "cafe" || type === "oficina_grafica") return "transformacao";
+	if (type === "escola" || type === "centro_saude" || type === "igreja" || type === "agua" || type === "luz") return "junta";
+	return "comercio";
+}
+function ensureEconomicWheel(state) {
+	const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
+	if (!state.economicWheel) state.economicWheel = {
+		dayKey,
+		todayFlows: [],
+		lastDayFlows: [],
+		todayVolume: 0,
+		lastDayVolume: 0
+	};
+	return state.economicWheel;
+}
+function recordWheelFlow(state, from, to, label, amount, quantity, unit) {
+	const cleanAmount = Math.round(amount * 100) / 100;
+	if (cleanAmount <= 0) return;
+	const wheel = ensureEconomicWheel(state);
+	const existing = wheel.todayFlows.find((f) => f.from === from && f.to === to && f.label === label);
+	if (existing) {
+		existing.amount = Math.round((existing.amount + cleanAmount) * 100) / 100;
+		if (quantity !== void 0 && quantity > 0) {
+			existing.quantity = Math.round(((existing.quantity ?? 0) + quantity) * 100) / 100;
+			if (!existing.unit && unit) existing.unit = unit;
+		}
+	} else wheel.todayFlows.push({
+		from,
+		to,
+		label,
+		amount: cleanAmount,
+		...quantity !== void 0 && quantity > 0 ? {
+			quantity: Math.round(quantity * 100) / 100,
+			unit
+		} : {}
+	});
+	wheel.todayVolume = Math.round((wheel.todayVolume + cleanAmount) * 100) / 100;
+}
+function getBlockingEvent(state, service) {
+	for (const ev of state.activeEvents) {
+		if (ev.type === "greve_autocarro" && service.type === "autocarro") return "Greve de motoristas";
+		if (ev.type === "avaria" && ev.affectedServiceId === service.id) return "Avaria técnica temporária";
+	}
+	return null;
+}
+function getAvailableStaff(state, service) {
+	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && r.alive && !r.emigrated && !(r.isSick && r.sicknessSeverity >= 2)));
+}
+/** Produção física cresce com a equipa presente (demanda > produção contrata). */
+function staffProduction(state, service) {
+	if (!service) return 1;
+	return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length));
+}
+/** Paga salários e levantamento do dono acumulados no dia anterior.
+*  Funcionários primeiro; o que a caixa não cobre fica em atraso
+*  (payrollDue), visível na ficha — ninguém trabalha de graça em silêncio. */
+function payDailyPayroll(state) {
+	let totalPaid = 0;
+	for (const srv of state.services) {
+		const due = srv.payrollDue ?? {};
+		const entries = Object.entries(due).filter(([, amount]) => amount > 0).sort(([a], [b]) => Number(a === srv.ownerId) - Number(b === srv.ownerId));
+		for (const [residentId, amount] of entries) {
+			const resident = state.residents.find((r) => r.id === residentId);
+			if (!resident) {
+				delete due[residentId];
+				continue;
+			}
+			const paid = Math.round(Math.min(amount, Math.max(0, srv.cash)) * 100) / 100;
+			if (paid <= 0) continue;
+			srv.cash = Math.round((srv.cash - paid) * 100) / 100;
+			srv.dailyExpenses = Math.round((srv.dailyExpenses + paid) * 100) / 100;
+			recordUtilityExpense(state, srv, paid);
+			resident.money = Math.round((resident.money + paid) * 100) / 100;
+			due[residentId] = Math.round((amount - paid) * 100) / 100;
+			if (due[residentId] <= 0) delete due[residentId];
+			totalPaid = Math.round((totalPaid + paid) * 100) / 100;
+			recordCashFlow(state, paid);
+			recordWheelFlow(state, sectorOfService(srv.type), "habitantes", "Salários", paid);
+		}
+		srv.payrollDue = due;
+	}
+	return totalPaid;
+}
+/** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
+function stepEconomy(state, newDay) {
+	const { clock, weather, services } = state;
+	const byId = new Map(services.map((s) => [s.id, s]));
+	const holiday = getHolidayDetails(clock.day, clock.month, clock.year);
+	if (newDay) {
+		const wheel = ensureEconomicWheel(state);
+		const todayKey = `${clock.year}-${clock.month}-${clock.day}`;
+		if (wheel.dayKey !== todayKey) {
+			wheel.lastDayFlows = wheel.todayFlows;
+			wheel.lastDayVolume = wheel.todayVolume;
+			wheel.todayFlows = [];
+			wheel.todayVolume = 0;
+			wheel.dayKey = todayKey;
+		}
+		for (const s of services) {
+			if (s.dailyRevenue > 0 || s.dailyExpenses > 0 || s.todayCustomerIds.length > 0) s.recentDays = [...s.recentDays ?? [], {
+				revenue: Math.round(s.dailyRevenue * 100) / 100,
+				expenses: Math.round(s.dailyExpenses * 100) / 100,
+				customers: s.todayCustomerIds.length
+			}].slice(-7);
+			s.dailyRevenue = 0;
+			s.dailyExpenses = 0;
+			s.todayCustomerIds = [];
+			if (!s.permanentlyClosed && s.type !== "igreja") {
+				const overhead = [
+					"agua",
+					"luz",
+					"centro_saude",
+					"escola"
+				].includes(s.type) ? 3 : s.type === "cafe" || s.type === "mercado" ? 42 : s.type === "autocarro" ? 30 : 22;
+				const paid = Math.min(overhead, Math.max(0, s.cash));
+				s.cash -= paid;
+				s.dailyExpenses += paid;
+				recordUtilityExpense(state, s, paid);
+			}
+			if (!s.permanentlyClosed && ![
+				"escola",
+				"centro_saude",
+				"igreja",
+				"agua",
+				"luz"
+			].includes(s.type)) {
+				if (s.cash < 150) s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === "autocarro" ? 5 : 28) * 10) / 10;
+				else if (s.cash > 4500 && s.serviceFee > 3) s.serviceFee = Math.round(clamp(s.serviceFee * .98, 1.5, 28) * 10) / 10;
+			}
+		}
+		payDailyPayroll(state);
+		const gov = ensureGovernment(state);
+		let socialPaid = 0;
+		for (const r of state.residents) {
+			if (!r.alive || r.emigrated || r.lifeStage === "bebe" || r.lifeStage === "crianca") continue;
+			if (r.money < 45) {
+				const paid = Math.round(Math.min(32, Math.max(0, gov.budget)) * 100) / 100;
+				if (paid <= 0) break;
+				gov.budget = Math.round((gov.budget - paid) * 100) / 100;
+				r.money = Math.round((r.money + paid) * 100) / 100;
+				socialPaid = Math.round((socialPaid + paid) * 100) / 100;
+				recordCashFlow(state, paid);
+			}
+		}
+		if (socialPaid > 0) {
+			recordLedger(state, "Apoio social diário", -socialPaid);
+			recordWheelFlow(state, "junta", "habitantes", "Apoio social", socialPaid);
+		}
+	}
+	const touristsBonus = state.activeEvents.some((e) => e.type === "turistas_verao") ? 1.45 : 1;
+	const fishShortage = state.activeEvents.some((e) => e.type === "peixe_escasso") ? .35 : 1;
+	for (const service of services) {
+		if (service.permanentlyClosed) {
+			service.isOpen = false;
+			service.closedReason = "Encerrado definitivamente";
+			continue;
+		}
+		const wasOpen = service.isOpen;
+		const inSchedule = service.openDays.includes(clock.weekday) && clock.hour >= service.openHour && clock.hour < service.closeHour;
+		const blockingEvent = getBlockingEvent(state, service);
+		const availableStaff = getAvailableStaff(state, service);
+		let reason = null;
+		if (!inSchedule) reason = "Fora de horário";
+		else if (holiday && service.type === "escola" && holiday.schoolClosed) reason = `Feriado: ${holiday.name}`;
+		else if (holiday && service.type === "oficina_grafica") reason = `Feriado: ${holiday.name}`;
+		else if (holiday?.isMajorClosure && ["mercado", "padaria"].includes(service.type)) reason = `Encerrado no feriado (${holiday.name})`;
+		else if (blockingEvent) reason = blockingEvent;
+		else if (service.type === "pesca" && weather.isSevereStorm) reason = "Temporal no mar";
+		else if (availableStaff.length === 0 && service.type !== "igreja") reason = "Dono/equipa doente ou ausente";
+		else if (service.type === "padaria" && (service.stock.pao?.quantity ?? 0) <= 0 && (service.stock.farinha?.quantity ?? 0) <= 0) reason = "Sem farinha nem pão em stock";
+		service.isOpen = reason === null;
+		service.closedReason = reason;
+		if (inSchedule && wasOpen && !service.isOpen && reason && reason !== "Fora de horário" && !reason.startsWith("Feriado:") && !reason.startsWith("Encerrado no feriado") && clock.hour >= 8 && clock.hour <= 20) {
+			addDiaryEntry(state, {
+				category: "economia",
+				title: `${service.name} fechou temporariamente`,
+				text: `${service.name} teve de encerrar portas: ${reason}.`,
+				residentIds: service.ownerId ? [service.ownerId] : [],
+				locationId: service.locationId
+			});
+			for (const r of state.residents) if (r.alive && !r.emigrated && r.locationId === service.locationId) addMemory(state, r, {
+				type: "servico",
+				summary: `Fui a ${service.name}, mas estava fechado (${reason}).`,
+				importance: 4,
+				valence: -2,
+				locationId: service.locationId
+			});
+		}
+	}
+	const pesca = byId.get("srv_pesca");
+	const mercado = byId.get("srv_mercado");
+	const padaria = byId.get("srv_padaria");
+	const cafe = byId.get("srv_cafe");
+	const grafica = byId.get("srv_grafica");
+	const autocarro = byId.get("srv_autocarro");
+	const saude = byId.get("srv_saude");
+	const quinta = byId.get("srv_quinta");
+	const pecuaria = byId.get("srv_pecuaria");
+	if (pesca && pesca.isOpen && pesca.stock.peixe) {
+		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca));
+		pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity);
+		if (mercado && mercado.isOpen && mercado.stock.peixe && pesca.stock.peixe.quantity >= 3) {
+			if (mercado.stock.peixe.maxQuantity - mercado.stock.peixe.quantity >= 4) {
+				const qty = Math.min(4, pesca.stock.peixe.quantity);
+				const cost = Math.round(qty * pesca.stock.peixe.unitPrice * 100) / 100;
+				if (mercado.cash >= cost) {
+					pesca.stock.peixe.quantity -= qty;
+					mercado.stock.peixe.quantity += qty;
+					mercado.cash -= cost;
+					mercado.dailyExpenses += cost;
+					pesca.cash += cost;
+					pesca.dailyRevenue += cost;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "primario", "comercio", "Peixe fresco", cost, qty, "kg");
+				}
+			}
+		}
+	}
+	if (mercado && mercado.isOpen && clock.hour === 9) {
+		const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes("Greve") ? .5 : 1;
+		const farinha = mercado.stock.farinha;
+		if (farinha && farinha.quantity < 25 && hasFlourSupply(state)) {
+			const qty = Math.round(25 * busPenalty * staffProduction(state, mercado));
+			const cost = qty * farinha.restockCost;
+			if (mercado.cash >= cost) {
+				farinha.quantity = clamp(farinha.quantity + qty, 0, farinha.maxQuantity);
+				mercado.cash -= cost;
+				mercado.dailyExpenses += cost;
+				recordCashFlow(state, cost);
+			}
+		}
+		const mant = mercado.stock.mantimentos;
+		if (mant && mant.quantity < 30) {
+			const qty = Math.round(28 * busPenalty * staffProduction(state, mercado));
+			const cost = qty * mant.restockCost;
+			if (mercado.cash >= cost) {
+				mant.quantity = clamp(mant.quantity + qty, 0, mant.maxQuantity);
+				mercado.cash -= cost;
+				mercado.dailyExpenses += cost;
+				recordCashFlow(state, cost);
+			}
+		}
+	}
+	if (padaria && padaria.isOpen && padaria.stock.farinha && padaria.stock.pao) {
+		if (padaria.stock.farinha.quantity < 10 && mercado && mercado.stock.farinha && mercado.stock.farinha.quantity >= 8) {
+			const qty = 8;
+			const cost = Math.round(qty * mercado.stock.farinha.unitPrice * 100) / 100;
+			if (padaria.cash >= cost) {
+				mercado.stock.farinha.quantity -= qty;
+				padaria.stock.farinha.quantity = clamp(padaria.stock.farinha.quantity + qty, 0, padaria.stock.farinha.maxQuantity);
+				padaria.cash -= cost;
+				padaria.dailyExpenses += cost;
+				mercado.cash += cost;
+				mercado.dailyRevenue += cost;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "comercio", "transformacao", "Farinha → Padaria", cost, qty, "kg");
+			}
+		}
+		const breadBatch = Math.round(8 * staffProduction(state, padaria));
+		const flourNeeded = Math.max(2, Math.round(breadBatch / 4));
+		if (padaria.stock.farinha.quantity >= flourNeeded && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
+			padaria.stock.farinha.quantity -= flourNeeded;
+			padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + breadBatch, 0, padaria.stock.pao.maxQuantity);
+		}
+	}
+	if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
+		let mealIngredientsBought = false;
+		if (quinta && quinta.isOpen && quinta.stock.vegetais && quinta.stock.vegetais.quantity >= 2) {
+			const qty = Math.min(3, quinta.stock.vegetais.quantity);
+			const cost = Math.round(qty * quinta.stock.vegetais.unitPrice * 100) / 100;
+			if (cafe.cash >= cost) {
+				quinta.stock.vegetais.quantity -= qty;
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(6 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
+				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
+				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Vegetais → Café", cost, qty, "kg");
+				mealIngredientsBought = true;
+			}
+		}
+		if (pecuaria && pecuaria.isOpen && pecuaria.stock.leite && pecuaria.stock.leite.quantity >= 2) {
+			const qty = Math.min(3, pecuaria.stock.leite.quantity);
+			const cost = Math.round(qty * pecuaria.stock.leite.unitPrice * 100) / 100;
+			if (cafe.cash >= cost) {
+				pecuaria.stock.leite.quantity -= qty;
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(5 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
+				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Leite → Café", cost, qty, "L");
+				mealIngredientsBought = true;
+			}
+		}
+		if (mercado && mercado.stock.peixe && mercado.stock.peixe.quantity >= 3) {
+			const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100;
+			if (cafe.cash >= cost) {
+				mercado.stock.peixe.quantity -= 3;
+				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(9 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+				cafe.cash -= cost;
+				cafe.dailyExpenses += cost;
+				mercado.cash += cost;
+				mercado.dailyRevenue += cost;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "comercio", "transformacao", "Peixe → Café", cost, 3, "kg");
+				mealIngredientsBought = true;
+			}
+		} else if (!mealIngredientsBought && cafe.cash >= 24) {
+			cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
+			cafe.cash -= 24;
+			cafe.dailyExpenses += 24;
+		}
+	}
+	if (cafe && cafe.isOpen && cafe.stock.cafe && cafe.stock.cafe.quantity < 20 && cafe.cash >= 20) {
+		cafe.stock.cafe.quantity = clamp(cafe.stock.cafe.quantity + 35, 0, cafe.stock.cafe.maxQuantity);
+		cafe.cash -= 20;
+		cafe.dailyExpenses += 20;
+	}
+	if (grafica && grafica.isOpen && grafica.stock.papel) {
+		if (grafica.stock.papel.quantity < 18 && grafica.cash >= 80) {
+			grafica.stock.papel.quantity = clamp(grafica.stock.papel.quantity + 35, 0, grafica.stock.papel.maxQuantity);
+			grafica.cash -= 70;
+			grafica.dailyExpenses += 70;
+		}
+		if ((clock.hour === 11 || clock.hour === 16) && grafica.stock.papel.quantity >= 2) {
+			const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus * staffProduction(state, grafica));
+			grafica.cash += orderValue;
+			grafica.dailyRevenue += orderValue;
+			grafica.stock.papel.quantity -= 2;
+			recordCashFlow(state, orderValue);
+		}
+	}
+	if (quinta && quinta.isOpen && (clock.hour === 8 || clock.hour === 15)) {
+		const prod = staffProduction(state, quinta);
+		if (quinta.stock.cereais) quinta.stock.cereais.quantity = clamp(quinta.stock.cereais.quantity + Math.round(nextInt(state, 4, 8) * prod), 0, quinta.stock.cereais.maxQuantity);
+		if (quinta.stock.vegetais) quinta.stock.vegetais.quantity = clamp(quinta.stock.vegetais.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, quinta.stock.vegetais.maxQuantity);
+		if (quinta.stock.frutas) quinta.stock.frutas.quantity = clamp(quinta.stock.frutas.quantity + Math.round(nextInt(state, 2, 5) * prod), 0, quinta.stock.frutas.maxQuantity);
+		if (padaria && padaria.isOpen && padaria.stock.farinha && quinta.stock.cereais && quinta.stock.cereais.quantity >= 4) {
+			const space = padaria.stock.farinha.maxQuantity - padaria.stock.farinha.quantity;
+			const qty = Math.min(6, space, quinta.stock.cereais.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * quinta.stock.cereais.unitPrice * 100) / 100;
+				if (padaria.cash >= cost) {
+					quinta.stock.cereais.quantity -= qty;
+					padaria.stock.farinha.quantity += qty;
+					padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
+					padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
+					quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+					quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "primario", "transformacao", "Cereais → Farinha", cost, qty, "kg");
+				}
+			}
+		}
+		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["vegetais", "frutas"]) {
+			const item = quinta.stock[itemKey];
+			if (!item || item.quantity < 2) continue;
+			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
+			const qty = Math.min(4, space, item.quantity);
+			if (qty <= 0) continue;
+			const cost = Math.round(qty * item.unitPrice * 100) / 100;
+			if (mercado.cash >= cost) {
+				item.quantity -= qty;
+				mercado.stock.mantimentos.quantity += qty;
+				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
+				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
+				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
+				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "comercio", "Vegetais & Frutas", cost, qty, "kg");
+			}
+		}
+	}
+	if (pecuaria && pecuaria.isOpen && (clock.hour === 7 || clock.hour === 16)) {
+		const prod = staffProduction(state, pecuaria);
+		if (pecuaria.stock.leite) pecuaria.stock.leite.quantity = clamp(pecuaria.stock.leite.quantity + Math.round(nextInt(state, 4, 7) * prod), 0, pecuaria.stock.leite.maxQuantity);
+		if (pecuaria.stock.ovos) pecuaria.stock.ovos.quantity = clamp(pecuaria.stock.ovos.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, pecuaria.stock.ovos.maxQuantity);
+		if (pecuaria.stock.la) pecuaria.stock.la.quantity = clamp(pecuaria.stock.la.quantity + Math.round(nextInt(state, 1, 3) * prod), 0, pecuaria.stock.la.maxQuantity);
+		if (padaria && padaria.isOpen && padaria.stock.pao && pecuaria.stock.ovos && pecuaria.stock.ovos.quantity >= 2) {
+			const qty = Math.min(2, pecuaria.stock.ovos.quantity);
+			const cost = Math.round(qty * pecuaria.stock.ovos.unitPrice * 100) / 100;
+			if (padaria.cash >= cost) {
+				pecuaria.stock.ovos.quantity -= qty;
+				padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + qty * 2, 0, padaria.stock.pao.maxQuantity);
+				padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
+				padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "transformacao", "Ovos → Padaria", cost, qty, "dz");
+			}
+		}
+		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["leite", "ovos"]) {
+			const item = pecuaria.stock[itemKey];
+			if (!item || item.quantity < 2) continue;
+			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
+			const qty = Math.min(4, space, item.quantity);
+			if (qty <= 0) continue;
+			const cost = Math.round(qty * item.unitPrice * 100) / 100;
+			if (mercado.cash >= cost) {
+				item.quantity -= qty;
+				mercado.stock.mantimentos.quantity += qty;
+				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
+				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
+				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
+				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
+				recordCashFlow(state, cost);
+				recordWheelFlow(state, "primario", "comercio", "Leite & Ovos", cost, qty, "un");
+			}
+		}
+		if (clock.hour === 16 && pecuaria.stock.la && pecuaria.stock.la.quantity >= 6) {
+			const qty = 4;
+			const orderValue = Math.round(qty * pecuaria.stock.la.unitPrice * 100) / 100;
+			pecuaria.stock.la.quantity -= qty;
+			pecuaria.cash = Math.round((pecuaria.cash + orderValue) * 100) / 100;
+			pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + orderValue) * 100) / 100;
+			recordCashFlow(state, orderValue);
+		}
+	}
+	const ervanaria = byId.get("srv_ervanaria");
+	if (ervanaria && ervanaria.isOpen && ervanaria.stock.ervas && (clock.hour === 8 || clock.hour === 14)) {
+		const prod = staffProduction(state, ervanaria);
+		const harvested = Math.round(nextInt(state, 4, 8) * prod);
+		ervanaria.stock.ervas.quantity = clamp(ervanaria.stock.ervas.quantity + harvested, 0, ervanaria.stock.ervas.maxQuantity);
+	}
+	const farmacia = byId.get("srv_farmacia");
+	if (farmacia && farmacia.isOpen && farmacia.stock.medicamentos && (clock.hour === 9 || clock.hour === 15)) {
+		const prod = staffProduction(state, farmacia);
+		let made = Math.round(nextInt(state, 3, 5) * prod);
+		if (ervanaria && ervanaria.isOpen && ervanaria.stock.ervas && ervanaria.stock.ervas.quantity >= 2) {
+			const herbQty = Math.min(4, ervanaria.stock.ervas.quantity);
+			const herbCost = Math.round(herbQty * ervanaria.stock.ervas.unitPrice * 100) / 100;
+			if (farmacia.cash >= herbCost) {
+				ervanaria.stock.ervas.quantity -= herbQty;
+				farmacia.cash -= herbCost;
+				farmacia.dailyExpenses += herbCost;
+				ervanaria.cash = Math.round((ervanaria.cash + herbCost) * 100) / 100;
+				ervanaria.dailyRevenue = Math.round((ervanaria.dailyRevenue + herbCost) * 100) / 100;
+				recordCashFlow(state, herbCost);
+				recordWheelFlow(state, "primario", "transformacao", "Ervas → Farmácia", herbCost, herbQty, "kg");
+				made = Math.round((nextInt(state, 5, 8) + herbQty) * prod);
+			}
+		}
+		farmacia.stock.medicamentos.quantity = clamp(farmacia.stock.medicamentos.quantity + made, 0, farmacia.stock.medicamentos.maxQuantity);
+		if (saude && saude.isOpen && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 25 && farmacia.stock.medicamentos.quantity >= 6) {
+			const space = saude.stock.medicamentos.maxQuantity - saude.stock.medicamentos.quantity;
+			const qty = Math.min(8, space, farmacia.stock.medicamentos.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * farmacia.stock.medicamentos.unitPrice * 100) / 100;
+				if (saude.cash >= cost) {
+					farmacia.stock.medicamentos.quantity -= qty;
+					saude.stock.medicamentos.quantity += qty;
+					saude.cash -= cost;
+					saude.dailyExpenses += cost;
+					farmacia.cash = Math.round((farmacia.cash + cost) * 100) / 100;
+					farmacia.dailyRevenue = Math.round((farmacia.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "transformacao", sectorOfService(saude.type), "Medicamentos → Posto de Saúde", cost, qty, "un");
+				}
+			}
+		}
+	}
+	if (newDay) {
+		if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
+			saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
+			saude.cash -= 40;
+			saude.dailyExpenses += 40;
+			recordUtilityExpense(state, saude, 40);
+		}
+		const igreja = byId.get("srv_igreja");
+		if (igreja && clock.weekday === 0) igreja.cash += 65;
+		if (cafe && !cafe.permanentlyClosed && touristsBonus > 1) {
+			const touristSpend = nextInt(state, 20, 48);
+			cafe.cash += touristSpend;
+			cafe.dailyRevenue += touristSpend;
+			recordCashFlow(state, touristSpend);
+		}
+		for (const r of state.residents) if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) {
+			r.money = Math.round((r.money + 24) * 100) / 100;
+			recordCashFlow(state, 24);
+		}
+	}
+	const servedThisHour = /* @__PURE__ */ new Map();
+	const canServe = (srv) => {
+		const staff = Math.max(1, getAvailableStaff(state, srv).length);
+		const served = servedThisHour.get(srv.id) ?? 0;
+		if (served >= hourlyThroughput(srv, staff)) return false;
+		servedThisHour.set(srv.id, served + 1);
+		return true;
+	};
+	for (const resident of state.residents) {
+		if (!resident.alive || resident.emigrated) continue;
+		if ((resident.statusIcon === "working" || resident.statusIcon === "fishing") && resident.workplaceServiceId) {
+			const srv = byId.get(resident.workplaceServiceId);
+			if (srv && srv.isOpen) {
+				srv.payrollDue ??= {};
+				if (srv.ownerId === resident.id) {
+					const draw = [
+						"agua",
+						"luz",
+						"centro_saude",
+						"escola"
+					].includes(srv.type) ? 2 : srv.cash > 8e3 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5;
+					srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + draw) * 100) / 100;
+				} else if (srv.employeeIds.includes(resident.id)) {
+					const wage = Math.min(Math.round(srv.hourlyWage * wageMultiplier(resident) * 100) / 100, [
+						"agua",
+						"luz",
+						"centro_saude",
+						"escola"
+					].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY);
+					if (wage > 0) srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + wage) * 100) / 100;
+				}
+				resident.workStreak += 1;
+				practiceSkill(state, resident);
+			}
+		}
+		const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen);
+		if (!hereSrv) continue;
+		if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue;
+		if (hereSrv.type === "padaria" && resident.statusIcon === "eating" && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0 && canServe(hereSrv)) {
+			const price = hereSrv.stock.pao.unitPrice;
+			if (resident.money >= price) {
+				resident.money -= price;
+				hereSrv.cash += price;
+				hereSrv.dailyRevenue += price;
+				hereSrv.stock.pao.quantity -= 1;
+				registerCustomer(hereSrv, resident.id);
+				recordCashFlow(state, price);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", price);
+			}
+		} else if (hereSrv.type === "cafe" && (resident.statusIcon === "eating" || resident.statusIcon === "socializing") && canServe(hereSrv)) {
+			const item = resident.statusIcon === "eating" ? hereSrv.stock.refeicao : hereSrv.stock.cafe;
+			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
+				resident.money -= item.unitPrice;
+				hereSrv.cash += item.unitPrice;
+				hereSrv.dailyRevenue += item.unitPrice;
+				item.quantity -= 1;
+				registerCustomer(hereSrv, resident.id);
+				recordCashFlow(state, item.unitPrice);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
+			}
+		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado" && canServe(hereSrv)) {
+			const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0 ? hereSrv.stock.mantimentos : hereSrv.stock.peixe;
+			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
+				resident.money -= item.unitPrice;
+				hereSrv.cash += item.unitPrice;
+				hereSrv.dailyRevenue += item.unitPrice;
+				item.quantity -= 1;
+				resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100);
+				registerCustomer(hereSrv, resident.id);
+				recordCashFlow(state, item.unitPrice);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
+			}
+		} else if (hereSrv.type === "centro_saude" && resident.isSick && canServe(hereSrv)) {
+			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);
+			resident.money -= fee;
+			hereSrv.cash += fee;
+			hereSrv.dailyRevenue += fee;
+			if (hereSrv.stock.medicamentos && hereSrv.stock.medicamentos.quantity > 0) hereSrv.stock.medicamentos.quantity -= 1;
+			resident.sicknessTicksLeft = Math.max(0, resident.sicknessTicksLeft - 14);
+			resident.sicknessSeverity = Math.max(1, resident.sicknessSeverity - 1);
+			resident.needs.saude = clamp(resident.needs.saude + 14, 0, 100);
+			registerCustomer(hereSrv, resident.id);
+			recordCashFlow(state, fee);
+			addMemory(state, resident, {
+				type: "doenca",
+				summary: resident.gender === "F" ? "Fui consultada no Centro de Saúde e senti melhoras." : "Fui consultado no Centro de Saúde e senti melhoras.",
+				importance: 5,
+				valence: 3,
+				locationId: "centro_saude"
+			});
+		} else if (hereSrv.type === "escola" && resident.age >= 6 && resident.age <= 18) {
+			const students = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 6 && r.age <= 18).length;
+			const teachers = Math.max(1, getAvailableStaff(state, hereSrv).length);
+			const ratio = Math.min(1, teachers * 10 / Math.max(1, students));
+			resident.educationLevel = clamp(resident.educationLevel + .6 * ratio, 0, 100);
+			registerCustomer(hereSrv, resident.id);
+		} else if (hereSrv.type === "autocarro" && resident.statusIcon === "traveling" && canServe(hereSrv)) {
+			if (resident.money >= hereSrv.serviceFee) {
+				resident.money -= hereSrv.serviceFee;
+				hereSrv.cash += hereSrv.serviceFee;
+				hereSrv.dailyRevenue += hereSrv.serviceFee;
+				registerCustomer(hereSrv, resident.id);
+				recordCashFlow(state, hereSrv.serviceFee);
+			}
+		}
+	}
+	for (const r of state.residents) r.money = Math.max(0, Math.round(r.money * 100) / 100);
+	for (const s of state.services) {
+		s.cash = Math.round(s.cash * 100) / 100;
+		s.dailyRevenue = Math.round(s.dailyRevenue * 100) / 100;
+		s.dailyExpenses = Math.round(s.dailyExpenses * 100) / 100;
+	}
+}
+function registerCustomer(service, residentId) {
+	if (!service.todayCustomerIds.includes(residentId)) service.todayCustomerIds.push(residentId);
+	service.totalCustomers += 1;
+}
+/** A aldeia tem fornecimento de farinha (Quinta Agrícola local ou ligação exterior: autocarro, comboio, cais ou Entreposto)? */
+function hasFlourSupply(state) {
+	if (state.services.some((s) => s.id === "srv_quinta" && !s.permanentlyClosed)) return true;
+	if (state.services.some((s) => s.id === "srv_autocarro" && !s.permanentlyClosed)) return true;
+	return state.locations.some((l) => l.id === "paragem_autocarro" || l.type === "paragem_autocarro" || l.id === "estacao_comboio" || l.type === "estacao_comboio" || l.id === "cais" || l.type === "cais" || l.id === "entreposto");
+}
 // src/engine/evolution.ts
 var NEW_HOUSE_NAMES = [
 	"Casa do Mar",
@@ -5931,6 +7072,14 @@ var NEW_BUSINESSES = [
 		locationId: "centro_saude",
 		type: "centro_saude",
 		fee: 7,
+		area: "saude"
+	},
+	{
+		id: "srv_ervanaria",
+		name: "Ervanária & Plantas Medicinais",
+		locationId: "praca",
+		type: "quinta",
+		fee: 5,
 		area: "saude"
 	},
 	{
@@ -6474,6 +7623,156 @@ function openNextBusiness(state, founder, businessId) {
 			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 		}
 	}
+	const flourAvailable = hasFlourSupply(state);
+	const stockByType = {
+		padaria: {
+			farinha: {
+				id: "farinha",
+				name: "Farinha (kg)",
+				quantity: flourAvailable ? 40 : 0,
+				maxQuantity: 80,
+				unitPrice: 1.5,
+				restockCost: 1.1
+			},
+			pao: {
+				id: "pao",
+				name: "Pão & Broa",
+				quantity: 36,
+				maxQuantity: 70,
+				unitPrice: 2.5,
+				restockCost: .7
+			}
+		},
+		cafe: {
+			cafe: {
+				id: "cafe",
+				name: "Café & Bebidas",
+				quantity: 60,
+				maxQuantity: 100,
+				unitPrice: 2,
+				restockCost: .6
+			},
+			refeicao: {
+				id: "refeicao",
+				name: "Refeições",
+				quantity: 28,
+				maxQuantity: 55,
+				unitPrice: 7.5,
+				restockCost: 3
+			}
+		},
+		mercado: {
+			farinha: {
+				id: "farinha",
+				name: "Farinha (kg)",
+				quantity: flourAvailable ? 45 : 0,
+				maxQuantity: 100,
+				unitPrice: 1.4,
+				restockCost: .85
+			},
+			mantimentos: {
+				id: "mantimentos",
+				name: "Fruta & Mercearia",
+				quantity: 50,
+				maxQuantity: 100,
+				unitPrice: 6,
+				restockCost: 3.2
+			}
+		},
+		centro_saude: { medicamentos: {
+			id: "medicamentos",
+			name: "Medicamentos",
+			quantity: 40,
+			maxQuantity: 80,
+			unitPrice: 4.5,
+			restockCost: 2
+		} },
+		escola: { material: {
+			id: "material",
+			name: "Material Escolar",
+			quantity: 35,
+			maxQuantity: 60,
+			unitPrice: 0,
+			restockCost: 1.5
+		} },
+		oficina_grafica: { papel: {
+			id: "papel",
+			name: "Papel & Tinta",
+			quantity: 55,
+			maxQuantity: 100,
+			unitPrice: 12,
+			restockCost: 3.5
+		} },
+		igreja: {},
+		agua: { agua: {
+			id: "agua",
+			name: "Água potável",
+			quantity: 80,
+			maxQuantity: 120,
+			unitPrice: 2,
+			restockCost: .5
+		} },
+		luz: { energia: {
+			id: "energia",
+			name: "Energia elétrica",
+			quantity: 80,
+			maxQuantity: 120,
+			unitPrice: 2.5,
+			restockCost: .7
+		} },
+		quinta: {
+			cereais: {
+				id: "cereais",
+				name: "Cereais (kg)",
+				quantity: 35,
+				maxQuantity: 90,
+				unitPrice: 1.4,
+				restockCost: .4
+			},
+			vegetais: {
+				id: "vegetais",
+				name: "Vegetais (kg)",
+				quantity: 30,
+				maxQuantity: 80,
+				unitPrice: 2.2,
+				restockCost: .6
+			},
+			frutas: {
+				id: "frutas",
+				name: "Frutas (kg)",
+				quantity: 25,
+				maxQuantity: 70,
+				unitPrice: 2.8,
+				restockCost: .7
+			}
+		},
+		pecuaria: {
+			leite: {
+				id: "leite",
+				name: "Leite (L)",
+				quantity: 30,
+				maxQuantity: 80,
+				unitPrice: 1.6,
+				restockCost: .5
+			},
+			la: {
+				id: "la",
+				name: "Lã (kg)",
+				quantity: 18,
+				maxQuantity: 50,
+				unitPrice: 5.5,
+				restockCost: 1.5
+			},
+			ovos: {
+				id: "ovos",
+				name: "Ovos (dz)",
+				quantity: 28,
+				maxQuantity: 75,
+				unitPrice: 2.4,
+				restockCost: .6
+			}
+		}
+	};
 	const service = {
 		id: nextBiz.id,
 		name: nextBiz.name,
@@ -6493,155 +7792,14 @@ function openNextBusiness(state, founder, businessId) {
 		],
 		isOpen: true,
 		closedReason: null,
-		stock: {
-			padaria: {
-				farinha: {
-					id: "farinha",
-					name: "Farinha (kg)",
-					quantity: 40,
-					maxQuantity: 80,
-					unitPrice: 1.5,
-					restockCost: 1.1
-				},
-				pao: {
-					id: "pao",
-					name: "Pão & Broa",
-					quantity: 36,
-					maxQuantity: 70,
-					unitPrice: 2.5,
-					restockCost: .7
-				}
-			},
-			cafe: {
-				cafe: {
-					id: "cafe",
-					name: "Café & Bebidas",
-					quantity: 60,
-					maxQuantity: 100,
-					unitPrice: 2,
-					restockCost: .6
-				},
-				refeicao: {
-					id: "refeicao",
-					name: "Refeições",
-					quantity: 28,
-					maxQuantity: 55,
-					unitPrice: 7.5,
-					restockCost: 3
-				}
-			},
-			mercado: {
-				farinha: {
-					id: "farinha",
-					name: "Farinha (kg)",
-					quantity: 45,
-					maxQuantity: 100,
-					unitPrice: 1.4,
-					restockCost: .85
-				},
-				mantimentos: {
-					id: "mantimentos",
-					name: "Fruta & Mercearia",
-					quantity: 50,
-					maxQuantity: 100,
-					unitPrice: 6,
-					restockCost: 3.2
-				}
-			},
-			centro_saude: { medicamentos: {
-				id: "medicamentos",
-				name: "Medicamentos",
-				quantity: 40,
-				maxQuantity: 80,
-				unitPrice: 4.5,
-				restockCost: 2
-			} },
-			escola: { material: {
-				id: "material",
-				name: "Material Escolar",
-				quantity: 35,
-				maxQuantity: 60,
-				unitPrice: 0,
-				restockCost: 1.5
-			} },
-			oficina_grafica: { papel: {
-				id: "papel",
-				name: "Papel & Tinta",
-				quantity: 55,
-				maxQuantity: 100,
-				unitPrice: 12,
-				restockCost: 3.5
-			} },
-			igreja: {},
-			agua: { agua: {
-				id: "agua",
-				name: "Água potável",
-				quantity: 80,
-				maxQuantity: 120,
-				unitPrice: 2,
-				restockCost: .5
-			} },
-			luz: { energia: {
-				id: "energia",
-				name: "Energia elétrica",
-				quantity: 80,
-				maxQuantity: 120,
-				unitPrice: 2.5,
-				restockCost: .7
-			} },
-			quinta: {
-				cereais: {
-					id: "cereais",
-					name: "Cereais (kg)",
-					quantity: 35,
-					maxQuantity: 90,
-					unitPrice: 1.4,
-					restockCost: .4
-				},
-				vegetais: {
-					id: "vegetais",
-					name: "Vegetais (kg)",
-					quantity: 30,
-					maxQuantity: 80,
-					unitPrice: 2.2,
-					restockCost: .6
-				},
-				frutas: {
-					id: "frutas",
-					name: "Frutas (kg)",
-					quantity: 25,
-					maxQuantity: 70,
-					unitPrice: 2.8,
-					restockCost: .7
-				}
-			},
-			pecuaria: {
-				leite: {
-					id: "leite",
-					name: "Leite (L)",
-					quantity: 30,
-					maxQuantity: 80,
-					unitPrice: 1.6,
-					restockCost: .5
-				},
-				la: {
-					id: "la",
-					name: "Lã (kg)",
-					quantity: 18,
-					maxQuantity: 50,
-					unitPrice: 5.5,
-					restockCost: 1.5
-				},
-				ovos: {
-					id: "ovos",
-					name: "Ovos (dz)",
-					quantity: 28,
-					maxQuantity: 75,
-					unitPrice: 2.4,
-					restockCost: .6
-				}
-			}
-		}[nextBiz.type] ?? { produtos: {
+		stock: nextBiz.id === "srv_ervanaria" ? { ervas: {
+			id: "ervas",
+			name: "Ervas Medicinais (kg)",
+			quantity: 30,
+			maxQuantity: 80,
+			unitPrice: 2.2,
+			restockCost: .5
+		} } : stockByType[nextBiz.type] ?? { produtos: {
 			id: "produtos",
 			name: "Produtos",
 			quantity: 25,
@@ -6662,7 +7820,7 @@ function openNextBusiness(state, founder, businessId) {
 	};
 	state.services.push(service);
 	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.id === "srv_farmacia" ? founder.gender === "F" ? "Farmacêutica" : "Farmacêutico" : nextBiz.id === "srv_ervanaria" ? "Herbalista" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novo negócio: abriu ${nextBiz.name}!`,
@@ -6880,7 +8038,7 @@ function inferredArea(state, r) {
 	}
 	const p = r.profession.toLowerCase();
 	if (/professor|educador/.test(p)) return "educacao";
-	if (/médic|enfermeir|saúde/.test(p)) return "saude";
+	if (/médic|enfermeir|farmac|herbalist|ervan|saúde/.test(p)) return "saude";
 	if (/pescador|marinheiro/.test(p)) return "mar_pesca";
 	if (/tipógraf|gráfic|design/.test(p)) return "artes_graficas";
 	if (/motorista|comercial/.test(p)) return "transportes";
@@ -7470,16 +8628,50 @@ function makePost(state, r, tick, variant = 0) {
 		state.locations.some((l) => l.id === "praia") ? "O mar estava bonito hoje de manhã." : "A praça estava bonita hoje de manhã.",
 		`Entre ${r.profession.toLowerCase()} e a vida da aldeia, não me falta que fazer.`
 	]);
-	const friends = alive.filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25);
-	const comments = friends.slice(0, 2).map((f) => ({
-		residentName: f.firstName,
-		text: pickOne(state, [
-			"Concordo!",
-			"Estou contigo.",
-			"😄",
-			state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed) ? "Aparece no café e falamos." : "Aparece na praça e falamos."
-		])
-	}));
+	const hasCafe = state.services.some((sv) => sv.id === "srv_cafe" && !sv.permanentlyClosed);
+	const friends = alive.filter((x) => x.id !== r.id && (r.relationships[x.id]?.friendship ?? 0) > 25).sort((a, b) => hashText(`${tick}|${r.id}|${a.id}`) - hashText(`${tick}|${r.id}|${b.id}`));
+	const recentComments = new Set((state.wallPosts ?? []).slice(0, 10).flatMap((p) => p.comments.map((c) => c.text)));
+	const basePool = [
+		"Concordo plenamente!",
+		"Estou contigo nisso.",
+		"Bem dito!",
+		"Também já tinha pensado nisso.",
+		"Que boa disposição!",
+		"Assim é que se fala.",
+		"Conta comigo!",
+		"Verdade seja dita.",
+		"A aldeia precisa mesmo dessa energia.",
+		"Nem mais, subscrevo!",
+		"Logo à tarde falamos melhor sobre isso.",
+		hasCafe ? "Aparece no café e pomos a conversa em dia." : "Aparece na praça e pomos a conversa em dia.",
+		hasCafe ? "Pago o primeiro café quando passares lá." : "Se passares pela praça, apita!",
+		`É por isso que gosto de viver em ${state.villageName}.`,
+		"Boa sorte com isso hoje!",
+		"Força nisso!"
+	];
+	const fullPool = [...r.mood < -25 ? [
+		"Ânimo, dias melhores vêm aí.",
+		"Se precisares de companhia, diz.",
+		"Um abraço grande, não estás sozinho.",
+		"Amanhã já acordas com outra força."
+	] : r.mood > 35 ? [
+		"Contagias toda a gente com esse ânimo!",
+		"Que bom ler isso logo de manhã.",
+		"Adoro ver a aldeia assim animada.",
+		"Aproveita bem o dia!"
+	] : [], ...basePool];
+	const usedInPost = /* @__PURE__ */ new Set();
+	const comments = friends.slice(0, 2).map((f) => {
+		const fresh = fullPool.filter((c) => !usedInPost.has(c) && !recentComments.has(c));
+		const fallback = fullPool.filter((c) => !usedInPost.has(c));
+		const chosen = pickOne(state, fresh.length > 0 ? fresh : fallback);
+		usedInPost.add(chosen);
+		recentComments.add(chosen);
+		return {
+			residentName: f.firstName,
+			text: chosen
+		};
+	});
 	return {
 		id: `wall_${tick}_${r.id}_${variant}`,
 		tick,
@@ -7522,47 +8714,104 @@ function stepWall(state, newDay) {
 	});
 	state.wallPosts = state.wallPosts.slice(0, 60);
 }
+// src/engine/achievements.ts
+var ACHIEVEMENT_TIER_LABEL = {
+	1: "🥉 Tier 1",
+	2: "🥈 Tier 2",
+	3: "🥇 Tier 3",
+	4: "💎 Tier 4"
+};
 var alive = (w) => w.residents.filter((r) => r.alive && !r.emigrated).length;
+var maxMoney = (w) => Math.max(0, ...w.residents.filter((r) => r.alive).map((r) => r.money));
+var daysPassed = (w) => Math.floor(w.clock.totalTicks / 24);
 /** Nascimento a sério: anúncio de gravidez («esperam um bebé») não conta. */
 var hasRealBirth = (w) => w.diary.some((d) => d.category === "nascimento" && d.title.startsWith("Nascimento de"));
 var ACHIEVEMENT_DEFS = [
 	{
-		id: "pop20",
-		title: "Aldeia a crescer",
-		description: "20 residentes vivos",
-		test: (w) => alive(w) >= 20,
-		progress: (w) => [alive(w), 20]
+		id: "pop8",
+		tier: 1,
+		reward: 75,
+		title: "Primeiros vizinhos",
+		description: "8 residentes vivos",
+		test: (w) => alive(w) >= 8,
+		progress: (w) => [alive(w), 8]
 	},
 	{
-		id: "pop30",
-		title: "Quase uma vila",
-		description: "30 residentes vivos",
-		test: (w) => alive(w) >= 30,
-		progress: (w) => [alive(w), 30]
+		id: "jornal3",
+		tier: 1,
+		reward: 75,
+		title: "Primeiras edições",
+		description: "3 edições da Gazeta",
+		test: (w) => w.newspapers.length >= 3,
+		progress: (w) => [w.newspapers.length, 3]
 	},
 	{
-		id: "primeiro_bebe",
-		title: "Primeiro bebé",
-		description: "Nasceu uma criança na aldeia",
-		test: (w) => hasRealBirth(w),
-		progress: (w) => [hasRealBirth(w) ? 1 : 0, 1]
+		id: "album3",
+		tier: 1,
+		reward: 75,
+		title: "Primeiras memórias",
+		description: "3 fotos diárias no álbum",
+		test: (w) => w.photos.length >= 3,
+		progress: (w) => [w.photos.length, 3]
+	},
+	{
+		id: "mural5",
+		tier: 1,
+		reward: 75,
+		title: "Primeiras conversas",
+		description: "5 posts no mural",
+		test: (w) => (w.wallPosts?.length ?? 0) >= 5,
+		progress: (w) => [w.wallPosts?.length ?? 0, 5]
+	},
+	{
+		id: "rico1500",
+		tier: 1,
+		reward: 100,
+		title: "Primeiras poupanças",
+		description: "Um residente passou dos 1.500€",
+		test: (w) => maxMoney(w) >= 1500,
+		progress: (w) => [Math.min(1500, maxMoney(w)), 1500]
+	},
+	{
+		id: "presidente",
+		tier: 1,
+		reward: 100,
+		title: "Junta eleita",
+		description: "Há presidente da Junta",
+		test: (w) => Boolean(w.juntaPresidentId),
+		progress: (w) => [w.juntaPresidentId ? 1 : 0, 1]
 	},
 	{
 		id: "primeiro_casamento",
+		tier: 1,
+		reward: 100,
 		title: "Primeiro casamento",
 		description: "Celebrou-se um casamento",
 		test: (w) => w.diary.some((d) => d.category === "casamento"),
 		progress: (w) => [w.diary.some((d) => d.category === "casamento") ? 1 : 0, 1]
 	},
 	{
-		id: "ano1",
-		title: "Um ano de história",
-		description: "A crónica fez um ano",
-		test: (w) => w.clock.totalTicks >= 8760,
-		progress: (w) => [Math.min(365, Math.floor(w.clock.totalTicks / 24)), 365]
+		id: "primeiro_bebe",
+		tier: 1,
+		reward: 100,
+		title: "Primeiro bebé",
+		description: "Nasceu uma criança na aldeia",
+		test: (w) => hasRealBirth(w),
+		progress: (w) => [hasRealBirth(w) ? 1 : 0, 1]
+	},
+	{
+		id: "pop20",
+		tier: 2,
+		reward: 200,
+		title: "Aldeia a crescer",
+		description: "20 residentes vivos",
+		test: (w) => alive(w) >= 20,
+		progress: (w) => [alive(w), 20]
 	},
 	{
 		id: "jornal10",
+		tier: 2,
+		reward: 150,
 		title: "Gazeta consolidada",
 		description: "10 edições da Gazeta",
 		test: (w) => w.newspapers.length >= 10,
@@ -7570,6 +8819,8 @@ var ACHIEVEMENT_DEFS = [
 	},
 	{
 		id: "album7",
+		tier: 2,
+		reward: 150,
 		title: "Semana em imagens",
 		description: "7 fotos diárias no álbum",
 		test: (w) => w.photos.length >= 7,
@@ -7577,24 +8828,111 @@ var ACHIEVEMENT_DEFS = [
 	},
 	{
 		id: "mural20",
+		tier: 2,
+		reward: 150,
 		title: "Mural animado",
 		description: "20 posts no mural",
 		test: (w) => (w.wallPosts?.length ?? 0) >= 20,
 		progress: (w) => [w.wallPosts?.length ?? 0, 20]
 	},
 	{
-		id: "presidente",
-		title: "Junta eleita",
-		description: "Há presidente da Junta",
-		test: (w) => Boolean(w.juntaPresidentId),
-		progress: (w) => [w.juntaPresidentId ? 1 : 0, 1]
+		id: "ano1",
+		tier: 2,
+		reward: 200,
+		title: "Um ano de história",
+		description: "A crónica fez um ano",
+		test: (w) => w.clock.totalTicks >= 8760,
+		progress: (w) => [Math.min(365, daysPassed(w)), 365]
 	},
 	{
 		id: "rico",
+		tier: 2,
+		reward: 200,
 		title: "Prosperidade",
-		description: "Um residente passou dos 5000€",
-		test: (w) => w.residents.some((r) => r.alive && r.money >= 5e3),
-		progress: (w) => [Math.min(5e3, Math.max(0, ...w.residents.filter((r) => r.alive).map((r) => r.money))), 5e3]
+		description: "Um residente passou dos 5.000€",
+		test: (w) => maxMoney(w) >= 5e3,
+		progress: (w) => [Math.min(5e3, maxMoney(w)), 5e3]
+	},
+	{
+		id: "pop30",
+		tier: 3,
+		reward: 350,
+		title: "Quase uma vila",
+		description: "30 residentes vivos",
+		test: (w) => alive(w) >= 30,
+		progress: (w) => [alive(w), 30]
+	},
+	{
+		id: "jornal30",
+		tier: 3,
+		reward: 300,
+		title: "Arquivo da Gazeta",
+		description: "30 edições da Gazeta",
+		test: (w) => w.newspapers.length >= 30,
+		progress: (w) => [w.newspapers.length, 30]
+	},
+	{
+		id: "album30",
+		tier: 3,
+		reward: 300,
+		title: "Álbum histórico",
+		description: "30 fotos diárias no álbum",
+		test: (w) => w.photos.length >= 30,
+		progress: (w) => [w.photos.length, 30]
+	},
+	{
+		id: "mural60",
+		tier: 3,
+		reward: 300,
+		title: "Praça faladora",
+		description: "60 posts no mural",
+		test: (w) => (w.wallPosts?.length ?? 0) >= 60,
+		progress: (w) => [w.wallPosts?.length ?? 0, 60]
+	},
+	{
+		id: "ano5",
+		tier: 3,
+		reward: 350,
+		title: "Cinco anos de crónica",
+		description: "5 anos de história",
+		test: (w) => w.clock.totalTicks >= 43800,
+		progress: (w) => [Math.min(1825, daysPassed(w)), 1825]
+	},
+	{
+		id: "rico15000",
+		tier: 3,
+		reward: 350,
+		title: "Fortuna local",
+		description: "Um residente passou dos 15.000€",
+		test: (w) => maxMoney(w) >= 15e3,
+		progress: (w) => [Math.min(15e3, maxMoney(w)), 15e3]
+	},
+	{
+		id: "pop50",
+		tier: 4,
+		reward: 500,
+		title: "Vila florescente",
+		description: "50 residentes vivos",
+		test: (w) => alive(w) >= 50,
+		progress: (w) => [alive(w), 50]
+	},
+	{
+		id: "ano10",
+		tier: 4,
+		reward: 500,
+		title: "Uma década de história",
+		description: "10 anos de história",
+		test: (w) => w.clock.totalTicks >= 87600,
+		progress: (w) => [Math.min(3650, daysPassed(w)), 3650]
+	},
+	{
+		id: "rico50000",
+		tier: 4,
+		reward: 600,
+		title: "Mecenas da terra",
+		description: "Um residente passou dos 50.000€",
+		test: (w) => maxMoney(w) >= 5e4,
+		progress: (w) => [Math.min(5e4, maxMoney(w)), 5e4]
 	}
 ];
 function stepAchievements(state, newDay, silent = false) {
@@ -7612,17 +8950,17 @@ function stepAchievements(state, newDay, silent = false) {
 		n++;
 		if (!silent) {
 			const gov = ensureGovernment(state);
-			gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + 200) * 100) / 100);
+			gov.budget = Math.min(BUDGET_CAP, Math.round((gov.budget + d.reward) * 100) / 100);
 			gov.ledger = gov.ledger ?? [];
 			gov.ledger.unshift({
 				tick: state.clock.totalTicks,
 				label: `Governo Central — Marco: ${d.title}`,
-				amount: 200
+				amount: d.reward
 			});
 			addDiaryEntry(state, {
 				category: "evolucao",
-				title: `🏆 Marco: ${d.title}`,
-				text: `${d.description} (+200€ do Governo Central para a Junta)`,
+				title: `🏆 Marco (${ACHIEVEMENT_TIER_LABEL[d.tier]}): ${d.title}`,
+				text: `${d.description} (+${d.reward}€ do Governo Central para a Junta)`,
 				isMilestone: true
 			});
 		}
@@ -13506,1098 +14844,6 @@ function createInitialServices(residents, biome = "costa") {
 	}
 	return services;
 }
-// src/engine/clock.ts
-/** Feriados próprios da aldeia indexados ao dia do ano (1..365) */
-var VILLAGE_DAY_HOLIDAYS = {
-	1: {
-		name: "Dia do Novo Ciclo",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: true,
-		decoration: "ano_novo"
-	},
-	45: {
-		name: "Festival das Máscaras",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "carnaval"
-	},
-	80: {
-		name: "Festa do Despertar",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	105: {
-		name: "Dia da Partilha",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "pascoa"
-	},
-	110: {
-		name: "Festa da Renovação",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: true,
-		decoration: "pascoa"
-	},
-	135: {
-		name: "Dia dos Ofícios",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	172: {
-		name: "Noite das Fogueiras",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "sao_joao"
-	},
-	200: {
-		name: "Dia da Harmonia",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	230: {
-		name: "Grande Feira da Aldeia",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	265: {
-		name: "Festa das Colheitas",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "arraial"
-	},
-	305: {
-		name: "Dia da Memória",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: null
-	},
-	355: {
-		name: "Solstício de Inverno",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "natal"
-	},
-	359: {
-		name: "Véspera das Luzes",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "natal"
-	},
-	360: {
-		name: "Festa das Luzes de Inverno",
-		outdoor: false,
-		schoolClosed: true,
-		isMajorClosure: true,
-		decoration: "natal"
-	},
-	365: {
-		name: "Noite da Passagem",
-		outdoor: true,
-		schoolClosed: true,
-		isMajorClosure: false,
-		decoration: "ano_novo"
-	}
-};
-/** Calcula o dia do ano (1..365/366) */
-function dayOfYear(day, month, year) {
-	let total = day;
-	for (let m = 1; m < month; m += 1) total += daysInMonth(m, year);
-	return total;
-}
-/** Devolve os detalhes completos do feriado/festividade para o dia do ano da aldeia */
-function getHolidayDetails(day, month, year) {
-	const doy = dayOfYear(day, month, year);
-	return VILLAGE_DAY_HOLIDAYS[Math.min(365, Math.max(1, doy))] ?? null;
-}
-/** Verifica se um ano é bissexto */
-function isLeapYear(year) {
-	return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
-}
-/** Dias reais de cada mês */
-function daysInMonth(month, year = 2026) {
-	return [
-		31,
-		isLeapYear(year) ? 29 : 28,
-		31,
-		30,
-		31,
-		30,
-		31,
-		31,
-		30,
-		31,
-		30,
-		31
-	][((month - 1) % 12 + 12) % 12];
-}
-/** Determina a estação do ano no hemisfério norte (Portugal) */
-function getSeason(month, day) {
-	const md = month * 100 + day;
-	if (md >= 321 && md < 621) return "primavera";
-	if (md >= 621 && md < 922) return "verao";
-	if (md >= 922 && md < 1221) return "outono";
-	return "inverno";
-}
-/** Horários aproximados de nascer e pôr do sol em Portugal conforme a estação */
-function getSolarBounds(season, realSunriseHour, realSunsetHour) {
-	if (typeof realSunriseHour === "number" && typeof realSunsetHour === "number" && realSunsetHour > realSunriseHour) return {
-		sunrise: Math.floor(realSunriseHour),
-		sunset: Math.ceil(realSunsetHour)
-	};
-	switch (season) {
-		case "verao": return {
-			sunrise: 6,
-			sunset: 21
-		};
-		case "primavera": return {
-			sunrise: 7,
-			sunset: 20
-		};
-		case "outono": return {
-			sunrise: 7,
-			sunset: 19
-		};
-		case "inverno": return {
-			sunrise: 8,
-			sunset: 17
-		};
-	}
-}
-/** Calcula fase do dia, luz ambiente (0..1) e progresso solar (0..1) */
-function computeLighting(hour, season, realSunriseHour, realSunsetHour) {
-	const { sunrise, sunset } = getSolarBounds(season, realSunriseHour, realSunsetHour);
-	if (hour >= sunrise && hour < sunrise + 2) return {
-		dayPhase: "amanhecer",
-		ambientLight: clamp(.35 + (hour - sunrise) / 2 * .55, 0, 1),
-		sunProgress: clamp((hour - sunrise) / (sunset - sunrise), 0, 1)
-	};
-	if (hour >= sunrise + 2 && hour < sunset - 1) {
-		const sunProgress = (hour - sunrise) / (sunset - sunrise);
-		return {
-			dayPhase: "dia",
-			ambientLight: clamp(.82 + Math.sin(sunProgress * Math.PI) * .18, 0, 1),
-			sunProgress
-		};
-	}
-	if (hour >= sunset - 1 && hour <= sunset) return {
-		dayPhase: "por_do_sol",
-		ambientLight: clamp(.72 - (hour - (sunset - 1)) * .35, 0, 1),
-		sunProgress: clamp((hour - sunrise) / (sunset - sunrise), 0, 1)
-	};
-	if (hour > sunset && hour <= 23) return {
-		dayPhase: "noite",
-		ambientLight: .16,
-		sunProgress: 0
-	};
-	return {
-		dayPhase: "madrugada",
-		ambientLight: .12,
-		sunProgress: 0
-	};
-}
-/** Cria o relógio inicial ancorado à data atual (ou a uma data fornecida em testes) */
-function createInitialClock(referenceDate) {
-	const d = referenceDate ?? new Date(2025, 4, 1, 7, 0);
-	const year = d.getFullYear();
-	const month = d.getMonth() + 1;
-	const day = d.getDate();
-	const hour = d.getHours();
-	const weekday = d.getDay();
-	const season = getSeason(month, day);
-	const lighting = computeLighting(hour, season);
-	const holiday = getHolidayDetails(day, month, year);
-	return {
-		totalTicks: 0,
-		hour,
-		day,
-		weekday,
-		month,
-		year,
-		season,
-		...lighting,
-		activeHoliday: holiday?.name ?? null,
-		holidayDecoration: holiday?.decoration ?? null,
-		holidayPostponed: false
-	};
-}
-/** Avança o relógio em exatamente 1 hora simulada */
-function advanceClock(clock, isSevereStorm = false, realSunriseHour, realSunsetHour) {
-	let { totalTicks, hour, day, weekday, month, year } = clock;
-	let newDay = false;
-	let newMonth = false;
-	let newYear = false;
-	totalTicks += 1;
-	hour += 1;
-	if (hour >= 24) {
-		hour = 0;
-		weekday = (weekday + 1) % 7;
-		day += 1;
-		newDay = true;
-		if (day > daysInMonth(month, year)) {
-			day = 1;
-			month += 1;
-			newMonth = true;
-			if (month > 12) {
-				month = 1;
-				year += 1;
-				newYear = true;
-			}
-		}
-	}
-	const season = getSeason(month, day);
-	const lighting = computeLighting(hour, season, realSunriseHour, realSunsetHour);
-	const holidayInfo = getHolidayDetails(day, month, year);
-	const activeHoliday = holidayInfo?.name ?? null;
-	const holidayPostponed = Boolean(holidayInfo?.outdoor && isSevereStorm);
-	const holidayStarted = newDay && activeHoliday ? activeHoliday : null;
-	const holidayPostponedNow = Boolean(holidayInfo?.outdoor && isSevereStorm && !clock.holidayPostponed);
-	clock.totalTicks = totalTicks;
-	clock.hour = hour;
-	clock.day = day;
-	clock.weekday = weekday;
-	clock.month = month;
-	clock.year = year;
-	clock.season = season;
-	clock.dayPhase = lighting.dayPhase;
-	clock.ambientLight = lighting.ambientLight;
-	clock.sunProgress = lighting.sunProgress;
-	clock.activeHoliday = activeHoliday;
-	clock.holidayDecoration = holidayInfo?.decoration ?? null;
-	clock.holidayPostponed = holidayPostponed;
-	return {
-		newDay,
-		newMonth,
-		newYear,
-		holidayStarted,
-		holidayPostponedNow
-	};
-}
-// src/engine/staffing.ts
-/** Clientes/demanda que um trabalhador consegue servir por dia. */
-var STAFF_CAPACITY_PER_WORKER = {
-	padaria: 9,
-	cafe: 12,
-	mercado: 12,
-	centro_saude: 7,
-	escola: 10,
-	oficina_grafica: 7,
-	pesca: 8,
-	igreja: 999,
-	autocarro: 14,
-	agua: 30,
-	luz: 30,
-	quinta: 10,
-	pecuaria: 10
-};
-/** Equipa total mínima (dono + funcionários): turnos que não se cortam. */
-var MIN_STAFF = {
-	padaria: 2,
-	cafe: 2,
-	autocarro: 2
-};
-var MAX_STAFF = 8;
-/** Dias seguidos de excesso antes de despedir. */
-var EXCESS_DAYS_TO_FIRE = 7;
-var living$1 = (r) => r.alive && !r.emigrated;
-/** Equipa total registada (dono + funcionários vivos na aldeia). */
-function serviceStaffCount(state, service) {
-	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).filter((id) => state.residents.some((r) => r.id === id && living$1(r))).length;
-}
-/** Capacidade de produção/atendimento por dia da equipa atual. */
-function serviceProductionCapacity(state, service) {
-	return Math.max(1, serviceStaffCount(state, service)) * STAFF_CAPACITY_PER_WORKER[service.type];
-}
-/** Multiplicador de produção física (pão, peixe, refeições, encomendas). */
-function productionMultiplier(staff) {
-	return Math.min(2.4, 1 + .35 * Math.max(0, staff - 1));
-}
-/** Atendimentos por hora que a equipa consegue despachar (fila). */
-function hourlyThroughput(service, staff) {
-	const perWorker = service.type === "centro_saude" ? 2 : service.type === "escola" ? 30 : service.type === "autocarro" ? 8 : 4;
-	return Math.max(1, staff) * perWorker;
-}
-function structuralDemand(state, service) {
-	const residents = state.residents.filter(living$1);
-	switch (service.type) {
-		case "escola": return residents.filter((r) => r.age >= 6 && r.age <= 18).length;
-		case "centro_saude": return residents.filter((r) => r.isSick).length * 2 + residents.filter((r) => r.age >= 65).length * .25;
-		case "agua":
-		case "luz": return state.locations.filter((l) => l.type === "casa").length;
-		case "autocarro": return state.visitors.length * .5;
-		default: return 0;
-	}
-}
-function queueAt(state, service) {
-	const staffIds = new Set([service.ownerId, ...service.employeeIds].filter(Boolean));
-	return state.residents.filter((r) => living$1(r) && r.locationId === service.locationId && !staffIds.has(r.id)).length + state.visitors.filter((v) => v.locationId === service.locationId).length;
-}
-/** Demanda atual vs capacidade de produção de um serviço. */
-function serviceDemand(state, service) {
-	const staff = serviceStaffCount(state, service);
-	const capacity = serviceProductionCapacity(state, service);
-	const recent = (service.recentDays ?? []).map((d) => d.customers).filter((c) => c > 0).slice(-3);
-	const recentAvg = recent.length ? recent.reduce((a, c) => a + c, 0) / recent.length : 0;
-	const lastDay = recent.length ? recent[recent.length - 1] : 0;
-	const demand = Math.max(recentAvg, lastDay * .85, service.todayCustomerIds.length, structuralDemand(state, service));
-	const perWorker = STAFF_CAPACITY_PER_WORKER[service.type];
-	const desiredStaff = Math.min(MAX_STAFF, Math.max(MIN_STAFF[service.type] ?? 1, Math.ceil(demand / perWorker)));
-	return {
-		demand: Math.round(demand * 10) / 10,
-		queue: queueAt(state, service),
-		capacity,
-		desiredStaff,
-		staff
-	};
-}
-function qualifiedForStaffing(r, service) {
-	if (isQualifiedFor(r, service.type)) return true;
-	const areas = r.education?.completedAreas ?? [];
-	if ((service.type === "agua" || service.type === "luz") && areas.some((a) => a === "tecnologia" || a === "construcao")) return true;
-	return /eletricista|canalizador|t[ée]cnico|enfermeir|m[ée]dic|professor|educador/i.test(r.profession);
-}
-/** Saúde/escola/redes exigem gente qualificada; o resto prefere, mas aceita. */
-function requiresQualification(service) {
-	return [
-		"centro_saude",
-		"escola",
-		"agua",
-		"luz"
-	].includes(service.type);
-}
-function findCandidate(state, service) {
-	const owners = new Set(state.services.map((s) => s.ownerId).filter(Boolean));
-	const candidates = state.residents.filter((r) => living$1(r) && r.age >= 18 && r.age < 66 && !r.isClergy && !isStudent(r) && !r.workplaceServiceId && !owners.has(r.id) && !(r.isSick && r.sicknessSeverity >= 2) && !/reformad/i.test(r.profession) && (!requiresQualification(service) || qualifiedForStaffing(r, service)));
-	candidates.sort((a, b) => {
-		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
-		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
-		if (qa !== qb) return qb - qa;
-		const score = (r) => skillOf(r) + r.personality.conscienciosidade * .3 - r.money * .01;
-		return score(b) - score(a);
-	});
-	return candidates[0] ?? null;
-}
-function canAffordHire(service) {
-	const openHours = Math.max(1, service.closeHour - service.openHour);
-	const dailyWage = (service.hourlyWage > 0 ? service.hourlyWage : 5.5) * openHours;
-	const recent = service.recentDays ?? [];
-	const avgRevenue = recent.length ? recent.reduce((a, d) => a + d.revenue, 0) / recent.length : service.dailyRevenue;
-	if ([
-		"centro_saude",
-		"escola",
-		"agua",
-		"luz"
-	].includes(service.type)) return service.cash >= dailyWage * 2;
-	return service.cash >= dailyWage * 4 || avgRevenue >= dailyWage * 1.5;
-}
-function hire(state, service, info, reason) {
-	if (service.employeeIds.length >= MAX_STAFF - (service.ownerId ? 1 : 0)) return null;
-	if (!canAffordHire(service)) return null;
-	const candidate = findCandidate(state, service);
-	if (!candidate) return null;
-	if (service.hourlyWage <= 0) service.hourlyWage = 5.5;
-	service.employeeIds.push(candidate.id);
-	candidate.workplaceServiceId = service.id;
-	const area = areasForServiceType(service.type).find((a) => (candidate.education?.completedAreas ?? []).includes(a));
-	candidate.profession = area ? `${candidate.gender === "F" ? courseOf(area).title[1] : courseOf(area).title[0]} (${service.name})` : `${candidate.gender === "F" ? "Colaboradora" : "Colaborador"} (${service.name})`;
-	shiftMood(candidate, 8);
-	service.staffing = {
-		...service.staffing ?? {},
-		lastChangeTick: state.clock.totalTicks,
-		excessDays: 0,
-		lastDemand: info.demand,
-		lastCapacity: info.capacity
-	};
-	addDiaryEntry(state, {
-		category: "economia",
-		title: `${service.name} contratou ${candidate.firstName}`,
-		text: `${reason} ${candidate.name} foi contratado${candidate.gender === "F" ? "a" : ""} para reforçar a equipa de ${service.name} — agora são ${serviceStaffCount(state, service)} a atender uma demanda de cerca de ${Math.round(info.demand)} por dia.`,
-		residentIds: [candidate.id, ...service.ownerId ? [service.ownerId] : []],
-		locationId: service.locationId
-	});
-	addMemory(state, candidate, {
-		type: "trabalho",
-		summary: `Fui contratado${candidate.gender === "F" ? "a" : ""} por ${service.name}: a demanda era maior do que a equipa conseguia produzir.`,
-		importance: 7,
-		valence: 6,
-		locationId: service.locationId
-	});
-	return {
-		kind: "contratacao",
-		serviceId: service.id,
-		residentId: candidate.id,
-		demand: info.demand,
-		capacity: info.capacity
-	};
-}
-function fireExcess(state, service, info) {
-	const employees = service.employeeIds.map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && living$1(r)));
-	if (!employees.length) return null;
-	employees.sort((a, b) => {
-		const qa = qualifiedForStaffing(a, service) ? 1 : 0;
-		const qb = qualifiedForStaffing(b, service) ? 1 : 0;
-		if (qa !== qb) return qa - qb;
-		return skillOf(a) - skillOf(b);
-	});
-	const out = employees[0];
-	service.employeeIds = service.employeeIds.filter((id) => id !== out.id);
-	out.workplaceServiceId = null;
-	out.profession = out.gender === "F" ? "Desempregada (à procura de trabalho)" : "Desempregado (à procura de trabalho)";
-	shiftMood(out, -10);
-	service.staffing = {
-		...service.staffing ?? {},
-		lastChangeTick: state.clock.totalTicks,
-		excessDays: 0,
-		lastDemand: info.demand,
-		lastCapacity: info.capacity
-	};
-	addDiaryEntry(state, {
-		category: "economia",
-		title: `${service.name} reduziu a equipa`,
-		text: `Com a demanda há uma semana muito abaixo da capacidade de produção (cerca de ${Math.round(info.demand)} por dia para ${info.capacity}), ${service.name} dispensou ${out.name}. Fica à procura de nova colocação na aldeia.`,
-		residentIds: [out.id, ...service.ownerId ? [service.ownerId] : []],
-		locationId: service.locationId
-	});
-	addMemory(state, out, {
-		type: "trabalho",
-		summary: `Fui dispensado${out.gender === "F" ? "a" : ""} de ${service.name}: havia trabalhadores a mais para a demanda.`,
-		importance: 8,
-		valence: -6,
-		locationId: service.locationId
-	});
-	return {
-		kind: "despedimento",
-		serviceId: service.id,
-		residentId: out.id,
-		demand: info.demand,
-		capacity: info.capacity
-	};
-}
-/**
-* Ajusta as equipas à demanda. A fila à porta contrata no próprio dia;
-* a demanda diária contrata na viragem do dia; o excesso só é despedido
-* após uma semana sustentada abaixo da capacidade.
-*/
-function stepStaffing(state, newDay) {
-	const events = [];
-	const now = state.clock.totalTicks;
-	for (const service of state.services) {
-		if (service.permanentlyClosed || service.type === "igreja") continue;
-		const info = serviceDemand(state, service);
-		service.staffing = {
-			...service.staffing ?? {},
-			lastDemand: info.demand,
-			lastCapacity: info.capacity
-		};
-		const sinceChange = now - (service.staffing.lastChangeTick ?? -9999);
-		if (service.isOpen && info.queue > hourlyThroughput(service, info.staff) && sinceChange >= 24) {
-			const ev = hire(state, service, info, `A fila à porta de ${service.name} (${info.queue} pessoas) passou o que ${info.staff} trabalhador(es) conseguem atender.`);
-			if (ev) {
-				events.push(ev);
-				continue;
-			}
-		}
-		if (!newDay) continue;
-		if (info.demand > info.capacity && info.desiredStaff > info.staff && sinceChange >= 24) {
-			const ev = hire(state, service, info, `A demanda de ${service.name} (cerca de ${Math.round(info.demand)} por dia) superou a capacidade de produção da equipa (${info.capacity} por dia).`);
-			if (ev) {
-				events.push(ev);
-				continue;
-			}
-		}
-		const minStaff = MIN_STAFF[service.type] ?? 1;
-		const capacityWithoutOne = Math.max(1, info.staff - 1) * STAFF_CAPACITY_PER_WORKER[service.type];
-		if (info.staff > Math.max(info.desiredStaff, minStaff) && info.demand <= capacityWithoutOne * .6) {
-			service.staffing.excessDays = (service.staffing.excessDays ?? 0) + 1;
-			if (service.staffing.excessDays >= EXCESS_DAYS_TO_FIRE && sinceChange >= 168) {
-				const ev = fireExcess(state, service, info);
-				if (ev) events.push(ev);
-			}
-		} else service.staffing.excessDays = 0;
-	}
-	return events;
-}
-// src/engine/economy.ts
-function recordCashFlow(state, amount) {
-	if (amount > 0) state.todayCashCirculation = Math.round((state.todayCashCirculation + amount) * 100) / 100;
-}
-function sectorOfService(type) {
-	if (type === "quinta" || type === "pecuaria" || type === "pesca") return "primario";
-	if (type === "padaria" || type === "cafe" || type === "oficina_grafica") return "transformacao";
-	if (type === "escola" || type === "centro_saude" || type === "igreja" || type === "agua" || type === "luz") return "junta";
-	return "comercio";
-}
-function ensureEconomicWheel(state) {
-	const dayKey = `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
-	if (!state.economicWheel) state.economicWheel = {
-		dayKey,
-		todayFlows: [],
-		lastDayFlows: [],
-		todayVolume: 0,
-		lastDayVolume: 0
-	};
-	return state.economicWheel;
-}
-function recordWheelFlow(state, from, to, label, amount, quantity, unit) {
-	const cleanAmount = Math.round(amount * 100) / 100;
-	if (cleanAmount <= 0) return;
-	const wheel = ensureEconomicWheel(state);
-	const existing = wheel.todayFlows.find((f) => f.from === from && f.to === to && f.label === label);
-	if (existing) {
-		existing.amount = Math.round((existing.amount + cleanAmount) * 100) / 100;
-		if (quantity !== void 0 && quantity > 0) {
-			existing.quantity = Math.round(((existing.quantity ?? 0) + quantity) * 100) / 100;
-			if (!existing.unit && unit) existing.unit = unit;
-		}
-	} else wheel.todayFlows.push({
-		from,
-		to,
-		label,
-		amount: cleanAmount,
-		...quantity !== void 0 && quantity > 0 ? {
-			quantity: Math.round(quantity * 100) / 100,
-			unit
-		} : {}
-	});
-	wheel.todayVolume = Math.round((wheel.todayVolume + cleanAmount) * 100) / 100;
-}
-function getBlockingEvent(state, service) {
-	for (const ev of state.activeEvents) {
-		if (ev.type === "greve_autocarro" && service.type === "autocarro") return "Greve de motoristas";
-		if (ev.type === "avaria" && ev.affectedServiceId === service.id) return "Avaria técnica temporária";
-	}
-	return null;
-}
-function getAvailableStaff(state, service) {
-	return [service.ownerId, ...service.employeeIds].filter((x) => Boolean(x)).map((id) => state.residents.find((r) => r.id === id)).filter((r) => Boolean(r && r.alive && !r.emigrated && !(r.isSick && r.sicknessSeverity >= 2)));
-}
-/** Produção física cresce com a equipa presente (demanda > produção contrata). */
-function staffProduction(state, service) {
-	if (!service) return 1;
-	return productionMultiplier(Math.max(1, getAvailableStaff(state, service).length));
-}
-/** Paga salários e levantamento do dono acumulados no dia anterior.
-*  Funcionários primeiro; o que a caixa não cobre fica em atraso
-*  (payrollDue), visível na ficha — ninguém trabalha de graça em silêncio. */
-function payDailyPayroll(state) {
-	let totalPaid = 0;
-	for (const srv of state.services) {
-		const due = srv.payrollDue ?? {};
-		const entries = Object.entries(due).filter(([, amount]) => amount > 0).sort(([a], [b]) => Number(a === srv.ownerId) - Number(b === srv.ownerId));
-		for (const [residentId, amount] of entries) {
-			const resident = state.residents.find((r) => r.id === residentId);
-			if (!resident) {
-				delete due[residentId];
-				continue;
-			}
-			const paid = Math.round(Math.min(amount, Math.max(0, srv.cash)) * 100) / 100;
-			if (paid <= 0) continue;
-			srv.cash = Math.round((srv.cash - paid) * 100) / 100;
-			srv.dailyExpenses = Math.round((srv.dailyExpenses + paid) * 100) / 100;
-			recordUtilityExpense(state, srv, paid);
-			resident.money = Math.round((resident.money + paid) * 100) / 100;
-			due[residentId] = Math.round((amount - paid) * 100) / 100;
-			if (due[residentId] <= 0) delete due[residentId];
-			totalPaid = Math.round((totalPaid + paid) * 100) / 100;
-			recordCashFlow(state, paid);
-			recordWheelFlow(state, sectorOfService(srv.type), "habitantes", "Salários", paid);
-		}
-		srv.payrollDue = due;
-	}
-	return totalPaid;
-}
-/** Atualiza abertura/fecho (incluindo feriados reais), abastecimento, preços dinâmicos e pagamentos */
-function stepEconomy(state, newDay) {
-	const { clock, weather, services } = state;
-	const byId = new Map(services.map((s) => [s.id, s]));
-	const holiday = getHolidayDetails(clock.day, clock.month, clock.year);
-	if (newDay) {
-		const wheel = ensureEconomicWheel(state);
-		const todayKey = `${clock.year}-${clock.month}-${clock.day}`;
-		if (wheel.dayKey !== todayKey) {
-			wheel.lastDayFlows = wheel.todayFlows;
-			wheel.lastDayVolume = wheel.todayVolume;
-			wheel.todayFlows = [];
-			wheel.todayVolume = 0;
-			wheel.dayKey = todayKey;
-		}
-		for (const s of services) {
-			if (s.dailyRevenue > 0 || s.dailyExpenses > 0 || s.todayCustomerIds.length > 0) s.recentDays = [...s.recentDays ?? [], {
-				revenue: Math.round(s.dailyRevenue * 100) / 100,
-				expenses: Math.round(s.dailyExpenses * 100) / 100,
-				customers: s.todayCustomerIds.length
-			}].slice(-7);
-			s.dailyRevenue = 0;
-			s.dailyExpenses = 0;
-			s.todayCustomerIds = [];
-			if (!s.permanentlyClosed && s.type !== "igreja") {
-				const overhead = [
-					"agua",
-					"luz",
-					"centro_saude",
-					"escola"
-				].includes(s.type) ? 3 : s.type === "cafe" || s.type === "mercado" ? 42 : s.type === "autocarro" ? 30 : 22;
-				const paid = Math.min(overhead, Math.max(0, s.cash));
-				s.cash -= paid;
-				s.dailyExpenses += paid;
-				recordUtilityExpense(state, s, paid);
-			}
-			if (!s.permanentlyClosed && ![
-				"escola",
-				"centro_saude",
-				"igreja",
-				"agua",
-				"luz"
-			].includes(s.type)) {
-				if (s.cash < 150) s.serviceFee = Math.round(clamp(s.serviceFee * 1.05, 1.5, s.type === "autocarro" ? 5 : 28) * 10) / 10;
-				else if (s.cash > 4500 && s.serviceFee > 3) s.serviceFee = Math.round(clamp(s.serviceFee * .98, 1.5, 28) * 10) / 10;
-			}
-		}
-		payDailyPayroll(state);
-		const gov = ensureGovernment(state);
-		let socialPaid = 0;
-		for (const r of state.residents) {
-			if (!r.alive || r.emigrated || r.lifeStage === "bebe" || r.lifeStage === "crianca") continue;
-			if (r.money < 45) {
-				const paid = Math.round(Math.min(32, Math.max(0, gov.budget)) * 100) / 100;
-				if (paid <= 0) break;
-				gov.budget = Math.round((gov.budget - paid) * 100) / 100;
-				r.money = Math.round((r.money + paid) * 100) / 100;
-				socialPaid = Math.round((socialPaid + paid) * 100) / 100;
-				recordCashFlow(state, paid);
-			}
-		}
-		if (socialPaid > 0) {
-			recordLedger(state, "Apoio social diário", -socialPaid);
-			recordWheelFlow(state, "junta", "habitantes", "Apoio social", socialPaid);
-		}
-	}
-	const touristsBonus = state.activeEvents.some((e) => e.type === "turistas_verao") ? 1.45 : 1;
-	const fishShortage = state.activeEvents.some((e) => e.type === "peixe_escasso") ? .35 : 1;
-	for (const service of services) {
-		if (service.permanentlyClosed) {
-			service.isOpen = false;
-			service.closedReason = "Encerrado definitivamente";
-			continue;
-		}
-		const wasOpen = service.isOpen;
-		const inSchedule = service.openDays.includes(clock.weekday) && clock.hour >= service.openHour && clock.hour < service.closeHour;
-		const blockingEvent = getBlockingEvent(state, service);
-		const availableStaff = getAvailableStaff(state, service);
-		let reason = null;
-		if (!inSchedule) reason = "Fora de horário";
-		else if (holiday && service.type === "escola" && holiday.schoolClosed) reason = `Feriado: ${holiday.name}`;
-		else if (holiday && service.type === "oficina_grafica") reason = `Feriado: ${holiday.name}`;
-		else if (holiday?.isMajorClosure && ["mercado", "padaria"].includes(service.type)) reason = `Encerrado no feriado (${holiday.name})`;
-		else if (blockingEvent) reason = blockingEvent;
-		else if (service.type === "pesca" && weather.isSevereStorm) reason = "Temporal no mar";
-		else if (availableStaff.length === 0 && service.type !== "igreja") reason = "Dono/equipa doente ou ausente";
-		else if (service.type === "padaria" && (service.stock.pao?.quantity ?? 0) <= 0 && (service.stock.farinha?.quantity ?? 0) <= 0) reason = "Sem farinha nem pão em stock";
-		service.isOpen = reason === null;
-		service.closedReason = reason;
-		if (inSchedule && wasOpen && !service.isOpen && reason && reason !== "Fora de horário" && !reason.startsWith("Feriado:") && !reason.startsWith("Encerrado no feriado") && clock.hour >= 8 && clock.hour <= 20) {
-			addDiaryEntry(state, {
-				category: "economia",
-				title: `${service.name} fechou temporariamente`,
-				text: `${service.name} teve de encerrar portas: ${reason}.`,
-				residentIds: service.ownerId ? [service.ownerId] : [],
-				locationId: service.locationId
-			});
-			for (const r of state.residents) if (r.alive && !r.emigrated && r.locationId === service.locationId) addMemory(state, r, {
-				type: "servico",
-				summary: `Fui a ${service.name}, mas estava fechado (${reason}).`,
-				importance: 4,
-				valence: -2,
-				locationId: service.locationId
-			});
-		}
-	}
-	const pesca = byId.get("srv_pesca");
-	const mercado = byId.get("srv_mercado");
-	const padaria = byId.get("srv_padaria");
-	const cafe = byId.get("srv_cafe");
-	const grafica = byId.get("srv_grafica");
-	const autocarro = byId.get("srv_autocarro");
-	const saude = byId.get("srv_saude");
-	const quinta = byId.get("srv_quinta");
-	const pecuaria = byId.get("srv_pecuaria");
-	if (pesca && pesca.isOpen && pesca.stock.peixe) {
-		const catchQty = Math.round(nextInt(state, 2, 6) * weather.fishingMultiplier * fishShortage * staffProduction(state, pesca));
-		pesca.stock.peixe.quantity = clamp(pesca.stock.peixe.quantity + catchQty, 0, pesca.stock.peixe.maxQuantity);
-		if (mercado && mercado.isOpen && mercado.stock.peixe && pesca.stock.peixe.quantity >= 3) {
-			if (mercado.stock.peixe.maxQuantity - mercado.stock.peixe.quantity >= 4) {
-				const qty = Math.min(4, pesca.stock.peixe.quantity);
-				const cost = Math.round(qty * pesca.stock.peixe.unitPrice * 100) / 100;
-				if (mercado.cash >= cost) {
-					pesca.stock.peixe.quantity -= qty;
-					mercado.stock.peixe.quantity += qty;
-					mercado.cash -= cost;
-					mercado.dailyExpenses += cost;
-					pesca.cash += cost;
-					pesca.dailyRevenue += cost;
-					recordCashFlow(state, cost);
-					recordWheelFlow(state, "primario", "comercio", "Peixe fresco", cost, qty, "kg");
-				}
-			}
-		}
-	}
-	if (mercado && mercado.isOpen && clock.hour === 9) {
-		const busPenalty = autocarro && !autocarro.isOpen && autocarro.closedReason?.includes("Greve") ? .5 : 1;
-		const farinha = mercado.stock.farinha;
-		if (farinha && farinha.quantity < 25) {
-			const qty = Math.round(25 * busPenalty * staffProduction(state, mercado));
-			const cost = qty * farinha.restockCost;
-			if (mercado.cash >= cost) {
-				farinha.quantity = clamp(farinha.quantity + qty, 0, farinha.maxQuantity);
-				mercado.cash -= cost;
-				mercado.dailyExpenses += cost;
-				recordCashFlow(state, cost);
-			}
-		}
-		const mant = mercado.stock.mantimentos;
-		if (mant && mant.quantity < 30) {
-			const qty = Math.round(28 * busPenalty * staffProduction(state, mercado));
-			const cost = qty * mant.restockCost;
-			if (mercado.cash >= cost) {
-				mant.quantity = clamp(mant.quantity + qty, 0, mant.maxQuantity);
-				mercado.cash -= cost;
-				mercado.dailyExpenses += cost;
-				recordCashFlow(state, cost);
-			}
-		}
-	}
-	if (padaria && padaria.isOpen && padaria.stock.farinha && padaria.stock.pao) {
-		if (padaria.stock.farinha.quantity < 10 && mercado && mercado.stock.farinha && mercado.stock.farinha.quantity >= 8) {
-			const qty = 8;
-			const cost = Math.round(qty * mercado.stock.farinha.unitPrice * 100) / 100;
-			if (padaria.cash >= cost) {
-				mercado.stock.farinha.quantity -= qty;
-				padaria.stock.farinha.quantity = clamp(padaria.stock.farinha.quantity + qty, 0, padaria.stock.farinha.maxQuantity);
-				padaria.cash -= cost;
-				padaria.dailyExpenses += cost;
-				mercado.cash += cost;
-				mercado.dailyRevenue += cost;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "comercio", "transformacao", "Farinha → Padaria", cost, qty, "kg");
-			}
-		}
-		const breadBatch = Math.round(8 * staffProduction(state, padaria));
-		const flourNeeded = Math.max(2, Math.round(breadBatch / 4));
-		if (padaria.stock.farinha.quantity >= flourNeeded && padaria.stock.pao.quantity < padaria.stock.pao.maxQuantity - 4) {
-			padaria.stock.farinha.quantity -= flourNeeded;
-			padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + breadBatch, 0, padaria.stock.pao.maxQuantity);
-		}
-	}
-	if (cafe && cafe.isOpen && cafe.stock.refeicao && cafe.stock.refeicao.quantity < 14) {
-		let mealIngredientsBought = false;
-		if (quinta && quinta.isOpen && quinta.stock.vegetais && quinta.stock.vegetais.quantity >= 2) {
-			const qty = Math.min(3, quinta.stock.vegetais.quantity);
-			const cost = Math.round(qty * quinta.stock.vegetais.unitPrice * 100) / 100;
-			if (cafe.cash >= cost) {
-				quinta.stock.vegetais.quantity -= qty;
-				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(6 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
-				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
-				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
-				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
-				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "primario", "transformacao", "Vegetais → Café", cost, qty, "kg");
-				mealIngredientsBought = true;
-			}
-		}
-		if (pecuaria && pecuaria.isOpen && pecuaria.stock.leite && pecuaria.stock.leite.quantity >= 2) {
-			const qty = Math.min(3, pecuaria.stock.leite.quantity);
-			const cost = Math.round(qty * pecuaria.stock.leite.unitPrice * 100) / 100;
-			if (cafe.cash >= cost) {
-				pecuaria.stock.leite.quantity -= qty;
-				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(5 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
-				cafe.cash = Math.round((cafe.cash - cost) * 100) / 100;
-				cafe.dailyExpenses = Math.round((cafe.dailyExpenses + cost) * 100) / 100;
-				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
-				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "primario", "transformacao", "Leite → Café", cost, qty, "L");
-				mealIngredientsBought = true;
-			}
-		}
-		if (mercado && mercado.stock.peixe && mercado.stock.peixe.quantity >= 3) {
-			const cost = Math.round(3 * mercado.stock.peixe.unitPrice * 100) / 100;
-			if (cafe.cash >= cost) {
-				mercado.stock.peixe.quantity -= 3;
-				cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(9 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
-				cafe.cash -= cost;
-				cafe.dailyExpenses += cost;
-				mercado.cash += cost;
-				mercado.dailyRevenue += cost;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "comercio", "transformacao", "Peixe → Café", cost, 3, "kg");
-				mealIngredientsBought = true;
-			}
-		} else if (!mealIngredientsBought && cafe.cash >= 24) {
-			cafe.stock.refeicao.quantity = clamp(cafe.stock.refeicao.quantity + Math.round(8 * staffProduction(state, cafe)), 0, cafe.stock.refeicao.maxQuantity);
-			cafe.cash -= 24;
-			cafe.dailyExpenses += 24;
-		}
-	}
-	if (cafe && cafe.isOpen && cafe.stock.cafe && cafe.stock.cafe.quantity < 20 && cafe.cash >= 20) {
-		cafe.stock.cafe.quantity = clamp(cafe.stock.cafe.quantity + 35, 0, cafe.stock.cafe.maxQuantity);
-		cafe.cash -= 20;
-		cafe.dailyExpenses += 20;
-	}
-	if (grafica && grafica.isOpen && grafica.stock.papel) {
-		if (grafica.stock.papel.quantity < 18 && grafica.cash >= 80) {
-			grafica.stock.papel.quantity = clamp(grafica.stock.papel.quantity + 35, 0, grafica.stock.papel.maxQuantity);
-			grafica.cash -= 70;
-			grafica.dailyExpenses += 70;
-		}
-		if ((clock.hour === 11 || clock.hour === 16) && grafica.stock.papel.quantity >= 2) {
-			const orderValue = Math.round(nextInt(state, 24, 48) * touristsBonus * staffProduction(state, grafica));
-			grafica.cash += orderValue;
-			grafica.dailyRevenue += orderValue;
-			grafica.stock.papel.quantity -= 2;
-			recordCashFlow(state, orderValue);
-		}
-	}
-	if (quinta && quinta.isOpen && (clock.hour === 8 || clock.hour === 15)) {
-		const prod = staffProduction(state, quinta);
-		if (quinta.stock.cereais) quinta.stock.cereais.quantity = clamp(quinta.stock.cereais.quantity + Math.round(nextInt(state, 4, 8) * prod), 0, quinta.stock.cereais.maxQuantity);
-		if (quinta.stock.vegetais) quinta.stock.vegetais.quantity = clamp(quinta.stock.vegetais.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, quinta.stock.vegetais.maxQuantity);
-		if (quinta.stock.frutas) quinta.stock.frutas.quantity = clamp(quinta.stock.frutas.quantity + Math.round(nextInt(state, 2, 5) * prod), 0, quinta.stock.frutas.maxQuantity);
-		if (padaria && padaria.isOpen && padaria.stock.farinha && quinta.stock.cereais && quinta.stock.cereais.quantity >= 4) {
-			const space = padaria.stock.farinha.maxQuantity - padaria.stock.farinha.quantity;
-			const qty = Math.min(6, space, quinta.stock.cereais.quantity);
-			if (qty > 0) {
-				const cost = Math.round(qty * quinta.stock.cereais.unitPrice * 100) / 100;
-				if (padaria.cash >= cost) {
-					quinta.stock.cereais.quantity -= qty;
-					padaria.stock.farinha.quantity += qty;
-					padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
-					padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
-					quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
-					quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
-					recordCashFlow(state, cost);
-					recordWheelFlow(state, "primario", "transformacao", "Cereais → Farinha", cost, qty, "kg");
-				}
-			}
-		}
-		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["vegetais", "frutas"]) {
-			const item = quinta.stock[itemKey];
-			if (!item || item.quantity < 2) continue;
-			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
-			const qty = Math.min(4, space, item.quantity);
-			if (qty <= 0) continue;
-			const cost = Math.round(qty * item.unitPrice * 100) / 100;
-			if (mercado.cash >= cost) {
-				item.quantity -= qty;
-				mercado.stock.mantimentos.quantity += qty;
-				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
-				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
-				quinta.cash = Math.round((quinta.cash + cost) * 100) / 100;
-				quinta.dailyRevenue = Math.round((quinta.dailyRevenue + cost) * 100) / 100;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "primario", "comercio", "Vegetais & Frutas", cost, qty, "kg");
-			}
-		}
-	}
-	if (pecuaria && pecuaria.isOpen && (clock.hour === 7 || clock.hour === 16)) {
-		const prod = staffProduction(state, pecuaria);
-		if (pecuaria.stock.leite) pecuaria.stock.leite.quantity = clamp(pecuaria.stock.leite.quantity + Math.round(nextInt(state, 4, 7) * prod), 0, pecuaria.stock.leite.maxQuantity);
-		if (pecuaria.stock.ovos) pecuaria.stock.ovos.quantity = clamp(pecuaria.stock.ovos.quantity + Math.round(nextInt(state, 3, 6) * prod), 0, pecuaria.stock.ovos.maxQuantity);
-		if (pecuaria.stock.la) pecuaria.stock.la.quantity = clamp(pecuaria.stock.la.quantity + Math.round(nextInt(state, 1, 3) * prod), 0, pecuaria.stock.la.maxQuantity);
-		if (padaria && padaria.isOpen && padaria.stock.pao && pecuaria.stock.ovos && pecuaria.stock.ovos.quantity >= 2) {
-			const qty = Math.min(2, pecuaria.stock.ovos.quantity);
-			const cost = Math.round(qty * pecuaria.stock.ovos.unitPrice * 100) / 100;
-			if (padaria.cash >= cost) {
-				pecuaria.stock.ovos.quantity -= qty;
-				padaria.stock.pao.quantity = clamp(padaria.stock.pao.quantity + qty * 2, 0, padaria.stock.pao.maxQuantity);
-				padaria.cash = Math.round((padaria.cash - cost) * 100) / 100;
-				padaria.dailyExpenses = Math.round((padaria.dailyExpenses + cost) * 100) / 100;
-				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
-				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "primario", "transformacao", "Ovos → Padaria", cost, qty, "dz");
-			}
-		}
-		if (mercado && mercado.isOpen && mercado.stock.mantimentos) for (const itemKey of ["leite", "ovos"]) {
-			const item = pecuaria.stock[itemKey];
-			if (!item || item.quantity < 2) continue;
-			const space = mercado.stock.mantimentos.maxQuantity - mercado.stock.mantimentos.quantity;
-			const qty = Math.min(4, space, item.quantity);
-			if (qty <= 0) continue;
-			const cost = Math.round(qty * item.unitPrice * 100) / 100;
-			if (mercado.cash >= cost) {
-				item.quantity -= qty;
-				mercado.stock.mantimentos.quantity += qty;
-				mercado.cash = Math.round((mercado.cash - cost) * 100) / 100;
-				mercado.dailyExpenses = Math.round((mercado.dailyExpenses + cost) * 100) / 100;
-				pecuaria.cash = Math.round((pecuaria.cash + cost) * 100) / 100;
-				pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + cost) * 100) / 100;
-				recordCashFlow(state, cost);
-				recordWheelFlow(state, "primario", "comercio", "Leite & Ovos", cost, qty, "un");
-			}
-		}
-		if (clock.hour === 16 && pecuaria.stock.la && pecuaria.stock.la.quantity >= 6) {
-			const qty = 4;
-			const orderValue = Math.round(qty * pecuaria.stock.la.unitPrice * 100) / 100;
-			pecuaria.stock.la.quantity -= qty;
-			pecuaria.cash = Math.round((pecuaria.cash + orderValue) * 100) / 100;
-			pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + orderValue) * 100) / 100;
-			recordCashFlow(state, orderValue);
-		}
-	}
-	if (newDay) {
-		if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
-			saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
-			saude.cash -= 40;
-			saude.dailyExpenses += 40;
-			recordUtilityExpense(state, saude, 40);
-		}
-		const igreja = byId.get("srv_igreja");
-		if (igreja && clock.weekday === 0) igreja.cash += 65;
-		if (cafe && !cafe.permanentlyClosed && touristsBonus > 1) {
-			const touristSpend = nextInt(state, 20, 48);
-			cafe.cash += touristSpend;
-			cafe.dailyRevenue += touristSpend;
-			recordCashFlow(state, touristSpend);
-		}
-		for (const r of state.residents) if (r.alive && !r.emigrated && r.age >= 65 && !r.workplaceServiceId) {
-			r.money = Math.round((r.money + 24) * 100) / 100;
-			recordCashFlow(state, 24);
-		}
-	}
-	const servedThisHour = /* @__PURE__ */ new Map();
-	const canServe = (srv) => {
-		const staff = Math.max(1, getAvailableStaff(state, srv).length);
-		const served = servedThisHour.get(srv.id) ?? 0;
-		if (served >= hourlyThroughput(srv, staff)) return false;
-		servedThisHour.set(srv.id, served + 1);
-		return true;
-	};
-	for (const resident of state.residents) {
-		if (!resident.alive || resident.emigrated) continue;
-		if ((resident.statusIcon === "working" || resident.statusIcon === "fishing") && resident.workplaceServiceId) {
-			const srv = byId.get(resident.workplaceServiceId);
-			if (srv && srv.isOpen) {
-				srv.payrollDue ??= {};
-				if (srv.ownerId === resident.id) {
-					const draw = [
-						"agua",
-						"luz",
-						"centro_saude",
-						"escola"
-					].includes(srv.type) ? 2 : srv.cash > 8e3 ? 30 : srv.cash > 2500 ? 16 : srv.cash > 700 ? 9 : srv.cash > 260 ? 5.5 : 1.5;
-					srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + draw) * 100) / 100;
-				} else if (srv.employeeIds.includes(resident.id)) {
-					const wage = Math.min(Math.round(srv.hourlyWage * wageMultiplier(resident) * 100) / 100, [
-						"agua",
-						"luz",
-						"centro_saude",
-						"escola"
-					].includes(srv.type) ? 3 : Number.POSITIVE_INFINITY);
-					if (wage > 0) srv.payrollDue[resident.id] = Math.round(((srv.payrollDue[resident.id] ?? 0) + wage) * 100) / 100;
-				}
-				resident.workStreak += 1;
-				practiceSkill(state, resident);
-			}
-		}
-		const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen);
-		if (!hereSrv) continue;
-		if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue;
-		if (hereSrv.type === "padaria" && resident.statusIcon === "eating" && hereSrv.stock.pao && hereSrv.stock.pao.quantity > 0 && canServe(hereSrv)) {
-			const price = hereSrv.stock.pao.unitPrice;
-			if (resident.money >= price) {
-				resident.money -= price;
-				hereSrv.cash += price;
-				hereSrv.dailyRevenue += price;
-				hereSrv.stock.pao.quantity -= 1;
-				registerCustomer(hereSrv, resident.id);
-				recordCashFlow(state, price);
-				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", price);
-			}
-		} else if (hereSrv.type === "cafe" && (resident.statusIcon === "eating" || resident.statusIcon === "socializing") && canServe(hereSrv)) {
-			const item = resident.statusIcon === "eating" ? hereSrv.stock.refeicao : hereSrv.stock.cafe;
-			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
-				resident.money -= item.unitPrice;
-				hereSrv.cash += item.unitPrice;
-				hereSrv.dailyRevenue += item.unitPrice;
-				item.quantity -= 1;
-				registerCustomer(hereSrv, resident.id);
-				recordCashFlow(state, item.unitPrice);
-				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
-			}
-		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado" && canServe(hereSrv)) {
-			const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0 ? hereSrv.stock.mantimentos : hereSrv.stock.peixe;
-			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
-				resident.money -= item.unitPrice;
-				hereSrv.cash += item.unitPrice;
-				hereSrv.dailyRevenue += item.unitPrice;
-				item.quantity -= 1;
-				resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100);
-				registerCustomer(hereSrv, resident.id);
-				recordCashFlow(state, item.unitPrice);
-				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
-			}
-		} else if (hereSrv.type === "centro_saude" && resident.isSick && canServe(hereSrv)) {
-			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);
-			resident.money -= fee;
-			hereSrv.cash += fee;
-			hereSrv.dailyRevenue += fee;
-			if (hereSrv.stock.medicamentos && hereSrv.stock.medicamentos.quantity > 0) hereSrv.stock.medicamentos.quantity -= 1;
-			resident.sicknessTicksLeft = Math.max(0, resident.sicknessTicksLeft - 14);
-			resident.sicknessSeverity = Math.max(1, resident.sicknessSeverity - 1);
-			resident.needs.saude = clamp(resident.needs.saude + 14, 0, 100);
-			registerCustomer(hereSrv, resident.id);
-			recordCashFlow(state, fee);
-			addMemory(state, resident, {
-				type: "doenca",
-				summary: resident.gender === "F" ? "Fui consultada no Centro de Saúde e senti melhoras." : "Fui consultado no Centro de Saúde e senti melhoras.",
-				importance: 5,
-				valence: 3,
-				locationId: "centro_saude"
-			});
-		} else if (hereSrv.type === "escola" && resident.age >= 6 && resident.age <= 18) {
-			const students = state.residents.filter((r) => r.alive && !r.emigrated && r.age >= 6 && r.age <= 18).length;
-			const teachers = Math.max(1, getAvailableStaff(state, hereSrv).length);
-			const ratio = Math.min(1, teachers * 10 / Math.max(1, students));
-			resident.educationLevel = clamp(resident.educationLevel + .6 * ratio, 0, 100);
-			registerCustomer(hereSrv, resident.id);
-		} else if (hereSrv.type === "autocarro" && resident.statusIcon === "traveling" && canServe(hereSrv)) {
-			if (resident.money >= hereSrv.serviceFee) {
-				resident.money -= hereSrv.serviceFee;
-				hereSrv.cash += hereSrv.serviceFee;
-				hereSrv.dailyRevenue += hereSrv.serviceFee;
-				registerCustomer(hereSrv, resident.id);
-				recordCashFlow(state, hereSrv.serviceFee);
-			}
-		}
-	}
-	for (const r of state.residents) r.money = Math.max(0, Math.round(r.money * 100) / 100);
-	for (const s of state.services) {
-		s.cash = Math.round(s.cash * 100) / 100;
-		s.dailyRevenue = Math.round(s.dailyRevenue * 100) / 100;
-		s.dailyExpenses = Math.round(s.dailyExpenses * 100) / 100;
-	}
-}
-function registerCustomer(service, residentId) {
-	if (!service.todayCustomerIds.includes(residentId)) service.todayCustomerIds.push(residentId);
-	service.totalCustomers += 1;
-}
 // src/engine/autonomy.ts
 var ESSENTIAL_BUSINESSES$1 = /* @__PURE__ */ new Set([
 	"srv_agua",
@@ -16283,8 +16529,8 @@ function arriveCouple(state, withChild) {
 	}
 	addDiaryEntry(state, {
 		category: "evolucao",
-		title: `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
-		text: `${a.name} e ${b.name}${child ? ` chegaram com ${child.gender === "F" ? "a filha" : "o filho"} ${child.firstName} (7 anos)` : ""} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+		title: child ? `Novos colonos: ${a.firstName}, ${b.firstName} e ${child.firstName} ${surname}` : `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
+		text: `${a.name} e ${b.name}${child ? ` chegaram de fora com ${child.gender === "F" ? "a filha" : "o filho"} ${child.firstName} (7 anos),` : ""} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
 		residentIds: [
 			a.id,
 			b.id,
@@ -16403,6 +16649,10 @@ function foundingNeed(state) {
 		businessId: "srv_mercado",
 		reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia`
 	};
+	if (!has("srv_quinta") && pop >= 7) return {
+		businessId: "srv_quinta",
+		reason: "sem quinta agrícola não há cereais, farinha nem legumes produzidos na própria aldeia"
+	};
 	if (!has("srv_padaria") && (pop >= 7 || avgHunger < 45)) return {
 		businessId: "srv_padaria",
 		reason: "o pão faz falta todos os dias e ainda ninguém o coze na aldeia"
@@ -16443,7 +16693,7 @@ function isEssentialBusiness(businessId) {
 }
 /** Caixa mínima que o negócio guarda para operar ao pagar a prestação. */
 var LOAN_CASH_FLOOR = 40;
-var round2 = (n) => Math.round(n * 100) / 100;
+var round2$1 = (n) => Math.round(n * 100) / 100;
 var monthKey = (state) => `${state.clock.year}-${state.clock.month}`;
 var dayKey$1 = (state) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
 function loanMonthlyPayment(principal) {
@@ -16467,8 +16717,8 @@ function createJuntaLoan(state, service, principal, borrowerName) {
 		serviceId: service.id,
 		serviceName: service.name,
 		borrowerName: borrowerName ?? service.name,
-		principal: round2(principal),
-		outstanding: round2(principal),
+		principal: round2$1(principal),
+		outstanding: round2$1(principal),
 		monthlyPayment: loanMonthlyPayment(principal),
 		dailyPayment: loanDailyPayment(principal),
 		startTick: state.clock.totalTicks,
@@ -16503,17 +16753,17 @@ function stepLoanRepayments(state) {
 		loan.lastPaymentMonthKey = monthKey(state);
 		const service = state.services.find((s) => s.id === loan.serviceId);
 		const due = Math.min(loan.dailyPayment, loan.outstanding);
-		const available = service && !service.permanentlyClosed ? Math.max(0, round2(service.cash - LOAN_CASH_FLOOR)) : 0;
-		const paid = round2(Math.min(due, available));
+		const available = service && !service.permanentlyClosed ? Math.max(0, round2$1(service.cash - LOAN_CASH_FLOOR)) : 0;
+		const paid = round2$1(Math.min(due, available));
 		if (paid > 0 && service) {
-			service.cash = round2(service.cash - paid);
-			service.dailyExpenses = round2(service.dailyExpenses + paid);
-			loan.outstanding = round2(loan.outstanding - paid);
+			service.cash = round2$1(service.cash - paid);
+			service.dailyExpenses = round2$1(service.dailyExpenses + paid);
+			loan.outstanding = round2$1(loan.outstanding - paid);
 			const before = gov.budget;
-			gov.budget = round2(Math.min(BUDGET_CAP, gov.budget + paid));
-			const credited = round2(gov.budget - before);
+			gov.budget = round2$1(Math.min(BUDGET_CAP, gov.budget + paid));
+			const credited = round2$1(gov.budget - before);
 			if (credited > 0) recordLedger(state, `Reembolso empréstimo: ${loan.serviceName}`, credited);
-			report.paid = round2(report.paid + paid);
+			report.paid = round2$1(report.paid + paid);
 		}
 		if (loan.outstanding <= 0) {
 			loan.status = "liquidado";
@@ -16560,8 +16810,8 @@ function stepLoanRepayments(state) {
 function settleLoanOnSale(state, serviceId, juntaShare) {
 	const loan = activeLoanFor(state, serviceId);
 	if (!loan) return null;
-	const abated = round2(Math.min(loan.outstanding, Math.max(0, juntaShare)));
-	const forgiven = round2(loan.outstanding - abated);
+	const abated = round2$1(Math.min(loan.outstanding, Math.max(0, juntaShare)));
+	const forgiven = round2$1(loan.outstanding - abated);
 	loan.outstanding = 0;
 	loan.status = "liquidado";
 	return forgiven > 0 ? `A dívida de ${loan.serviceName} à Junta foi abatida em ${eur(abated)} com a parte da Junta na venda; os restantes ${eur(forgiven)} ficaram perdoados e o novo dono começa sem dívida.` : `A dívida de ${loan.serviceName} à Junta (${eur(abated)}) foi liquidada com a parte da Junta na venda.`;
@@ -17643,6 +17893,125 @@ function resolveDecision(state, approve) {
 		message: msg
 	};
 }
+/** Fração máxima da receita que alimenta o jackpot (os restantes 45% ficam sempre nos cofres da Junta). */
+var LOTTERY_PRIZE_SHARE = .55;
+var LOTTERY_COUNCIL_SHARE = .44999999999999996;
+function ensureLottery(state) {
+	if (!state.lottery) state.lottery = {
+		drawCount: 0,
+		jackpot: 0,
+		totalTicketsSold: 0,
+		totalRevenue: 0,
+		totalPrizesPaid: 0,
+		totalCouncilNet: 0,
+		currentTickets: [],
+		history: []
+	};
+	return state.lottery;
+}
+function drawThreeNumbers(state) {
+	const set = /* @__PURE__ */ new Set();
+	let guard = 0;
+	while (set.size < 3 && guard < 40) {
+		set.add(nextInt(state, 1, 15));
+		guard++;
+	}
+	return [...set].sort((a, b) => a - b);
+}
+function round2(v) {
+	return Math.round(v * 100) / 100;
+}
+/** Passo diário da lotaria: vendas voluntárias durante a semana e extração da tômbola ao domingo. */
+function stepLottery(state, newDay) {
+	if (!newDay) return;
+	const lot = ensureLottery(state);
+	const gov = ensureGovernment(state);
+	const alreadyBought = new Set(lot.currentTickets.map((t) => t.residentId));
+	let dailySales = 0;
+	for (const r of state.residents) {
+		if (!r.alive || r.emigrated || r.age < 18) continue;
+		if (alreadyBought.has(r.id)) continue;
+		if (r.money < 40) continue;
+		const opennessBoost = r.personality.abertura / 100 * .08;
+		const spareBoost = r.money > 200 ? .06 : .02;
+		if (!chance(state, .05 + opennessBoost + spareBoost)) continue;
+		r.money = round2(r.money - 2);
+		lot.currentTickets.push({
+			residentId: r.id,
+			residentName: r.name,
+			numbers: drawThreeNumbers(state)
+		});
+		alreadyBought.add(r.id);
+		dailySales += 2;
+		lot.totalTicketsSold += 1;
+		lot.totalRevenue = round2(lot.totalRevenue + 2);
+		const prizeAdd = round2(2 * LOTTERY_PRIZE_SHARE);
+		const councilAdd = round2(2 - prizeAdd);
+		lot.jackpot = round2(lot.jackpot + prizeAdd);
+		lot.totalCouncilNet = round2(lot.totalCouncilNet + councilAdd);
+		gov.budget = Math.min(BUDGET_CAP, round2(gov.budget + councilAdd));
+	}
+	if (dailySales > 0) {
+		const councilDaily = round2(dailySales * LOTTERY_COUNCIL_SHARE);
+		gov.ledger = gov.ledger ?? [];
+		gov.ledger.unshift({
+			tick: state.clock.totalTicks,
+			label: `Lotaria da Aldeia — receita de bilhetes (${Math.round(dailySales / 2)} bilhetes)`,
+			amount: councilDaily
+		});
+	}
+	if (state.clock.weekday !== 0 || lot.currentTickets.length === 0) return;
+	lot.drawCount += 1;
+	const drawnNumbers = drawThreeNumbers(state);
+	const ticketsSold = lot.currentTickets.length;
+	const weekRevenue = round2(ticketsSold * 2);
+	let winnerTicket = lot.currentTickets.find((t) => t.numbers.every((n, i) => n === drawnNumbers[i]));
+	if (!winnerTicket && chance(state, .18)) winnerTicket = [...lot.currentTickets].sort((a, b) => {
+		const ma = a.numbers.filter((n) => drawnNumbers.includes(n)).length;
+		return b.numbers.filter((n) => drawnNumbers.includes(n)).length - ma;
+	})[0];
+	let prizePaid = 0;
+	let winnerId = null;
+	let winnerName = null;
+	if (winnerTicket && lot.jackpot > 0) {
+		const winner = state.residents.find((r) => r.id === winnerTicket.residentId && r.alive && !r.emigrated);
+		if (winner) {
+			const maxAllowedPrize = Math.max(0, round2(lot.totalRevenue - lot.totalPrizesPaid - .5));
+			prizePaid = Math.min(lot.jackpot, maxAllowedPrize);
+			if (prizePaid > 0) {
+				winner.money = round2(winner.money + prizePaid);
+				winner.mood = Math.min(100, winner.mood + 25);
+				lot.totalPrizesPaid = round2(lot.totalPrizesPaid + prizePaid);
+				lot.jackpot = round2(Math.max(0, lot.jackpot - prizePaid));
+				winnerId = winner.id;
+				winnerName = winner.name;
+				addDiaryEntry(state, {
+					category: "evolucao",
+					title: `🎰 Lotaria da Aldeia: ${winner.firstName} ganhou ${prizePaid.toFixed(2)}€!`,
+					text: `No sorteio #${lot.drawCount} (números ${drawnNumbers.join(" - ")}), ${winner.name} levou o prémio acumulado de ${prizePaid.toFixed(2)}€. Venderam-se ${ticketsSold} bilhetes esta semana.`,
+					residentIds: [winner.id],
+					isMilestone: prizePaid >= 30
+				});
+			}
+		}
+	}
+	lot.history.unshift({
+		drawNumber: lot.drawCount,
+		tick: state.clock.totalTicks,
+		day: state.clock.day,
+		month: state.clock.month,
+		year: state.clock.year,
+		drawnNumbers,
+		ticketsSold,
+		revenue: weekRevenue,
+		prizePaid,
+		winnerId,
+		winnerName,
+		jackpotAfter: lot.jackpot
+	});
+	lot.history = lot.history.slice(0, 20);
+	lot.currentTickets = [];
+}
 // src/engine/social.ts
 function promisesFor(state) {
 	const has = (id) => state.services.some((sv) => sv.id === id && !sv.permanentlyClosed);
@@ -18504,6 +18873,7 @@ function stepTick(state) {
 	}
 	stepSocial(state, newDay);
 	stepAchievements(state, newDay);
+	stepLottery(state, newDay);
 	stepVillageProblems(state, newDay);
 	stepDecisions(state, newDay);
 	stepWall(state, newDay);

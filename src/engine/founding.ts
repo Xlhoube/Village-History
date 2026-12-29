@@ -70,8 +70,10 @@ function arriveCouple(state: WorldState, withChild: boolean): boolean {
   }
   addDiaryEntry(state, {
     category: 'evolucao',
-    title: `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
-    text: `${a.name} e ${b.name}${child ? ` chegaram com ${child.gender === 'F' ? 'a filha' : 'o filho'} ${child.firstName} (7 anos)` : ''} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
+    title: child
+      ? `Novos colonos: ${a.firstName}, ${b.firstName} e ${child.firstName} ${surname}`
+      : `Novos colonos: ${a.firstName} e ${b.firstName} ${surname}`,
+    text: `${a.name} e ${b.name}${child ? ` chegaram de fora com ${child.gender === 'F' ? 'a filha' : 'o filho'} ${child.firstName} (7 anos),` : ''} vindos de ${origin}, ${transport} — ${reason}. Instalaram-se em ${home.name}; agora são ${state.residents.filter((r) => r.alive && !r.emigrated).length} habitantes.`,
     residentIds: [a.id, b.id, ...(child ? [child.id] : [])], locationId: home.id, isMilestone: true,
   })
   return true
@@ -185,8 +187,9 @@ export function foundingNeed(state: WorldState): { businessId: string; reason: s
   if (!has('srv_agua')) return { businessId: 'srv_agua', reason: 'os colonos acarretam água e não há água potável canalizada — é o primeiro serviço mínimo da aldeia' }
   if (!has('srv_luz')) return { businessId: 'srv_luz', reason: 'as casas vivem à luz de velas e as ruas estão às escuras — falta eletricidade, o segundo serviço mínimo' }
   if (!has('srv_saude')) return { businessId: 'srv_saude', reason: sick >= 1 ? 'há habitantes doentes e nenhum posto de saúde — saúde é serviço mínimo, antes de mercado ou padaria' : 'sem posto de saúde, qualquer doença obriga a sair da aldeia — saúde é serviço mínimo, antes de mercado ou padaria' }
-  // 2) Sustento local: mantimentos e pão.
+  // 2) Sustento local: mantimentos, quinta agrícola e pão.
   if (!has('srv_mercado') && pop >= 6) return { businessId: 'srv_mercado', reason: `já são ${pop} habitantes e não há onde comprar mantimentos sem sair da aldeia` }
+  if (!has('srv_quinta') && pop >= 7) return { businessId: 'srv_quinta', reason: 'sem quinta agrícola não há cereais, farinha nem legumes produzidos na própria aldeia' }
   if (!has('srv_padaria') && (pop >= 7 || avgHunger < 45)) return { businessId: 'srv_padaria', reason: 'o pão faz falta todos os dias e ainda ninguém o coze na aldeia' }
   // 3) Abertura ao exterior: ligação rodoviária/autocarro antes de lazer, para desbloquear visitantes e Entreposto.
   if (!has('srv_autocarro') && pop >= 8) return { businessId: 'srv_autocarro', reason: 'sem estrada nem ligação regular de autocarro, a aldeia fica isolada, sem visitantes nem trocas comerciais no Entreposto' }

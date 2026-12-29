@@ -932,6 +932,40 @@ export interface WorldState {
   interVillage?: InterVillageState
   /** Registo diário dos fluxos da Roda Económica entre sectores */
   economicWheel?: EconomicWheelState
+  /** Lotaria voluntária da aldeia (receita para a Junta + prémios acumulados) */
+  lottery?: LotteryState
+}
+
+export interface LotteryTicket {
+  residentId: string
+  residentName: string
+  numbers: number[]
+}
+
+export interface LotteryDraw {
+  drawNumber: number
+  tick: number
+  day: number
+  month: number
+  year: number
+  drawnNumbers: number[]
+  ticketsSold: number
+  revenue: number
+  prizePaid: number
+  winnerId: string | null
+  winnerName: string | null
+  jackpotAfter: number
+}
+
+export interface LotteryState {
+  drawCount: number
+  jackpot: number
+  totalTicketsSold: number
+  totalRevenue: number
+  totalPrizesPaid: number
+  totalCouncilNet: number
+  currentTickets: LotteryTicket[]
+  history: LotteryDraw[]
 }
 
 export type EconomicSector = 'primario' | 'transformacao' | 'comercio' | 'habitantes' | 'junta'
