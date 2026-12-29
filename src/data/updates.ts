@@ -17,6 +17,47 @@ export const UPDATES_SEEN_KEY = 'aldeia-viva-last-seen-update'
 
 export const GAME_UPDATES: GameUpdate[] = [
   {
+    id: '2026-12-29-lottery-tiers-professions',
+    version: 'v0.10.0',
+    date: '29/12/2026',
+    title: 'Lotaria da Aldeia, Marcos por Tiers e Novas Profissões',
+    highlights: [
+      'Nova Lotaria da Aldeia voluntária: sorteios ao domingo com acumulação e receita garantida para os cofres da Junta.',
+      'Marcos organizados em 4 tiers com prémios progressivos e separador dedicado no painel do Governo.',
+      'Novas profissões Farmacêutico e Herbalista (cadeia Ervanária → Farmácia → Posto de Saúde) e Quinta Agrícola mais cedo na fundação.',
+      'Mapas 3D e 2D sem pinheiros em cima dos caminhos, mural com comentários mais variados e origem das crianças de colonos em destaque.',
+    ],
+    i18n: {
+      en: {
+        title: 'Village Lottery, Tiered Milestones & New Professions',
+        highlights: [
+          'New voluntary Village Lottery: Sunday draws with rollovers and guaranteed council revenue.',
+          'Milestones organized into 4 tiers with progressive rewards and a dedicated tab in Government.',
+          'New Pharmacist and Herbalist professions (Herbalist → Pharmacy → Health Center chain) and earlier Farm in founding.',
+          '3D and 2D maps keep biome trees off roads, more varied wall comments, and clearer origin labels for colonist children.',
+        ],
+      },
+      es: {
+        title: 'Lotería de la Aldea, Hitos por Niveles y Nuevas Profesiones',
+        highlights: [
+          'Nueva Lotería voluntaria de la Aldea: sorteos los domingos con botes acumulados e ingresos garantizados para la Junta.',
+          'Hitos organizados en 4 niveles con premios progresivos y pestaña dedicada en el Gobierno.',
+          'Nuevas profesiones Farmacéutico y Herbolario (cadena Herbolario → Farmacia → Centro de Salud) y Granja más temprana en la fundación.',
+          'Mapas 3D y 2D sin pinos en los caminos, comentarios más variados en el muro y origen destacado para niños colonos.',
+        ],
+      },
+      fr: {
+        title: 'Loterie du Village, Jalons par Paliers et Nouveaux Métiers',
+        highlights: [
+          'Nouvelle Loterie volontaire du Village : tirages du dimanche avec cagnottes cumulées et recettes garanties pour le Conseil.',
+          'Jalons organisés en 4 paliers avec récompenses progressives et onglet dédié dans le Gouvernement.',
+          'Nouveaux métiers Pharmacien et Herboriste (chaîne Herboristerie → Pharmacie → Centre de Santé) et Ferme plus tôt à la fondation.',
+          'Cartes 3D et 2D sans pins sur les chemins, commentaires plus variés sur le mur et origine mise en avant pour les enfants colons.',
+        ],
+      },
+    },
+  },
+  {
     id: '2026-12-27-languages',
     version: 'v0.9.9',
     date: '27/12/2026',
