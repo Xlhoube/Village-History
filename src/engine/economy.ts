@@ -621,31 +621,52 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
+  const biomeId = state.villageProfile?.biome ?? state.config?.biome ?? 'costa'
+  const woodCap = biomeId === 'floresta' ? 1.5 : biomeId === 'montanha' ? 0.9 : biomeId === 'planicie' ? 0.85 : 1.0
+  const stoneCap = biomeId === 'montanha' ? 1.5 : biomeId === 'planicie' ? 1.2 : biomeId === 'floresta' ? 0.8 : 1.0
+
+  const serraria = byId.get('srv_serraria')
+  if (serraria && serraria.isOpen && serraria.stock.madeira && (clock.hour === 8 || clock.hour === 14)) {
+    const made = Math.max(1, Math.round(nextInt(state, 4, 8) * woodCap * staffProduction(state, serraria)))
+    serraria.stock.madeira.quantity = clamp(serraria.stock.madeira.quantity + made, 0, serraria.stock.madeira.maxQuantity)
+  }
+
+  const pedreira = byId.get('srv_pedreira')
+  if (pedreira && pedreira.isOpen && pedreira.stock.pedra && (clock.hour === 8 || clock.hour === 14)) {
+    const mined = Math.max(1, Math.round(nextInt(state, 4, 8) * stoneCap * staffProduction(state, pedreira)))
+    pedreira.stock.pedra.quantity = clamp(pedreira.stock.pedra.quantity + mined, 0, pedreira.stock.pedra.maxQuantity)
+  }
+
   const construcao = byId.get('srv_construcao')
   const carpintaria = byId.get('srv_carpintaria')
   if (construcao && construcao.isOpen && construcao.stock.materiais) {
     if (clock.hour === 8 && construcao.stock.materiais.quantity < 30) {
       let supplied = false
-      // 1. Tenta comprar materiais localmente à Carpintaria
-      if (carpintaria && carpintaria.isOpen) {
-        const carpItem = Object.values(carpintaria.stock)[0]
-        if (carpItem && carpItem.quantity >= 4) {
-          const qty = Math.min(8, carpItem.quantity, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity)
-          const cost = Math.round(qty * Math.min(carpItem.unitPrice, 6) * 100) / 100
-          if (qty > 0 && construcao.cash >= cost) {
-            carpItem.quantity -= qty
-            construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity)
-            construcao.cash -= cost
-            construcao.dailyExpenses += cost
-            carpintaria.cash = Math.round((carpintaria.cash + cost) * 100) / 100
-            carpintaria.dailyRevenue = Math.round((carpintaria.dailyRevenue + cost) * 100) / 100
-            recordCashFlow(state, cost)
-            recordWheelFlow(state, 'transformacao', 'transformacao', 'Madeira → Obras', cost, qty, 'un')
-            supplied = true
-          }
+      // 1. Tenta comprar localmente à Serraria, Pedreira ou Carpintaria (funciona mesmo sem acesso externo)
+      const localSuppliers: Array<{ srv: Service | undefined; itemKey: string; label: string; sector: 'primario' | 'transformacao' }> = [
+        { srv: serraria, itemKey: 'madeira', label: 'Madeira → Obras', sector: 'primario' },
+        { srv: pedreira, itemKey: 'pedra', label: 'Pedra → Obras', sector: 'primario' },
+        { srv: carpintaria, itemKey: Object.keys(carpintaria?.stock ?? {})[0] ?? 'produtos', label: 'Carpintaria → Obras', sector: 'transformacao' },
+      ]
+      for (const sup of localSuppliers) {
+        if (!sup.srv || !sup.srv.isOpen) continue
+        const item = sup.srv.stock[sup.itemKey]
+        if (!item || item.quantity < 3) continue
+        const qty = Math.min(6, item.quantity, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity)
+        const cost = Math.round(qty * Math.min(item.unitPrice, 6) * 100) / 100
+        if (qty > 0 && construcao.cash >= cost) {
+          item.quantity -= qty
+          construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity)
+          construcao.cash -= cost
+          construcao.dailyExpenses += cost
+          sup.srv.cash = Math.round((sup.srv.cash + cost) * 100) / 100
+          sup.srv.dailyRevenue = Math.round((sup.srv.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, sup.sector, 'transformacao', sup.label, cost, qty, 'un')
+          supplied = true
         }
       }
-      // 2. Caso contrário, importa de fora se houver ligação exterior
+      // 2. Caso contrário, importa de fora apenas quando já existir ligação exterior
       if (!supplied && hasFlourSupply(state)) {
         const qty = Math.min(10, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity)
         const cost = Math.round(qty * construcao.stock.materiais.restockCost * 100) / 100
