@@ -6139,6 +6139,341 @@ function advanceClock(clock, isSevereStorm = false, realSunriseHour, realSunsetH
 		holidayPostponedNow
 	};
 }
+// src/engine/productionEngine.ts
+/** Catálogo único das cadeias produtivas da aldeia */
+var PRODUCTION_CHAINS = [
+	{
+		id: "agricultura",
+		name: "Quinta Agrícola",
+		category: "alimentacao",
+		producerMatch: { type: "quinta" },
+		inputs: [],
+		outputs: [
+			"farinha",
+			"vegetais",
+			"frutas"
+		],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "pecuaria",
+		name: "Quinta Pecuária",
+		category: "alimentacao",
+		producerMatch: { type: "pecuaria" },
+		inputs: [],
+		outputs: [
+			"leite",
+			"ovos",
+			"la"
+		],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "pesca",
+		name: "Pesca Local",
+		category: "alimentacao",
+		producerMatch: { type: "pesca" },
+		inputs: [],
+		outputs: ["peixe"],
+		upstreamServiceIds: [],
+		essential: false
+	},
+	{
+		id: "panificacao",
+		name: "Padaria",
+		category: "alimentacao",
+		producerMatch: { type: "padaria" },
+		inputs: ["farinha"],
+		outputs: ["pao"],
+		upstreamServiceIds: ["srv_quinta"],
+		essential: true
+	},
+	{
+		id: "restauracao",
+		name: "Café e Refeições",
+		category: "alimentacao",
+		producerMatch: { type: "cafe" },
+		inputs: ["vegetais"],
+		outputs: ["refeicao"],
+		upstreamServiceIds: ["srv_quinta"],
+		essential: false
+	},
+	{
+		id: "ervanaria",
+		name: "Ervanária",
+		category: "saude",
+		producerMatch: { id: "srv_ervanaria" },
+		inputs: [],
+		outputs: ["ervas_medicinais"],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "farmacia",
+		name: "Farmácia",
+		category: "saude",
+		producerMatch: { id: "srv_farmacia" },
+		inputs: ["ervas_medicinais"],
+		outputs: ["medicamentos"],
+		upstreamServiceIds: ["srv_ervanaria"],
+		essential: true
+	},
+	{
+		id: "tecelagem",
+		name: "Tear e Roupa de Lã",
+		category: "textil",
+		producerMatch: { id: "srv_tear" },
+		inputs: ["la"],
+		outputs: ["roupa_la"],
+		upstreamServiceIds: ["srv_pecuaria"],
+		essential: false
+	},
+	{
+		id: "serraria",
+		name: "Serraria (Madeira)",
+		category: "construcao",
+		producerMatch: { id: "srv_serraria" },
+		inputs: [],
+		outputs: ["madeira"],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "pedreira",
+		name: "Pedreira (Pedra)",
+		category: "construcao",
+		producerMatch: { id: "srv_pedreira" },
+		inputs: [],
+		outputs: ["pedra"],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "mina_ferro",
+		name: "Prospeção de Ferro",
+		category: "construcao",
+		producerMatch: { id: "srv_mina_ferro" },
+		inputs: [],
+		outputs: ["ferro"],
+		upstreamServiceIds: [],
+		essential: true
+	},
+	{
+		id: "construcao",
+		name: "Empresa de Construção",
+		category: "construcao",
+		producerMatch: { id: "srv_construcao" },
+		inputs: [
+			"madeira",
+			"pedra",
+			"ferro"
+		],
+		outputs: ["materiais_obra"],
+		upstreamServiceIds: [
+			"srv_serraria",
+			"srv_pedreira",
+			"srv_mina_ferro"
+		],
+		essential: false
+	},
+	{
+		id: "carpintaria",
+		name: "Carpintaria (Móveis)",
+		category: "oficinas",
+		producerMatch: { id: "srv_carpintaria" },
+		inputs: ["madeira"],
+		outputs: ["moveis"],
+		upstreamServiceIds: ["srv_serraria"],
+		essential: false
+	},
+	{
+		id: "serralharia",
+		name: "Serralharia (Ferramentas)",
+		category: "oficinas",
+		producerMatch: { id: "srv_serralharia" },
+		inputs: ["ferro"],
+		outputs: ["ferramentas"],
+		upstreamServiceIds: ["srv_mina_ferro"],
+		essential: false
+	}
+];
+function findMatchingService(state, spec) {
+	return state.services.find((s) => {
+		if (s.permanentlyClosed) return false;
+		if (spec.producerMatch.id && s.id === spec.producerMatch.id) return true;
+		if (spec.producerMatch.type && s.type === spec.producerMatch.type) return true;
+		return false;
+	});
+}
+function getStockAcrossVillage(state, resourceKey) {
+	let qty = 0;
+	let max = 0;
+	for (const s of state.services) {
+		if (s.permanentlyClosed) continue;
+		const item = s.stock?.[resourceKey];
+		if (item) {
+			qty += item.quantity;
+			max += item.maxQuantity;
+		}
+	}
+	return {
+		qty,
+		max
+	};
+}
+/**
+* Avalia o estado de todas as cadeias produtivas da aldeia, deteta gargalos
+* reais de abastecimento e calcula a autossuficiência produtiva.
+*/
+function getSupplyChainReport(state) {
+	const chains = [];
+	const bottlenecks = [];
+	let essentialTotal = 0;
+	let essentialActive = 0;
+	let activeChainsCount = 0;
+	for (const spec of PRODUCTION_CHAINS) {
+		if (spec.essential) essentialTotal++;
+		const service = findMatchingService(state, spec);
+		if (!service) {
+			chains.push({
+				id: spec.id,
+				name: spec.name,
+				category: spec.category,
+				status: "em_falta",
+				stockRatio: 0,
+				missingInputs: []
+			});
+			continue;
+		}
+		const missingInputs = [];
+		for (const input of spec.inputs) {
+			const ownQty = service.stock?.[input]?.quantity ?? 0;
+			const villageQty = getStockAcrossVillage(state, input).qty;
+			if (ownQty <= 0 && villageQty <= 0) missingInputs.push(input);
+		}
+		let ratioSum = 0;
+		let ratioCount = 0;
+		for (const out of spec.outputs) {
+			const item = service.stock?.[out];
+			if (item && item.maxQuantity > 0) {
+				ratioSum += item.quantity / item.maxQuantity;
+				ratioCount++;
+			}
+		}
+		const stockRatio = ratioCount > 0 ? Math.round(ratioSum / ratioCount * 100) / 100 : 1;
+		const hasStaff = [service.ownerId, ...service.employeeIds ?? []].filter((x) => Boolean(x)).some((id) => {
+			const r = state.residents.find((res) => res.id === id);
+			return Boolean(r && r.alive && !r.emigrated);
+		});
+		let status = "ativa";
+		if (!hasStaff) {
+			status = "parada_sem_equipa";
+			bottlenecks.push({
+				id: `staff_${spec.id}`,
+				severity: spec.essential ? "alta" : "media",
+				category: spec.category,
+				resource: spec.outputs[0] ?? spec.id,
+				message: `${service.name} sem trabalhadores: produção parada.`
+			});
+		} else if (missingInputs.length > 0) {
+			status = "parada_sem_stock";
+			bottlenecks.push({
+				id: `input_${spec.id}`,
+				severity: spec.essential ? "alta" : "media",
+				category: spec.category,
+				resource: missingInputs[0],
+				message: `${service.name} sem ${missingInputs.join(", ")} em stock.`,
+				suggestedServiceId: spec.upstreamServiceIds.find((id) => !state.services.some((s) => s.id === id && !s.permanentlyClosed))
+			});
+		} else {
+			activeChainsCount++;
+			if (spec.essential) essentialActive++;
+		}
+		chains.push({
+			id: spec.id,
+			name: spec.name,
+			category: spec.category,
+			status,
+			stockRatio,
+			missingInputs
+		});
+	}
+	const hasQuinta = state.services.some((s) => s.type === "quinta" && !s.permanentlyClosed);
+	const hasPecuaria = state.services.some((s) => s.type === "pecuaria" && !s.permanentlyClosed);
+	const hasErvanaria = state.services.some((s) => s.id === "srv_ervanaria" && !s.permanentlyClosed);
+	const hasFarmacia = state.services.some((s) => s.id === "srv_farmacia" && !s.permanentlyClosed);
+	const hasConstrucao = state.services.some((s) => s.id === "srv_construcao" && !s.permanentlyClosed);
+	if (!hasQuinta) bottlenecks.push({
+		id: "missing_quinta",
+		severity: "alta",
+		category: "alimentacao",
+		resource: "farinha",
+		message: "Sem Quinta Agrícola: cereais, vegetais e frutas dependem de reposição externa.",
+		suggestedServiceId: "srv_quinta"
+	});
+	if (!hasPecuaria) bottlenecks.push({
+		id: "missing_pecuaria",
+		severity: "media",
+		category: "alimentacao",
+		resource: "la",
+		message: "Sem Quinta Pecuária: leite, ovos e lã ainda não são produzidos na aldeia.",
+		suggestedServiceId: "srv_pecuaria"
+	});
+	if (hasFarmacia && !hasErvanaria) bottlenecks.push({
+		id: "missing_ervanaria",
+		severity: "alta",
+		category: "saude",
+		resource: "ervas_medicinais",
+		message: "Farmácia sem Ervanária local: medicamentos dependem de stock externo.",
+		suggestedServiceId: "srv_ervanaria"
+	});
+	if (hasConstrucao) {
+		const missingRaw = [
+			{
+				id: "srv_serraria",
+				label: "madeira (Serraria)"
+			},
+			{
+				id: "srv_pedreira",
+				label: "pedra (Pedreira)"
+			},
+			{
+				id: "srv_mina_ferro",
+				label: "ferro (Prospeção de Ferro)"
+			}
+		].filter((r) => !state.services.some((s) => s.id === r.id && !s.permanentlyClosed));
+		if (missingRaw.length > 0) bottlenecks.push({
+			id: "missing_build_raw",
+			severity: "media",
+			category: "construcao",
+			resource: "materiais_obra",
+			message: `Construção limitada: falta produção local de ${missingRaw.map((r) => r.label).join(", ")}.`,
+			suggestedServiceId: missingRaw[0].id
+		});
+	}
+	const rank = {
+		alta: 0,
+		media: 1,
+		baixa: 2
+	};
+	bottlenecks.sort((a, b) => rank[a.severity] - rank[b.severity]);
+	const selfSufficiencyPct = essentialTotal > 0 ? Math.round(essentialActive / essentialTotal * 100) : 100;
+	const recommendedNextServiceId = bottlenecks.find((b) => b.suggestedServiceId)?.suggestedServiceId ?? null;
+	return {
+		chains,
+		bottlenecks,
+		selfSufficiencyPct,
+		activeChainsCount,
+		totalChainsCount: PRODUCTION_CHAINS.length,
+		recommendedNextServiceId
+	};
+}
+/** Devolve o próximo serviço recomendado pelo motor de produção para desbloquear gargalos. */
+function getProductionPriorityService(state) {
+	return getSupplyChainReport(state).recommendedNextServiceId;
+}
 // src/engine/staffing.ts
 /** Clientes/demanda que um trabalhador consegue servir por dia. */
 var STAFF_CAPACITY_PER_WORKER = {
@@ -15338,6 +15673,192 @@ function createInitialServices(residents, biome = "costa") {
 	}
 	return services;
 }
+/**
+* Valida se a Junta pode financiar um investimento respeitando a reserva
+* de segurança (250€) para despesas não essenciais.
+*/
+function canJuntaAffordInvestment(state, cost, isEssential = false) {
+	const budget = state.government?.budget ?? 0;
+	if (budget < cost) return {
+		ok: false,
+		reason: `Saldo insuficiente na Junta (${Math.round(budget)}€ < ${Math.round(cost)}€).`
+	};
+	if (!isEssential && budget - cost < 250) return {
+		ok: false,
+		reason: `Investimento deixaria os cofres abaixo da reserva de segurança (250€).`
+	};
+	return { ok: true };
+}
+// src/engine/populationEngine.ts
+var ESSENTIAL_SERVICE_TYPES = [
+	"centro_saude",
+	"mercado",
+	"quinta",
+	"agua",
+	"luz",
+	"escola"
+];
+function countAliveStaff(state, service) {
+	const ids = [service.ownerId, ...service.employeeIds ?? []].filter((x) => Boolean(x));
+	let count = 0;
+	for (const id of ids) {
+		const r = state.residents.find((res) => res.id === id);
+		if (r && r.alive && !r.emigrated) count++;
+	}
+	return count;
+}
+/**
+* Avalia a saúde demográfica, emprego, habitação e cobertura de serviços
+* essenciais da aldeia.
+*/
+function getPopulationReport(state) {
+	const living = state.residents.filter((r) => r.alive && !r.emigrated);
+	const totalLiving = living.length;
+	let children = 0;
+	let workingAge = 0;
+	let seniors = 0;
+	let employed = 0;
+	let unemployed = 0;
+	for (const r of living) if (r.age < 18) children++;
+	else if (r.age >= 65) seniors++;
+	else {
+		workingAge++;
+		if (r.workplaceServiceId) employed++;
+		else unemployed++;
+	}
+	const employmentRatePct = workingAge > 0 ? Math.round(employed / workingAge * 100) : 100;
+	const dependencyRatioPct = workingAge > 0 ? Math.round((children + seniors) / workingAge * 100) : totalLiving > 0 ? 100 : 0;
+	const houses = state.locations.filter((l) => l.type === "casa");
+	const housesCount = houses.length;
+	const housingCapacity = houses.reduce((acc, h) => acc + Math.max(2, h.capacity || 4), 0);
+	const freeBeds = Math.max(0, housingCapacity - totalLiving);
+	const housingOccupancyPct = housingCapacity > 0 ? Math.min(100, Math.round(totalLiving / housingCapacity * 100)) : totalLiving > 0 ? 100 : 0;
+	const essentialStaffingGaps = [];
+	for (const s of state.services) {
+		if (s.permanentlyClosed) continue;
+		if (!ESSENTIAL_SERVICE_TYPES.includes(s.type)) continue;
+		if (countAliveStaff(state, s) === 0) essentialStaffingGaps.push({
+			serviceId: s.id,
+			name: s.name,
+			type: s.type
+		});
+	}
+	const alerts = [];
+	if (essentialStaffingGaps.length > 0) alerts.push({
+		id: "essential_staff_gap",
+		severity: "alta",
+		message: `Serviços essenciais sem equipa: ${essentialStaffingGaps.map((g) => g.name).join(", ")}.`
+	});
+	if (housingOccupancyPct >= 90 || freeBeds <= 1) alerts.push({
+		id: "housing_pressure",
+		severity: "alta",
+		message: `Lotação habitacional a ${housingOccupancyPct}% (${freeBeds} vaga(s) livre(s)): novas famílias precisam de casas.`
+	});
+	if (workingAge >= 4 && employmentRatePct < 70) alerts.push({
+		id: "high_unemployment",
+		severity: "media",
+		message: `Desemprego elevado: ${unemployed} adulto(s) em idade ativa sem emprego (${employmentRatePct}% empregados).`
+	});
+	if (totalLiving >= 8 && seniors / totalLiving >= .35) alerts.push({
+		id: "aging_population",
+		severity: "media",
+		message: `População envelhecida (${Math.round(seniors / totalLiving * 100)}% seniores): risco de falta de mão-de-obra.`
+	});
+	return {
+		totalLiving,
+		children,
+		workingAge,
+		seniors,
+		employed,
+		unemployed,
+		employmentRatePct,
+		dependencyRatioPct,
+		housesCount,
+		housingCapacity,
+		housingOccupancyPct,
+		freeBeds,
+		essentialStaffingGaps,
+		alerts
+	};
+}
+/** Verifica se a aldeia precisa de construir novas casas/apartamentos. */
+function getHousingNeed(state) {
+	const report = getPopulationReport(state);
+	return {
+		needsHousing: report.housingOccupancyPct >= 85 || report.freeBeds <= 2,
+		freeBeds: report.freeBeds,
+		occupancyPct: report.housingOccupancyPct
+	};
+}
+/**
+* Verifica se há mão-de-obra disponível para abrir um novo negócio
+* sem desfalcar serviços essenciais.
+*/
+function canSupportNewBusiness(state) {
+	const report = getPopulationReport(state);
+	if (report.essentialStaffingGaps.length > 0) return {
+		ok: false,
+		reason: `Prioridade a serviços essenciais sem equipa (${report.essentialStaffingGaps[0].name}).`
+	};
+	if (report.unemployed <= 0) return {
+		ok: false,
+		reason: "Sem adultos desempregados disponíveis para gerir um novo negócio."
+	};
+	return { ok: true };
+}
+// src/engine/juntaEngine.ts
+var ESSENTIAL_BUSINESS_IDS$1 = /* @__PURE__ */ new Set([
+	"srv_quinta",
+	"srv_pecuaria",
+	"srv_padaria",
+	"srv_ervanaria",
+	"srv_farmacia"
+]);
+/**
+* Avalia uma proposta concreta da Junta usando os 3 motores de gestão.
+* Usado pela autonomia do Presidente para decisões mais coerentes.
+*/
+function evaluateProposalWithJuntaEngine(state, card) {
+	const cost = card.budgetCost ?? 0;
+	const isEssential = Boolean(card.businessId && ESSENTIAL_BUSINESS_IDS$1.has(card.businessId) || card.kind === "evento_inicial");
+	if (cost > 0) {
+		const budgetCheck = canJuntaAffordInvestment(state, cost, isEssential);
+		if (!budgetCheck.ok) return {
+			recommendation: "recusar",
+			reason: budgetCheck.reason ?? "Sem capacidade financeira."
+		};
+	}
+	if (card.kind === "nova_casa" || card.kind === "apartamentos") {
+		const housing = getHousingNeed(state);
+		if (housing.needsHousing) return {
+			recommendation: "aprovar",
+			reason: `Habitação prioritária (${housing.occupancyPct}% ocupada, ${housing.freeBeds} vagas).`
+		};
+		return {
+			recommendation: "neutro",
+			reason: "Lotação habitacional confortável."
+		};
+	}
+	if (card.kind === "novo_servico") {
+		const priorityServiceId = getProductionPriorityService(state);
+		const targetServiceId = card.businessId ?? card.targetId;
+		if (priorityServiceId && targetServiceId === priorityServiceId) return {
+			recommendation: "aprovar",
+			reason: `Resolve o principal gargalo produtivo da aldeia (${priorityServiceId}).`
+		};
+		if (!isEssential) {
+			const laborCheck = canSupportNewBusiness(state);
+			if (!laborCheck.ok) return {
+				recommendation: "recusar",
+				reason: laborCheck.reason ?? "Sem mão-de-obra disponível."
+			};
+		}
+	}
+	return {
+		recommendation: "neutro",
+		reason: "Sem restrições críticas dos motores de gestão."
+	};
+}
 // src/engine/autonomy.ts
 var ESSENTIAL_BUSINESSES$1 = /* @__PURE__ */ new Set([
 	"srv_agua",
@@ -15479,6 +16000,9 @@ function presidentStanceForCard(state, card, platform) {
 	const cost = card.budgetCost ?? 0;
 	const ratio = gov.budget > 0 ? cost / gov.budget : 1;
 	if (card.businessId && ESSENTIAL_BUSINESSES$1.has(card.businessId)) return "sim";
+	const engineEval = evaluateProposalWithJuntaEngine(state, card);
+	if (engineEval.recommendation === "aprovar") return "sim";
+	if (engineEval.recommendation === "recusar") return "nao";
 	switch (card.kind) {
 		case "evento_inicial": {
 			const rejectCost = card.rejectBudgetCost ?? 0;

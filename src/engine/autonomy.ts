@@ -20,6 +20,7 @@ import { addMemory } from '../agents/memory'
 import { shiftMood } from '../agents/personality'
 import { eur } from '../format'
 import { addDiaryEntry } from './diary'
+import { evaluateProposalWithJuntaEngine } from './juntaEngine'
 import { ensureGovernment, juntaPresident, recordElectionWinner, setTaxRate } from './government'
 import { clamp, nextInt } from './prng'
 
@@ -170,6 +171,9 @@ function presidentStanceForCard(state: WorldState, card: DecisionCard, platform:
   const cost = card.budgetCost ?? 0
   const ratio = gov.budget > 0 ? cost / gov.budget : 1
   if (card.businessId && ESSENTIAL_BUSINESSES.has(card.businessId)) return 'sim'
+  const engineEval = evaluateProposalWithJuntaEngine(state, card)
+  if (engineEval.recommendation === 'aprovar') return 'sim'
+  if (engineEval.recommendation === 'recusar') return 'nao'
   switch (card.kind) {
     case 'evento_inicial': {
       const rejectCost = card.rejectBudgetCost ?? 0

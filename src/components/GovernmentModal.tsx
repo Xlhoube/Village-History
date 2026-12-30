@@ -17,6 +17,7 @@ import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiB
 import { Modal } from './Modal'
 import { EconomicWheel } from './EconomicWheel'
 import { getFinanceHealthReport } from '../engine/financeEngine'
+import { getJuntaStrategicPlan } from '../engine/juntaEngine'
 
 const aiGovCache = new Map<string, string>()
 import {
@@ -346,6 +347,30 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
           aria-labelledby="gov-tab-pedidos"
           className="gov-panel"
         >
+          {(() => {
+            const plan = getJuntaStrategicPlan(world)
+            return (
+              <section className="gov-section" style={{ marginBottom: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                  <strong style={{ fontSize: '0.9rem' }}>🏛️ Plano Estratégico da Junta: {plan.overallScore}/100</strong>
+                  <span className="gov-pill info">
+                    {plan.readyToExpand ? 'Pronta para expandir' : 'Modo estabilização'}
+                  </span>
+                </div>
+                {plan.topPriorities.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.82rem' }}>
+                    {plan.topPriorities.slice(0, 3).map((p) => (
+                      <div key={p.id}>
+                        {p.severity === 'alta' ? '🔴' : '🟡'} <strong>{p.title}:</strong> {p.detail}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.82rem' }}>✅ Sem prioridades críticas pendentes — aldeia em equilíbrio.</div>
+                )}
+              </section>
+            )
+          })()}
           {/* Pedido pendente em destaque no topo */}
           {card ? (
             <section className="gov-section gov-section--featured" aria-label={t('government.pendingAria')}>
