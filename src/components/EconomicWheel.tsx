@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { eur } from '../format'
-import { getEconomicWheelSummary } from '../engine/economy'
+import { getEconomicWheelSummary, sectorOfService } from '../engine/economy'
 import type { EconomicSector, WorldState } from '../types/simulation'
 
 interface SectorMeta {
@@ -146,6 +146,21 @@ export function EconomicWheel({ world }: { world: WorldState }) {
             {eur(summary.totalVolume)}
           </text>
         </svg>
+      </div>
+
+      <div style={{ display: 'grid', gap: 4 }}>
+        {SECTORS.filter((s) => !selected || s.id === selected).map((s) => {
+          const names = world.services
+            .filter((srv) => !srv.permanentlyClosed && sectorOfService(srv.type, srv.id) === s.id)
+            .map((srv) => srv.name)
+          if (s.id === 'junta' && (world.lottery?.totalTicketsSold ?? 0) > 0) names.push('Lotaria da Aldeia')
+          if (names.length === 0) return null
+          return (
+            <div key={s.id} className="gov-row-meta" style={{ fontSize: '0.76rem' }}>
+              <strong>{s.icon} {s.label}:</strong> {names.join(', ')}
+            </div>
+          )
+        })}
       </div>
 
       {summary.bottlenecks.length > 0 && (

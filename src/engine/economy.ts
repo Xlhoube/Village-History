@@ -15,7 +15,9 @@ function recordCashFlow(state: WorldState, amount: number): void {
   }
 }
 
-export function sectorOfService(type: Service['type']): EconomicSector {
+export function sectorOfService(type: Service['type'], serviceId?: string): EconomicSector {
+  if (serviceId === 'srv_farmacia') return 'transformacao'
+  if (serviceId === 'srv_ervanaria') return 'primario'
   if (type === 'quinta' || type === 'pecuaria' || type === 'pesca') return 'primario'
   if (type === 'padaria' || type === 'cafe' || type === 'oficina_grafica') return 'transformacao'
   if (type === 'escola' || type === 'centro_saude' || type === 'igreja' || type === 'agua' || type === 'luz') return 'junta'
@@ -153,7 +155,7 @@ export function payDailyPayroll(state: WorldState): number {
       if (due[residentId] <= 0) delete due[residentId]
       totalPaid = Math.round((totalPaid + paid) * 100) / 100
       recordCashFlow(state, paid)
-      recordWheelFlow(state, sectorOfService(srv.type), 'habitantes', 'Salários', paid)
+      recordWheelFlow(state, sectorOfService(srv.type, srv.id), 'habitantes', 'Salários', paid)
     }
     srv.payrollDue = due
   }
