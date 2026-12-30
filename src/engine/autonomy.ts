@@ -398,6 +398,10 @@ export function executeAutonomousVote(
     approved = false
     decision = 'recusado'
     actualCost = 0
+  } else if (approved && card.kind === 'novo_servico' && !ESSENTIAL_BUSINESSES.has(card.targetId ?? '') && gov.budget < actualCost + 250) {
+    approved = false
+    decision = 'recusado'
+    actualCost = 0
   } else if (!approved) {
     actualCost = 0
   }

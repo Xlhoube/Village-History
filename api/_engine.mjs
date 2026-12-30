@@ -15613,6 +15613,10 @@ function executeAutonomousVote(state, resolver) {
 		approved = false;
 		decision = "recusado";
 		actualCost = 0;
+	} else if (approved && card.kind === "novo_servico" && !ESSENTIAL_BUSINESSES$1.has(card.targetId ?? "") && gov.budget < actualCost + 250) {
+		approved = false;
+		decision = "recusado";
+		actualCost = 0;
 	} else if (!approved) actualCost = 0;
 	const baseline = captureBaseline(state, card.targetId);
 	if (!resolver(state, approved).ok) return null;
@@ -17148,18 +17152,18 @@ function isEssentialBusiness(businessId) {
 	return !!businessId && ESSENTIAL_BUSINESS_IDS.has(businessId);
 }
 /** Caixa mínima que o negócio guarda para operar ao pagar a prestação. */
-var LOAN_CASH_FLOOR = 40;
+var LOAN_CASH_FLOOR = 60;
 var round2$1 = (n) => Math.round(n * 100) / 100;
 var monthKey = (state) => `${state.clock.year}-${state.clock.month}`;
 var dayKey$1 = (state) => `${state.clock.year}-${state.clock.month}-${state.clock.day}`;
 function loanMonthlyPayment(principal) {
-	return Math.ceil(principal / 10);
+	return Math.ceil(principal / 14);
 }
 function loanDailyPayment(principal) {
-	return Math.ceil(principal / 300 * 100) / 100;
+	return Math.ceil(principal / 420 * 100) / 100;
 }
 function loanTermsText(principal) {
-	return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em 300 prestações diárias de ${eur(loanDailyPayment(principal))} pagas da caixa do negócio`;
+	return `empréstimo de ${eur(principal)} da Junta, sem juros, reembolsável em 420 prestações diárias de ${eur(loanDailyPayment(principal))} pagas da caixa do negócio`;
 }
 function activeLoanFor(state, serviceId) {
 	return (ensureGovernment(state).loans ?? []).find((l) => l.serviceId === serviceId && (l.status === "ativo" || l.status === "incumprimento")) ?? null;
@@ -17237,7 +17241,7 @@ function stepLoanRepayments(state) {
 			loan.missedPayments += 1;
 			const owner = service?.ownerId ? state.residents.find((r) => r.id === service.ownerId) : void 0;
 			if (owner) shiftMood(owner, -5);
-			if (loan.missedPayments >= 90) {
+			if (loan.missedPayments >= 120) {
 				loan.status = "incumprimento";
 				report.defaulted.push(loan);
 				addDiaryEntry(state, {
@@ -17252,7 +17256,7 @@ function stepLoanRepayments(state) {
 				if (loan.missedPayments % 30 === 0) addDiaryEntry(state, {
 					category: "governo",
 					title: `Prestações diárias em falta: ${loan.serviceName}`,
-					text: `${loan.serviceName} já falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta (em dívida ${eur(loan.outstanding)}). Com 90 dias em falta, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
+					text: `${loan.serviceName} já falhou ${loan.missedPayments} prestações diárias do empréstimo da Junta (em dívida ${eur(loan.outstanding)}). Com 120 dias em falta, a Junta encerra o negócio e põe-no à venda. Sem empréstimo novo enquanto este não estiver liquidado.`,
 					locationId: service?.locationId ?? "praca"
 				});
 			}
@@ -17826,7 +17830,7 @@ function stepDecisions(state, newDay) {
 			facts: [
 				`População: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
 				`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios.`,
-				essential ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 300 prestações diárias de ${eur(loanDailyPayment(400))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
+				essential ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 420 prestações diárias de ${eur(loanDailyPayment(400))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
 				`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 			],
 			consequence: essential ? `${b.name} nasce no mapa com ${founder.firstName} ao leme. Custa ${eur(400)} do orçamento, a fundo perdido.` : `${b.name} nasce no mapa com ${founder.firstName} ao leme e uma dívida de ${eur(400)} à Junta, paga em prestações diárias de ${eur(loanDailyPayment(400))}.`,
@@ -17990,7 +17994,7 @@ function stepDecisions(state, newDay) {
 				facts: [
 					`Fundador: ${founder.name}, ${founder.age} anos, com ${eur(founder.money)} próprios${formed ? " e formação concluída na área" : ""}.`,
 					`População atual: ${living.length} habitantes; serviços existentes: ${state.services.filter((x) => !x.permanentlyClosed).length}.`,
-					essentialBiz ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 300 prestações diárias de ${eur(loanDailyPayment(700))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
+					essentialBiz ? "Serviço essencial: apoio a fundo perdido (impostos), sem reembolso." : `Empréstimo sem juros: 420 prestações diárias de ${eur(loanDailyPayment(700))}; 90 dias de prestações em falta encerram o negócio e põem-no à venda.`,
 					`Orçamento da Junta: ${eur(ensureGovernment(state).budget)}.`
 				],
 				consequence: essentialBiz ? `${biz.name} abre portas com ${founder.firstName} ao leme. Custa 700€ do orçamento, a fundo perdido.` : `${biz.name} abre portas com ${founder.firstName} ao leme e uma dívida de 700€ à Junta, paga em prestações diárias de ${eur(loanDailyPayment(700))}.`,
@@ -18022,7 +18026,7 @@ function stepDecisions(state, newDay) {
 				publicOpinion: opinion,
 				approveLabel: "Aprovar empréstimo",
 				rejectLabel: "Recusar",
-				consequence: `O negócio recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego — mas fica a dever 250€ à Junta, em 300 prestações diárias de ${eur(loanDailyPayment(250))} pagas da caixa. Com 90 dias de prestações em falta, encerra e é posto à venda. Fica em cooldown de 60 dias e conta para o limite de 2 apoios em 180 dias.`,
+				consequence: `O negócio recebe 250€ (caixa passa a ${eur(struggling.cash + 250)}), os dias de insolvência são zerados e ganha fôlego — mas fica a dever 250€ à Junta, em 420 prestações diárias de ${eur(loanDailyPayment(250))} pagas da caixa. Com 90 dias de prestações em falta, encerra e é posto à venda. Fica em cooldown de 60 dias e conta para o limite de 2 apoios em 180 dias.`,
 				rejectConsequence: opinion.oppose > opinion.support ? `A consulta pública é maioritariamente contra: recusar encerra ${struggling.name} e põe-no à venda, para outro habitante com melhores atributos propor adquiri-lo e reabri-lo.` : `Sem empréstimo, ${struggling.name} continua com ${eur(struggling.cash)} de caixa e só pode voltar a pedir após 30 dias de cooldown; se esgotar os apoios sem viabilidade, encerra e é vendido.`
 			};
 		}
@@ -18265,7 +18269,7 @@ function resolveDecision(state, approve) {
 		const service = founder ? openNextBusiness(state, founder, card.businessId) : null;
 		if (service && !isEssentialBusiness(card.businessId)) {
 			createJuntaLoan(state, service, cost, founder?.name);
-			msg = `Licença aprovada: abriu ${service.name}! Os ${eur(cost)} da Junta são empréstimo sem juros — 300 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã.`;
+			msg = `Licença aprovada: abriu ${service.name}! Os ${eur(cost)} da Junta são empréstimo sem juros — 420 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã.`;
 		} else if (service) msg = `Licença aprovada: abriu ${service.name}! Serviço essencial, apoio a fundo perdido.`;
 		else {
 			gov.budget += cost;
@@ -18278,7 +18282,7 @@ function resolveDecision(state, approve) {
 		if (result) {
 			const lodging = state.services.find((x) => (x.lodgingRooms ?? 0) > 0 && !x.permanentlyClosed);
 			if (lodging) createJuntaLoan(state, lodging, cost, founder?.name);
-			msg = `Licença aprovada: ${result} Os ${eur(cost)} da Junta são empréstimo sem juros — 300 prestações diárias de ${eur(loanDailyPayment(cost))}.`;
+			msg = `Licença aprovada: ${result} Os ${eur(cost)} da Junta são empréstimo sem juros — 420 prestações diárias de ${eur(loanDailyPayment(cost))}.`;
 		} else {
 			gov.budget += cost;
 			recordLedger(state, `Devolução: ${card.title}`, cost);
@@ -18294,7 +18298,7 @@ function resolveDecision(state, approve) {
 			s.insolvencyDays = 0;
 			recordSubsidyOutcome(state, s, "aprovado", cost);
 			createJuntaLoan(state, s, cost, requester?.name);
-			msg = `Empréstimo de ${eur(cost)} entregue a ${s.name}: sem juros, 300 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã (cooldown de 60 dias; limite de 2 apoios em 180 dias).`;
+			msg = `Empréstimo de ${eur(cost)} entregue a ${s.name}: sem juros, 420 prestações diárias de ${eur(loanDailyPayment(cost))} a partir de amanhã (cooldown de 60 dias; limite de 2 apoios em 180 dias).`;
 		} else {
 			gov.budget += cost;
 			recordLedger(state, `Devolução: ${card.title}`, cost);

@@ -19,13 +19,13 @@ export function isEssentialBusiness(businessId?: string | null): boolean {
   return !!businessId && ESSENTIAL_BUSINESS_IDS.has(businessId)
 }
 
-/** Prazo normal: 10 prestações mensais, sem juros. */
-export const LOAN_MONTHS = 10
+/** Prazo normal: 14 prestações mensais, sem juros (alivia a caixa nos primeiros meses). */
+export const LOAN_MONTHS = 14
 export const LOAN_DAYS = LOAN_MONTHS * 30
-/** Dias em falta até incumprimento grave (encerra e vende): 3 meses. */
-export const LOAN_MAX_MISSED = 90
+/** Dias em falta até incumprimento grave (encerra e vende): 4 meses. */
+export const LOAN_MAX_MISSED = 120
 /** Caixa mínima que o negócio guarda para operar ao pagar a prestação. */
-const LOAN_CASH_FLOOR = 40
+const LOAN_CASH_FLOOR = 60
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const monthKey = (state: WorldState) => `${state.clock.year}-${state.clock.month}`
