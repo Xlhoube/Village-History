@@ -745,25 +745,43 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               <div className="gov-row">
                 <div className="gov-row-top">
                   <span>Bilhetes esta semana</span>
-                  <strong className="gov-num">{world.lottery?.currentTickets.length ?? 0}</strong>
+                  <strong className="gov-num">
+                    {world.lottery?.currentTickets.length ?? 0} ({eur((world.lottery?.currentTickets.length ?? 0) * 2)})
+                  </strong>
                 </div>
               </div>
               <div className="gov-row">
                 <div className="gov-row-top">
-                  <span>Receita total · Prémios pagos · Lucro da Junta</span>
-                  <strong className="gov-num">
-                    {eur(world.lottery?.totalRevenue ?? 0)} · {eur(world.lottery?.totalPrizesPaid ?? 0)} · +{eur(world.lottery?.totalCouncilNet ?? 0)}
-                  </strong>
+                  <span>Entradas (receita de bilhetes)</span>
+                  <strong className="gov-num gov-pos">+{eur(world.lottery?.totalRevenue ?? 0)}</strong>
                 </div>
               </div>
-              {(world.lottery?.history ?? []).slice(0, 4).map((d) => (
+              <div className="gov-row">
+                <div className="gov-row-top">
+                  <span>Saídas (prémios pagos)</span>
+                  <strong className="gov-num gov-neg">−{eur(world.lottery?.totalPrizesPaid ?? 0)}</strong>
+                </div>
+              </div>
+              <div className="gov-row">
+                <div className="gov-row-top">
+                  <span>Saldo líquido (cofres da Junta)</span>
+                  <strong className="gov-num gov-pos">+{eur(world.lottery?.totalCouncilNet ?? 0)}</strong>
+                </div>
+              </div>
+              {(world.lottery?.history ?? []).slice(0, 5).map((d) => (
                 <div key={d.drawNumber} className="gov-row">
                   <div className="gov-row-top">
                     <span>
                       Sorteio #{d.drawNumber} ({String(d.day).padStart(2, '0')}/{String(d.month).padStart(2, '0')}/{d.year}) · [{d.drawnNumbers.join(' - ')}]
                     </span>
                     <span className={`gov-pill ${d.winnerName ? 'positive' : 'neutral'}`}>
-                      {d.winnerName ? `🏆 ${d.winnerName} (+${eur(d.prizePaid)})` : `Acumulou (${eur(d.jackpotAfter)})`}
+                      {d.winnerName ? `🏆 ${d.winnerName}` : `Acumulou (${eur(d.jackpotAfter)})`}
+                    </span>
+                  </div>
+                  <div className="gov-row-meta" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <span className="gov-pos gov-num">Entrada: +{eur(d.revenue)} ({d.ticketsSold} bilhetes)</span>
+                    <span className={d.prizePaid > 0 ? 'gov-neg gov-num' : 'gov-num'}>
+                      Saída: {d.prizePaid > 0 ? `−${eur(d.prizePaid)}` : eur(0)}
                     </span>
                   </div>
                 </div>
