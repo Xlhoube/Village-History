@@ -17932,9 +17932,9 @@ function stepLottery(state, newDay) {
 		if (!r.alive || r.emigrated || r.age < 18) continue;
 		if (alreadyBought.has(r.id)) continue;
 		if (r.money < 40) continue;
-		const opennessBoost = r.personality.abertura / 100 * .08;
-		const spareBoost = r.money > 200 ? .06 : .02;
-		if (!chance(state, .05 + opennessBoost + spareBoost)) continue;
+		const opennessBoost = r.personality.abertura / 100 * .1;
+		const spareBoost = r.money > 200 ? .08 : .03;
+		if (!chance(state, .12 + opennessBoost + spareBoost)) continue;
 		r.money = round2(r.money - 2);
 		lot.currentTickets.push({
 			residentId: r.id,
@@ -17959,6 +17959,7 @@ function stepLottery(state, newDay) {
 			label: `Lotaria da Aldeia — receita de bilhetes (${Math.round(dailySales / 2)} bilhetes)`,
 			amount: councilDaily
 		});
+		recordWheelFlow(state, "habitantes", "junta", "Lotaria da Aldeia", councilDaily);
 	}
 	if (state.clock.weekday !== 0 || lot.currentTickets.length === 0) return;
 	lot.drawCount += 1;

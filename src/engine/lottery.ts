@@ -5,6 +5,7 @@
 
 import type { LotteryState, WorldState } from '../types/simulation'
 import { addDiaryEntry } from './diary'
+import { recordWheelFlow } from './economy'
 import { BUDGET_CAP, ensureGovernment } from './government'
 import { chance, nextInt } from './prng'
 
@@ -60,9 +61,9 @@ export function stepLottery(state: WorldState, newDay: boolean): void {
     if (r.money < LOTTERY_MIN_RESIDENT_CASH) continue
 
     // Probabilidade voluntária: depende da abertura e da folga financeira, nunca obrigatória
-    const opennessBoost = (r.personality.abertura / 100) * 0.08
-    const spareBoost = r.money > 200 ? 0.06 : 0.02
-    const buyProb = 0.05 + opennessBoost + spareBoost
+    const opennessBoost = (r.personality.abertura / 100) * 0.1
+    const spareBoost = r.money > 200 ? 0.08 : 0.03
+    const buyProb = 0.12 + opennessBoost + spareBoost
     if (!chance(state, buyProb)) continue
 
     r.money = round2(r.money - LOTTERY_TICKET_PRICE)
@@ -91,6 +92,7 @@ export function stepLottery(state: WorldState, newDay: boolean): void {
       label: `Lotaria da Aldeia — receita de bilhetes (${Math.round(dailySales / LOTTERY_TICKET_PRICE)} bilhetes)`,
       amount: councilDaily,
     })
+    recordWheelFlow(state, 'habitantes', 'junta', 'Lotaria da Aldeia', councilDaily)
   }
 
   // 2. Extração semanal da tômbola (domingo = weekday 0)

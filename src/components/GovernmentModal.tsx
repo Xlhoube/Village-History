@@ -588,12 +588,20 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               {(gov.legislativeSubsidy?.objectiveBonus ?? 0) > 0
                 ? t('government.subsidyBonus', { amount: eur(gov.legislativeSubsidy!.objectiveBonus!) })
                 : ''}
+              <br />
+              <strong>🏆 Marcos:</strong>{' '}
+              <span className="gov-num gov-pos">
+                +{eur(ledger.filter((l) => l.label.startsWith('Governo Central — Marco:')).reduce((a, l) => a + l.amount, 0))}
+              </span>
+              {' · '}
+              <strong>🎰 Lotaria (cofres):</strong>{' '}
+              <span className="gov-num gov-pos">+{eur(world.lottery?.totalCouncilNet ?? 0)}</span>
             </div>
             {ledger.length === 0 ? (
               <p className="gov-empty">{t('government.emptyLedger')}</p>
             ) : (
               <div>
-                {ledger.slice(0, 8).map((l, i) => (
+                {ledger.slice(0, 15).map((l, i) => (
                   <div key={i} className="gov-ledger-row">
                     <span>{l.label}</span>
                     <strong className={`gov-num ${l.amount > 0 ? 'gov-pos' : 'gov-neg'}`}>
