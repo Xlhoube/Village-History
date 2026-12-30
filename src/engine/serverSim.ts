@@ -131,7 +131,7 @@ export function advanceVillageOnServer(
   const owed = owedTicks(state, nowMs)
   const ticksRun = Math.min(owed, Math.max(0, Math.floor(maxTicks)))
   if (ticksRun > 0) {
-    stepTicks(state, ticksRun)
+    stepTicks(state, ticksRun, { skipDialoguesBeforeLast: 24 })
     // A âncora anda exatamente os ticks corridos: o resto dentro da
     // hora simulada atual (e qualquer excesso acima do teto) fica
     // devido para depois, sem perder nem inventar minutos.

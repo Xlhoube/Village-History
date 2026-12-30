@@ -260,8 +260,13 @@ export function createInitialWorld(
   return state
 }
 
+export interface StepTickOptions {
+  /** Salta geração de textos de diálogos (útil em catch-up offline longo). */
+  skipDialogues?: boolean
+}
+
 /** Avança a simulação em exatamente 1 hora simulada (1 tick) */
-export function stepTick(state: WorldState): void {
+export function stepTick(state: WorldState, opts?: StepTickOptions): void {
   const prevYear = state.clock.year
   const prevMonth = state.clock.month
   const prevDay = state.clock.day
@@ -356,15 +361,21 @@ export function stepTick(state: WorldState): void {
   stepWall(state,newDay)
   stepBillboards(state,newDay)
   stepInterVillage(state,newDay)
-  stepDialogues(state)
+  if (!opts?.skipDialogues) stepDialogues(state)
   stepEvolution(state, newDay)
 }
 
 /** Avança N horas simuladas de uma só vez */
-export function stepTicks(state: WorldState, count: number): void {
+export function stepTicks(
+  state: WorldState,
+  count: number,
+  opts?: { skipDialoguesBeforeLast?: number },
+): void {
   const safeCount = Math.max(1, Math.min(24 * 365 * 5, Math.floor(count)))
+  const keepLast = opts?.skipDialoguesBeforeLast
   for (let i = 0; i < safeCount; i++) {
-    stepTick(state)
+    const skipDialogues = keepLast !== undefined && i < safeCount - keepLast
+    stepTick(state, skipDialogues ? { skipDialogues: true } : undefined)
   }
 }
 

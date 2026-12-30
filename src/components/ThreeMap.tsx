@@ -1390,7 +1390,14 @@ function buildScene(
   poiLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;'
   wrap.appendChild(poiLayer)
 
-  const poiIconFor = (type: string): string => {
+  const poiIconFor = (type: string, id?: string): string => {
+    if (id === 'ervanaria') return '🌿'
+    if (id === 'serraria') return '🪵'
+    if (id === 'pedreira') return '🪨'
+    if (id === 'mina_ferro') return '⛏️'
+    if (id === 'serralharia') return '🔧'
+    if (id === 'tear') return '🧶'
+    if (id === 'construcao') return '🏗️'
     switch (type) {
       case 'praca': return '🌳'
       case 'junta': return '🏛️'
@@ -1768,6 +1775,41 @@ function buildScene(
         const sign = symbolSign('🥕', 'rgba(70,130,60,0.94)')
         sign.position.set(-2.7, 1.85, 1.7); hg.add(sign)
         g.add(hg)
+      } else if (loc.id === 'serraria' || loc.id === 'pedreira' || loc.id === 'mina_ferro' || loc.id === 'ervanaria') {
+        const rg = new T.Group()
+        const baseColor = loc.id === 'ervanaria' ? '#658f53' : loc.id === 'serraria' ? '#8c724c' : '#7b8085'
+        const base = box(4.2, 0.18, 3.2, baseColor, loc.id === 'ervanaria' ? 'folha' : 'terra')
+        base.position.y = 0.09; base.receiveShadow = true; rg.add(base)
+        // Barracão / abrigo de trabalho
+        const shed = box(1.7, 1.35, 1.3, loc.id === 'ervanaria' ? '#e8dfc8' : '#7d5f3e', loc.id === 'ervanaria' ? 'parede' : 'madeira')
+        shed.position.set(-1.05, 0.85, -0.75); shed.castShadow = true; rg.add(shed)
+        const roof = roofPrism(1.95, 0.6, 1.55, loc.accentColor || '#64748b')
+        roof.position.set(-1.05, 1.85, -0.75); rg.add(roof)
+        if (loc.id === 'serraria') {
+          // Pilha de troncos de madeira
+          for (let i = 0; i < 4; i++) {
+            const log = cyl(0.18, 0.18, 1.65, '#6e4a2b', 'madeira', 8)
+            log.rotation.z = Math.PI / 2
+            log.position.set(0.95, 0.36 + (i >= 2 ? 0.3 : 0), -0.5 + (i % 2) * 0.42)
+            log.castShadow = true; rg.add(log)
+          }
+        } else if (loc.id === 'pedreira' || loc.id === 'mina_ferro') {
+          // Blocos de pedra ou afloramento de minério de ferro
+          const rockCol = loc.id === 'mina_ferro' ? '#4a5568' : '#9aa0a6'
+          for (let i = 0; i < 4; i++) {
+            const blk = box(0.65, 0.55 + (i % 2) * 0.3, 0.65, rockCol, 'pedra')
+            blk.position.set(0.55 + (i % 2) * 0.8, 0.45, -0.6 + Math.floor(i / 2) * 0.95)
+            blk.castShadow = true; rg.add(blk)
+          }
+        } else {
+          // Canteiros de ervas medicinais
+          for (let col = 0; col < 4; col++) {
+            const herb = ball(0.28, col % 2 === 0 ? '#2f855a' : '#48bb78', 'folha')
+            herb.position.set(0.45 + (col % 2) * 0.85, 0.38, -0.55 + Math.floor(col / 2) * 0.95)
+            rg.add(herb)
+          }
+        }
+        g.add(rg)
       } else if (loc.type === 'quinta') {
         // quinta agrícola ampliada: celeiro rústico + campos bem visíveis de cereais, legumes e pomar
         const qg = new T.Group()
@@ -2622,7 +2664,7 @@ function buildScene(
         poiAnchors.push({
           id: loc.id,
           name: loc.name,
-          icon: poiIconFor(loc.type),
+          icon: poiIconFor(loc.type, loc.id),
           open,
           pos: new T.Vector3(cx, labelY, cz),
         })

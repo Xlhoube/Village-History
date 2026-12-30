@@ -1,8 +1,8 @@
 /* Versão da app + changelog curto.
-   Em cada deploy com novidades: subir APP_VERSION aqui E em
-   public/version.json (mesma versão e notas) — é esse ficheiro que as
-   versões antigas consultam para mostrar o pop-up de atualização. */
-export const APP_VERSION = '2026.12.30.19'
+   Em cada deploy com novidades basta atualizar este ficheiro:
+   o script scripts/sync-pwa-version.mjs (corrido em npm run build)
+   sincroniza automaticamente public/version.json e a cache do sw.js. */
+export const APP_VERSION = '2026.12.30.20'
 
 export interface VersionInfo {
   version: string
@@ -12,6 +12,7 @@ export interface VersionInfo {
 export const CURRENT_VERSION: VersionInfo = {
   version: APP_VERSION,
   notes: [
-    '⚖️ Equilíbrio financeiro da Junta e negócios: reserva mínima de 250€ nos cofres antes de aprovar novos negócios não essenciais, e empréstimos com prestações mais suaves (14 meses e folga de caixa de 60€).',
+    '🏗️ Novos edifícios 3D dedicados no mapa para Ervanária, Serraria, Pedreira, Mina de Ferro, Serralharia, Tear e Construtor, com lotes próprios.',
+    '⚡ Performance e PWA: carregamento mobile mais rápido (code-splitting), catch-up offline do servidor mais veloz e sincronização automática da versão PWA no build.',
   ],
 }

@@ -7417,7 +7417,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_ervanaria",
 		name: "Ervanária & Plantas Medicinais",
-		locationId: "praca",
+		locationId: "ervanaria",
 		type: "quinta",
 		fee: 5,
 		area: "saude"
@@ -7457,7 +7457,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_construcao",
 		name: "Obras & Construção",
-		locationId: "oficina_grafica",
+		locationId: "construcao",
 		type: "oficina_grafica",
 		fee: 16,
 		area: "construcao"
@@ -7465,7 +7465,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_serraria",
 		name: "Serraria Local",
-		locationId: "quinta",
+		locationId: "serraria",
 		type: "quinta",
 		fee: 6,
 		area: "construcao"
@@ -7473,7 +7473,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_pedreira",
 		name: "Pedreira & Olaria",
-		locationId: "quinta",
+		locationId: "pedreira",
 		type: "quinta",
 		fee: 6.5,
 		area: "construcao"
@@ -7481,7 +7481,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_mina_ferro",
 		name: "Prospeção de Ferro",
-		locationId: "quinta",
+		locationId: "mina_ferro",
 		type: "quinta",
 		fee: 7,
 		area: "construcao"
@@ -7489,7 +7489,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_serralharia",
 		name: "Serralharia & Ferramentas",
-		locationId: "oficina_grafica",
+		locationId: "serralharia",
 		type: "oficina_grafica",
 		fee: 15,
 		area: "construcao"
@@ -7538,7 +7538,7 @@ var NEW_BUSINESSES = [
 	{
 		id: "srv_tear",
 		name: "Oficina de Tear & Tecelagem",
-		locationId: "oficina_grafica",
+		locationId: "tear",
 		type: "oficina_grafica",
 		fee: 12,
 		area: "comercio"
@@ -8009,6 +8009,44 @@ function openNextBusiness(state, founder, businessId) {
 				description: isQuinta ? "Quinta agrícola dedicada ao cultivo de cereais, vegetais e frutas frescas para a aldeia." : "Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos."
 			});
 			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+		} else if ([
+			"ervanaria",
+			"serraria",
+			"pedreira",
+			"mina_ferro",
+			"serralharia",
+			"tear",
+			"construcao"
+		].includes(nextBiz.locationId)) {
+			const plot = findFreePlot(state.locations, 4, 3, state.villageProfile?.layoutSeed, void 0, state.edges);
+			if (plot) {
+				state.locations.push({
+					id: nextBiz.locationId,
+					name: nextBiz.name,
+					type: "oficina_grafica",
+					x: plot.x,
+					y: plot.y,
+					w: 4,
+					h: 3,
+					doorX: plot.doorX,
+					doorY: plot.doorY,
+					capacity: 6,
+					facadeColor: "#e8e2d5",
+					accentColor: {
+						ervanaria: "#2f855a",
+						serraria: "#8c5a32",
+						pedreira: "#64748b",
+						mina_ferro: "#475569",
+						serralharia: "#b45309",
+						tear: "#9333ea",
+						construcao: "#d97706"
+					}[nextBiz.locationId] ?? "#64748b",
+					builtYear: state.clock.year,
+					isOutdoor: nextBiz.locationId === "serraria" || nextBiz.locationId === "pedreira" || nextBiz.locationId === "mina_ferro",
+					description: `${nextBiz.name} da aldeia.`
+				});
+				state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
+			}
 		}
 	}
 	const flourAvailable = hasFlourSupply(state);
@@ -19333,7 +19371,7 @@ function createInitialWorld(customConfig = {}, seed = 20250501, referenceDate, v
 	return state;
 }
 /** Avança a simulação em exatamente 1 hora simulada (1 tick) */
-function stepTick(state) {
+function stepTick(state, opts) {
 	const prevYear = state.clock.year;
 	const prevMonth = state.clock.month;
 	const prevDay = state.clock.day;
@@ -19398,13 +19436,14 @@ function stepTick(state) {
 	stepWall(state, newDay);
 	stepBillboards(state, newDay);
 	stepInterVillage(state, newDay);
-	stepDialogues(state);
+	if (!opts?.skipDialogues) stepDialogues(state);
 	stepEvolution(state, newDay);
 }
 /** Avança N horas simuladas de uma só vez */
-function stepTicks(state, count) {
+function stepTicks(state, count, opts) {
 	const safeCount = Math.max(1, Math.min(43800, Math.floor(count)));
-	for (let i = 0; i < safeCount; i++) stepTick(state);
+	const keepLast = opts?.skipDialoguesBeforeLast;
+	for (let i = 0; i < safeCount; i++) stepTick(state, keepLast !== void 0 && i < safeCount - keepLast ? { skipDialogues: true } : void 0);
 }
 // src/engine/serverSim.ts
 /**
@@ -19479,7 +19518,7 @@ function advanceVillageOnServer(state, nowMs, maxTicks = 744) {
 	const owed = owedTicks(state, nowMs);
 	const ticksRun = Math.min(owed, Math.max(0, Math.floor(maxTicks)));
 	if (ticksRun > 0) {
-		stepTicks(state, ticksRun);
+		stepTicks(state, ticksRun, { skipDialoguesBeforeLast: 24 });
 		state.lastRealTimestampMs += ticksRun * REAL_MS_PER_SIMULATED_HOUR;
 	}
 	return {

@@ -45,22 +45,22 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_florista', name: 'Florista da Praça', locationId: 'praca', type: 'mercado', fee: 6.0, area: 'agricultura' },
   { id: 'srv_livraria', name: 'Livraria Atlântica', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0, area: 'artes_graficas' },
   { id: 'srv_farmacia', name: 'Farmácia da Aldeia', locationId: 'centro_saude', type: 'centro_saude', fee: 7.0, area: 'saude' },
-  { id: 'srv_ervanaria', name: 'Ervanária & Plantas Medicinais', locationId: 'praca', type: 'quinta', fee: 5.0, area: 'saude' },
+  { id: 'srv_ervanaria', name: 'Ervanária & Plantas Medicinais', locationId: 'ervanaria', type: 'quinta', fee: 5.0, area: 'saude' },
   { id: 'srv_creche', name: 'Creche O Farolinho', locationId: 'escola', type: 'escola', fee: 5.0, area: 'educacao' },
   { id: 'srv_peixaria', name: 'Peixaria do Cais', locationId: 'cais', type: 'mercado', fee: 8.5, area: 'mar_pesca' },
   { id: 'srv_bicicletas', name: 'Oficina de Bicicletas', locationId: 'paragem_autocarro', type: 'autocarro', fee: 6.0, area: 'transportes' },
   { id: 'srv_carpintaria', name: 'Carpintaria do Largo', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 14.0, area: 'construcao' },
-  { id: 'srv_construcao', name: 'Obras & Construção', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 16.0, area: 'construcao' },
-  { id: 'srv_serraria', name: 'Serraria Local', locationId: 'quinta', type: 'quinta', fee: 6.0, area: 'construcao' },
-  { id: 'srv_pedreira', name: 'Pedreira & Olaria', locationId: 'quinta', type: 'quinta', fee: 6.5, area: 'construcao' },
-  { id: 'srv_mina_ferro', name: 'Prospeção de Ferro', locationId: 'quinta', type: 'quinta', fee: 7.0, area: 'construcao' },
-  { id: 'srv_serralharia', name: 'Serralharia & Ferramentas', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'construcao' },
+  { id: 'srv_construcao', name: 'Obras & Construção', locationId: 'construcao', type: 'oficina_grafica', fee: 16.0, area: 'construcao' },
+  { id: 'srv_serraria', name: 'Serraria Local', locationId: 'serraria', type: 'quinta', fee: 6.0, area: 'construcao' },
+  { id: 'srv_pedreira', name: 'Pedreira & Olaria', locationId: 'pedreira', type: 'quinta', fee: 6.5, area: 'construcao' },
+  { id: 'srv_mina_ferro', name: 'Prospeção de Ferro', locationId: 'mina_ferro', type: 'quinta', fee: 7.0, area: 'construcao' },
+  { id: 'srv_serralharia', name: 'Serralharia & Ferramentas', locationId: 'serralharia', type: 'oficina_grafica', fee: 15.0, area: 'construcao' },
   { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
   { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 35.0, area: 'turismo', lodgingRooms: 6 },
   { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
   { id: 'srv_quinta', name: 'Quinta Agrícola', locationId: 'quinta', type: 'quinta', fee: 4.5, area: 'agricultura' },
   { id: 'srv_pecuaria', name: 'Quinta Pecuária', locationId: 'pecuaria', type: 'pecuaria', fee: 5.5, area: 'pecuaria' },
-  { id: 'srv_tear', name: 'Oficina de Tear & Tecelagem', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 12.0, area: 'comercio' },
+  { id: 'srv_tear', name: 'Oficina de Tear & Tecelagem', locationId: 'tear', type: 'oficina_grafica', fee: 12.0, area: 'comercio' },
 ]
 
 /** Regista evolução diária: estatísticas, expansão urbana, abertura e solvência de negócios */
@@ -519,6 +519,32 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
           : 'Quinta pecuária com vacas, ovelhas e galinhas, produtora de leite, lã e ovos frescos.',
       })
       state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
+    } else if (['ervanaria', 'serraria', 'pedreira', 'mina_ferro', 'serralharia', 'tear', 'construcao'].includes(nextBiz.locationId)) {
+      const plot = findFreePlot(state.locations, 4, 3, state.villageProfile?.layoutSeed, undefined, state.edges)
+      if (plot) {
+        const accents: Record<string, string> = {
+          ervanaria: '#2f855a', serraria: '#8c5a32', pedreira: '#64748b',
+          mina_ferro: '#475569', serralharia: '#b45309', tear: '#9333ea', construcao: '#d97706',
+        }
+        state.locations.push({
+          id: nextBiz.locationId,
+          name: nextBiz.name,
+          type: 'oficina_grafica',
+          x: plot.x,
+          y: plot.y,
+          w: 4,
+          h: 3,
+          doorX: plot.doorX,
+          doorY: plot.doorY,
+          capacity: 6,
+          facadeColor: '#e8e2d5',
+          accentColor: accents[nextBiz.locationId] ?? '#64748b',
+          builtYear: state.clock.year,
+          isOutdoor: nextBiz.locationId === 'serraria' || nextBiz.locationId === 'pedreira' || nextBiz.locationId === 'mina_ferro',
+          description: `${nextBiz.name} da aldeia.`,
+        })
+        state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
+      }
     }
   }
   const flourAvailable = hasFlourSupply(state)
