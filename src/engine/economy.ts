@@ -624,6 +624,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
   const biomeId = state.villageProfile?.biome ?? state.config?.biome ?? 'costa'
   const woodCap = biomeId === 'floresta' ? 1.5 : biomeId === 'montanha' ? 0.9 : biomeId === 'planicie' ? 0.85 : 1.0
   const stoneCap = biomeId === 'montanha' ? 1.5 : biomeId === 'planicie' ? 1.2 : biomeId === 'floresta' ? 0.8 : 1.0
+  const ironCap = biomeId === 'montanha' ? 1.5 : biomeId === 'floresta' ? 0.95 : biomeId === 'planicie' ? 0.9 : 0.85
 
   const serraria = byId.get('srv_serraria')
   if (serraria && serraria.isOpen && serraria.stock.madeira && (clock.hour === 8 || clock.hour === 14)) {
@@ -637,16 +638,70 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     pedreira.stock.pedra.quantity = clamp(pedreira.stock.pedra.quantity + mined, 0, pedreira.stock.pedra.maxQuantity)
   }
 
+  const minaFerro = byId.get('srv_mina_ferro')
+  if (minaFerro && minaFerro.isOpen && minaFerro.stock.ferro && (clock.hour === 8 || clock.hour === 14)) {
+    const minedIron = Math.max(1, Math.round(nextInt(state, 4, 7) * ironCap * staffProduction(state, minaFerro)))
+    minaFerro.stock.ferro.quantity = clamp(minaFerro.stock.ferro.quantity + minedIron, 0, minaFerro.stock.ferro.maxQuantity)
+  }
+
+  const serralharia = byId.get('srv_serralharia')
+  if (serralharia && serralharia.isOpen && serralharia.stock.ferramentas) {
+    if ((clock.hour === 9 || clock.hour === 15) && minaFerro && minaFerro.isOpen && minaFerro.stock.ferro && minaFerro.stock.ferro.quantity >= 2) {
+      const ironQty = Math.min(4, minaFerro.stock.ferro.quantity)
+      const ironCost = Math.round(ironQty * minaFerro.stock.ferro.unitPrice * 100) / 100
+      if (serralharia.cash >= ironCost) {
+        minaFerro.stock.ferro.quantity -= ironQty
+        serralharia.cash -= ironCost
+        serralharia.dailyExpenses += ironCost
+        minaFerro.cash = Math.round((minaFerro.cash + ironCost) * 100) / 100
+        minaFerro.dailyRevenue = Math.round((minaFerro.dailyRevenue + ironCost) * 100) / 100
+        recordCashFlow(state, ironCost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Ferro → Serralharia', ironCost, ironQty, 'kg')
+        const forged = Math.max(1, Math.round(ironQty * 1.1 * staffProduction(state, serralharia)))
+        serralharia.stock.ferramentas.quantity = clamp(serralharia.stock.ferramentas.quantity + forged, 0, serralharia.stock.ferramentas.maxQuantity)
+      }
+    }
+    if (clock.hour === 16 && mercado && mercado.isOpen && serralharia.stock.ferramentas.quantity >= 1) {
+      if (!mercado.stock.ferramentas) {
+        mercado.stock.ferramentas = { id: 'ferramentas', name: 'Ferramentas & Ferragens', quantity: 0, maxQuantity: 40, unitPrice: 20.0, restockCost: 14.0 }
+      }
+      const space = mercado.stock.ferramentas.maxQuantity - mercado.stock.ferramentas.quantity
+      const qty = Math.min(3, space, serralharia.stock.ferramentas.quantity)
+      if (qty > 0) {
+        const cost = Math.round(qty * serralharia.stock.ferramentas.unitPrice * 100) / 100
+        if (mercado.cash >= cost) {
+          serralharia.stock.ferramentas.quantity -= qty
+          mercado.stock.ferramentas.quantity += qty
+          mercado.cash -= cost
+          mercado.dailyExpenses += cost
+          serralharia.cash = Math.round((serralharia.cash + cost) * 100) / 100
+          serralharia.dailyRevenue = Math.round((serralharia.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'transformacao', 'comercio', 'Ferramentas → Mercado', cost, qty, 'un')
+        }
+      }
+    }
+  }
+  if (mercado && mercado.isOpen && mercado.stock.ferramentas && mercado.stock.ferramentas.quantity >= 1 && clock.hour === 17) {
+    const sold = Math.min(2, mercado.stock.ferramentas.quantity)
+    const rev = Math.round(sold * mercado.stock.ferramentas.unitPrice * 100) / 100
+    mercado.stock.ferramentas.quantity -= sold
+    mercado.cash = Math.round((mercado.cash + rev) * 100) / 100
+    mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100
+    recordCashFlow(state, rev)
+    recordWheelFlow(state, 'habitantes', 'comercio', 'Ferramentas (Mercado)', rev, sold, 'un')
+  }
+
   const construcao = byId.get('srv_construcao')
   const carpintaria = byId.get('srv_carpintaria')
   if (construcao && construcao.isOpen && construcao.stock.materiais) {
     if (clock.hour === 8 && construcao.stock.materiais.quantity < 30) {
       let supplied = false
-      // 1. Tenta comprar localmente à Serraria, Pedreira ou Carpintaria (funciona mesmo sem acesso externo)
+      // 1. Tenta comprar localmente à Serraria, Pedreira ou Serralharia (Carpintaria fica focada em Móveis)
       const localSuppliers: Array<{ srv: Service | undefined; itemKey: string; label: string; sector: 'primario' | 'transformacao' }> = [
         { srv: serraria, itemKey: 'madeira', label: 'Madeira → Obras', sector: 'primario' },
         { srv: pedreira, itemKey: 'pedra', label: 'Pedra → Obras', sector: 'primario' },
-        { srv: carpintaria, itemKey: Object.keys(carpintaria?.stock ?? {})[0] ?? 'produtos', label: 'Carpintaria → Obras', sector: 'transformacao' },
+        { srv: serralharia, itemKey: 'ferramentas', label: 'Ferragens → Obras', sector: 'transformacao' },
       ]
       for (const sup of localSuppliers) {
         if (!sup.srv || !sup.srv.isOpen) continue

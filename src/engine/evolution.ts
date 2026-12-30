@@ -53,6 +53,8 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_construcao', name: 'Obras & Construção', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 16.0, area: 'construcao' },
   { id: 'srv_serraria', name: 'Serraria Local', locationId: 'quinta', type: 'quinta', fee: 6.0, area: 'construcao' },
   { id: 'srv_pedreira', name: 'Pedreira & Olaria', locationId: 'quinta', type: 'quinta', fee: 6.5, area: 'construcao' },
+  { id: 'srv_mina_ferro', name: 'Prospeção de Ferro', locationId: 'quinta', type: 'quinta', fee: 7.0, area: 'construcao' },
+  { id: 'srv_serralharia', name: 'Serralharia & Ferramentas', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'construcao' },
   { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
   { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 35.0, area: 'turismo', lodgingRooms: 6 },
   { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
@@ -559,6 +561,10 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
         ? { madeira: { id: 'madeira', name: 'Madeira (un)', quantity: 30, maxQuantity: 90, unitPrice: 3.5, restockCost: 0.6 } }
       : nextBiz.id === 'srv_pedreira'
         ? { pedra: { id: 'pedra', name: 'Pedra & Tijolo (un)', quantity: 30, maxQuantity: 90, unitPrice: 4.0, restockCost: 0.7 } }
+      : nextBiz.id === 'srv_mina_ferro'
+        ? { ferro: { id: 'ferro', name: 'Minério de Ferro (kg)', quantity: 25, maxQuantity: 85, unitPrice: 4.5, restockCost: 0.8 } }
+      : nextBiz.id === 'srv_serralharia'
+        ? { ferramentas: { id: 'ferramentas', name: 'Ferramentas & Ferragens', quantity: 14, maxQuantity: 60, unitPrice: 16.0, restockCost: 5.0 } }
       : nextBiz.id === 'srv_tear'
         ? { roupa_la: { id: 'roupa_la', name: 'Roupa de Lã', quantity: 12, maxQuantity: 60, unitPrice: 14.0, restockCost: 4.0 } }
       : nextBiz.id === 'srv_carpintaria'
@@ -586,6 +592,8 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     : nextBiz.id === 'srv_ervanaria' ? 'Herbalista'
     : nextBiz.id === 'srv_serraria' ? (founder.gender === 'F' ? 'Serradora' : 'Serrador')
     : nextBiz.id === 'srv_pedreira' ? (founder.gender === 'F' ? 'Canteira' : 'Canteiro')
+    : nextBiz.id === 'srv_mina_ferro' ? (founder.gender === 'F' ? 'Mineira' : 'Mineiro')
+    : nextBiz.id === 'srv_serralharia' ? (founder.gender === 'F' ? 'Serralheira' : 'Serralheiro')
     : nextBiz.id === 'srv_tear' ? (founder.gender === 'F' ? 'Tecelã' : 'Tecelão')
     : nextBiz.id === 'srv_carpintaria' ? (founder.gender === 'F' ? 'Carpinteira' : 'Carpinteiro')
     : nextBiz.id === 'srv_construcao' ? (founder.gender === 'F' ? 'Construtora' : 'Construtor')

@@ -6859,6 +6859,7 @@ function stepEconomy(state, newDay) {
 	const biomeId = state.villageProfile?.biome ?? state.config?.biome ?? "costa";
 	const woodCap = biomeId === "floresta" ? 1.5 : biomeId === "montanha" ? .9 : biomeId === "planicie" ? .85 : 1;
 	const stoneCap = biomeId === "montanha" ? 1.5 : biomeId === "planicie" ? 1.2 : biomeId === "floresta" ? .8 : 1;
+	const ironCap = biomeId === "montanha" ? 1.5 : biomeId === "floresta" ? .95 : biomeId === "planicie" ? .9 : .85;
 	const serraria = byId.get("srv_serraria");
 	if (serraria && serraria.isOpen && serraria.stock.madeira && (clock.hour === 8 || clock.hour === 14)) {
 		const made = Math.max(1, Math.round(nextInt(state, 4, 8) * woodCap * staffProduction(state, serraria)));
@@ -6868,6 +6869,63 @@ function stepEconomy(state, newDay) {
 	if (pedreira && pedreira.isOpen && pedreira.stock.pedra && (clock.hour === 8 || clock.hour === 14)) {
 		const mined = Math.max(1, Math.round(nextInt(state, 4, 8) * stoneCap * staffProduction(state, pedreira)));
 		pedreira.stock.pedra.quantity = clamp(pedreira.stock.pedra.quantity + mined, 0, pedreira.stock.pedra.maxQuantity);
+	}
+	const minaFerro = byId.get("srv_mina_ferro");
+	if (minaFerro && minaFerro.isOpen && minaFerro.stock.ferro && (clock.hour === 8 || clock.hour === 14)) {
+		const minedIron = Math.max(1, Math.round(nextInt(state, 4, 7) * ironCap * staffProduction(state, minaFerro)));
+		minaFerro.stock.ferro.quantity = clamp(minaFerro.stock.ferro.quantity + minedIron, 0, minaFerro.stock.ferro.maxQuantity);
+	}
+	const serralharia = byId.get("srv_serralharia");
+	if (serralharia && serralharia.isOpen && serralharia.stock.ferramentas) {
+		if ((clock.hour === 9 || clock.hour === 15) && minaFerro && minaFerro.isOpen && minaFerro.stock.ferro && minaFerro.stock.ferro.quantity >= 2) {
+			const ironQty = Math.min(4, minaFerro.stock.ferro.quantity);
+			const ironCost = Math.round(ironQty * minaFerro.stock.ferro.unitPrice * 100) / 100;
+			if (serralharia.cash >= ironCost) {
+				minaFerro.stock.ferro.quantity -= ironQty;
+				serralharia.cash -= ironCost;
+				serralharia.dailyExpenses += ironCost;
+				minaFerro.cash = Math.round((minaFerro.cash + ironCost) * 100) / 100;
+				minaFerro.dailyRevenue = Math.round((minaFerro.dailyRevenue + ironCost) * 100) / 100;
+				recordCashFlow(state, ironCost);
+				recordWheelFlow(state, "primario", "transformacao", "Ferro → Serralharia", ironCost, ironQty, "kg");
+				const forged = Math.max(1, Math.round(ironQty * 1.1 * staffProduction(state, serralharia)));
+				serralharia.stock.ferramentas.quantity = clamp(serralharia.stock.ferramentas.quantity + forged, 0, serralharia.stock.ferramentas.maxQuantity);
+			}
+		}
+		if (clock.hour === 16 && mercado && mercado.isOpen && serralharia.stock.ferramentas.quantity >= 1) {
+			if (!mercado.stock.ferramentas) mercado.stock.ferramentas = {
+				id: "ferramentas",
+				name: "Ferramentas & Ferragens",
+				quantity: 0,
+				maxQuantity: 40,
+				unitPrice: 20,
+				restockCost: 14
+			};
+			const space = mercado.stock.ferramentas.maxQuantity - mercado.stock.ferramentas.quantity;
+			const qty = Math.min(3, space, serralharia.stock.ferramentas.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * serralharia.stock.ferramentas.unitPrice * 100) / 100;
+				if (mercado.cash >= cost) {
+					serralharia.stock.ferramentas.quantity -= qty;
+					mercado.stock.ferramentas.quantity += qty;
+					mercado.cash -= cost;
+					mercado.dailyExpenses += cost;
+					serralharia.cash = Math.round((serralharia.cash + cost) * 100) / 100;
+					serralharia.dailyRevenue = Math.round((serralharia.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "transformacao", "comercio", "Ferramentas → Mercado", cost, qty, "un");
+				}
+			}
+		}
+	}
+	if (mercado && mercado.isOpen && mercado.stock.ferramentas && mercado.stock.ferramentas.quantity >= 1 && clock.hour === 17) {
+		const sold = Math.min(2, mercado.stock.ferramentas.quantity);
+		const rev = Math.round(sold * mercado.stock.ferramentas.unitPrice * 100) / 100;
+		mercado.stock.ferramentas.quantity -= sold;
+		mercado.cash = Math.round((mercado.cash + rev) * 100) / 100;
+		mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100;
+		recordCashFlow(state, rev);
+		recordWheelFlow(state, "habitantes", "comercio", "Ferramentas (Mercado)", rev, sold, "un");
 	}
 	const construcao = byId.get("srv_construcao");
 	const carpintaria = byId.get("srv_carpintaria");
@@ -6888,9 +6946,9 @@ function stepEconomy(state, newDay) {
 					sector: "primario"
 				},
 				{
-					srv: carpintaria,
-					itemKey: Object.keys(carpintaria?.stock ?? {})[0] ?? "produtos",
-					label: "Carpintaria → Obras",
+					srv: serralharia,
+					itemKey: "ferramentas",
+					label: "Ferragens → Obras",
 					sector: "transformacao"
 				}
 			];
@@ -7388,6 +7446,22 @@ var NEW_BUSINESSES = [
 		locationId: "quinta",
 		type: "quinta",
 		fee: 6.5,
+		area: "construcao"
+	},
+	{
+		id: "srv_mina_ferro",
+		name: "Prospeção de Ferro",
+		locationId: "quinta",
+		type: "quinta",
+		fee: 7,
+		area: "construcao"
+	},
+	{
+		id: "srv_serralharia",
+		name: "Serralharia & Ferramentas",
+		locationId: "oficina_grafica",
+		type: "oficina_grafica",
+		fee: 15,
 		area: "construcao"
 	},
 	{
@@ -8097,6 +8171,20 @@ function openNextBusiness(state, founder, businessId) {
 			maxQuantity: 90,
 			unitPrice: 4,
 			restockCost: .7
+		} } : nextBiz.id === "srv_mina_ferro" ? { ferro: {
+			id: "ferro",
+			name: "Minério de Ferro (kg)",
+			quantity: 25,
+			maxQuantity: 85,
+			unitPrice: 4.5,
+			restockCost: .8
+		} } : nextBiz.id === "srv_serralharia" ? { ferramentas: {
+			id: "ferramentas",
+			name: "Ferramentas & Ferragens",
+			quantity: 14,
+			maxQuantity: 60,
+			unitPrice: 16,
+			restockCost: 5
 		} } : nextBiz.id === "srv_tear" ? { roupa_la: {
 			id: "roupa_la",
 			name: "Roupa de Lã",
@@ -8139,7 +8227,7 @@ function openNextBusiness(state, founder, businessId) {
 	};
 	state.services.push(service);
 	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.id === "srv_farmacia" ? founder.gender === "F" ? "Farmacêutica" : "Farmacêutico" : nextBiz.id === "srv_ervanaria" ? "Herbalista" : nextBiz.id === "srv_serraria" ? founder.gender === "F" ? "Serradora" : "Serrador" : nextBiz.id === "srv_pedreira" ? founder.gender === "F" ? "Canteira" : "Canteiro" : nextBiz.id === "srv_tear" ? founder.gender === "F" ? "Tecelã" : "Tecelão" : nextBiz.id === "srv_carpintaria" ? founder.gender === "F" ? "Carpinteira" : "Carpinteiro" : nextBiz.id === "srv_construcao" ? founder.gender === "F" ? "Construtora" : "Construtor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.id === "srv_farmacia" ? founder.gender === "F" ? "Farmacêutica" : "Farmacêutico" : nextBiz.id === "srv_ervanaria" ? "Herbalista" : nextBiz.id === "srv_serraria" ? founder.gender === "F" ? "Serradora" : "Serrador" : nextBiz.id === "srv_pedreira" ? founder.gender === "F" ? "Canteira" : "Canteiro" : nextBiz.id === "srv_mina_ferro" ? founder.gender === "F" ? "Mineira" : "Mineiro" : nextBiz.id === "srv_serralharia" ? founder.gender === "F" ? "Serralheira" : "Serralheiro" : nextBiz.id === "srv_tear" ? founder.gender === "F" ? "Tecelã" : "Tecelão" : nextBiz.id === "srv_carpintaria" ? founder.gender === "F" ? "Carpinteira" : "Carpinteiro" : nextBiz.id === "srv_construcao" ? founder.gender === "F" ? "Construtora" : "Construtor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novo negócio: abriu ${nextBiz.name}!`,
@@ -8363,7 +8451,7 @@ function inferredArea(state, r) {
 	if (/motorista|comercial/.test(p)) return "transportes";
 	if (/agricultor|quinta/.test(p)) return "agricultura";
 	if (/criador|pecuár|gado|pastor/.test(p)) return "pecuaria";
-	if (/construtor|pedreir|carpinteir|serrador|canteir|obra/.test(p)) return "construcao";
+	if (/construtor|pedreir|carpinteir|serrador|canteir|mineir|serralheir|obra/.test(p)) return "construcao";
 	if (/padeir|merceeir|café|comerciante|tecel|tear|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return "comercio";
 	return null;
 }
@@ -18503,6 +18591,14 @@ var GOODS = {
 		label: "pedra e tijolo",
 		basePrice: 4.2
 	},
+	ferro: {
+		label: "minério de ferro",
+		basePrice: 4.6
+	},
+	ferramentas: {
+		label: "ferramentas e ferragens",
+		basePrice: 16.5
+	},
 	materiais: {
 		label: "materiais de obra",
 		basePrice: 8.5
@@ -18592,7 +18688,9 @@ function producerOf(state, good) {
 			"srv_pesca"
 		],
 		pedra: ["srv_pedreira"],
-		materiais: ["srv_construcao", "srv_carpintaria"],
+		ferro: ["srv_mina_ferro"],
+		ferramentas: ["srv_serralharia"],
+		materiais: ["srv_construcao", "srv_serralharia"],
 		roupa_la: ["srv_tear"],
 		moveis: ["srv_carpintaria"],
 		pao: ["srv_padaria"],
