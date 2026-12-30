@@ -4,7 +4,7 @@
    - Restantes GET da mesma origem: stale-while-revalidate.
    - /api/* e não-GET: nunca cache.
    - CACHE_URLS: guarda assets já carregados p/ offline após 1.ª visita. */
-const CACHE = 'aldeia-viva-2026.12.30.22'
+const CACHE = 'aldeia-viva-2026.12.30.23'
 const SHELL = ['/', '/manifest.webmanifest', '/app-icon.jpg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']
 self.addEventListener('install', (event) => {
   /* Sem skipWaiting: a versão nova fica à espera até o utilizador aceitar

@@ -16,6 +16,7 @@ import { eur } from '../format'
 import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
 import { Modal } from './Modal'
 import { EconomicWheel } from './EconomicWheel'
+import { getFinanceHealthReport } from '../engine/financeEngine'
 
 const aiGovCache = new Map<string, string>()
 import {
@@ -597,6 +598,29 @@ export function GovernmentModal({ world, onResolve, onSetTaxRate, onSetAutonomyM
               <strong>🎰 Lotaria (cofres):</strong>{' '}
               <span className="gov-num gov-pos">+{eur(world.lottery?.totalCouncilNet ?? 0)}</span>
             </div>
+            {(() => {
+              const fin = getFinanceHealthReport(world)
+              const statusLabel = fin.juntaStatus === 'saudavel' ? 'Saudável' : fin.juntaStatus === 'atencao' ? 'Atenção' : 'Crítico'
+              return (
+                <div className="gov-subsidy-box" style={{ marginTop: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                    <strong>💰 Saúde Económica e Fiscal: {fin.healthScore}/100 ({statusLabel})</strong>
+                    <span className="gov-num">
+                      Massa monetária: {eur(fin.totalMoneySupply)} · Reserva mín.: {eur(fin.safetyReserve)}
+                    </span>
+                  </div>
+                  {fin.alerts.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '0.82rem' }}>
+                      {fin.alerts.map((a) => (
+                        <div key={a.id}>{a.severity === 'alta' ? '⚠️' : 'ℹ️'} {a.message}</div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.82rem' }}>✅ Cofres acima da reserva de segurança e negócios estáveis.</div>
+                  )}
+                </div>
+              )
+            })()}
             {ledger.length === 0 ? (
               <p className="gov-empty">{t('government.emptyLedger')}</p>
             ) : (
