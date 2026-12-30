@@ -1,1 +1,1 @@
-{"version": "2026.12.30.6", "notes": ["🪵🪨 Novas fontes locais de materiais: Serraria Local e Pedreira & Olaria em todos os biomas (com capacidade diferente por bioma, sem precisar de acesso externo no arranque)."]}
+{"version": "2026.12.30.7", "notes": ["🗺️ Recuperação automática do mapa 3D quando o telemóvel suspende o WebGL (deixa de cair permanentemente para o mapa 2D antigo)."]}

@@ -78,6 +78,8 @@ export function ThreeMap(props: Props) {
   const { world, label, title } = props
   const [failed, setFailed] = useState(false)
   const [motionTick, setMotionTick] = useState(0)
+  const [retryKey, setRetryKey] = useState(0)
+  const retriesRef = useRef(0)
   useEffect(() => {
     const onPref = () => setMotionTick((n) => n + 1)
     window.addEventListener(MOTION_PREF_EVENT, onPref)
@@ -108,16 +110,37 @@ export function ThreeMap(props: Props) {
     const canvas = canvasRef.current
     const wrap = wrapRef.current
     if (!canvas || !wrap) return
-    const onLost = (e: Event) => { e.preventDefault(); if (!disposed) setFailed(true) }
+    const recoverOrFail = () => {
+      if (disposed) return
+      if (retriesRef.current < 3) {
+        retriesRef.current += 1
+        if (document.visibilityState === 'visible') {
+          window.setTimeout(() => { if (!disposed) setRetryKey((k) => k + 1) }, 250)
+        } else {
+          const onVis = () => {
+            if (document.visibilityState === 'visible') {
+              document.removeEventListener('visibilitychange', onVis)
+              if (!disposed) setRetryKey((k) => k + 1)
+            }
+          }
+          document.addEventListener('visibilitychange', onVis)
+        }
+      } else {
+        setFailed(true)
+      }
+    }
+    const onLost = (e: Event) => { e.preventDefault(); recoverOrFail() }
+    const onRestored = () => { if (!disposed) setRetryKey((k) => k + 1) }
     canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
     import('three').then((T) => {
       if (disposed) return
       try {
         cleanup = buildScene(T, canvas, wrap, {
           getWorld: () => worldRef.current,
           getProps: () => propsRef.current,
-          onFail: () => { if (!disposed) setFailed(true) },
-          registerApi: (api) => { apiRef.current = api },
+          onFail: recoverOrFail,
+          registerApi: (api) => { apiRef.current = api; retriesRef.current = 0 },
         })
       } catch {
         if (!disposed) setFailed(true)
@@ -126,11 +149,12 @@ export function ThreeMap(props: Props) {
     return () => {
       disposed = true
       canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
       cleanup?.()
       apiRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [failed, motionTick])
+  }, [failed, motionTick, retryKey])
 
   // Foto do dia automática (mesma regra do mapa 2D).
   useEffect(() => {
@@ -263,7 +287,7 @@ export function ThreeMap(props: Props) {
           dragRef.current.moved = false
         }}
       >
-        <canvas ref={canvasRef} className="canvas-map" role="img" aria-label={label} />
+        <canvas key={retryKey} ref={canvasRef} className="canvas-map" role="img" aria-label={label} />
         <span className="canvas-map-title" aria-hidden="true">
           {title ?? `${biome.icon} ${world.villageName} · ${biome.label} · 🌱 ${villageTimeLabelOf(world)}`}
         </span>
