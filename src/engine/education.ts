@@ -80,7 +80,7 @@ function inferredArea(state: WorldState, r: Resident): CourseArea | null {
   if (/agricultor|quinta/.test(p)) return 'agricultura'
   if (/criador|pecuár|gado|pastor/.test(p)) return 'pecuaria'
   if (/construtor|pedreir|carpinteir|serrador|canteir|obra/.test(p)) return 'construcao'
-  if (/padeir|merceeir|café|comerciante|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return 'comercio'
+  if (/padeir|merceeir|café|comerciante|tecel|tear|dono|dona|gestor|colaborador|ajudante|responsável/.test(p)) return 'comercio'
   return null
 }
 

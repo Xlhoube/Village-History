@@ -692,6 +692,37 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
+  const tear = byId.get('srv_tear')
+  if (tear && tear.isOpen && tear.stock.roupa_la) {
+    // 1. Compra lã à Quinta Pecuária e tece roupa de lã (9h e 15h)
+    if ((clock.hour === 9 || clock.hour === 15) && pecuaria && pecuaria.isOpen && pecuaria.stock.la && pecuaria.stock.la.quantity >= 2) {
+      const woolQty = Math.min(4, pecuaria.stock.la.quantity)
+      const woolCost = Math.round(woolQty * pecuaria.stock.la.unitPrice * 100) / 100
+      if (tear.cash >= woolCost) {
+        pecuaria.stock.la.quantity -= woolQty
+        tear.cash -= woolCost
+        tear.dailyExpenses += woolCost
+        pecuaria.cash = Math.round((pecuaria.cash + woolCost) * 100) / 100
+        pecuaria.dailyRevenue = Math.round((pecuaria.dailyRevenue + woolCost) * 100) / 100
+        recordCashFlow(state, woolCost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Lã → Tear', woolCost, woolQty, 'kg')
+        const woven = Math.max(1, Math.round(woolQty * 1.2 * staffProduction(state, tear)))
+        tear.stock.roupa_la.quantity = clamp(tear.stock.roupa_la.quantity + woven, 0, tear.stock.roupa_la.maxQuantity)
+      }
+    }
+    // 2. Venda de roupa de lã aos habitantes (procura maior no outono/inverno)
+    if (clock.hour === 16 && tear.stock.roupa_la.quantity >= 1) {
+      const seasonBoost = clock.season === 'inverno' ? 3 : clock.season === 'outono' ? 2 : 1
+      const sold = Math.min(seasonBoost, tear.stock.roupa_la.quantity)
+      const rev = Math.round(sold * tear.stock.roupa_la.unitPrice * 100) / 100
+      tear.stock.roupa_la.quantity -= sold
+      tear.cash = Math.round((tear.cash + rev) * 100) / 100
+      tear.dailyRevenue = Math.round((tear.dailyRevenue + rev) * 100) / 100
+      recordCashFlow(state, rev)
+      recordWheelFlow(state, 'habitantes', 'transformacao', 'Roupa de Lã', rev, sold, 'un')
+    }
+  }
+
   if (newDay) {
     // Saúde e educação são grátis e financiadas diariamente pela Junta
     // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.
