@@ -621,6 +621,56 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     }
   }
 
+  const construcao = byId.get('srv_construcao')
+  const carpintaria = byId.get('srv_carpintaria')
+  if (construcao && construcao.isOpen && construcao.stock.materiais) {
+    if (clock.hour === 8 && construcao.stock.materiais.quantity < 30) {
+      let supplied = false
+      // 1. Tenta comprar materiais localmente à Carpintaria
+      if (carpintaria && carpintaria.isOpen) {
+        const carpItem = Object.values(carpintaria.stock)[0]
+        if (carpItem && carpItem.quantity >= 4) {
+          const qty = Math.min(8, carpItem.quantity, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity)
+          const cost = Math.round(qty * Math.min(carpItem.unitPrice, 6) * 100) / 100
+          if (qty > 0 && construcao.cash >= cost) {
+            carpItem.quantity -= qty
+            construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity)
+            construcao.cash -= cost
+            construcao.dailyExpenses += cost
+            carpintaria.cash = Math.round((carpintaria.cash + cost) * 100) / 100
+            carpintaria.dailyRevenue = Math.round((carpintaria.dailyRevenue + cost) * 100) / 100
+            recordCashFlow(state, cost)
+            recordWheelFlow(state, 'transformacao', 'transformacao', 'Madeira → Obras', cost, qty, 'un')
+            supplied = true
+          }
+        }
+      }
+      // 2. Caso contrário, importa de fora se houver ligação exterior
+      if (!supplied && hasFlourSupply(state)) {
+        const qty = Math.min(10, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity)
+        const cost = Math.round(qty * construcao.stock.materiais.restockCost * 100) / 100
+        if (qty > 0 && construcao.cash >= cost) {
+          construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity)
+          construcao.cash -= cost
+          construcao.dailyExpenses += cost
+          recordCashFlow(state, cost)
+        }
+      }
+    }
+    // Manutenção diária de casas e edifícios da aldeia (receita estável)
+    if (clock.hour === 14 && construcao.stock.materiais.quantity >= 2) {
+      const prod = staffProduction(state, construcao)
+      const houses = state.locations.filter((l) => l.type === 'casa').length
+      const used = Math.min(3, construcao.stock.materiais.quantity)
+      const revenue = Math.round((14 + houses * 2.5) * prod * 100) / 100
+      construcao.stock.materiais.quantity -= used
+      construcao.cash = Math.round((construcao.cash + revenue) * 100) / 100
+      construcao.dailyRevenue = Math.round((construcao.dailyRevenue + revenue) * 100) / 100
+      recordCashFlow(state, revenue)
+      recordWheelFlow(state, 'habitantes', 'transformacao', 'Manutenção & Obras', revenue, used, 'un')
+    }
+  }
+
   if (newDay) {
     // Saúde e educação são grátis e financiadas diariamente pela Junta
     // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.

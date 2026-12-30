@@ -50,6 +50,7 @@ export const NEW_BUSINESSES: NewBusiness[] = [
   { id: 'srv_peixaria', name: 'Peixaria do Cais', locationId: 'cais', type: 'mercado', fee: 8.5, area: 'mar_pesca' },
   { id: 'srv_bicicletas', name: 'Oficina de Bicicletas', locationId: 'paragem_autocarro', type: 'autocarro', fee: 6.0, area: 'transportes' },
   { id: 'srv_carpintaria', name: 'Carpintaria do Largo', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 14.0, area: 'construcao' },
+  { id: 'srv_construcao', name: 'Obras & Construção', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 16.0, area: 'construcao' },
   { id: 'srv_informatica', name: 'Reparações & Informática', locationId: 'oficina_grafica', type: 'oficina_grafica', fee: 15.0, area: 'tecnologia' },
   { id: 'srv_pensao', name: 'Pensão Maré Alta', locationId: 'praia', type: 'cafe', fee: 35.0, area: 'turismo', lodgingRooms: 6 },
   { id: 'srv_horta', name: 'Horta Comunitária & Mercearia', locationId: 'praca', type: 'mercado', fee: 5.5, area: 'agricultura' },
@@ -550,9 +551,11 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     closedReason: null,
     stock: nextBiz.id === 'srv_ervanaria'
       ? { ervas: { id: 'ervas', name: 'Ervas Medicinais (kg)', quantity: 30, maxQuantity: 80, unitPrice: 2.2, restockCost: 0.5 } }
-      : stockByType[nextBiz.type] ?? {
-        produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
-      },
+      : nextBiz.id === 'srv_construcao'
+        ? { materiais: { id: 'materiais', name: 'Materiais de Obra', quantity: flourAvailable ? 25 : 0, maxQuantity: 80, unitPrice: 8.0, restockCost: 4.5 } }
+        : stockByType[nextBiz.type] ?? {
+          produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
+        },
     cash: 900,
     hourlyWage: 7,
     serviceFee: nextBiz.fee,
@@ -569,6 +572,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
   founder.profession = nextBiz.type === 'escola' ? (founder.gender === 'F' ? 'Professora' : 'Professor')
     : nextBiz.id === 'srv_farmacia' ? (founder.gender === 'F' ? 'Farmacêutica' : 'Farmacêutico')
     : nextBiz.id === 'srv_ervanaria' ? 'Herbalista'
+    : nextBiz.id === 'srv_construcao' ? (founder.gender === 'F' ? 'Construtora' : 'Construtor')
     : nextBiz.type === 'centro_saude' ? (founder.gender === 'F' ? 'Médica' : 'Médico')
     : nextBiz.type === 'igreja' ? 'Responsável pela igreja'
     : nextBiz.type === 'agua' ? (founder.gender === 'F' ? 'Técnica de Águas' : 'Técnico de Águas')
