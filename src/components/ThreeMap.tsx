@@ -2651,24 +2651,38 @@ function buildScene(
   const agents = new Map<string, Agent>()
   const makePerson = (
     name: string, shirt: string, pants: string, skin: string, hair: string, scale: number,
+    gender: 'F' | 'M' = 'M',
   ): Agent => {
     const group = new T.Group()
     const body = new T.Group()
     group.add(body)
-    const legGeo = new T.BoxGeometry(0.2, 0.62, 0.22)
+    const isFemale = gender === 'F'
+    const legGeo = new T.BoxGeometry(isFemale ? 0.17 : 0.2, 0.62, isFemale ? 0.19 : 0.22)
     legGeo.translate(0, -0.31, 0)
-    const legL = new T.Mesh(legGeo, mat(pants)); legL.position.set(-0.14, 0.62, 0); legL.castShadow = true
-    const legR = new T.Mesh(legGeo.clone(), mat(pants)); legR.position.set(0.14, 0.62, 0); legR.castShadow = true
-    const torso = box(0.56, 0.72, 0.34, shirt); torso.position.y = 0.98
-    const armGeo = new T.BoxGeometry(0.16, 0.58, 0.18)
-    armGeo.translate(0, -0.26, 0)
-    const armL = new T.Mesh(armGeo, mat(shirt)); armL.position.set(-0.38, 1.28, 0); armL.castShadow = true
-    const armR = new T.Mesh(armGeo.clone(), mat(shirt)); armR.position.set(0.38, 1.28, 0); armR.castShadow = true
-    const head = new T.Mesh(new T.SphereGeometry(0.3, 14, 12), mat(skin, 0.7))
+    const legL = new T.Mesh(legGeo, mat(isFemale ? skin : pants)); legL.position.set(isFemale ? -0.12 : -0.14, 0.62, 0); legL.castShadow = true
+    const legR = new T.Mesh(legGeo.clone(), mat(isFemale ? skin : pants)); legR.position.set(isFemale ? 0.12 : 0.14, 0.62, 0); legR.castShadow = true
+    const torso = box(isFemale ? 0.48 : 0.6, 0.72, isFemale ? 0.3 : 0.34, shirt); torso.position.y = 0.98
+    const armGeo = new T.BoxGeometry(isFemale ? 0.14 : 0.16, 0.56, isFemale ? 0.15 : 0.18)
+    armGeo.translate(0, -0.25, 0)
+    const armOffsetX = isFemale ? 0.33 : 0.39
+    const armL = new T.Mesh(armGeo, mat(shirt)); armL.position.set(-armOffsetX, 1.28, 0); armL.rotation.z = 0.08; armL.castShadow = true
+    const armR = new T.Mesh(armGeo.clone(), mat(shirt)); armR.position.set(armOffsetX, 1.28, 0); armR.rotation.z = -0.08; armR.castShadow = true
+    const head = new T.Mesh(new T.SphereGeometry(0.29, 14, 12), mat(skin, 0.7))
     head.position.y = 1.68; head.castShadow = true
-    const hairCap = new T.Mesh(new T.SphereGeometry(0.315, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(hair, 0.95))
-    hairCap.position.y = 1.72
+    const hairCap = new T.Mesh(new T.SphereGeometry(0.31, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), mat(hair, 0.92))
+    hairCap.position.y = 1.71
     body.add(legL, legR, torso, armL, armR, head, hairCap)
+    if (isFemale) {
+      // Saia/vestido trapezoidal + cabelo comprido com carrapito atrás (distinção clara em 3/4)
+      const skirt = new T.Mesh(new T.CylinderGeometry(0.23, 0.37, 0.46, 10), mat(pants, 0.9))
+      skirt.position.y = 0.58
+      skirt.castShadow = true
+      const backHair = new T.Mesh(new T.BoxGeometry(0.46, 0.36, 0.16), mat(hair, 0.92))
+      backHair.position.set(0, 1.54, -0.2)
+      const bun = new T.Mesh(new T.SphereGeometry(0.14, 10, 8), mat(hair, 0.92))
+      bun.position.set(0, 1.74, -0.3)
+      body.add(skirt, backHair, bun)
+    }
     body.scale.setScalar(scale)
     const label = textSprite(T, name, { size: 30 })
     label.position.y = 2.45 * scale
@@ -2756,6 +2770,7 @@ function buildScene(
         r.appearance?.shirtColor ?? '#3a7ca5', r.appearance?.pantsColor ?? '#44515c',
         r.appearance?.skinTone ?? '#e8b48c', r.appearance?.hairColor ?? '#4a3220',
         r.age < 13 ? 0.82 : r.age < 18 ? 1.02 : 1.22,
+        r.gender,
       ), sleeping)
       const agent = agents.get(r.id)!
       agent.group.traverse((o) => { o.userData.residentId = r.id })
@@ -2763,6 +2778,7 @@ function buildScene(
     for (const v of world.visitors ?? []) {
       place(v.id, v.locationId, () => makePerson(
         `🧳 ${v.firstName}`, '#c96a2e', '#5d4a72', '#e8b48c', '#2e2018', 1.22,
+        v.gender === 'F' ? 'F' : 'M',
       ), false)
       const agent = agents.get(v.id)!
       agent.group.traverse((o) => { o.userData.residentId = v.id })
@@ -3713,32 +3729,41 @@ function buildScene(
           let diff = targetRot - agent.group.rotation.y
           while (diff > Math.PI) diff -= Math.PI * 2
           while (diff < -Math.PI) diff += Math.PI * 2
-          agent.group.rotation.y += diff * Math.min(1, dt * 9)
+          agent.group.rotation.y += diff * (1 - Math.exp(-dt * 7.5))
           agent.moving = true
         }
       }
-      // andar: pernas/braços a balançar + saltinho; parado: respirar
-      // Na praça em festa, quem lá está dança: braços no ar, saltinhos
-      // e balanço — a festa vê-se nas pessoas, não só na decoração.
+      // Caminhar fluido e natural: cadência orgânica, amortecimento exponencial,
+      // leve balanço de anca e contra-rotação do tronco (sem aspeto de robô).
       const dancing = festaAtiva && agent.locId === 'praca' && !agent.sleeping && !agent.inside && !reduced
-      agent.phase += dt * (agent.moving ? 10.5 : dancing ? 7.5 : 2.2)
-      const swing = agent.moving && !reduced ? Math.sin(agent.phase) * 0.62
-        : dancing ? Math.sin(agent.phase) * 0.45 : 0
-      agent.legL.rotation.x += (swing - agent.legL.rotation.x) * Math.min(1, dt * 14)
-      agent.legR.rotation.x += (-swing - agent.legR.rotation.x) * Math.min(1, dt * 14)
-      const armSwing = dancing && !agent.moving
-        ? Math.PI + Math.sin(agent.phase) * 0.55 // braços levantados a dançar
-        : -swing * 0.8
-      agent.armL.rotation.x += (armSwing - agent.armL.rotation.x) * Math.min(1, dt * 10)
-      agent.armR.rotation.x += ((dancing && !agent.moving ? Math.PI - Math.sin(agent.phase) * 0.55 : swing * 0.8) - agent.armR.rotation.x) * Math.min(1, dt * 10)
-      agent.body.position.y = agent.moving && !reduced
-        ? Math.abs(Math.sin(agent.phase)) * 0.09
-        : dancing ? Math.abs(Math.sin(agent.phase)) * 0.16
-        : Math.sin(agent.phase) * 0.018
-      agent.body.rotation.z = agent.sleeping ? 0.06
-        : dancing && !agent.moving ? Math.sin(agent.phase) * 0.14 : 0
-      const lean = agent.moving && !reduced ? 0.08 : 0
-      agent.body.rotation.x += (lean - agent.body.rotation.x) * Math.min(1, dt * 8)
+      const cadence = agent.moving ? 6.6 + (agent.speed - 2.25) * 1.4 : dancing ? 6.8 : 1.8
+      agent.phase += dt * cadence
+      const smoothK = 1 - Math.exp(-dt * 11)
+      const swing = agent.moving && !reduced ? Math.sin(agent.phase) * 0.46
+        : dancing ? Math.sin(agent.phase) * 0.38 : 0
+      agent.legL.rotation.x += (swing - agent.legL.rotation.x) * smoothK
+      agent.legR.rotation.x += (-swing - agent.legR.rotation.x) * smoothK
+      const armTargetL = dancing && !agent.moving
+        ? Math.PI + Math.sin(agent.phase) * 0.48
+        : -swing * 0.72
+      const armTargetR = dancing && !agent.moving
+        ? Math.PI - Math.sin(agent.phase) * 0.48
+        : swing * 0.72
+      agent.armL.rotation.x += (armTargetL - agent.armL.rotation.x) * smoothK
+      agent.armR.rotation.x += (armTargetR - agent.armR.rotation.x) * smoothK
+      const targetBob = agent.moving && !reduced
+        ? Math.pow(Math.abs(Math.sin(agent.phase)), 1.4) * 0.055
+        : dancing ? Math.abs(Math.sin(agent.phase)) * 0.14
+        : Math.sin(agent.phase) * 0.015
+      agent.body.position.y += (targetBob - agent.body.position.y) * smoothK
+      const targetRoll = agent.sleeping ? 0.06
+        : dancing && !agent.moving ? Math.sin(agent.phase) * 0.13
+        : agent.moving && !reduced ? Math.sin(agent.phase) * 0.045 : 0
+      agent.body.rotation.z += (targetRoll - agent.body.rotation.z) * smoothK
+      const targetTwist = agent.moving && !reduced ? Math.sin(agent.phase) * 0.07 : 0
+      agent.body.rotation.y += (targetTwist - agent.body.rotation.y) * smoothK
+      const lean = agent.moving && !reduced ? 0.06 : 0
+      agent.body.rotation.x += (lean - agent.body.rotation.x) * smoothK
       // Dentro de um edifício fechado (chegou à porta): desaparece do
       // mapa — corpo e nome escondidos; o anel de seleção fica na porta
       // para se saber onde está. Ao sair, reaparece na porta e anda.
