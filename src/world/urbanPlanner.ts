@@ -133,16 +133,17 @@ export function allocateBuildingSlot(
   return check.valid ? plot : null
 }
 
+const FIXED_ANCHOR_TYPES = new Set(['praca', 'praia', 'cais', 'estacao_comboio', 'paragem_autocarro'])
+
 /**
- * Repara saves antigos onde uma quinta ou edifício tenha nascido sobre uma estrada
- * ou sobre o corredor ferroviário, movendo-o para um slot livre válido e reconstruindo
- * a rede de caminhos.
+ * Repara automaticamente saves onde qualquer casa, quinta ou edifício tenha nascido
+ * sobre uma estrada, avenida ou corredor ferroviário, movendo-o para um slot livre
+ * válido e reconstruindo a rede de caminhos.
  */
 export function repairUrbanOverlaps(state: WorldState): number {
-  const movableTypes = new Set(['quinta', 'pecuaria', 'horta'])
   let moved = 0
   for (const loc of state.locations) {
-    if (!movableTypes.has(loc.type)) continue
+    if (FIXED_ANCHOR_TYPES.has(loc.type)) continue
     const check = validateBuildingSlot(loc, state.locations, state.edges, loc.id)
     if (check.valid) continue
     const others = state.locations.filter((l) => l.id !== loc.id)

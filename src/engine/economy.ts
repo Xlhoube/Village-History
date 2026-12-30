@@ -710,17 +710,39 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         tear.stock.roupa_la.quantity = clamp(tear.stock.roupa_la.quantity + woven, 0, tear.stock.roupa_la.maxQuantity)
       }
     }
-    // 2. Venda de roupa de lã aos habitantes (procura maior no outono/inverno)
-    if (clock.hour === 16 && tear.stock.roupa_la.quantity >= 1) {
-      const seasonBoost = clock.season === 'inverno' ? 3 : clock.season === 'outono' ? 2 : 1
-      const sold = Math.min(seasonBoost, tear.stock.roupa_la.quantity)
-      const rev = Math.round(sold * tear.stock.roupa_la.unitPrice * 100) / 100
-      tear.stock.roupa_la.quantity -= sold
-      tear.cash = Math.round((tear.cash + rev) * 100) / 100
-      tear.dailyRevenue = Math.round((tear.dailyRevenue + rev) * 100) / 100
-      recordCashFlow(state, rev)
-      recordWheelFlow(state, 'habitantes', 'transformacao', 'Roupa de Lã', rev, sold, 'un')
+    // 2. O Tecelão vende a Roupa de Lã ao Mercado da Aldeia (16h)
+    if (clock.hour === 16 && mercado && mercado.isOpen && tear.stock.roupa_la.quantity >= 1) {
+      if (!mercado.stock.roupa_la) {
+        mercado.stock.roupa_la = { id: 'roupa_la', name: 'Roupa de Lã', quantity: 0, maxQuantity: 45, unitPrice: 18.0, restockCost: 12.0 }
+      }
+      const space = mercado.stock.roupa_la.maxQuantity - mercado.stock.roupa_la.quantity
+      const qty = Math.min(4, space, tear.stock.roupa_la.quantity)
+      if (qty > 0) {
+        const cost = Math.round(qty * tear.stock.roupa_la.unitPrice * 100) / 100
+        if (mercado.cash >= cost) {
+          tear.stock.roupa_la.quantity -= qty
+          mercado.stock.roupa_la.quantity += qty
+          mercado.cash -= cost
+          mercado.dailyExpenses += cost
+          tear.cash = Math.round((tear.cash + cost) * 100) / 100
+          tear.dailyRevenue = Math.round((tear.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'transformacao', 'comercio', 'Roupa de Lã → Mercado', cost, qty, 'un')
+        }
+      }
     }
+  }
+
+  // Habitantes compram Roupa de Lã no Mercado (procura maior no outono e inverno)
+  if (mercado && mercado.isOpen && mercado.stock.roupa_la && mercado.stock.roupa_la.quantity >= 1 && clock.hour === 17) {
+    const seasonDemand = clock.season === 'inverno' ? 3 : clock.season === 'outono' ? 2 : 1
+    const sold = Math.min(seasonDemand, mercado.stock.roupa_la.quantity)
+    const rev = Math.round(sold * mercado.stock.roupa_la.unitPrice * 100) / 100
+    mercado.stock.roupa_la.quantity -= sold
+    mercado.cash = Math.round((mercado.cash + rev) * 100) / 100
+    mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100
+    recordCashFlow(state, rev)
+    recordWheelFlow(state, 'habitantes', 'comercio', 'Roupa de Lã (Mercado)', rev, sold, 'un')
   }
 
   if (newDay) {

@@ -6952,16 +6952,41 @@ function stepEconomy(state, newDay) {
 				tear.stock.roupa_la.quantity = clamp(tear.stock.roupa_la.quantity + woven, 0, tear.stock.roupa_la.maxQuantity);
 			}
 		}
-		if (clock.hour === 16 && tear.stock.roupa_la.quantity >= 1) {
-			const seasonBoost = clock.season === "inverno" ? 3 : clock.season === "outono" ? 2 : 1;
-			const sold = Math.min(seasonBoost, tear.stock.roupa_la.quantity);
-			const rev = Math.round(sold * tear.stock.roupa_la.unitPrice * 100) / 100;
-			tear.stock.roupa_la.quantity -= sold;
-			tear.cash = Math.round((tear.cash + rev) * 100) / 100;
-			tear.dailyRevenue = Math.round((tear.dailyRevenue + rev) * 100) / 100;
-			recordCashFlow(state, rev);
-			recordWheelFlow(state, "habitantes", "transformacao", "Roupa de Lã", rev, sold, "un");
+		if (clock.hour === 16 && mercado && mercado.isOpen && tear.stock.roupa_la.quantity >= 1) {
+			if (!mercado.stock.roupa_la) mercado.stock.roupa_la = {
+				id: "roupa_la",
+				name: "Roupa de Lã",
+				quantity: 0,
+				maxQuantity: 45,
+				unitPrice: 18,
+				restockCost: 12
+			};
+			const space = mercado.stock.roupa_la.maxQuantity - mercado.stock.roupa_la.quantity;
+			const qty = Math.min(4, space, tear.stock.roupa_la.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * tear.stock.roupa_la.unitPrice * 100) / 100;
+				if (mercado.cash >= cost) {
+					tear.stock.roupa_la.quantity -= qty;
+					mercado.stock.roupa_la.quantity += qty;
+					mercado.cash -= cost;
+					mercado.dailyExpenses += cost;
+					tear.cash = Math.round((tear.cash + cost) * 100) / 100;
+					tear.dailyRevenue = Math.round((tear.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "transformacao", "comercio", "Roupa de Lã → Mercado", cost, qty, "un");
+				}
+			}
 		}
+	}
+	if (mercado && mercado.isOpen && mercado.stock.roupa_la && mercado.stock.roupa_la.quantity >= 1 && clock.hour === 17) {
+		const seasonDemand = clock.season === "inverno" ? 3 : clock.season === "outono" ? 2 : 1;
+		const sold = Math.min(seasonDemand, mercado.stock.roupa_la.quantity);
+		const rev = Math.round(sold * mercado.stock.roupa_la.unitPrice * 100) / 100;
+		mercado.stock.roupa_la.quantity -= sold;
+		mercado.cash = Math.round((mercado.cash + rev) * 100) / 100;
+		mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100;
+		recordCashFlow(state, rev);
+		recordWheelFlow(state, "habitantes", "comercio", "Roupa de Lã (Mercado)", rev, sold, "un");
 	}
 	if (newDay) {
 		if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {

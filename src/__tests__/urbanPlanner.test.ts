@@ -52,7 +52,7 @@ describe('Motor de Planeamento Urbano (slots, estradas e caminho de ferro)', () 
     })
 
     const moved = repairUrbanOverlaps(w)
-    expect(moved).toBe(1)
+    expect(moved).toBeGreaterThanOrEqual(1)
     const quinta = w.locations.find((l) => l.id === 'quinta')!
     expect(validateBuildingSlot(quinta, w.locations, w.edges, 'quinta').valid).toBe(true)
   })
