@@ -55,6 +55,13 @@ export const GOODS: Record<string, { label: string; basePrice: number }> = {
   ovos: { label: 'ovos', basePrice: 2.4 },
   azeite: { label: 'azeite', basePrice: 7.5 },
   madeira: { label: 'madeira', basePrice: 4.8 },
+  pedra: { label: 'pedra e tijolo', basePrice: 4.2 },
+  materiais: { label: 'materiais de obra', basePrice: 8.5 },
+  ervas: { label: 'ervas medicinais', basePrice: 2.4 },
+  medicamentos: { label: 'medicamentos', basePrice: 5.5 },
+  roupa_la: { label: 'roupa de lã', basePrice: 15.0 },
+  pao: { label: 'pão e broa', basePrice: 2.6 },
+  farinha: { label: 'farinha', basePrice: 1.6 },
   cogumelos: { label: 'cogumelos', basePrice: 5.5 },
   mel: { label: 'mel', basePrice: 6.8 },
 }
@@ -129,14 +136,27 @@ export function producerOf(state: WorldState, good: string): Producer | null {
   const profile = ensureVillageProfile(state)
   const isFarmGood = good === 'cereais' || good === 'hortícolas' || good === 'frutas'
   const isLivestockGood = good === 'leite' || good === 'lã' || good === 'ovos'
-  if (!profile.specialties.includes(good) && !isFarmGood && !isLivestockGood) return null
-  const serviceIds = isFarmGood
-    ? ['srv_quinta', 'srv_pesca']
-    : isLivestockGood
-      ? ['srv_pecuaria', 'srv_pesca']
-      : good === 'turismo'
-        ? ['srv_pensao', 'srv_cafe']
-        : ['srv_pesca']
+  const craftedMap: Record<string, string[]> = {
+    ervas: ['srv_ervanaria'],
+    medicamentos: ['srv_farmacia'],
+    madeira: ['srv_serraria', 'srv_carpintaria', 'srv_pesca'],
+    pedra: ['srv_pedreira'],
+    materiais: ['srv_construcao', 'srv_carpintaria'],
+    roupa_la: ['srv_tear'],
+    pao: ['srv_padaria'],
+    farinha: ['srv_quinta', 'srv_mercado'],
+  }
+  const isCraftedGood = good in craftedMap
+  if (!profile.specialties.includes(good) && !isFarmGood && !isLivestockGood && !isCraftedGood) return null
+  const serviceIds = isCraftedGood
+    ? craftedMap[good]
+    : isFarmGood
+      ? ['srv_quinta', 'srv_pesca']
+      : isLivestockGood
+        ? ['srv_pecuaria', 'srv_pesca']
+        : good === 'turismo'
+          ? ['srv_pensao', 'srv_cafe']
+          : ['srv_pesca']
   for (const id of serviceIds) {
     if (id === 'srv_pesca' && !profile.specialties.includes(good)) continue
     const svc = state.services.find((sv) => sv.id === id && !sv.permanentlyClosed)
