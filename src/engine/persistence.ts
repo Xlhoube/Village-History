@@ -12,6 +12,7 @@ import { ensureVillageProfile } from './biomes'
 import { ensureEducation } from './education'
 import { backfillAchievements } from './achievements'
 import { ensureResidentArrivals } from './arrivals'
+import { repairUrbanOverlaps } from '../world/urbanPlanner'
 
 /** JPEG sólido (canvas capturado antes do 1.º render) é minúsculo vs foto real do mapa. */
 export function isLikelyBlankPhotoDataUrl(dataUrl:unknown):boolean{
@@ -496,6 +497,7 @@ export function migrateWorldState(raw: WorldState): WorldState {
   ensureResidentArrivals(migrated) // quem/quando/de onde/como chegou cada habitante
   repairPregnancyAndFamilyLinks(migrated) // gravidez != nascimento; filhos sempre na árvore
   backfillAchievements(migrated)
+  repairUrbanOverlaps(migrated)
   return migrated
 }
 

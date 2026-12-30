@@ -2653,6 +2653,9 @@ function overlapsAnyRoad(rect, locations, edges) {
 		const busRoadY = stop.y + stop.h + 1.55;
 		if (rect.y - 1.5 <= busRoadY && busRoadY <= rect.y + rect.h + 1.5) return true;
 	}
+	const station = locations.find((l) => l.type === "estacao_comboio");
+	const railX = station ? station.x + station.w + .2 : 60.2;
+	if (rect.x + rect.w > railX) return true;
 	if (edges && edges.length > 0) {
 		const pts = [
 			[rect.x, rect.y],

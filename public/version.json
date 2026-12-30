@@ -1,1 +1,1 @@
-{"version": "2026.12.30.8", "notes": ["🛣️ Regra de proteção de estradas: quintas e novos edifícios nunca mais nascem em cima de ruas, avenidas ou caminhos."]}
+{"version": "2026.12.30.9", "notes": ["🚆 Motor de Planeamento Urbano: controla slots de construção, estradas, estrada do autocarro e corredor do caminho de ferro, e repara automaticamente quintas em cima de estradas."]}
