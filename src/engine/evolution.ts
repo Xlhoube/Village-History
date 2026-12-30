@@ -482,7 +482,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       const clash = state.locations.some((l) => template.x - 1 < l.x + l.w && template.x + template.w + 1 > l.x
         && template.y - 1 < l.y + l.h && template.y + template.h + 1 > l.y)
       if (clash) {
-        const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, { x: template.x, y: template.y })
+        const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, { x: template.x, y: template.y }, state.edges)
         if (plot) { template.x = plot.x; template.y = plot.y; template.doorX = plot.doorX; template.doorY = plot.doorY }
       }
       template.name = nextBiz.name
@@ -492,7 +492,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       // traçado a contornar os edifícios existentes.
       state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? 'costa', state.edges)
     } else if (nextBiz.locationId === 'quinta' || nextBiz.locationId === 'pecuaria') {
-      const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed)
+      const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed, undefined, state.edges)
         ?? { x: nextBiz.locationId === 'quinta' ? 3 : 10, y: 20, doorX: nextBiz.locationId === 'quinta' ? 5 : 12, doorY: 24 }
       const isQuinta = nextBiz.locationId === 'quinta'
       state.locations.push({

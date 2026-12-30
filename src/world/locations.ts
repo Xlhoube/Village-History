@@ -1506,15 +1506,47 @@ export function ensureCommunityGardenLocation(
  *  lote do plano desse edifício) e nunca rouba lotes reservados do
  *  plano (habitação, apartamentos nas pontas, horta) — só relaxa essa
  *  reserva se não houver mesmo outro terreno. Null = sem espaço. */
+/** Verifica se um retângulo (edifício/quinta) sobrepõe a avenida, alguma rua principal da grelha, a estrada do autocarro ou qualquer caminho existente. */
+export function overlapsAnyRoad(
+  rect: { x: number; y: number; w: number; h: number },
+  locations: Location[],
+  edges?: PathEdge[],
+): boolean {
+  if (overlapsAvenue(rect)) return true
+  const streets = streetGridLines(locations)
+  if (streets.y.some((sy) => rect.y - 0.8 <= sy && sy <= rect.y + rect.h + 0.8)) return true
+  if (streets.x.some((sx) => rect.x - 0.8 <= sx && sx <= rect.x + rect.w + 0.8)) return true
+  const stop = locations.find((l) => l.type === 'paragem_autocarro')
+  if (stop) {
+    const busRoadY = stop.y + stop.h + 1.55
+    if (rect.y - 1.5 <= busRoadY && busRoadY <= rect.y + rect.h + 1.5) return true
+  }
+  if (edges && edges.length > 0) {
+    // Amostra cantos e centro do retângulo contra os caminhos existentes
+    const pts: [number, number][] = [
+      [rect.x, rect.y],
+      [rect.x + rect.w, rect.y],
+      [rect.x, rect.y + rect.h],
+      [rect.x + rect.w, rect.y + rect.h],
+      [rect.x + rect.w / 2, rect.y + rect.h / 2],
+    ]
+    for (const [px, py] of pts) {
+      if (isPointOnRoad(px, py, edges, locations, 0.5)) return true
+    }
+  }
+  return false
+}
+
 export function findFreePlot(
   locations: Location[], w: number, h: number, layoutSeed?: number,
   prefer?: { x: number; y: number },
+  edges?: PathEdge[],
 ): { x: number; y: number; doorX: number; doorY: number; connectTo: string } | null {
   const rand = mulberry32((layoutSeed ?? 20250501) ^ (locations.length * 2654435761))
   const praca = locations.find((l) => l.id === 'praca')
   const reserved = villageLotPlan(layoutSeed)
     .filter((l) => l.zone === 'habitacao' || l.zone === 'apartamentos' || l.zone === 'horta')
-  const search = (step: number, respectReserved: boolean) => {
+  const search = (step: number, respectReserved: boolean, checkEdges: boolean) => {
     const candidates: { x: number; y: number; score: number }[] = []
     for (let x = 13; x + w < 64; x += step) for (let y = 1; y + h < 42; y += step) {
       const score = prefer
@@ -1526,7 +1558,7 @@ export function findFreePlot(
     for (const c of candidates) {
       const rect = { x: c.x, y: c.y, w, h }
       if (locations.some((l) => rectsOverlap(rect, l, 1))) continue
-      if (overlapsAvenue(rect)) continue // edifício novo nunca na avenida
+      if (overlapsAnyRoad(rect, locations, checkEdges ? edges : undefined)) continue // nunca em cima de estradas/ruas
       if (respectReserved && reserved.some((l) => rectsOverlap(rect, l))) continue
       return {
         x: c.x, y: c.y,
@@ -1537,7 +1569,7 @@ export function findFreePlot(
     }
     return null
   }
-  return search(2, true) ?? search(1, true) ?? search(1, false)
+  return search(2, true, true) ?? search(1, true, true) ?? search(1, false, true) ?? search(1, false, false)
 }
 
 /** Encontra um lote livre destinado a habitação para uma nova moradia.

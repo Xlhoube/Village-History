@@ -1855,6 +1855,39 @@ function streetGridLines(locations) {
 		]
 	};
 }
+function roadClassOfSegment(a, b, locations) {
+	const horizontal = Math.abs(a.y - b.y) <= .01;
+	const vertical = Math.abs(a.x - b.x) <= .01;
+	if (horizontal && Math.abs(a.y - 21) <= .76 && Math.max(a.x, b.x) > AVENUE_CORRIDOR.x && Math.min(a.x, b.x) < AVENUE_CORRIDOR.x + AVENUE_CORRIDOR.w) return "avenida";
+	const streets = streetGridLines(locations);
+	if (horizontal && streets.y.some((sy) => Math.abs(a.y - sy) <= .76)) return "principal";
+	if (vertical && streets.x.some((sx) => Math.abs(a.x - sx) <= .76)) return "principal";
+	return "viela";
+}
+var ROAD_HALF_WIDTH = {
+	avenida: 1,
+	principal: .65,
+	viela: .45
+};
+/** Verifica se um ponto (x, y) em coordenadas de grelha cai em cima de um caminho/estrada (ou da estrada do autocarro). */
+function isPointOnRoad(x, y, edges, locations, margin = .9) {
+	const stop = locations.find((l) => l.type === "paragem_autocarro");
+	if (stop) {
+		const busRoadY = stop.y + stop.h + 1.55;
+		if (Math.abs(y - busRoadY) < 1.35 + margin) return true;
+	}
+	for (const edge of edges) {
+		const pts = edge.waypoints;
+		for (let i = 0; i + 1 < pts.length; i++) {
+			const a = pts[i], b = pts[i + 1];
+			const dx = b.x - a.x, dy = b.y - a.y;
+			const len2 = dx * dx + dy * dy;
+			const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2)) : 0;
+			if (Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)) < ROAD_HALF_WIDTH[roadClassOfSegment(a, b, locations)] + margin) return true;
+		}
+	}
+	return false;
+}
 /** A rede ainda tem troços diagonais longos (traçado antigo, anterior
 *  às ruas direitas)? Serve para o servidor regenerar a rede uma vez. */
 function hasDiagonalStreets(edges) {
@@ -2609,11 +2642,34 @@ function ensureCommunityGardenLocation(locations, layoutSeed) {
 *  lote do plano desse edifício) e nunca rouba lotes reservados do
 *  plano (habitação, apartamentos nas pontas, horta) — só relaxa essa
 *  reserva se não houver mesmo outro terreno. Null = sem espaço. */
-function findFreePlot(locations, w, h, layoutSeed, prefer) {
+/** Verifica se um retângulo (edifício/quinta) sobrepõe a avenida, alguma rua principal da grelha, a estrada do autocarro ou qualquer caminho existente. */
+function overlapsAnyRoad(rect, locations, edges) {
+	if (overlapsAvenue(rect)) return true;
+	const streets = streetGridLines(locations);
+	if (streets.y.some((sy) => rect.y - .8 <= sy && sy <= rect.y + rect.h + .8)) return true;
+	if (streets.x.some((sx) => rect.x - .8 <= sx && sx <= rect.x + rect.w + .8)) return true;
+	const stop = locations.find((l) => l.type === "paragem_autocarro");
+	if (stop) {
+		const busRoadY = stop.y + stop.h + 1.55;
+		if (rect.y - 1.5 <= busRoadY && busRoadY <= rect.y + rect.h + 1.5) return true;
+	}
+	if (edges && edges.length > 0) {
+		const pts = [
+			[rect.x, rect.y],
+			[rect.x + rect.w, rect.y],
+			[rect.x, rect.y + rect.h],
+			[rect.x + rect.w, rect.y + rect.h],
+			[rect.x + rect.w / 2, rect.y + rect.h / 2]
+		];
+		for (const [px, py] of pts) if (isPointOnRoad(px, py, edges, locations, .5)) return true;
+	}
+	return false;
+}
+function findFreePlot(locations, w, h, layoutSeed, prefer, edges) {
 	const rand = mulberry32((layoutSeed ?? 20250501) ^ locations.length * 0x9e3779b1);
 	const praca = locations.find((l) => l.id === "praca");
 	const reserved = villageLotPlan(layoutSeed).filter((l) => l.zone === "habitacao" || l.zone === "apartamentos" || l.zone === "horta");
-	const search = (step, respectReserved) => {
+	const search = (step, respectReserved, checkEdges) => {
 		const candidates = [];
 		for (let x = 13; x + w < 64; x += step) for (let y = 1; y + h < 42; y += step) {
 			const score = prefer ? Math.hypot(x - prefer.x, y - prefer.y) + rand() * 6 : rand() * 100;
@@ -2632,7 +2688,7 @@ function findFreePlot(locations, w, h, layoutSeed, prefer) {
 				h
 			};
 			if (locations.some((l) => rectsOverlap(rect, l, 1))) continue;
-			if (overlapsAvenue(rect)) continue;
+			if (overlapsAnyRoad(rect, locations, checkEdges ? edges : void 0)) continue;
 			if (respectReserved && reserved.some((l) => rectsOverlap(rect, l))) continue;
 			return {
 				x: c.x,
@@ -2644,7 +2700,7 @@ function findFreePlot(locations, w, h, layoutSeed, prefer) {
 		}
 		return null;
 	};
-	return search(2, true) ?? search(1, true) ?? search(1, false);
+	return search(2, true, true) ?? search(1, true, true) ?? search(1, false, true) ?? search(1, false, false);
 }
 /** Encontra um lote livre destinado a habitação para uma nova moradia.
 *  Com plano (semente): só os lotes de habitação do plano, ocupados por
@@ -7688,7 +7744,7 @@ function openNextBusiness(state, founder, businessId) {
 				const plot = findFreePlot(state.locations, template.w, template.h, state.villageProfile?.layoutSeed, {
 					x: template.x,
 					y: template.y
-				});
+				}, state.edges);
 				if (plot) {
 					template.x = plot.x;
 					template.y = plot.y;
@@ -7701,7 +7757,7 @@ function openNextBusiness(state, founder, businessId) {
 			state.locations.push(template);
 			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 		} else if (nextBiz.locationId === "quinta" || nextBiz.locationId === "pecuaria") {
-			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed) ?? {
+			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed, void 0, state.edges) ?? {
 				x: nextBiz.locationId === "quinta" ? 3 : 10,
 				y: 20,
 				doorX: nextBiz.locationId === "quinta" ? 5 : 12,
