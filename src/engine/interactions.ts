@@ -60,6 +60,7 @@ export const GOODS: Record<string, { label: string; basePrice: number }> = {
   ervas: { label: 'ervas medicinais', basePrice: 2.4 },
   medicamentos: { label: 'medicamentos', basePrice: 5.5 },
   roupa_la: { label: 'roupa de lã', basePrice: 15.0 },
+  moveis: { label: 'móveis', basePrice: 28.0 },
   pao: { label: 'pão e broa', basePrice: 2.6 },
   farinha: { label: 'farinha', basePrice: 1.6 },
   cogumelos: { label: 'cogumelos', basePrice: 5.5 },
@@ -143,6 +144,7 @@ export function producerOf(state: WorldState, good: string): Producer | null {
     pedra: ['srv_pedreira'],
     materiais: ['srv_construcao', 'srv_carpintaria'],
     roupa_la: ['srv_tear'],
+    moveis: ['srv_carpintaria'],
     pao: ['srv_padaria'],
     farinha: ['srv_quinta', 'srv_mercado'],
   }

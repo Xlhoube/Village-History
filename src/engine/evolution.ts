@@ -560,6 +560,8 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
         ? { pedra: { id: 'pedra', name: 'Pedra & Tijolo (un)', quantity: 30, maxQuantity: 90, unitPrice: 4.0, restockCost: 0.7 } }
       : nextBiz.id === 'srv_tear'
         ? { roupa_la: { id: 'roupa_la', name: 'Roupa de Lã', quantity: 12, maxQuantity: 60, unitPrice: 14.0, restockCost: 4.0 } }
+      : nextBiz.id === 'srv_carpintaria'
+        ? { moveis: { id: 'moveis', name: 'Móveis', quantity: 10, maxQuantity: 50, unitPrice: 28.0, restockCost: 8.0 } }
       : nextBiz.id === 'srv_construcao'
         ? { materiais: { id: 'materiais', name: 'Materiais de Obra', quantity: flourAvailable ? 25 : 0, maxQuantity: 80, unitPrice: 8.0, restockCost: 4.5 } }
         : stockByType[nextBiz.type] ?? {
@@ -584,6 +586,7 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
     : nextBiz.id === 'srv_serraria' ? (founder.gender === 'F' ? 'Serradora' : 'Serrador')
     : nextBiz.id === 'srv_pedreira' ? (founder.gender === 'F' ? 'Canteira' : 'Canteiro')
     : nextBiz.id === 'srv_tear' ? (founder.gender === 'F' ? 'Tecelã' : 'Tecelão')
+    : nextBiz.id === 'srv_carpintaria' ? (founder.gender === 'F' ? 'Carpinteira' : 'Carpinteiro')
     : nextBiz.id === 'srv_construcao' ? (founder.gender === 'F' ? 'Construtora' : 'Construtor')
     : nextBiz.type === 'centro_saude' ? (founder.gender === 'F' ? 'Médica' : 'Médico')
     : nextBiz.type === 'igreja' ? 'Responsável pela igreja'

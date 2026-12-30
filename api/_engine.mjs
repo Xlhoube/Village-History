@@ -6988,6 +6988,65 @@ function stepEconomy(state, newDay) {
 		recordCashFlow(state, rev);
 		recordWheelFlow(state, "habitantes", "comercio", "Roupa de Lã (Mercado)", rev, sold, "un");
 	}
+	if (carpintaria && carpintaria.isOpen) {
+		if (!carpintaria.stock.moveis) carpintaria.stock.moveis = {
+			id: "moveis",
+			name: "Móveis",
+			quantity: 6,
+			maxQuantity: 50,
+			unitPrice: 28,
+			restockCost: 8
+		};
+		if ((clock.hour === 9 || clock.hour === 15) && serraria && serraria.isOpen && serraria.stock.madeira && serraria.stock.madeira.quantity >= 2) {
+			const woodQty = Math.min(4, serraria.stock.madeira.quantity);
+			const woodCost = Math.round(woodQty * serraria.stock.madeira.unitPrice * 100) / 100;
+			if (carpintaria.cash >= woodCost) {
+				serraria.stock.madeira.quantity -= woodQty;
+				carpintaria.cash -= woodCost;
+				carpintaria.dailyExpenses += woodCost;
+				serraria.cash = Math.round((serraria.cash + woodCost) * 100) / 100;
+				serraria.dailyRevenue = Math.round((serraria.dailyRevenue + woodCost) * 100) / 100;
+				recordCashFlow(state, woodCost);
+				recordWheelFlow(state, "primario", "transformacao", "Madeira → Carpintaria", woodCost, woodQty, "un");
+				const made = Math.max(1, Math.round(woodQty * .75 * staffProduction(state, carpintaria)));
+				carpintaria.stock.moveis.quantity = clamp(carpintaria.stock.moveis.quantity + made, 0, carpintaria.stock.moveis.maxQuantity);
+			}
+		}
+		if (clock.hour === 16 && mercado && mercado.isOpen && carpintaria.stock.moveis.quantity >= 1) {
+			if (!mercado.stock.moveis) mercado.stock.moveis = {
+				id: "moveis",
+				name: "Móveis",
+				quantity: 0,
+				maxQuantity: 30,
+				unitPrice: 34,
+				restockCost: 24
+			};
+			const space = mercado.stock.moveis.maxQuantity - mercado.stock.moveis.quantity;
+			const qty = Math.min(3, space, carpintaria.stock.moveis.quantity);
+			if (qty > 0) {
+				const cost = Math.round(qty * carpintaria.stock.moveis.unitPrice * 100) / 100;
+				if (mercado.cash >= cost) {
+					carpintaria.stock.moveis.quantity -= qty;
+					mercado.stock.moveis.quantity += qty;
+					mercado.cash -= cost;
+					mercado.dailyExpenses += cost;
+					carpintaria.cash = Math.round((carpintaria.cash + cost) * 100) / 100;
+					carpintaria.dailyRevenue = Math.round((carpintaria.dailyRevenue + cost) * 100) / 100;
+					recordCashFlow(state, cost);
+					recordWheelFlow(state, "transformacao", "comercio", "Móveis → Mercado", cost, qty, "un");
+				}
+			}
+		}
+	}
+	if (mercado && mercado.isOpen && mercado.stock.moveis && mercado.stock.moveis.quantity >= 1 && clock.hour === 17) {
+		const sold = Math.min(2, mercado.stock.moveis.quantity);
+		const rev = Math.round(sold * mercado.stock.moveis.unitPrice * 100) / 100;
+		mercado.stock.moveis.quantity -= sold;
+		mercado.cash = Math.round((mercado.cash + rev) * 100) / 100;
+		mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100;
+		recordCashFlow(state, rev);
+		recordWheelFlow(state, "habitantes", "comercio", "Móveis (Mercado)", rev, sold, "un");
+	}
 	if (newDay) {
 		if (saude && clock.weekday === 1 && saude.stock.medicamentos && saude.stock.medicamentos.quantity < 20 && saude.cash >= 40) {
 			saude.stock.medicamentos.quantity = clamp(saude.stock.medicamentos.quantity + 25, 0, saude.stock.medicamentos.maxQuantity);
@@ -8045,6 +8104,13 @@ function openNextBusiness(state, founder, businessId) {
 			maxQuantity: 60,
 			unitPrice: 14,
 			restockCost: 4
+		} } : nextBiz.id === "srv_carpintaria" ? { moveis: {
+			id: "moveis",
+			name: "Móveis",
+			quantity: 10,
+			maxQuantity: 50,
+			unitPrice: 28,
+			restockCost: 8
 		} } : nextBiz.id === "srv_construcao" ? { materiais: {
 			id: "materiais",
 			name: "Materiais de Obra",
@@ -8073,7 +8139,7 @@ function openNextBusiness(state, founder, businessId) {
 	};
 	state.services.push(service);
 	founder.workplaceServiceId = nextBiz.id;
-	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.id === "srv_farmacia" ? founder.gender === "F" ? "Farmacêutica" : "Farmacêutico" : nextBiz.id === "srv_ervanaria" ? "Herbalista" : nextBiz.id === "srv_serraria" ? founder.gender === "F" ? "Serradora" : "Serrador" : nextBiz.id === "srv_pedreira" ? founder.gender === "F" ? "Canteira" : "Canteiro" : nextBiz.id === "srv_tear" ? founder.gender === "F" ? "Tecelã" : "Tecelão" : nextBiz.id === "srv_construcao" ? founder.gender === "F" ? "Construtora" : "Construtor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
+	founder.profession = nextBiz.type === "escola" ? founder.gender === "F" ? "Professora" : "Professor" : nextBiz.id === "srv_farmacia" ? founder.gender === "F" ? "Farmacêutica" : "Farmacêutico" : nextBiz.id === "srv_ervanaria" ? "Herbalista" : nextBiz.id === "srv_serraria" ? founder.gender === "F" ? "Serradora" : "Serrador" : nextBiz.id === "srv_pedreira" ? founder.gender === "F" ? "Canteira" : "Canteiro" : nextBiz.id === "srv_tear" ? founder.gender === "F" ? "Tecelã" : "Tecelão" : nextBiz.id === "srv_carpintaria" ? founder.gender === "F" ? "Carpinteira" : "Carpinteiro" : nextBiz.id === "srv_construcao" ? founder.gender === "F" ? "Construtora" : "Construtor" : nextBiz.type === "centro_saude" ? founder.gender === "F" ? "Médica" : "Médico" : nextBiz.type === "igreja" ? "Responsável pela igreja" : nextBiz.type === "agua" ? founder.gender === "F" ? "Técnica de Águas" : "Técnico de Águas" : nextBiz.type === "luz" ? founder.gender === "F" ? "Eletricista" : "Eletricista" : nextBiz.type === "quinta" ? founder.gender === "F" ? "Agricultora" : "Agricultor" : nextBiz.type === "pecuaria" ? founder.gender === "F" ? "Criadora de animais" : "Criador de animais" : `${founder.gender === "F" ? "Dona" : "Dono"} (${nextBiz.name})`;
 	addDiaryEntry(state, {
 		category: "evolucao",
 		title: `Novo negócio: abriu ${nextBiz.name}!`,
@@ -18453,6 +18519,10 @@ var GOODS = {
 		label: "roupa de lã",
 		basePrice: 15
 	},
+	moveis: {
+		label: "móveis",
+		basePrice: 28
+	},
 	pao: {
 		label: "pão e broa",
 		basePrice: 2.6
@@ -18524,6 +18594,7 @@ function producerOf(state, good) {
 		pedra: ["srv_pedreira"],
 		materiais: ["srv_construcao", "srv_carpintaria"],
 		roupa_la: ["srv_tear"],
+		moveis: ["srv_carpintaria"],
 		pao: ["srv_padaria"],
 		farinha: ["srv_quinta", "srv_mercado"]
 	};

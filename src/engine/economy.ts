@@ -745,6 +745,57 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
     recordWheelFlow(state, 'habitantes', 'comercio', 'Roupa de Lã (Mercado)', rev, sold, 'un')
   }
 
+  // Carpintaria do Largo: transforma Madeira da Serraria em Móveis e vende no Mercado
+  if (carpintaria && carpintaria.isOpen) {
+    if (!carpintaria.stock.moveis) {
+      carpintaria.stock.moveis = { id: 'moveis', name: 'Móveis', quantity: 6, maxQuantity: 50, unitPrice: 28.0, restockCost: 8.0 }
+    }
+    if ((clock.hour === 9 || clock.hour === 15) && serraria && serraria.isOpen && serraria.stock.madeira && serraria.stock.madeira.quantity >= 2) {
+      const woodQty = Math.min(4, serraria.stock.madeira.quantity)
+      const woodCost = Math.round(woodQty * serraria.stock.madeira.unitPrice * 100) / 100
+      if (carpintaria.cash >= woodCost) {
+        serraria.stock.madeira.quantity -= woodQty
+        carpintaria.cash -= woodCost
+        carpintaria.dailyExpenses += woodCost
+        serraria.cash = Math.round((serraria.cash + woodCost) * 100) / 100
+        serraria.dailyRevenue = Math.round((serraria.dailyRevenue + woodCost) * 100) / 100
+        recordCashFlow(state, woodCost)
+        recordWheelFlow(state, 'primario', 'transformacao', 'Madeira → Carpintaria', woodCost, woodQty, 'un')
+        const made = Math.max(1, Math.round(woodQty * 0.75 * staffProduction(state, carpintaria)))
+        carpintaria.stock.moveis.quantity = clamp(carpintaria.stock.moveis.quantity + made, 0, carpintaria.stock.moveis.maxQuantity)
+      }
+    }
+    if (clock.hour === 16 && mercado && mercado.isOpen && carpintaria.stock.moveis.quantity >= 1) {
+      if (!mercado.stock.moveis) {
+        mercado.stock.moveis = { id: 'moveis', name: 'Móveis', quantity: 0, maxQuantity: 30, unitPrice: 34.0, restockCost: 24.0 }
+      }
+      const space = mercado.stock.moveis.maxQuantity - mercado.stock.moveis.quantity
+      const qty = Math.min(3, space, carpintaria.stock.moveis.quantity)
+      if (qty > 0) {
+        const cost = Math.round(qty * carpintaria.stock.moveis.unitPrice * 100) / 100
+        if (mercado.cash >= cost) {
+          carpintaria.stock.moveis.quantity -= qty
+          mercado.stock.moveis.quantity += qty
+          mercado.cash -= cost
+          mercado.dailyExpenses += cost
+          carpintaria.cash = Math.round((carpintaria.cash + cost) * 100) / 100
+          carpintaria.dailyRevenue = Math.round((carpintaria.dailyRevenue + cost) * 100) / 100
+          recordCashFlow(state, cost)
+          recordWheelFlow(state, 'transformacao', 'comercio', 'Móveis → Mercado', cost, qty, 'un')
+        }
+      }
+    }
+  }
+  if (mercado && mercado.isOpen && mercado.stock.moveis && mercado.stock.moveis.quantity >= 1 && clock.hour === 17) {
+    const sold = Math.min(2, mercado.stock.moveis.quantity)
+    const rev = Math.round(sold * mercado.stock.moveis.unitPrice * 100) / 100
+    mercado.stock.moveis.quantity -= sold
+    mercado.cash = Math.round((mercado.cash + rev) * 100) / 100
+    mercado.dailyRevenue = Math.round((mercado.dailyRevenue + rev) * 100) / 100
+    recordCashFlow(state, rev)
+    recordWheelFlow(state, 'habitantes', 'comercio', 'Móveis (Mercado)', rev, sold, 'un')
+  }
+
   if (newDay) {
     // Saúde e educação são grátis e financiadas diariamente pela Junta
     // com os impostos (stepPublicServicesEconomy) — sem dinheiro mágico.
