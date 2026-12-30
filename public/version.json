@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.30.21",
+  "version": "2026.12.30.22",
   "notes": [
-    "🏭 Motor de Produção e Cadeias de Abastecimento: catálogo central de cadeias produtivas, diagnóstico automático de gargalos (alimentação, saúde, têxtil, construção e oficinas) e indicador de autossuficiência na Roda Económica."
+    "👥 Motor Demográfico e de Emprego: pirâmide etária, taxa de emprego, ocupação habitacional e alertas automáticos de serviços essenciais sem equipa nas Estatísticas."
   ]
 }

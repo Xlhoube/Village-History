@@ -14,6 +14,7 @@ import type { WorldState } from '../types/simulation'
 import { summarizeSeries } from './statsSummary'
 import { eur } from '../format'
 import { useI18n } from '../i18n'
+import { getPopulationReport } from '../engine/populationEngine'
 
 interface StatsPanelProps {
   world: WorldState
@@ -27,6 +28,7 @@ export function StatsPanel({ world }: StatsPanelProps) {
     living.length > 0 ? Math.round(living.reduce((a, r) => a + (r.mood + 100) / 2, 0) / living.length) : 0
   const houses = world.locations.filter((l) => l.type === 'casa').length
   const totalCashInServices = Math.round(world.services.reduce((a, s) => a + s.cash, 0))
+  const popReport = getPopulationReport(world)
 
   // Limitar pontos desenhados para fluidez
   const raw = world.statsHistory
@@ -65,6 +67,32 @@ export function StatsPanel({ world }: StatsPanelProps) {
           <div className="info-label">{t('stats.servicesLiquidity')}</div>
           <div className="panel-title">{eur(totalCashInServices)}</div>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <strong style={{ fontSize: '0.92rem' }}>👥 Demografia, Emprego e Habitação</strong>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+            <span>Crianças: <strong>{popReport.children}</strong></span>
+            <span>· Ativos: <strong>{popReport.workingAge}</strong></span>
+            <span>· Seniores: <strong>{popReport.seniors}</strong></span>
+            <span>· Emprego: <strong>{popReport.employmentRatePct}%</strong> ({popReport.employed}/{popReport.workingAge})</span>
+            <span>· Lotação casas: <strong>{popReport.housingOccupancyPct}%</strong> ({popReport.freeBeds} vagas)</span>
+          </div>
+        </div>
+        {popReport.alerts.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+            {popReport.alerts.map((a) => (
+              <div key={a.id}>
+                {a.severity === 'alta' ? '⚠️' : 'ℹ️'} {a.message}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+            ✅ Equilíbrio demográfico, emprego e habitação saudáveis.
+          </div>
+        )}
       </div>
 
       {data.length < 2 && (
