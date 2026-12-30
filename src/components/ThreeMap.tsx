@@ -1769,91 +1769,106 @@ function buildScene(
         sign.position.set(-2.7, 1.85, 1.7); hg.add(sign)
         g.add(hg)
       } else if (loc.type === 'quinta') {
-        // quinta agrícola: celeiro rústico + faixas de cereais, vegetais e árvores de fruta
+        // quinta agrícola ampliada: celeiro rústico + campos bem visíveis de cereais, legumes e pomar
         const qg = new T.Group()
-        const ground = box(5.4, 0.2, 4.2, '#7b633f', 'terra')
+        const ground = box(7.0, 0.2, 5.2, '#7b633f', 'terra')
         ground.position.y = 0.1; ground.receiveShadow = true; qg.add(ground)
-        // celeiro pequeno ao fundo
-        const barn = box(2.2, 1.7, 1.5, '#e8dfc8', 'parede')
-        barn.position.set(-1.3, 1.05, -1.1); barn.castShadow = true; qg.add(barn)
-        const barnRoof = roofPrism(2.5, 0.75, 1.8, '#9c4221')
-        barnRoof.position.set(-1.3, 2.28, -1.1); qg.add(barnRoof)
-        const barnDoor = box(0.75, 1.05, 0.08, '#6e4b2e', 'madeira')
-        barnDoor.position.set(-1.3, 0.72, -0.32); qg.add(barnDoor)
-        // faixa de cereais dourados
-        for (let r = 0; r < 3; r++) {
-          const grain = box(2.3, 0.48, 0.42, '#d8b44c', 'folha')
-          grain.position.set(1.25, 0.44, -1.45 + r * 0.62); grain.castShadow = true; qg.add(grain)
+        // celeiro ao fundo esquerdo
+        const barn = box(2.4, 1.85, 1.65, '#e8dfc8', 'parede')
+        barn.position.set(-2.0, 1.12, -1.55); barn.castShadow = true; qg.add(barn)
+        const barnRoof = roofPrism(2.7, 0.85, 1.95, '#9c4221')
+        barnRoof.position.set(-2.0, 2.48, -1.55); qg.add(barnRoof)
+        const barnDoor = box(0.85, 1.15, 0.08, '#6e4b2e', 'madeira')
+        barnDoor.position.set(-2.0, 0.78, -0.7); qg.add(barnDoor)
+        // campo amplo de cereais dourados (5 faixas bem visíveis)
+        for (let r = 0; r < 5; r++) {
+          const grain = box(3.4, 0.56, 0.44, r % 2 === 0 ? '#dfb84b' : '#cfa63c', 'folha')
+          grain.position.set(1.45, 0.48, -1.95 + r * 0.56); grain.castShadow = true; qg.add(grain)
         }
-        // leiras de vegetais
-        for (let col = 0; col < 5; col++) {
-          const veg = ball(0.28, col % 2 === 0 ? '#4e9a45' : '#6db35b', 'folha')
-          veg.scale.y = 0.7
-          veg.position.set(-2.1 + col * 0.65, 0.42, 0.95); qg.add(veg)
+        // canteiros de legumes/hortaliças na metade frontal
+        for (let row = 0; row < 2; row++) {
+          const bed = box(3.6, 0.16, 0.72, '#5c462c', 'terra')
+          bed.position.set(-1.35, 0.24, 0.75 + row * 1.05); qg.add(bed)
+          for (let col = 0; col < 6; col++) {
+            const veg = ball(0.3, (col + row) % 2 === 0 ? '#4a9a42' : '#73bd5e', 'folha')
+            veg.scale.y = 0.72
+            veg.position.set(-2.85 + col * 0.6, 0.46, 0.75 + row * 1.05); veg.castShadow = true; qg.add(veg)
+          }
         }
-        // duas árvores de fruta
-        for (const [tx, tz, fruitCol] of [[1.35, 0.95, '#e0533c'], [2.15, 1.35, '#f29f29']] as [number, number, string][]) {
-          const trunk = cyl(0.11, 0.14, 0.95, '#6e4e32', 'madeira', 7)
-          trunk.position.set(tx, 0.67, tz); qg.add(trunk)
-          const crown = ball(0.58, '#4a8c44', 'folha')
-          crown.position.set(tx, 1.35, tz); crown.castShadow = true; qg.add(crown)
-          const f1 = ball(0.11, fruitCol)
-          f1.position.set(tx - 0.25, 1.45, tz + 0.35); qg.add(f1)
-          const f2 = ball(0.1, fruitCol)
-          f2.position.set(tx + 0.28, 1.25, tz + 0.3); qg.add(f2)
+        // pomar com 2 árvores de fruta
+        for (const [tx, tz, fruitCol] of [[1.65, 1.25, '#e0533c'], [2.75, 1.75, '#f29f29']] as [number, number, string][]) {
+          const trunk = cyl(0.12, 0.15, 1.05, '#6e4e32', 'madeira', 7)
+          trunk.position.set(tx, 0.72, tz); qg.add(trunk)
+          const crown = ball(0.66, '#4a8c44', 'folha')
+          crown.position.set(tx, 1.48, tz); crown.castShadow = true; qg.add(crown)
+          const f1 = ball(0.12, fruitCol)
+          f1.position.set(tx - 0.28, 1.58, tz + 0.4); qg.add(f1)
+          const f2 = ball(0.11, fruitCol)
+          f2.position.set(tx + 0.3, 1.38, tz + 0.34); qg.add(f2)
         }
         const signPost = cyl(0.05, 0.06, 1.55, '#7d5f3e', 'madeira', 7)
-        signPost.position.set(-2.35, 0.78, 1.75); qg.add(signPost)
+        signPost.position.set(-3.15, 0.78, 2.2); qg.add(signPost)
         const sign = symbolSign('🌾', 'rgba(63,125,58,0.94)')
-        sign.position.set(-2.35, 1.9, 1.75); qg.add(sign)
+        sign.position.set(-3.15, 1.9, 2.2); qg.add(sign)
         g.add(qg)
       } else if (loc.type === 'pecuaria') {
-        // quinta pecuária: estábulo + cercado com vacas, ovelhas e galinhas
+        // quinta pecuária ampliada: estábulo + cercado grande com vacas, ovelhas e galinhas bem visíveis
         const pg = new T.Group()
-        const pasture = box(5.4, 0.18, 4.2, '#78a85a', 'folha')
+        const pasture = box(7.0, 0.18, 5.2, '#78a85a', 'folha')
         pasture.position.y = 0.09; pasture.receiveShadow = true; pg.add(pasture)
-        // estábulo de madeira
-        const stable = box(2.3, 1.65, 1.55, '#8c5a32', 'madeira')
-        stable.position.set(-1.3, 1.0, -1.1); stable.castShadow = true; pg.add(stable)
-        const stableRoof = roofPrism(2.6, 0.7, 1.85, '#6d3b27')
-        stableRoof.position.set(-1.3, 2.18, -1.1); pg.add(stableRoof)
-        const stableDoor = box(0.85, 1.0, 0.08, '#54351d', 'madeira')
-        stableDoor.position.set(-1.3, 0.68, -0.3); pg.add(stableDoor)
+        // estábulo de madeira ao fundo esquerdo
+        const stable = box(2.5, 1.75, 1.65, '#8c5a32', 'madeira')
+        stable.position.set(-2.0, 1.05, -1.55); stable.castShadow = true; pg.add(stable)
+        const stableRoof = roofPrism(2.8, 0.78, 1.95, '#6d3b27')
+        stableRoof.position.set(-2.0, 2.32, -1.55); pg.add(stableRoof)
+        const stableDoor = box(0.9, 1.08, 0.08, '#54351d', 'madeira')
+        stableDoor.position.set(-2.0, 0.72, -0.7); pg.add(stableDoor)
         // cerca de madeira à frente e nos lados
-        for (let i = 0; i <= 7; i++) {
+        for (let i = 0; i <= 9; i++) {
           const post = box(0.11, 0.65, 0.11, '#8a6844', 'madeira')
-          post.position.set(-2.55 + i * 0.73, 0.38, 1.92); pg.add(post)
+          post.position.set(-3.3 + i * 0.73, 0.38, 2.42); pg.add(post)
         }
-        const frontRail = box(5.2, 0.09, 0.08, '#a07a4e', 'madeira')
-        frontRail.position.set(0, 0.56, 1.92); pg.add(frontRail)
-        // vacas (branco com manchas escuras)
-        for (const [cx, cz] of [[1.15, -0.75], [1.95, 0.1]] as [number, number][]) {
-          const cowBody = box(0.62, 0.36, 0.32, '#f5f2eb')
-          cowBody.position.set(cx, 0.42, cz); cowBody.castShadow = true; pg.add(cowBody)
-          const spot = box(0.24, 0.22, 0.34, '#3a332d')
-          spot.position.set(cx - 0.08, 0.46, cz); pg.add(spot)
-          const cowHead = box(0.22, 0.22, 0.22, '#f5f2eb')
-          cowHead.position.set(cx + 0.38, 0.5, cz); pg.add(cowHead)
+        const frontRail = box(6.7, 0.09, 0.08, '#a07a4e', 'madeira')
+        frontRail.position.set(0, 0.56, 2.42); pg.add(frontRail)
+        for (const sideX of [-3.3, 3.3]) {
+          const sideRail = box(0.08, 0.09, 4.8, '#a07a4e', 'madeira')
+          sideRail.position.set(sideX, 0.56, 0); pg.add(sideRail)
         }
-        // ovelhas (lã clara)
-        for (const [sx, sz] of [[-0.55, 0.95], [0.25, 1.2]] as [number, number][]) {
-          const fleece = ball(0.24, '#f2efe4')
-          fleece.scale.set(1.25, 0.9, 0.95)
-          fleece.position.set(sx, 0.36, sz); fleece.castShadow = true; pg.add(fleece)
-          const sHead = ball(0.11, '#403a34')
-          sHead.position.set(sx + 0.24, 0.4, sz); pg.add(sHead)
+        // 2 vacas bem visíveis (branco com malhas pretas + patas + cabeça)
+        for (const [cx, cz] of [[1.05, -1.15], [2.25, -0.15]] as [number, number][]) {
+          const cowBody = box(0.92, 0.5, 0.44, '#f7f4ec')
+          cowBody.position.set(cx, 0.56, cz); cowBody.castShadow = true; pg.add(cowBody)
+          const spot = box(0.36, 0.32, 0.46, '#322c27')
+          spot.position.set(cx - 0.12, 0.62, cz); pg.add(spot)
+          const cowHead = box(0.32, 0.32, 0.3, '#f7f4ec')
+          cowHead.position.set(cx + 0.56, 0.68, cz); cowHead.castShadow = true; pg.add(cowHead)
+          for (const [lx, lz] of [[-0.3, -0.14], [0.3, -0.14], [-0.3, 0.14], [0.3, 0.14]]) {
+            const leg = box(0.1, 0.32, 0.1, '#e8e2d5')
+            leg.position.set(cx + lx, 0.24, cz + lz); pg.add(leg)
+          }
         }
-        // galinhas (pequenas, brancas e douradas)
-        for (const [gx, gz, col] of [[1.35, 1.25, '#ffffff'], [1.75, 1.05, '#e8a848'], [2.05, 1.32, '#ffffff']] as [number, number, string][]) {
-          const chick = ball(0.12, col)
-          chick.position.set(gx, 0.28, gz); pg.add(chick)
-          const beak = ball(0.04, '#e06020')
-          beak.position.set(gx + 0.11, 0.31, gz); pg.add(beak)
+        // 3 ovelhas (lã fofa clara + cabeça escura)
+        for (const [sx, sz] of [[-1.35, 1.1], [-0.25, 1.45], [0.65, 0.85]] as [number, number][]) {
+          const fleece = ball(0.36, '#f6f3e8')
+          fleece.scale.set(1.28, 0.92, 0.96)
+          fleece.position.set(sx, 0.48, sz); fleece.castShadow = true; pg.add(fleece)
+          const sHead = ball(0.16, '#3a342e')
+          sHead.position.set(sx + 0.36, 0.54, sz); pg.add(sHead)
+        }
+        // 4 galinhas (brancas e douradas com crista vermelha e bico)
+        for (const [gx, gz, col] of [[1.45, 1.65, '#ffffff'], [2.05, 1.35, '#e8a848'], [2.55, 1.75, '#ffffff'], [1.85, 1.95, '#d98a36']] as [number, number, string][]) {
+          const chick = ball(0.19, col)
+          chick.scale.set(1.15, 0.95, 0.9)
+          chick.position.set(gx, 0.34, gz); chick.castShadow = true; pg.add(chick)
+          const comb = ball(0.06, '#dc2626')
+          comb.position.set(gx + 0.06, 0.52, gz); pg.add(comb)
+          const beak = ball(0.05, '#ea580c')
+          beak.position.set(gx + 0.2, 0.38, gz); pg.add(beak)
         }
         const signPost = cyl(0.05, 0.06, 1.55, '#7d5f3e', 'madeira', 7)
-        signPost.position.set(-2.35, 0.78, 1.65); pg.add(signPost)
+        signPost.position.set(-3.1, 0.78, 2.15); pg.add(signPost)
         const sign = symbolSign('🐄', 'rgba(140,90,50,0.94)')
-        sign.position.set(-2.35, 1.9, 1.65); pg.add(sign)
+        sign.position.set(-3.1, 1.9, 2.15); pg.add(sign)
         g.add(pg)
       } else if (loc.type === 'praia' || loc.type === 'pesca' || loc.type === 'cais') {
         if (loc.type === 'cais') {

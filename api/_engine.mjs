@@ -7880,11 +7880,11 @@ function openNextBusiness(state, founder, businessId) {
 			state.locations.push(template);
 			state.edges = buildPathNetwork(state.locations, state.config.biome ?? state.villageProfile?.biome ?? "costa", state.edges);
 		} else if (nextBiz.locationId === "quinta" || nextBiz.locationId === "pecuaria") {
-			const plot = findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed, void 0, state.edges) ?? {
+			const plot = findFreePlot(state.locations, 7, 5, state.villageProfile?.layoutSeed, void 0, state.edges) ?? findFreePlot(state.locations, 5, 4, state.villageProfile?.layoutSeed, void 0, state.edges) ?? {
 				x: nextBiz.locationId === "quinta" ? 3 : 10,
 				y: 20,
-				doorX: nextBiz.locationId === "quinta" ? 5 : 12,
-				doorY: 24
+				doorX: nextBiz.locationId === "quinta" ? 6 : 13,
+				doorY: 25
 			};
 			const isQuinta = nextBiz.locationId === "quinta";
 			state.locations.push({
@@ -7893,8 +7893,8 @@ function openNextBusiness(state, founder, businessId) {
 				type: isQuinta ? "quinta" : "pecuaria",
 				x: plot.x,
 				y: plot.y,
-				w: 5,
-				h: 4,
+				w: 7,
+				h: 5,
 				doorX: plot.doorX,
 				doorY: plot.doorY,
 				capacity: 8,
