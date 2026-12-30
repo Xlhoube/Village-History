@@ -57,7 +57,12 @@ export function EconomicWheel({ world }: { world: WorldState }) {
           {summary.usingLastDay ? 'A mostrar o último dia completo.' : 'Fluxos registados hoje na aldeia.'}
           {selected ? ` Filtro: ${SECTOR_MAP.get(selected)?.label}.` : ' Clica num sector para filtrar.'}
         </span>
-        <span className="gov-pill info gov-num">Volume: {eur(summary.totalVolume)}</span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <span className="gov-pill info gov-num">Volume: {eur(summary.totalVolume)}</span>
+          <span className="gov-pill gov-num" title="Cadeias produtivas essenciais ativas na aldeia">
+            Autossuficiência: {summary.selfSufficiencyPct}% ({summary.activeChainsCount}/{summary.totalChainsCount})
+          </span>
+        </div>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'center' }}>

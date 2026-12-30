@@ -6,6 +6,7 @@ import { practiceSkill, wageMultiplier } from '../agents/skills'
 import { getHolidayDetails } from './clock'
 import { addDiaryEntry } from './diary'
 import { clamp, nextInt } from './prng'
+import { getBottleneckMessages, getSupplyChainReport } from './productionEngine'
 import { hourlyThroughput, productionMultiplier } from './staffing'
 import { ensureGovernment, recordLedger, recordUtilityExpense } from './government'
 
@@ -75,6 +76,9 @@ export interface EconomicWheelSummary {
   usingLastDay: boolean
   sectors: Record<EconomicSector, { in: number; out: number }>
   bottlenecks: string[]
+  selfSufficiencyPct: number
+  activeChainsCount: number
+  totalChainsCount: number
 }
 
 export function getEconomicWheelSummary(state: WorldState): EconomicWheelSummary {
@@ -93,19 +97,21 @@ export function getEconomicWheelSummary(state: WorldState): EconomicWheelSummary
     sectors[f.from].out = Math.round((sectors[f.from].out + f.amount) * 100) / 100
     sectors[f.to].in = Math.round((sectors[f.to].in + f.amount) * 100) / 100
   }
-  const bottlenecks: string[] = []
-  const hasQuinta = state.services.some((s) => s.type === 'quinta' && !s.permanentlyClosed)
-  const hasPecuaria = state.services.some((s) => s.type === 'pecuaria' && !s.permanentlyClosed)
-  if (!hasQuinta) {
-    bottlenecks.push('Sem Quinta Agrícola: cereais, vegetais e frutas dependem de reposição externa.')
-  }
-  if (!hasPecuaria) {
-    bottlenecks.push('Sem Quinta Pecuária: leite, ovos e lã ainda não são produzidos na aldeia.')
-  }
+  const supplyReport = getSupplyChainReport(state)
+  const bottlenecks = getBottleneckMessages(state, 5)
   if (flows.length === 0) {
     bottlenecks.push('Ainda sem trocas registadas hoje — avança o tempo para ver o dinheiro a circular.')
   }
-  return { flows, totalVolume, usingLastDay, sectors, bottlenecks }
+  return {
+    flows,
+    totalVolume,
+    usingLastDay,
+    sectors,
+    bottlenecks,
+    selfSufficiencyPct: supplyReport.selfSufficiencyPct,
+    activeChainsCount: supplyReport.activeChainsCount,
+    totalChainsCount: supplyReport.totalChainsCount,
+  }
 }
 
 function getBlockingEvent(state: WorldState, service: Service): string | null {
