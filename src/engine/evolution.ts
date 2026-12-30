@@ -570,7 +570,11 @@ export function openNextBusiness(state: WorldState, founder: { id: string; name:
       : nextBiz.id === 'srv_carpintaria'
         ? { moveis: { id: 'moveis', name: 'Móveis', quantity: 10, maxQuantity: 50, unitPrice: 28.0, restockCost: 8.0 } }
       : nextBiz.id === 'srv_construcao'
-        ? { materiais: { id: 'materiais', name: 'Materiais de Obra', quantity: flourAvailable ? 25 : 0, maxQuantity: 80, unitPrice: 8.0, restockCost: 4.5 } }
+        ? {
+          madeira: { id: 'madeira', name: 'Madeira (Obras)', quantity: 10, maxQuantity: 60, unitPrice: 4.0, restockCost: 3.5 },
+          pedra: { id: 'pedra', name: 'Pedra & Tijolo (Obras)', quantity: 10, maxQuantity: 60, unitPrice: 4.5, restockCost: 4.0 },
+          ferro: { id: 'ferro', name: 'Ferro & Ferragens (Obras)', quantity: 8, maxQuantity: 50, unitPrice: 6.0, restockCost: 5.0 },
+        }
         : stockByType[nextBiz.type] ?? {
           produtos: { id: 'produtos', name: 'Produtos', quantity: 25, maxQuantity: 60, unitPrice: nextBiz.fee, restockCost: nextBiz.fee * 0.45 },
         },

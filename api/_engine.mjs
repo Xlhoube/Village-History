@@ -6929,68 +6929,98 @@ function stepEconomy(state, newDay) {
 	}
 	const construcao = byId.get("srv_construcao");
 	const carpintaria = byId.get("srv_carpintaria");
-	if (construcao && construcao.isOpen && construcao.stock.materiais) {
-		if (clock.hour === 8 && construcao.stock.materiais.quantity < 30) {
-			let supplied = false;
-			const localSuppliers = [
+	if (construcao && construcao.isOpen) {
+		construcao.stock.madeira ??= {
+			id: "madeira",
+			name: "Madeira (Obras)",
+			quantity: 8,
+			maxQuantity: 60,
+			unitPrice: 4,
+			restockCost: 3.5
+		};
+		construcao.stock.pedra ??= {
+			id: "pedra",
+			name: "Pedra & Tijolo (Obras)",
+			quantity: 8,
+			maxQuantity: 60,
+			unitPrice: 4.5,
+			restockCost: 4
+		};
+		construcao.stock.ferro ??= {
+			id: "ferro",
+			name: "Ferro & Ferragens (Obras)",
+			quantity: 6,
+			maxQuantity: 50,
+			unitPrice: 6,
+			restockCost: 5
+		};
+		if (clock.hour === 8) {
+			const needs = [
 				{
-					srv: serraria,
-					itemKey: "madeira",
+					key: "madeira",
+					sup: serraria,
+					supKey: "madeira",
 					label: "Madeira → Obras",
 					sector: "primario"
 				},
 				{
-					srv: pedreira,
-					itemKey: "pedra",
+					key: "pedra",
+					sup: pedreira,
+					supKey: "pedra",
 					label: "Pedra → Obras",
 					sector: "primario"
 				},
 				{
-					srv: serralharia,
-					itemKey: "ferramentas",
-					label: "Ferragens → Obras",
-					sector: "transformacao"
+					key: "ferro",
+					sup: minaFerro ?? serralharia,
+					supKey: minaFerro ? "ferro" : "ferramentas",
+					label: "Ferro → Obras",
+					sector: minaFerro ? "primario" : "transformacao"
 				}
 			];
-			for (const sup of localSuppliers) {
-				if (!sup.srv || !sup.srv.isOpen) continue;
-				const item = sup.srv.stock[sup.itemKey];
-				if (!item || item.quantity < 3) continue;
-				const qty = Math.min(6, item.quantity, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity);
-				const cost = Math.round(qty * Math.min(item.unitPrice, 6) * 100) / 100;
-				if (qty > 0 && construcao.cash >= cost) {
-					item.quantity -= qty;
-					construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity);
-					construcao.cash -= cost;
-					construcao.dailyExpenses += cost;
-					sup.srv.cash = Math.round((sup.srv.cash + cost) * 100) / 100;
-					sup.srv.dailyRevenue = Math.round((sup.srv.dailyRevenue + cost) * 100) / 100;
-					recordCashFlow(state, cost);
-					recordWheelFlow(state, sup.sector, "transformacao", sup.label, cost, qty, "un");
-					supplied = true;
+			for (const n of needs) {
+				const target = construcao.stock[n.key];
+				if (!target || target.quantity >= 25) continue;
+				let supplied = false;
+				if (n.sup && n.sup.isOpen && n.sup.stock[n.supKey] && n.sup.stock[n.supKey].quantity >= 2) {
+					const item = n.sup.stock[n.supKey];
+					const qty = Math.min(6, item.quantity, target.maxQuantity - target.quantity);
+					const cost = Math.round(qty * Math.min(item.unitPrice, 6) * 100) / 100;
+					if (qty > 0 && construcao.cash >= cost) {
+						item.quantity -= qty;
+						target.quantity = clamp(target.quantity + qty, 0, target.maxQuantity);
+						construcao.cash -= cost;
+						construcao.dailyExpenses += cost;
+						n.sup.cash = Math.round((n.sup.cash + cost) * 100) / 100;
+						n.sup.dailyRevenue = Math.round((n.sup.dailyRevenue + cost) * 100) / 100;
+						recordCashFlow(state, cost);
+						recordWheelFlow(state, n.sector, "transformacao", n.label, cost, qty, "un");
+						supplied = true;
+					}
 				}
-			}
-			if (!supplied && hasFlourSupply(state)) {
-				const qty = Math.min(10, construcao.stock.materiais.maxQuantity - construcao.stock.materiais.quantity);
-				const cost = Math.round(qty * construcao.stock.materiais.restockCost * 100) / 100;
-				if (qty > 0 && construcao.cash >= cost) {
-					construcao.stock.materiais.quantity = clamp(construcao.stock.materiais.quantity + qty, 0, construcao.stock.materiais.maxQuantity);
-					construcao.cash -= cost;
-					construcao.dailyExpenses += cost;
-					recordCashFlow(state, cost);
+				if (!supplied && hasFlourSupply(state)) {
+					const qty = Math.min(6, target.maxQuantity - target.quantity);
+					const cost = Math.round(qty * target.restockCost * 100) / 100;
+					if (qty > 0 && construcao.cash >= cost) {
+						target.quantity = clamp(target.quantity + qty, 0, target.maxQuantity);
+						construcao.cash -= cost;
+						construcao.dailyExpenses += cost;
+						recordCashFlow(state, cost);
+					}
 				}
 			}
 		}
-		if (clock.hour === 14 && construcao.stock.materiais.quantity >= 2) {
+		if (clock.hour === 14 && construcao.stock.madeira.quantity >= 1 && construcao.stock.pedra.quantity >= 1 && construcao.stock.ferro.quantity >= 1) {
 			const prod = staffProduction(state, construcao);
 			const houses = state.locations.filter((l) => l.type === "casa").length;
-			const used = Math.min(3, construcao.stock.materiais.quantity);
-			const revenue = Math.round((14 + houses * 2.5) * prod * 100) / 100;
-			construcao.stock.materiais.quantity -= used;
+			construcao.stock.madeira.quantity -= 1;
+			construcao.stock.pedra.quantity -= 1;
+			construcao.stock.ferro.quantity -= 1;
+			const revenue = Math.round((18 + houses * 2.5) * prod * 100) / 100;
 			construcao.cash = Math.round((construcao.cash + revenue) * 100) / 100;
 			construcao.dailyRevenue = Math.round((construcao.dailyRevenue + revenue) * 100) / 100;
 			recordCashFlow(state, revenue);
-			recordWheelFlow(state, "habitantes", "transformacao", "Manutenção & Obras", revenue, used, "un");
+			recordWheelFlow(state, "habitantes", "transformacao", "Manutenção & Obras", revenue, 3, "un");
 		}
 	}
 	const tear = byId.get("srv_tear");
@@ -8199,14 +8229,32 @@ function openNextBusiness(state, founder, businessId) {
 			maxQuantity: 50,
 			unitPrice: 28,
 			restockCost: 8
-		} } : nextBiz.id === "srv_construcao" ? { materiais: {
-			id: "materiais",
-			name: "Materiais de Obra",
-			quantity: flourAvailable ? 25 : 0,
-			maxQuantity: 80,
-			unitPrice: 8,
-			restockCost: 4.5
-		} } : stockByType[nextBiz.type] ?? { produtos: {
+		} } : nextBiz.id === "srv_construcao" ? {
+			madeira: {
+				id: "madeira",
+				name: "Madeira (Obras)",
+				quantity: 10,
+				maxQuantity: 60,
+				unitPrice: 4,
+				restockCost: 3.5
+			},
+			pedra: {
+				id: "pedra",
+				name: "Pedra & Tijolo (Obras)",
+				quantity: 10,
+				maxQuantity: 60,
+				unitPrice: 4.5,
+				restockCost: 4
+			},
+			ferro: {
+				id: "ferro",
+				name: "Ferro & Ferragens (Obras)",
+				quantity: 8,
+				maxQuantity: 50,
+				unitPrice: 6,
+				restockCost: 5
+			}
+		} : stockByType[nextBiz.type] ?? { produtos: {
 			id: "produtos",
 			name: "Produtos",
 			quantity: 25,
