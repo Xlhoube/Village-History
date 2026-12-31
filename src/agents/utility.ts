@@ -222,13 +222,27 @@ export function decideNextAction(resident: Resident, state: WorldState): void {
     })
   }
 
-  // 2b. Comer em casa (despensa dos colonos) quando não há onde comer fora
-  if ((100 - n.fome) > 35 && !isServiceAvailable(services, 'srv_padaria') && !isServiceAvailable(services, 'srv_cafe') && !isServiceAvailable(services, 'srv_mercado')) {
+  // 2b. Comer em casa (despensa/alimentos da aldeia) quando não há café/padaria abertos
+  // ou quando a fome aperta (evita fome com o inventário da aldeia cheio de frutas/legumes)
+  const hasFoodInVillage = services.some(
+    (s) =>
+      !s.permanentlyClosed &&
+      ((s.stock.mantimentos?.quantity ?? 0) > 0 ||
+        (s.stock.vegetais?.quantity ?? 0) > 0 ||
+        (s.stock.frutas?.quantity ?? 0) > 0 ||
+        (s.stock.leite?.quantity ?? 0) > 0 ||
+        (s.stock.ovos?.quantity ?? 0) > 0 ||
+        (s.stock.pao?.quantity ?? 0) > 0 ||
+        (s.stock.peixe?.quantity ?? 0) > 0),
+  )
+  const noEateryOpen = !isServiceAvailable(services, 'srv_padaria') && !isServiceAvailable(services, 'srv_cafe')
+  if ((100 - n.fome) > 35 && (noEateryOpen || n.fome < 40 || hasFoodInVillage)) {
+    const hungerUrgencyHome = 100 - n.fome
     candidates.push({
       locationId: resident.homeId,
       action: 'A cozinhar e comer em casa',
       icon: 'eating',
-      weight: 30 + (100 - n.fome),
+      weight: (n.fome < 35 ? 65 : 30) + hungerUrgencyHome * (n.fome < 35 ? 1.4 : 0.9),
     })
   }
 

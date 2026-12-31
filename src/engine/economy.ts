@@ -932,6 +932,33 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
       }
     }
 
+    // Consumo de despensa em casa: se o habitante está a comer em casa e há comida
+    // disponível na aldeia (Mercado, Quinta ou Pecuária), consome 1 unidade do stock.
+    if (resident.statusIcon === 'eating' && resident.locationId === resident.homeId) {
+      const foodKeys = ['mantimentos', 'vegetais', 'frutas', 'leite', 'ovos', 'peixe'] as const
+      const foodSource = services.find(
+        (s) =>
+          !s.permanentlyClosed &&
+          (s.type === 'mercado' || s.type === 'quinta' || s.type === 'pecuaria') &&
+          foodKeys.some((k) => (s.stock[k]?.quantity ?? 0) > 0),
+      )
+      if (foodSource) {
+        const key = foodKeys.find((k) => (foodSource.stock[k]?.quantity ?? 0) > 0)!
+        const item = foodSource.stock[key]!
+        const price = Math.min(item.unitPrice, resident.money)
+        if (price > 0) {
+          resident.money -= price
+          foodSource.cash += price
+          foodSource.dailyRevenue += price
+          recordCashFlow(state, price)
+          recordWheelFlow(state, 'habitantes', sectorOfService(foodSource.type), 'Consumo alimentar', price)
+        }
+        item.quantity = Math.max(0, item.quantity - 1)
+        resident.needs.fome = clamp(resident.needs.fome + 26, 0, 100)
+      }
+      continue
+    }
+
     const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen)
     if (!hereSrv) continue
     if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue
@@ -943,6 +970,7 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         hereSrv.cash += price
         hereSrv.dailyRevenue += price
         hereSrv.stock.pao.quantity -= 1
+        resident.needs.fome = clamp(resident.needs.fome + 24, 0, 100)
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, price)
         recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', price)
@@ -954,20 +982,23 @@ export function stepEconomy(state: WorldState, newDay: boolean): void {
         hereSrv.cash += item.unitPrice
         hereSrv.dailyRevenue += item.unitPrice
         item.quantity -= 1
+        if (resident.statusIcon === 'eating') {
+          resident.needs.fome = clamp(resident.needs.fome + 30, 0, 100)
+        }
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
         recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', item.unitPrice)
       }
     } else if (hereSrv.type === 'mercado' && resident.locationId === 'mercado' && canServe(hereSrv)) {
-      const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0
-        ? hereSrv.stock.mantimentos
-        : hereSrv.stock.peixe
+      const foodKeys = ['mantimentos', 'vegetais', 'frutas', 'leite', 'ovos', 'peixe'] as const
+      const itemKey = foodKeys.find((k) => (hereSrv.stock[k]?.quantity ?? 0) > 0)
+      const item = itemKey ? hereSrv.stock[itemKey] : undefined
       if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
         resident.money -= item.unitPrice
         hereSrv.cash += item.unitPrice
         hereSrv.dailyRevenue += item.unitPrice
         item.quantity -= 1
-        resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100)
+        resident.needs.fome = clamp(resident.needs.fome + 24, 0, 100)
         registerCustomer(hereSrv, resident.id)
         recordCashFlow(state, item.unitPrice)
         recordWheelFlow(state, 'habitantes', sectorOfService(hereSrv.type), 'Consumo local', item.unitPrice)

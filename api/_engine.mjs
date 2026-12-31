@@ -7525,6 +7525,32 @@ function stepEconomy(state, newDay) {
 				practiceSkill(state, resident);
 			}
 		}
+		if (resident.statusIcon === "eating" && resident.locationId === resident.homeId) {
+			const foodKeys = [
+				"mantimentos",
+				"vegetais",
+				"frutas",
+				"leite",
+				"ovos",
+				"peixe"
+			];
+			const foodSource = services.find((s) => !s.permanentlyClosed && (s.type === "mercado" || s.type === "quinta" || s.type === "pecuaria") && foodKeys.some((k) => (s.stock[k]?.quantity ?? 0) > 0));
+			if (foodSource) {
+				const key = foodKeys.find((k) => (foodSource.stock[k]?.quantity ?? 0) > 0);
+				const item = foodSource.stock[key];
+				const price = Math.min(item.unitPrice, resident.money);
+				if (price > 0) {
+					resident.money -= price;
+					foodSource.cash += price;
+					foodSource.dailyRevenue += price;
+					recordCashFlow(state, price);
+					recordWheelFlow(state, "habitantes", sectorOfService(foodSource.type), "Consumo alimentar", price);
+				}
+				item.quantity = Math.max(0, item.quantity - 1);
+				resident.needs.fome = clamp(resident.needs.fome + 26, 0, 100);
+			}
+			continue;
+		}
 		const hereSrv = services.find((s) => s.locationId === resident.locationId && s.isOpen);
 		if (!hereSrv) continue;
 		if (hereSrv.ownerId === resident.id || hereSrv.employeeIds.includes(resident.id)) continue;
@@ -7535,6 +7561,7 @@ function stepEconomy(state, newDay) {
 				hereSrv.cash += price;
 				hereSrv.dailyRevenue += price;
 				hereSrv.stock.pao.quantity -= 1;
+				resident.needs.fome = clamp(resident.needs.fome + 24, 0, 100);
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, price);
 				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", price);
@@ -7546,18 +7573,27 @@ function stepEconomy(state, newDay) {
 				hereSrv.cash += item.unitPrice;
 				hereSrv.dailyRevenue += item.unitPrice;
 				item.quantity -= 1;
+				if (resident.statusIcon === "eating") resident.needs.fome = clamp(resident.needs.fome + 30, 0, 100);
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
 				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
 			}
 		} else if (hereSrv.type === "mercado" && resident.locationId === "mercado" && canServe(hereSrv)) {
-			const item = hereSrv.stock.mantimentos && hereSrv.stock.mantimentos.quantity > 0 ? hereSrv.stock.mantimentos : hereSrv.stock.peixe;
+			const itemKey = [
+				"mantimentos",
+				"vegetais",
+				"frutas",
+				"leite",
+				"ovos",
+				"peixe"
+			].find((k) => (hereSrv.stock[k]?.quantity ?? 0) > 0);
+			const item = itemKey ? hereSrv.stock[itemKey] : void 0;
 			if (item && item.quantity > 0 && resident.money >= item.unitPrice) {
 				resident.money -= item.unitPrice;
 				hereSrv.cash += item.unitPrice;
 				hereSrv.dailyRevenue += item.unitPrice;
 				item.quantity -= 1;
-				resident.needs.fome = clamp(resident.needs.fome + 22, 0, 100);
+				resident.needs.fome = clamp(resident.needs.fome + 24, 0, 100);
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
 				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
@@ -14765,12 +14801,17 @@ function decideNextAction(resident, state) {
 		icon: "studying",
 		weight: 85
 	});
-	if (100 - n.fome > 35 && !isServiceAvailable(services, "srv_padaria") && !isServiceAvailable(services, "srv_cafe") && !isServiceAvailable(services, "srv_mercado")) candidates.push({
-		locationId: resident.homeId,
-		action: "A cozinhar e comer em casa",
-		icon: "eating",
-		weight: 30 + (100 - n.fome)
-	});
+	const hasFoodInVillage = services.some((s) => !s.permanentlyClosed && ((s.stock.mantimentos?.quantity ?? 0) > 0 || (s.stock.vegetais?.quantity ?? 0) > 0 || (s.stock.frutas?.quantity ?? 0) > 0 || (s.stock.leite?.quantity ?? 0) > 0 || (s.stock.ovos?.quantity ?? 0) > 0 || (s.stock.pao?.quantity ?? 0) > 0 || (s.stock.peixe?.quantity ?? 0) > 0));
+	const noEateryOpen = !isServiceAvailable(services, "srv_padaria") && !isServiceAvailable(services, "srv_cafe");
+	if (100 - n.fome > 35 && (noEateryOpen || n.fome < 40 || hasFoodInVillage)) {
+		const hungerUrgencyHome = 100 - n.fome;
+		candidates.push({
+			locationId: resident.homeId,
+			action: "A cozinhar e comer em casa",
+			icon: "eating",
+			weight: (n.fome < 35 ? 65 : 30) + hungerUrgencyHome * (n.fome < 35 ? 1.4 : .9)
+		});
+	}
 	const hungerUrgency = 100 - n.fome;
 	if (isServiceAvailable(services, "srv_cafe") && (isLunch || isDinner || hungerUrgency > 32 || weather.cafeBonus > 15)) {
 		const cafeWeight = 18 + hungerUrgency * .9 + (100 - n.socializacao) * (.4 + p.extroversao / 220) + weather.cafeBonus + (isLunch || isDinner ? 35 : 0) + biasFor("cafe");
