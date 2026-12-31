@@ -44,16 +44,21 @@ export function reasonFor(state: WorldState, key: string): string {
 
 /**
  * Como chegaram, só com meios que já existem na aldeia nesse momento.
- * Sem estação/paragem/cais, é caminho de terra e veículo próprio.
+ * Sem estrada/autocarro, estação ou cais, chegam a pé ou de carroça pelo caminho de terra.
  */
 export function transportFor(state: WorldState, key: string): string {
-  const options = [
-    'de carrinha própria, carregada de móveis e ferramentas, pelo caminho de terra',
-    'de carro próprio, com as malas e caixas da mudança, pela estrada da aldeia',
-  ]
-  if (state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed)) {
-    options.push('de autocarro, com as malas da mudança')
-  }
+  const hasRoad =
+    state.services.some((s) => s.id === 'srv_autocarro' && !s.permanentlyClosed) ||
+    state.locations.some((l) => l.id === 'paragem_autocarro')
+  const options: string[] = hasRoad
+    ? [
+        'de autocarro, com as malas da mudança',
+        'de carrinha carregada de móveis e ferramentas, pela estrada da aldeia',
+      ]
+    : [
+        'a pé pelos trilhos, com as malas e ferramentas da mudança',
+        'de carroça pelo caminho de terra, carregada de móveis e ferramentas',
+      ]
   if (state.locations.some((l) => l.id === 'estacao_comboio')) {
     options.push('de comboio, apeando-se na estação da aldeia com as malas')
   }
