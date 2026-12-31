@@ -11,6 +11,7 @@ interface NewspaperPanelProps {
 
 const aiEditionCache = new Map<string, { headline: string; body: string }>()
 const aiWallCache = new Map<string, string>()
+const aiCommentCache = new Map<string, string>()
 
 const AVATAR_PALETTE = [
   ['#dbeafe', '#1d4ed8'],
@@ -53,6 +54,7 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
   const [likedPostIds, setLikedPostIds] = useState<Record<string, boolean>>({})
   const [brainStatus, setBrainStatus] = useState<BrainStatus | null>(null)
   const [aiWallMap, setAiWallMap] = useState<Record<string, string>>({})
+  const [aiCommentMap, setAiCommentMap] = useState<Record<string, string>>({})
 
   const residentById = useMemo(() => {
     const map = new Map<string, { profession: string; age: number }>()
@@ -153,6 +155,27 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
         aiWallCache.set(key, cleaned)
         setAiWallMap((prev) => ({ ...prev, [post.id]: cleaned }))
       }).catch(() => {})
+
+      // Enriquecer também os comentários (até 2 por publicação) com contexto da publicação
+      post.comments.slice(0, 2).forEach((c, idx) => {
+        const cKey = `${world.villageName}:wall:${post.id}:c${idx}`
+        const cachedComment = aiCommentCache.get(cKey)
+        if (cachedComment) {
+          setAiCommentMap((prev) => ({ ...prev, [`${post.id}:${idx}`]: cachedComment }))
+          return
+        }
+        void requestAiText('jornal', {
+          facts: [`Publicação de ${post.residentName}: ${post.text}`, `Resposta de ${c.residentName}: ${c.text}`],
+          context: `Comentário curto (1 frase natural, sem aspas nem título) de ${c.residentName} em resposta à publicação de ${post.residentName} no mural de ${world.villageName}.`, // i18n-ignore
+          village: buildVillageAiContext(world),
+        }).then((res) => {
+          if (cancelled || !res?.text) return
+          const cleaned = res.text.replace(/^["«]|["»]$/g, '').replace(/^#+\s*/, '').trim()
+          if (!cleaned) return
+          aiCommentCache.set(cKey, cleaned)
+          setAiCommentMap((prev) => ({ ...prev, [`${post.id}:${idx}`]: cleaned }))
+        }).catch(() => {})
+      })
     }
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,22 +363,55 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
                     </div>
 
                     {post.comments.length > 0 && (
-                      <div style={{ display: 'grid', gap: 6, paddingLeft: 8, borderLeft: '2px solid var(--border)' }}>
-                        {post.comments.map((c, i) => (
-                          <div
-                            key={i}
-                            style={{
-                              fontSize: '0.8rem',
-                              color: 'var(--text-secondary)',
-                              background: 'var(--bg-muted)',
-                              padding: '6px 10px',
-                              borderRadius: 8,
-                              marginLeft: 10,
-                            }}
-                          >
-                            <strong>{c.residentName}:</strong> {c.text}
-                          </div>
-                        ))}
+                      <div style={{ display: 'grid', gap: 7, paddingLeft: 10, borderLeft: '2px solid var(--border)' }}>
+                        {post.comments.map((c, i) => {
+                          const [cBg, cFg] = avatarColorsFor(c.residentName)
+                          const aiComment = aiCommentMap[`${post.id}:${i}`]
+                          return (
+                            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: '999px',
+                                  background: cBg,
+                                  color: cFg,
+                                  display: 'grid',
+                                  placeItems: 'center',
+                                  fontWeight: 700,
+                                  fontSize: '0.64rem',
+                                  flexShrink: 0,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {initialsOf(c.residentName)}
+                              </span>
+                              <div
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  fontSize: '0.81rem',
+                                  lineHeight: 1.45,
+                                  color: 'var(--text-secondary)',
+                                  background: 'var(--bg-muted)',
+                                  padding: '6px 10px',
+                                  borderRadius: 10,
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 1 }}>
+                                  <strong style={{ color: 'var(--text-primary)', fontSize: '0.8rem' }}>{c.residentName}</strong>
+                                  {aiComment && (
+                                    <span className="badge blue" style={{ fontSize: '0.6rem', padding: '0px 5px' }}>
+                                      <Sparkles size={9} /> IA
+                                    </span>
+                                  )}
+                                </div>
+                                <span>{aiComment ?? c.text}</span>
+                              </div>
+                            </div>
+                          )
+                        })}
                       </div>
                     )}
                   </article>

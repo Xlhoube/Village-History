@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.31.4",
+  "version": "2026.12.31.5",
   "notes": [
-    "💬 Mural estilo Rede Social: avatares coloridos, profissão/idade do autor, botão interativo de Gosto, comentários em fio, enriquecimento por IA das 3 publicações mais recentes e indicador de estado da API de IA."
+    "💬 Comentários do Mural melhorados: respostas com mini-avatares coloridos, estilo rede social e enriquecimento por IA contextualizado com a publicação original."
   ]
 }
