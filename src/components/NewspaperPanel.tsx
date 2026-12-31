@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Heart, MessageSquare, Newspaper, Pin, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { WorldState } from '../types/simulation'
-import { buildVillageAiContext, isAiEnabled, requestAiText } from '../engine/aiBrain'
+import { buildVillageAiContext, fetchBrainStatus, isAiEnabled, requestAiText, type BrainStatus } from '../engine/aiBrain'
 import { generationLabelForDate } from '../engine/generations'
 import { useI18n } from '../i18n'
 
@@ -11,6 +11,21 @@ interface NewspaperPanelProps {
 
 const aiEditionCache = new Map<string, { headline: string; body: string }>()
 const aiWallCache = new Map<string, string>()
+
+const AVATAR_PALETTE = [
+  ['#dbeafe', '#1d4ed8'],
+  ['#dcfce7', '#15803d'],
+  ['#fef3c7', '#b45309'],
+  ['#fce7f3', '#be185d'],
+  ['#ede9fe', '#6d28d9'],
+  ['#ffedd5', '#c2410c'],
+] as const
+
+function avatarColorsFor(name: string): readonly [string, string] {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0
+  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length]
+}
 
 function splitAiEdition(text: string): { headline: string; body: string } | null {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -35,6 +50,25 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
   )
   const [moodFilter, setMoodFilter] = useState<'todos' | 'alegres' | 'queixas'>('todos')
   const [editionIdx, setEditionIdx] = useState(0)
+  const [likedPostIds, setLikedPostIds] = useState<Record<string, boolean>>({})
+  const [brainStatus, setBrainStatus] = useState<BrainStatus | null>(null)
+  const [aiWallMap, setAiWallMap] = useState<Record<string, string>>({})
+
+  const residentById = useMemo(() => {
+    const map = new Map<string, { profession: string; age: number }>()
+    for (const r of world.residents) {
+      map.set(r.id, { profession: r.profession, age: r.age })
+    }
+    return map
+  }, [world.residents])
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchBrainStatus(4000).then((st) => {
+      if (!cancelled) setBrainStatus(st)
+    })
+    return () => { cancelled = true }
+  }, [])
 
   const allPosts = world.wallPosts ?? []
   const filteredPosts = useMemo(() => {
@@ -85,39 +119,44 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheKey])
 
-  const latestWall = world.wallPosts?.[0]
-  const wallCacheKey = latestWall ? `${world.villageName}:wall:${latestWall.id}` : null
-  const [aiLatestWall, setAiLatestWall] = useState<string | null>(
-    () => (wallCacheKey ? aiWallCache.get(wallCacheKey) ?? null : null),
-  )
+  const topWallIdsKey = allPosts.slice(0, 3).map((p) => p.id).join(',')
 
   useEffect(() => {
-    if (!latestWall || !wallCacheKey) {
-      setAiLatestWall(null)
-      return
+    const targets = allPosts.slice(0, 3)
+    if (targets.length === 0) return
+
+    const initial: Record<string, string> = {}
+    for (const post of targets) {
+      const key = `${world.villageName}:wall:${post.id}`
+      const cached = aiWallCache.get(key)
+      if (cached) initial[post.id] = cached
     }
-    const cached = aiWallCache.get(wallCacheKey)
-    if (cached) {
-      setAiLatestWall(cached)
-      return
+    if (Object.keys(initial).length > 0) {
+      setAiWallMap((prev) => ({ ...prev, ...initial }))
     }
-    setAiLatestWall(null)
     if (!isAiEnabled()) return
+
     let cancelled = false
-    void requestAiText('jornal', {
-      facts: [latestWall.text],
-      context: `Publicação curta (1 a 2 frases, sem título) no mural da aldeia escrita por ${latestWall.residentName}, mantendo o tom e o humor dele e refletindo a identidade de ${world.villageName}.`, // i18n-ignore
-      village: buildVillageAiContext(world),
-    }).then((res) => {
-      if (cancelled || !res?.text) return
-      const cleaned = res.text.replace(/^#+\s*/, '').trim()
-      if (!cleaned) return
-      aiWallCache.set(wallCacheKey, cleaned)
-      setAiLatestWall(cleaned)
-    }).catch(() => {})
+    for (const post of targets) {
+      const key = `${world.villageName}:wall:${post.id}`
+      if (aiWallCache.has(key)) continue
+      const meta = residentById.get(post.residentId)
+      const authorInfo = meta ? `${post.residentName} (${meta.profession}, ${meta.age} anos)` : post.residentName
+      void requestAiText('jornal', {
+        facts: [post.text],
+        context: `Publicação espontânea de rede social local (1 a 2 frases curtas, sem título nem hashtags) escrita por ${authorInfo}, mantendo o seu humor e refletindo o dia-a-dia real de ${world.villageName}.`, // i18n-ignore
+        village: buildVillageAiContext(world),
+      }).then((res) => {
+        if (cancelled || !res?.text) return
+        const cleaned = res.text.replace(/^#+\s*/, '').trim()
+        if (!cleaned) return
+        aiWallCache.set(key, cleaned)
+        setAiWallMap((prev) => ({ ...prev, [post.id]: cleaned }))
+      }).catch(() => {})
+    }
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wallCacheKey])
+  }, [topWallIdsKey])
 
   const safeEditionIdx = Math.min(editionIdx, Math.max(0, world.newspapers.length - 1))
   const currentEdition = world.newspapers[safeEditionIdx]
@@ -152,7 +191,21 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
         <section className="card" aria-label={t('newspaper.wallAria')}>
           <div className="panel-header" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h2 className="panel-title">{t('newspaper.wallTitle', { village: world.villageName })}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h2 className="panel-title">{t('newspaper.wallTitle', { village: world.villageName })}</h2>
+                {brainStatus && (
+                  <span
+                    className={`badge ${brainStatus.providers.gemini.configured || brainStatus.providers.openrouter.configured ? 'blue' : ''}`}
+                    style={{ fontSize: '0.68rem', padding: '2px 7px' }}
+                    title={`Gemini: ${brainStatus.providers.gemini.configured ? `${brainStatus.providers.gemini.usedToday}/${brainStatus.providers.gemini.budget}` : 'off'} · OpenRouter: ${brainStatus.providers.openrouter.configured ? `${brainStatus.providers.openrouter.usedToday}/${brainStatus.providers.openrouter.budget}` : 'off'}`}
+                  >
+                    <Sparkles size={10} />{' '}
+                    {brainStatus.providers.gemini.configured || brainStatus.providers.openrouter.configured
+                      ? 'IA ativa'
+                      : 'Modo local'}
+                  </span>
+                )}
+              </div>
               <div className="panel-subtitle">{t('newspaper.wallSubtitle')}</div>
             </div>
             {allPosts.length > 0 && (
@@ -186,74 +239,116 @@ export function NewspaperPanel({ world }: NewspaperPanelProps) {
               {t('newspaper.emptyFilter')}
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'grid', gap: 12 }}>
               {filteredPosts.map((post) => {
-                const isLatestAi = latestWall?.id === post.id && Boolean(aiLatestWall)
+                const aiText = aiWallMap[post.id]
+                const isAiPost = Boolean(aiText)
                 const moodClass = post.mood >= 20 ? 'pos' : post.mood <= -20 ? 'neg' : ''
                 const moodEmoji = post.mood >= 20 ? '😊' : post.mood <= -20 ? '😔' : '😐'
+                const [bgAvatar, fgAvatar] = avatarColorsFor(post.residentName)
+                const authorMeta = residentById.get(post.residentId)
+                const isLiked = Boolean(likedPostIds[post.id])
+                const likeCount = post.likes + (isLiked ? 1 : 0)
+                const hoursAgo = Math.max(0, world.clock.totalTicks - post.tick)
+                const timeAgo = hoursAgo === 0 ? 'agora' : hoursAgo < 24 ? `há ${hoursAgo}h` : `há ${Math.floor(hoursAgo / 24)}d`
                 return (
                   <article
                     key={post.id}
                     className={`memory-item ${moodClass}`}
-                    style={{ padding: '12px 14px', marginBottom: 0, display: 'grid', gap: 8 }}
+                    style={{
+                      padding: '13px 15px',
+                      marginBottom: 0,
+                      display: 'grid',
+                      gap: 10,
+                      borderRadius: 12,
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                    }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                         <span
                           aria-hidden="true"
                           style={{
-                            width: 30,
-                            height: 30,
+                            width: 36,
+                            height: 36,
                             borderRadius: '999px',
-                            background: 'var(--azulejo-soft)',
-                            color: 'var(--azulejo)',
+                            background: bgAvatar,
+                            color: fgAvatar,
                             display: 'grid',
                             placeItems: 'center',
                             fontWeight: 700,
-                            fontSize: '0.72rem',
+                            fontSize: '0.78rem',
                             flexShrink: 0,
                           }}
                         >
                           {initialsOf(post.residentName)}
                         </span>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {post.residentName}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span>{post.residentName}</span>
                             <span title={t('newspaper.moodTitle')}>{moodEmoji}</span>
-                            {isLatestAi && (
-                              <span className="badge blue" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                            {isAiPost && (
+                              <span className="badge blue" style={{ fontSize: '0.66rem', padding: '1px 6px' }}>
                                 <Sparkles size={10} /> IA
                               </span>
                             )}
                           </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                            {authorMeta ? `${authorMeta.profession} · ${authorMeta.age} anos · ` : ''}
+                            {timeAgo}
+                          </div>
                         </div>
-                      </div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                          <Heart size={12} /> {post.likes}
-                        </span>
-                        {post.comments.length > 0 && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <MessageSquare size={12} /> {post.comments.length}
-                          </span>
-                        )}
                       </div>
                     </div>
 
-                    <div style={{ fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
-                      {isLatestAi ? aiLatestWall : post.text}
+                    <div style={{ fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--text-primary)' }}>
+                      {isAiPost ? aiText : post.text}
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 14,
+                        paddingTop: 6,
+                        borderTop: '1px solid var(--border)',
+                        fontSize: '0.78rem',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setLikedPostIds((prev) => ({ ...prev, [post.id]: !prev[post.id] }))}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          background: 'transparent',
+                          border: 'none',
+                          padding: '2px 4px',
+                          cursor: 'pointer',
+                          color: isLiked ? '#e11d48' : 'var(--text-muted)',
+                          fontWeight: isLiked ? 700 : 500,
+                          fontSize: '0.78rem',
+                        }}
+                      >
+                        <Heart size={14} fill={isLiked ? '#e11d48' : 'none'} /> {likeCount} Gosto{likeCount === 1 ? '' : 's'}
+                      </button>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <MessageSquare size={14} /> {post.comments.length} {post.comments.length === 1 ? 'comentário' : 'comentários'}
+                      </span>
                     </div>
 
                     {post.comments.length > 0 && (
-                      <div style={{ display: 'grid', gap: 5, paddingTop: 4, borderTop: '1px solid var(--border)' }}>
+                      <div style={{ display: 'grid', gap: 6, paddingLeft: 8, borderLeft: '2px solid var(--border)' }}>
                         {post.comments.map((c, i) => (
                           <div
                             key={i}
                             style={{
-                              fontSize: '0.79rem',
+                              fontSize: '0.8rem',
                               color: 'var(--text-secondary)',
                               background: 'var(--bg-muted)',
-                              padding: '5px 9px',
+                              padding: '6px 10px',
                               borderRadius: 8,
                               marginLeft: 10,
                             }}

@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.31.3",
+  "version": "2026.12.31.4",
   "notes": [
-    "🥾 Chegadas coerentes sem estrada: antes de existir estrada/autocarro, os novos habitantes chegam a pé pelos trilhos ou de carroça pelo caminho de terra (deixam de mencionar carro próprio)."
+    "💬 Mural estilo Rede Social: avatares coloridos, profissão/idade do autor, botão interativo de Gosto, comentários em fio, enriquecimento por IA das 3 publicações mais recentes e indicador de estado da API de IA."
   ]
 }
