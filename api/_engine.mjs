@@ -7593,10 +7593,9 @@ function stepEconomy(state, newDay) {
 				hereSrv.cash += item.unitPrice;
 				hereSrv.dailyRevenue += item.unitPrice;
 				item.quantity -= 1;
-				resident.needs.fome = clamp(resident.needs.fome + 24, 0, 100);
 				registerCustomer(hereSrv, resident.id);
 				recordCashFlow(state, item.unitPrice);
-				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Consumo local", item.unitPrice);
+				recordWheelFlow(state, "habitantes", sectorOfService(hereSrv.type), "Compras de alimentos", item.unitPrice);
 			}
 		} else if (hereSrv.type === "centro_saude" && resident.isSick && canServe(hereSrv)) {
 			const fee = hereSrv.id === "srv_saude" ? 0 : Math.min(hereSrv.serviceFee, resident.money);

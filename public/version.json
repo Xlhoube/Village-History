@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.31.1",
+  "version": "2026.12.31.2",
   "notes": [
-    "🍎 Correção da alimentação dos habitantes: os moradores agora consomem frutas, vegetais, leite, ovos e mantimentos disponíveis no Mercado/Quintas (incluindo refeições em casa quando a fome aperta), deixando de passar fome com o inventário cheio."
+    "🛒 Mercado apenas para compras: os habitantes compram alimentos no Mercado e fazem as refeições em casa, na Padaria ou no Café."
   ]
 }
